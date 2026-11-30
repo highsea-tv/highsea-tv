@@ -10,7 +10,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register({ url: 'http://l
 const { describe, expect, test } = await import('bun:test')
 const { act, render } = await import('@testing-library/react')
 const { createClient } = await import('../src/index.ts')
-const { cacheFor, QueryCache } = await import('../src/cache.ts')
+const { cacheFor, QueryCache, sameWhereEqual } = await import('../src/cache.ts')
 const { ClientProvider, useQuery, useQueryCache } = await import('../src/react.tsx')
 
 /** A server whose public info names `name`, counting requests, with an event stream to push on. */
@@ -281,5 +281,74 @@ describe('the shared cache', () => {
     // a fresh answer isn't fetched ahead again
     cache.prefetch('a', slow('a'), ['movies.updated'])
     expect(started.filter((k) => k === 'a')).toHaveLength(1)
+  })
+
+  test('an answer asked again that comes back the same draws nothing again (HT-120)', async () => {
+    const { s, client } = server()
+    let draws = 0
+    function Name() {
+      const q = useQuery('info', (c) => c.system.publicInfo(), ['server.updated'])
+      draws++
+      return <p>{q.status === 'success' ? q.data.name : '…'}</p>
+    }
+    // fresh for no time, so a second visit asks again
+    cacheFor(client, { staleMs: 0 })
+    const first = render(
+      <ClientProvider client={client} cache>
+        <Name />
+      </ClientProvider>,
+    )
+    await act(() => Bun.sleep(10))
+    const had = cacheFor(client).read('info')
+    first.unmount()
+    draws = 0
+    const again = render(
+      <ClientProvider client={client} cache>
+        <Name />
+      </ClientProvider>,
+    )
+    await act(() => Bun.sleep(10))
+    // asked again, and the same answer came: the one draw on mounting, none after it
+    expect(s.calls).toBe(2)
+    expect(again.container.textContent).toBe('Harbor')
+    expect(draws).toBe(1)
+    expect(cacheFor(client).read('info')).toBe(had)
+    // a changed answer still draws
+    s.name = 'Harbor at home'
+    await act(async () => {
+      await cacheFor(client).fetch('info', (c) => c.system.publicInfo(), { silent: true })
+    })
+    expect(again.container.textContent).toBe('Harbor at home')
+    expect(draws).toBe(2)
+    again.unmount()
+  })
+
+  test('an answer keeps every part that did not change', () => {
+    const prev = {
+      rows: [
+        { id: 1, items: [{ id: 7 }] },
+        { id: 2, items: [{ id: 8 }] },
+      ],
+      at: 'x',
+    }
+    // the same, as a new answer
+    expect(sameWhereEqual(prev, structuredClone(prev))).toBe(prev)
+    // one row changed: the other row is the old one, the changed one is new
+    const next = structuredClone(prev)
+    next.rows[1] = { id: 2, items: [{ id: 9 }] }
+    const kept = sameWhereEqual(prev, next)
+    expect(kept).not.toBe(prev)
+    expect(kept).toEqual(next)
+    expect(kept.rows[0]).toBe(prev.rows[0])
+    expect(kept.rows[1]).not.toBe(prev.rows[1])
+    // a key gone, a key added, a longer list, a null: each is a change
+    expect(sameWhereEqual({ a: 1, b: 2 }, { a: 1 })).toEqual({ a: 1 })
+    expect(sameWhereEqual({ a: 1 }, { a: 1, b: undefined })).not.toBe(undefined)
+    const added = { a: 1 }
+    expect(sameWhereEqual(added, { a: 1, b: undefined })).not.toBe(added)
+    const list = [1, 2]
+    expect(sameWhereEqual(list, [1, 2, 3])).toEqual([1, 2, 3])
+    expect(sameWhereEqual({ a: null }, { a: null })).toEqual({ a: null })
+    expect(sameWhereEqual({ a: { b: 1 } }, { a: null })).toEqual({ a: null })
   })
 })

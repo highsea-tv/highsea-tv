@@ -16,6 +16,10 @@
 //   shows anything the cache doesn't listen, so every answer events keep fresh goes stale.
 // - Prefetches run two at a time, the newest first, and a queue of more than four drops its oldest,
 //   so a remote's quick focus across a grid doesn't flood a slow connection.
+// - An answer asked again keeps every part that didn't change (TanStack's structural sharing,
+//   https://tanstack.com/query/v5/docs/framework/react/guides/render-optimizations#structural-sharing),
+//   and one that comes back the same changes nothing at all: no screen draws again (HT-120: every
+//   revisit asks again behind what it shows, and the answer is almost always the same).
 import { RESET_TOPIC } from '@highsea-tv/api-contract'
 import type { HighseaClient } from './client.ts'
 
@@ -201,7 +205,11 @@ export class QueryCache {
         if (e.run !== id) return
         e.at = Date.now()
         settle()
-        this.set(e, { status: 'success', data, error: undefined })
+        const before = e.state.status === 'success' ? e.state.data : undefined
+        const kept = before === undefined ? data : sameWhereEqual(before, data)
+        // the same answer again: what's shown stays as it is, and nothing draws again
+        if (kept === before) return
+        this.set(e, { status: 'success', data: kept, error: undefined })
       },
       (error: Error) => {
         if (e.run !== id) return
@@ -346,6 +354,35 @@ export class QueryCache {
     // asked again when shown
     for (const e of this.entries.values()) if (e.topics.size > 0) e.at = 0
   }
+}
+
+/**
+ * `next`, with every part deeply equal to `prev`'s taken from `prev`: `prev` itself when nothing
+ * changed. TanStack Query's `replaceEqualDeep`, for what JSON gives (plain objects and arrays).
+ */
+export function sameWhereEqual<T>(prev: unknown, next: T): T {
+  if (prev === next) return prev as T
+  const arrays = Array.isArray(prev) && Array.isArray(next)
+  if (!arrays && !(isPlain(prev) && isPlain(next))) return next
+  const a = prev as Record<string, unknown>
+  const b = next as Record<string, unknown>
+  const keys = Object.keys(b)
+  const out: Record<string, unknown> | unknown[] = arrays ? [] : {}
+  let same = arrays
+    ? (prev as unknown[]).length === keys.length
+    : Object.keys(a).length === keys.length
+  for (const k of keys) {
+    const v = sameWhereEqual(a[k], b[k])
+    ;(out as Record<string, unknown>)[k] = v
+    if (v !== a[k] || (v === undefined && !(k in a))) same = false
+  }
+  return (same ? prev : out) as T
+}
+
+const isPlain = (v: unknown): v is Record<string, unknown> => {
+  if (typeof v !== 'object' || v === null) return false
+  const proto = Object.getPrototypeOf(v)
+  return proto === Object.prototype || proto === null
 }
 
 const caches = new WeakMap<HighseaClient, QueryCache>()
