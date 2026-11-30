@@ -170,6 +170,7 @@ export { defaultTrackNaming, TRACK_NAMING_KEY } from './manage.ts'
 export { MUSIC_METADATA_JOB, type MusicMetadataResult } from './metadata.ts'
 export {
   type AudioProfile,
+  countsAsPlay,
   createMusicPlayback,
   DIRECT_CONTAINERS,
   decideMusic,

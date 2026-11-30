@@ -118,6 +118,7 @@ export const media = defineMessages({
   'add.added': '{path} added',
   'add.addedScanning': 'Movies already in it are added as they’re found.',
   'add.addedScanningShows': 'Shows already in it are added as they’re found.',
+  'add.addedScanningMusic': 'Albums already in it are added as they’re found.',
   'add.addedReadOnly':
     'Movies already in it are added as they’re found. highsea only reads the folder.',
   'add.missing': 'Enter the folder’s path.',

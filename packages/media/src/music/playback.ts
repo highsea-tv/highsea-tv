@@ -59,6 +59,15 @@ const STOPPED_LINGER_MS = 10_000
 /** The history's 30 days, as films' (now-playing.ts). */
 const KEEP_MS = 30 * 24 * 60 * MINUTE
 
+/**
+ * Whether a play counts, Last.fm's rule for a scrobble (https://www.last.fm/api/scrobbling): the
+ * track is longer than 30 seconds, and it was heard for half its length or four minutes, whichever
+ * comes first. Counted plays are the songs' play counts, Songs' Most played.
+ */
+export function countsAsPlay(duration: number, played: number): boolean {
+  return duration > 30 && played >= Math.min(duration / 2, 240)
+}
+
 /** Containers an audio element loads, by extension, with their media types (MDN). */
 export const DIRECT_CONTAINERS: Record<string, string> = {
   '.flac': 'audio/flac',
@@ -412,7 +421,7 @@ export function createMusicPlayback(
           method: p.decision.method,
           away: p.away,
           played,
-          finished: played >= Math.min(p.duration / 2, 240),
+          finished: countsAsPlay(p.duration, played),
           startedAt: p.startedAt,
           endedAt: clock.now(),
         })
@@ -573,11 +582,15 @@ export function createMusicPlayback(
       }))
   }
 
-  /** Removes plays older than 30 days, as films' history is pruned. */
+  /**
+   * Removes plays older than 30 days that didn't count, as films' history is pruned. Those that
+   * counted stay: they're the songs' play counts, Most played's order, which a month mustn't reset
+   * (a scrobble is kept for good on Last.fm too). The history still reads only 30 days.
+   */
   function prune(): number {
     return db
       .delete(musicPlays)
-      .where(lt(musicPlays.endedAt, clock.now() - KEEP_MS))
+      .where(and(lt(musicPlays.endedAt, clock.now() - KEEP_MS), eq(musicPlays.finished, false)))
       .returning({ id: musicPlays.id })
       .all().length
   }
