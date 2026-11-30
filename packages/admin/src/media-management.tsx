@@ -954,6 +954,8 @@ function Folder({
 function AddFolder({ kind, onAdded }: { kind: LibraryKind; onAdded: () => void }) {
   const t = useT(messages)
   const tp = useT(pickerMessages)
+  // a server that serves music reads a new Music folder at once (HT-121)
+  const music = useServes('music')
   const [path, setPath] = useState('')
   const [readOnly, setReadOnly] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -988,7 +990,9 @@ function AddFolder({ kind, onAdded }: { kind: LibraryKind; onAdded: () => void }
     toast.success(t('add.added', { path: p }), {
       description:
         kind === 'music'
-          ? t('folders.later.music')
+          ? music
+            ? t('add.addedScanningMusic')
+            : t('folders.later.music')
           : kind === 'shows'
             ? t('add.addedScanningShows')
             : added.readOnly
