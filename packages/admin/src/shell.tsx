@@ -11,7 +11,7 @@
 
 import { bytes } from '@highsea-tv/core/format'
 import { useT } from '@highsea-tv/i18n/react'
-import { useAction, useQuery } from '@highsea-tv/sdk/react'
+import { useAction, useQuery, useQueryCache } from '@highsea-tv/sdk/react'
 import { admin } from '@highsea-tv/tokens'
 import {
   alpha,
@@ -44,8 +44,8 @@ import {
   type ComponentRef,
   createContext,
   Fragment,
-  type MouseEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
   useContext,
   useDeferredValue,
@@ -54,8 +54,16 @@ import {
   useRef,
   useState,
 } from 'react'
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
+import {
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 import { AccountSheet } from './account.tsx'
+import { useLinksAhead } from './ahead.ts'
 import { AnnouncementBanners } from './announcement-banners.tsx'
 import { HeroArt } from './hero-art.ts'
 import { moviePath } from './media-links.ts'
@@ -90,9 +98,14 @@ export function useShell(): Shell {
 export function useSignOut() {
   const t = useT(messages)
   const signOut = useAction((c) => c.auth.signOut())
+  const cache = useQueryCache()
   return () =>
     signOut.run().then(
-      () => window.location.assign('/login'),
+      () => {
+        // nothing of this person's stays, even before the fresh load lands
+        cache?.clear()
+        window.location.assign('/login')
+      },
       () => toast.error(t('signOut.failed')),
     )
 }
@@ -268,7 +281,9 @@ function Navigation({ inSheet, onNavigate }: { inSheet?: boolean; onNavigate?: (
   const movies = useQuery('movies-count', (c) => c.movies.list({ query: { limit: 1 } }), [
     'movies.updated',
   ])
-  const playing = useQuery('sessions', (c) => c.sessions.list(), ['sessions.updated'])
+  const playing = useQuery('sessions', (c) => c.sessions.list(), ['sessions.updated'], {
+    live: true,
+  })
   const counts: Partial<Record<Page['id'], number>> = {
     movies: movies.data?.total || undefined,
     'now-playing': playing.data?.sessions.filter((s) => !s.stopped).length || undefined,
@@ -527,19 +542,93 @@ function AdminStatusBar() {
 
 // ---------------------------------------------------------------- the shell
 
+/** How long a page gone back to may take to grow tall enough for its place, in frames. */
+const PLACE_FRAMES = 60
+
 /**
- * Same-origin links go through Next's router, so the shell and its data stay put between pages.
- * The design system's links are plain anchors; one handler here covers them all.
+ * Each page's scroll place in this tab, by its address, so a page gone back to (the browser's Back
+ * or Forward, a `popstate`: https://html.spec.whatwg.org/multipage/nav-history-apis.html#event-popstate)
+ * opens where it was left, and one gone to by a link opens at the top. The shell scrolls its own
+ * view rather than the document, so the browser's own restoration doesn't reach it
+ * (https://developer.mozilla.org/en-US/docs/Web/API/History/scrollRestoration). With the page's
+ * answers in the cache (HT-119) it draws at once; the place is set again each frame until the page
+ * is tall enough to hold it, for at most a second.
  */
+function usePagePlaces(scroller: RefObject<ComponentRef<typeof ScrollView> | null>) {
+  const places = useRef(new Map<string, number>())
+  const here = useRef<string | null>(null)
+  const popped = useRef(false)
+  const settling = useRef(0)
+  useEffect(() => {
+    const onPop = () => {
+      popped.current = true
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+  return useMemo(() => {
+    const address = () => window.location.pathname + window.location.search
+    const node = () =>
+      (
+        scroller.current as unknown as { getScrollableNode?: () => HTMLElement } | null
+      )?.getScrollableNode?.() ?? null
+    return {
+      onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const at = address()
+        if (here.current === null || settling.current !== 0) return
+        if (at !== here.current) {
+          // the next page's address before it arrives: the old page's clamped scroll isn't its place
+          if (at.split('?')[0] !== here.current.split('?')[0]) return
+          // a page's own change of search (its filters, written with replaceState) is the same page
+          here.current = at
+        }
+        places.current.set(at, e.nativeEvent.contentOffset.y)
+      },
+      arrive: () => {
+        const to = address()
+        here.current = to
+        const back = popped.current
+        popped.current = false
+        cancelAnimationFrame(settling.current)
+        settling.current = 0
+        const y = back ? (places.current.get(to) ?? 0) : 0
+        scroller.current?.scrollTo({ y, animated: false })
+        if (y === 0) return
+        let frames = 0
+        const settle = () => {
+          const n = node()
+          if (!n || here.current !== to) return
+          if (Math.abs(n.scrollTop - y) < 1 || ++frames > PLACE_FRAMES) {
+            settling.current = 0
+            return
+          }
+          n.scrollTop = y
+          settling.current = requestAnimationFrame(settle)
+        }
+        settling.current = requestAnimationFrame(settle)
+      },
+    }
+  }, [scroller])
+}
+
 /** The web client (apps/client's web export), where everyone watches; Users are sent there (ADR 0032). */
 const WEB_APP = '/web/'
 
 // react-native-web draws the browser's focus ring on a focusable View; main is focused only by the skip link
 const NO_OUTLINE = { outlineStyle: 'none' } as object
 
-function useClientLinks() {
+/**
+ * Same-origin links go through Next's router, so the shell and its data stay put between pages.
+ * The design system's links are plain anchors; one listener on the document covers them all. It
+ * listens in the capture phase (https://dom.spec.whatwg.org/#dom-eventtarget-addeventlistener):
+ * a link drawn by Press is react-native-web's Pressable, whose click handler stops the event's
+ * propagation whenever it isn't disabled (0.21.4's PressResponder, `onClick`), so a handler on the
+ * way back up never heard it and the browser loaded each page afresh, with every answer the admin
+ * had (HT-119). A View can't take `onClickCapture`: react-native-web forwards `onClick` only.
+ */
+export function useClientLinks() {
   const router = useRouter()
-  return useCallback(
+  const onClick = useCallback(
     (e: MouseEvent) => {
       const a = (e.target as Element).closest('a')
       if (!a || e.defaultPrevented || e.button !== 0) return
@@ -560,6 +649,10 @@ function useClientLinks() {
     },
     [router],
   )
+  useEffect(() => {
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [onClick])
 }
 
 /** The shell, in the library's theme (its host's ThemeProvider: the admin's providers, or the prototype's frame). */
@@ -576,15 +669,18 @@ export function AdminShell({ role: initialRole, children }: { role: Role; childr
   const path = usePathname()
   const main = useRef<ComponentRef<typeof View>>(null)
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null)
+  const place = usePagePlaces(scroller)
   // the page's scroller is a scroll source, so a long table virtualizes in it (the library's
   // Virtual); it keeps the browser's own scrollbar
-  const page = useScrollSource(false, { ref: scroller })
+  const page = useScrollSource(false, { ref: scroller, onScroll: place.onScroll })
   const [skipFocused, setSkipFocused] = useState(false)
   const { colors } = useTheme()
   const regular = useRegularWindow()
   const togglePalette = useCallback(() => setPalette((o) => !o), [])
   useCommandPaletteShortcut(togglePalette)
-  const onClick = useClientLinks()
+  useClientLinks()
+  // a film's, show's, artist's or album's link hovered or focused fetches its page ahead (HT-119)
+  useLinksAhead()
   const t = useT(messages)
   const compact = useFormFactor().widthClass === 'compact'
 
@@ -599,11 +695,12 @@ export function AdminShell({ role: initialRole, children }: { role: Role; childr
     if (live === 'user') window.location.reload()
   }, [live])
 
-  // leaving the dashboard ends customize mode, and each page starts at the top
+  // leaving the dashboard ends customize mode, and each page starts at the top, or, gone back to,
+  // where it was left (HT-119)
   useEffect(() => {
     if (path !== '/') setCustomizing(false)
-    scroller.current?.scrollTo({ y: 0, animated: false })
-  }, [path])
+    place.arrive()
+  }, [path, place])
 
   const shell = useMemo<Shell>(
     () => ({
@@ -620,14 +717,12 @@ export function AdminShell({ role: initialRole, children }: { role: Role; childr
 
   return (
     <ShellContext.Provider value={shell}>
-      {/* react-native-web forwards onClick to the element: it delegates link clicks, not a control */}
       <View
         style={{
           flexDirection: 'row',
           height: '100vh' as unknown as number,
           backgroundColor: colors.bg,
         }}
-        {...({ onClick } as object)}
       >
         {/* above the screen until focused: in the row, even hidden, it pushed the sidebar along */}
         <View

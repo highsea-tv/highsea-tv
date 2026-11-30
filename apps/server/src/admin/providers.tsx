@@ -45,7 +45,10 @@ export function Providers({ children }: { children: ReactNode }) {
     [router, pathname, searchParams],
   )
   return (
-    <ClientProvider client={client}>
+    // one cache of answers for every page (@highsea-tv/sdk's cache.ts, HT-119): a page seen before
+    // draws at once and is asked again behind it, and a save marks what no page shows stale.
+    // Signing in or out loads the page afresh, so another person never sees this one's answers.
+    <ClientProvider client={client} cache writesStale>
       <NavigationProvider value={navigation}>
         {/* the library's native drawing, in highsea's default theme (the admin has no other) at
             the device's and window's form factor */}

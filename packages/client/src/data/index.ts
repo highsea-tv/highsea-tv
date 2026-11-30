@@ -23,7 +23,9 @@ import type { HighseaClient } from '@highsea-tv/sdk'
 import {
   type Query,
   type QueryCache,
+  type QueryDef,
   useAction,
+  useAhead,
   useClient,
   useQuery,
   useQueryCache,
@@ -152,15 +154,8 @@ export async function readLibrary(c: HighseaClient): Promise<ClientItem[]> {
   return items
 }
 
-/**
- * A query as a hook reads it and a prefetch asks for it ahead (HT-116): its key, its fetch and the
- * topics that make it stale, in one place so both ask the same.
- */
-export type QueryDef<T> = {
-  key: string
-  fetch: (c: HighseaClient) => Promise<T>
-  topics: string[]
-}
+/** A query as a hook reads it and a prefetch asks for it ahead: the SDK's, shared with the admin. */
+export type { QueryDef } from '@highsea-tv/sdk/react'
 
 const LIBRARY_KEY = 'client:library'
 
@@ -345,22 +340,18 @@ export const forgetProfile = (cache: QueryCache) => cache.clear((key) => ACROSS_
  * does nothing.
  */
 export function usePrefetch() {
-  const cache = useQueryCache()
-  return useMemo(() => {
-    const ahead = <T>(q: QueryDef<T>) => cache?.prefetch(q.key, q.fetch, q.topics)
-    return {
+  const ahead = useAhead()
+  return useMemo(
+    () => ({
+      ...ahead,
       title: (id: number, type: TitleType = 'movie') => {
-        ahead(itemQuery(id, type))
-        if (type === 'movie') ahead(picksQuery(id, type))
+        ahead.query(itemQuery(id, type))
+        if (type === 'movie') ahead.query(picksQuery(id, type))
       },
-      show: (id: number) => ahead(showQuery(id)),
-      query: ahead,
-      /** A query the screen on view reads next: fetched now, not queued (QueryCache.warm). */
-      now: <T>(q: QueryDef<T>) => cache?.warm(q.key, q.fetch, q.topics),
-      /** Whether the cache has any answer for a query yet, fresh or not. */
-      has: <T>(q: QueryDef<T>) => cache?.data(q.key) !== undefined,
-    }
-  }, [cache])
+      show: (id: number) => ahead.query(showQuery(id)),
+    }),
+    [ahead],
+  )
 }
 
 /**

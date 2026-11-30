@@ -73,6 +73,8 @@ const historyIcon: Record<HistoryEvent['type'], IconName> = {
 }
 
 const QUEUE_LIVE = ['queue.updated', 'torrents.updated']
+/** The queue is shown only while current (HT-119): never an old answer as now. */
+const LIVE = { live: true }
 const HISTORY_LIVE = ['history.updated', 'movies.updated']
 
 const loadQueue = (c: HighseaClient) => c.queue.list()
@@ -94,7 +96,7 @@ async function loadHistory(c: HighseaClient, pages: number) {
 export function Activity({ tab = 'queue' }: { tab?: Tab }) {
   const t = useT(messages)
   const setTab = useTabAddress<Tab>('/activity', 'queue')
-  const queue = useQuery('queue', loadQueue, QUEUE_LIVE)
+  const queue = useQuery('queue', loadQueue, QUEUE_LIVE, LIVE)
   const blocklist = useQuery('blocklist', loadBlocklist, ['history.updated'])
   const options = [
     { value: 'queue' as const, label: t('tab.queue'), count: queue.data?.length || undefined },
@@ -134,7 +136,7 @@ export function Activity({ tab = 'queue' }: { tab?: Tab }) {
 function Queue() {
   const t = useT(messages)
   const locale = useLocale()
-  const queue = useQuery('queue', loadQueue, QUEUE_LIVE)
+  const queue = useQuery('queue', loadQueue, QUEUE_LIVE, LIVE)
   const [filter, setFilter] = useState<Filter>('all')
   const [removing, setRemoving] = useState<QueueItem | null>(null)
   const pause = useAction((c, id: string) => c.queue.pause({ params: { id } }))

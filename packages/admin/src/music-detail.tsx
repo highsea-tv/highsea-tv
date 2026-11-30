@@ -12,7 +12,7 @@
 import type { LibraryAlbumDetail, LibraryArtistDetail, LibraryDisc } from '@highsea-tv/api-contract'
 import { bytes } from '@highsea-tv/core/format'
 import { useT } from '@highsea-tv/i18n/react'
-import { useAction, useQuery } from '@highsea-tv/sdk/react'
+import { useAction, useQueryDef } from '@highsea-tv/sdk/react'
 import { admin } from '@highsea-tv/tokens'
 import {
   Badge,
@@ -39,6 +39,7 @@ import {
 } from '@highsea-tv/ui/native'
 import { type ComponentRef, type ReactNode, useRef, useState } from 'react'
 import { Linking, View } from 'react-native'
+import { albumQuery, artistQuery } from './ahead.ts'
 import { ItemWorkMark, useItemWork } from './item-work.tsx'
 import { LibraryPosters } from './library-grid.tsx'
 import { SummaryCard, SummarySkeleton, useLongDate } from './media-sections.tsx'
@@ -53,7 +54,6 @@ import {
   formatDetail,
   formatsLine,
   kilohertz,
-  MUSIC_TOPICS,
   musicBrainzUrl,
   musicPath,
   sourceBadge,
@@ -190,11 +190,7 @@ export function ArtistDetail({ id }: { id: string }) {
 
 function Artist({ id }: { id: string }) {
   const t = useT(messages)
-  const artist = useQuery(
-    `music:artist:${id}`,
-    (c) => c.musicLibrary.artist({ params: { id } }),
-    MUSIC_TOPICS,
-  )
+  const artist = useQueryDef(artistQuery(id))
   const refresh = useRefresh('artist', id)
   const a = artist.data
   const actions = a ? (
@@ -319,11 +315,7 @@ export function AlbumDetail({ id, tab = 'tracks' }: { id: string; tab?: AlbumTab
 
 function Album({ id, tab }: { id: string; tab: AlbumTab }) {
   const t = useT(messages)
-  const album = useQuery(
-    `music:album:${id}`,
-    (c) => c.musicLibrary.album({ params: { id } }),
-    MUSIC_TOPICS,
-  )
+  const album = useQueryDef(albumQuery(id))
   const setTab = useTabAddress<AlbumTab>(albumPath(id), 'tracks')
   const refresh = useRefresh('album', id)
   const a = album.data

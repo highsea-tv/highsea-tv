@@ -109,8 +109,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # one universal app for Apple silicon and Intel Macs
-          - runner: macos-15
+          # One universal app for Apple silicon and Intel Macs. On macos-26 since 2026-11-30
+          # (HT-124, ADR 0062's section of that day), a trial to be judged on the job's wait for a
+          # runner: since about 2026-11-02 GitHub's standard arm64 macOS pool has been short of
+          # machines ("Due to capacity constraints, jobs targeting macOS arm64 runners may
+          # experience longer queue times"), and jobs queue 15 to 23 minutes and are then cancelled
+          # ("The job was not acquired by Runner of type hosted even after multiple attempts";
+          # https://github.com/orgs/community/discussions/211885). On 2026-11-30 every macos-26 job
+          # here (native.yml's ios and tvos) got a runner within 12 minutes, while macos-15 got
+          # none after 17:27 UTC. Both are standard arm64 labels
+          # (https://docs.github.com/en/actions/reference/runners/github-hosted-runners). Nothing
+          # below depends on the image: Xcode is the image's default (26.6 here, 16.4 on macos-15,
+          # actions/runner-images' macos-26-arm64 readme), the cache is keyed on the target, and
+          # tauri.conf.json's minimumSystemVersion (11.0) sets the deployment target either way.
+          # release.yml's Mac build stays on macos-15 until this trial shows whether it helps.
+          - runner: macos-26
             target: universal-apple-darwin
           - runner: windows-2025
             target: x86_64-pc-windows-msvc
