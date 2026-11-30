@@ -72,7 +72,7 @@ type Tab = NowPlayingTab
 const methodLabel = (m: DeliveryMethod) => `method.${m}` as const
 
 export const useNowPlaying = () =>
-  useQuery('sessions', (c) => c.sessions.list(), [SESSIONS_TOPICS.updated])
+  useQuery('sessions', (c) => c.sessions.list(), [SESSIONS_TOPICS.updated], { live: true })
 
 const sp = tokens.space
 const ui = tokens.adminText.ui

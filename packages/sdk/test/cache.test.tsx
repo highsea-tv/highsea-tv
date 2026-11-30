@@ -11,7 +11,7 @@ const { describe, expect, test } = await import('bun:test')
 const { act, render } = await import('@testing-library/react')
 const { createClient } = await import('../src/index.ts')
 const { cacheFor, QueryCache, sameWhereEqual } = await import('../src/cache.ts')
-const { ClientProvider, useQuery, useQueryCache } = await import('../src/react.tsx')
+const { ClientProvider, useAction, useQuery, useQueryCache } = await import('../src/react.tsx')
 
 /** A server whose public info names `name`, counting requests, with an event stream to push on. */
 function server() {
@@ -255,6 +255,92 @@ describe('the shared cache', () => {
     expect(cacheFor(a.client).data('info')).toBeDefined()
     expect(cacheFor(b.client)).not.toBe(cacheFor(a.client))
     expect(cacheFor(b.client).data('info')).toBeUndefined()
+  })
+
+  test('a live answer is drawn only while current: after its event, or past its interval, it loads again', async () => {
+    const { s, client } = server()
+    const seen: string[] = []
+    function Live({ every }: { every?: number }) {
+      const q = useQuery('live', (c) => c.system.publicInfo(), ['queue.updated'], {
+        live: true,
+        interval: every,
+      })
+      seen.push(q.status === 'success' ? q.data.name : q.status)
+      return null
+    }
+    // something else on view keeps the stream open, as the admin's shell does
+    function Keep() {
+      useQuery('keep', (c) => c.system.publicInfo(), ['users.updated'])
+      return null
+    }
+    const keep = render(
+      <ClientProvider client={client} cache>
+        <Keep />
+      </ClientProvider>,
+    )
+    const open = async (every?: number) => {
+      seen.length = 0
+      const v = render(
+        <ClientProvider client={client} cache>
+          <Live every={every} />
+        </ClientProvider>,
+      )
+      await act(() => Bun.sleep(10))
+      v.unmount()
+      // what was drawn, each state once
+      return seen.filter((x, i) => x !== seen[i - 1])
+    }
+    expect(await open()).toEqual(['loading', 'Harbor'])
+    // nothing named it since: current, drawn at once
+    expect(await open()).toEqual(['Harbor'])
+    // an event named it while it was away: not drawn as now, loaded again
+    s.name = 'Harbor at home'
+    await act(async () => {
+      s.push?.('queue.updated')
+      await Bun.sleep(10)
+    })
+    expect(await open()).toEqual(['loading', 'Harbor at home'])
+    // polled: current only until its interval has passed
+    expect(await open(1000)).toEqual(['Harbor at home'])
+    await Bun.sleep(30)
+    s.name = 'Harbor again'
+    expect(await open(20)).toEqual(['loading', 'Harbor again'])
+    keep.unmount()
+  })
+
+  test('with writesStale, a change marks the answers no screen shows stale, and only those', async () => {
+    const { s, client } = server()
+    let save = () => Promise.resolve() as Promise<unknown>
+    function Name({ k }: { k: string }) {
+      const q = useQuery(k, (c) => c.system.publicInfo(), ['server.updated'])
+      save = useAction((c) => c.system.publicInfo()).run
+      return <p>{q.status === 'success' ? q.data.name : '…'}</p>
+    }
+    const tree = (k: string) => (
+      <ClientProvider client={client} cache writesStale>
+        <Name k={k} />
+      </ClientProvider>
+    )
+    const hidden = render(tree('hidden'))
+    await act(() => Bun.sleep(10))
+    hidden.unmount()
+    const view = render(tree('shown'))
+    await act(() => Bun.sleep(10))
+    const before = s.calls
+    s.name = 'Harbor at home'
+    await act(async () => {
+      await save()
+      await Bun.sleep(10)
+    })
+    // the save's own request, and nothing for the page on view (its event or refresh does that)
+    expect(s.calls).toBe(before + 1)
+    view.unmount()
+    // the hidden one, back: drawn at once, asked again behind it
+    const back = render(tree('hidden'))
+    expect(back.container.textContent).toBe('Harbor')
+    await act(() => Bun.sleep(10))
+    expect(back.container.textContent).toBe('Harbor at home')
+    back.unmount()
   })
 
   test('prefetches run two at a time, the newest first, and drop the oldest past four', async () => {

@@ -55,6 +55,7 @@ import {
 } from '@highsea-tv/ui/native'
 import { type ReactNode, type Ref, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { View } from 'react-native'
+import { useAddressParam } from './address.ts'
 import { useLibraryWork, WithItemWork } from './item-work.tsx'
 import { LibraryPosters, STUCK, useLetters, WithLetters } from './library-grid.tsx'
 import { Loadable, PosterSkeletons } from './loadable.tsx'
@@ -238,9 +239,10 @@ function Artists({ view, noFolders }: { view: 'grid' | 'table'; noFolders: boole
   const artists = useQuery('music:artists', (c) => c.musicLibrary.artists(), MUSIC_TOPICS)
   // HT-106: a mark on each artist and album the server is working on
   const workOf = useLibraryWork('artist')
-  const [filter, setFilter] = useState<ArtistFilter>('all')
-  const [sort, setSort] = useState<ArtistSort>('name')
-  const [text, setText] = useState('')
+  // in the address, so Back keeps them (HT-119), as Movies does
+  const [filter, setFilter] = useAddressParam<ArtistFilter>('filter', 'all', ARTIST_FILTERS)
+  const [sort, setSort] = useAddressParam<ArtistSort>('sort', 'name', ARTIST_SORTS)
+  const [text, setText] = useAddressParam<string>('q', '')
   const all = artists.data ?? NO_ARTISTS
   const counts = Object.fromEntries(
     ARTIST_FILTERS.map((k) => [k, all.filter((a) => k === 'all' || a.source === k).length]),
@@ -395,9 +397,9 @@ function Albums({ view, noFolders }: { view: 'grid' | 'table'; noFolders: boolea
   const t = useT(messages)
   const albums = useQuery('music:albums', (c) => c.musicLibrary.albums(), MUSIC_TOPICS)
   const workOf = useLibraryWork('album')
-  const [filter, setFilter] = useState<AlbumFilter>('all')
-  const [sort, setSort] = useState<AlbumSort>('title')
-  const [text, setText] = useState('')
+  const [filter, setFilter] = useAddressParam<AlbumFilter>('filter', 'all', ALBUM_FILTERS)
+  const [sort, setSort] = useAddressParam<AlbumSort>('sort', 'title', ALBUM_SORTS)
+  const [text, setText] = useAddressParam<string>('q', '')
   const all = albums.data ?? NO_ALBUMS
   const counts = Object.fromEntries(
     ALBUM_FILTERS.map((k) => [k, all.filter(albumMatches[k]).length]),

@@ -35,6 +35,9 @@ const CAPTION = tokens.space['10']
 /** The width the grid is counted at before it's laid out: near enough for the first frame. */
 const FIRST_WIDTH = 1000
 
+/** The width a library's grid last measured, in this tab. */
+let lastWidth: number | null = null
+
 /** A library's posters in rows, drawing only those near the screen. */
 export function LibraryPosters<T>({
   items,
@@ -55,7 +58,9 @@ export function LibraryPosters<T>({
   onEnd?: () => void
   ref?: Ref<VirtualGridHandle>
 }) {
-  const [width, setWidth] = useState<number | null>(null)
+  // a grid gone back to starts at the width last measured, so its rows and its scroll place are
+  // right on its first frame (HT-119)
+  const [width, setWidth] = useState<number | null>(lastWidth)
   const span = width ?? FIRST_WIDTH
   const columns = Math.max(
     1,
@@ -63,7 +68,12 @@ export function LibraryPosters<T>({
   )
   const cell = (span - (columns - 1) * POSTER_GAP.column) / columns
   return (
-    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+    <View
+      onLayout={(e) => {
+        lastWidth = e.nativeEvent.layout.width
+        setWidth(lastWidth)
+      }}
+    >
       <VirtualGrid
         ref={ref}
         items={items}
