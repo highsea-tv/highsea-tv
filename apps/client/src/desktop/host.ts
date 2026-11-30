@@ -41,7 +41,7 @@ export type DesktopHost = {
   updates: {
     get(): AppUpdate
     subscribe(listener: () => void): () => void
-    /** Installs the waiting update and opens the app again where it was. */
+    /** Opens the app again on the update waiting, where it was (on Windows, its installer runs first). */
     restart(): Promise<void>
   }
   keptIn: {

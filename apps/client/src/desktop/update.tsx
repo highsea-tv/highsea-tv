@@ -29,7 +29,7 @@ export function useAppUpdate(): AppUpdate | null {
   )
 }
 
-/** Restart to update: installs and opens the app again where it was, saying so if it can't. */
+/** Restart to update: opens the app again on the update, where it was, saying so if it can't. */
 export function useRestartToUpdate(): (() => void) | null {
   const host = useDesktopHost()
   const update = useAppUpdate()

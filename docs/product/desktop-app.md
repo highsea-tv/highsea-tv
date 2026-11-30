@@ -20,11 +20,15 @@ The desktop app is the web client in a window of its own, with what only an app 
 
 ## Updates
 
-The app checks for a new version by itself, at start and every 6 hours, and downloads it in the background. It never interrupts: an update is used the next time the app starts.
+The app checks for a new version by itself, at start and every 6 hours, downloads it in the background and installs it without a click. It never interrupts: the new version is used the next time the app starts. All of it happens in the app itself, not its page, so an update lands even when the page can't load (HT-122).
 
+- **macOS** replaces the app on disk once the download is done; the next start opens the new version. If the app's folder needs an administrator's password, it waits for **Restart to update** instead, so the question comes only when the person asks for it.
+- **Windows** installs when the app quits, with a small progress window and no question (its installer needs the app closed).
+- **Linux:** the AppImage is replaced as on macOS. A `.deb` or `.rpm` is updated by the system's package manager.
 - **Ready:** a dot on the profile button (its label adds "An update is ready."), and at the end of its menu **Restart to update** with "highsea {new} is ready. You have {current}."
 - **Settings › About** in the app: This app reads "highsea {version} for Mac" (or Windows, or Linux), then either "Up to date. highsea checks for a new version by itself, last {time ago}." or a box with "highsea {new} is ready. It's used the next time the app starts." and **Restart to update**.
-- **Restart to update** quits, installs and opens the app again where it was.
+- **Restart to update** opens the app again on the new version, where it was (on Windows, after its installer has run).
+- A failed check, download or install is noted in the app's `updates.log` and tried again at the next check.
 
 ## Local network on a Mac
 
