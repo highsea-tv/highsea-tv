@@ -79,8 +79,6 @@ jest.mock('@tauri-apps/api/app', () => ({ getVersion: async () => '0.0.0' }))
 jest.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }))
 jest.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({}) }))
 jest.mock('@tauri-apps/plugin-opener', () => ({ openUrl: async () => {} }))
-jest.mock('@tauri-apps/plugin-process', () => ({ relaunch: async () => {} }))
-jest.mock('@tauri-apps/plugin-updater', () => ({ check: async () => null }))
 jest.mock('expo-router', () => ({ router: { navigate: () => {} } }))
 
 const { DesktopServers } =

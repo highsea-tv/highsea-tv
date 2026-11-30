@@ -7,6 +7,7 @@ mod keychain;
 mod oidc;
 mod proxy;
 mod servers;
+mod updates;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -227,6 +228,22 @@ async fn exchange(app: &AppHandle, code: String) -> OidcDone {
     }
 }
 
+/// The app's update as it stands (updates.rs): the page draws it, and hears `highsea://update`.
+#[tauri::command]
+fn update_state(updates: State<'_, updates::AppUpdates>) -> updates::View {
+    updates.view()
+}
+
+/// Restart to update: the update is on disk already (macOS, the AppImage), so the app opens again;
+/// on Windows the installer runs and opens it again after.
+#[tauri::command]
+fn update_restart(app: AppHandle, updates: State<'_, updates::AppUpdates>) -> Result<(), String> {
+    match updates.restart()? {
+        updates::Restart::Nothing => Ok(()),
+        updates::Restart::Relaunch => app.restart(),
+    }
+}
+
 /// `highsea://` links: `oidc` finishes a browser sign-in; `connect?server=…` opens C1 with it.
 fn open_links(app: &AppHandle, urls: Vec<String>) {
     for url in urls {
@@ -257,7 +274,6 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_os::init())
-        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_asynchronous_uri_scheme_protocol("server", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
@@ -273,6 +289,8 @@ pub fn run() {
             app.manage(Servers::new(file, Arc::new(tokens)));
             app.manage(Streams::default());
             app.manage(Pending::default());
+            // the update needs no page: checked, downloaded and installed here (updates.rs)
+            updates::start(app.handle());
 
             use tauri_plugin_deep_link::DeepLinkExt;
             // Linux, and Windows in development, register the scheme when the app runs
@@ -303,7 +321,17 @@ pub fn run() {
             stream_close,
             discover,
             oidc_start,
+            update_state,
+            update_restart,
         ])
-        .run(tauri::generate_context!())
-        .expect("highsea's window");
+        .build(tauri::generate_context!())
+        .expect("highsea's window")
+        .run(|app, event| {
+            // Windows' update waiting is installed as the app quits (updates.rs)
+            if let tauri::RunEvent::Exit = event
+                && let Some(updates) = app.try_state::<updates::AppUpdates>()
+            {
+                updates.at_quit();
+            }
+        });
 }
