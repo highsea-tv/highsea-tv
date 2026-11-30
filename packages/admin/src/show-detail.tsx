@@ -8,7 +8,7 @@ import type {
 } from '@highsea-tv/api-contract'
 import { bytes } from '@highsea-tv/core/format'
 import { useLocale, useT } from '@highsea-tv/i18n/react'
-import { useAction, useQuery } from '@highsea-tv/sdk/react'
+import { useAction, useQuery, useQueryDef } from '@highsea-tv/sdk/react'
 // SPDX-License-Identifier: AGPL-3.0-only
 // A show's page (docs/product/shows.md#show-page), moved from the prototype with D3 of the one
 // client platform (one-client-platform-d.md, answer 5) and laid out as a movie's is: the summary
@@ -56,6 +56,7 @@ import {
 import { type ComponentRef, type ReactNode, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { useShowOptions } from './add-show-dialog.tsx'
+import { showQuery } from './ahead.ts'
 import { ArtworkDialog } from './artwork-dialog.tsx'
 import { artwork as artworkMessages } from './artwork-messages.ts'
 import { FormError } from './collections-rules.tsx'
@@ -81,7 +82,6 @@ import {
   showState,
   wanted,
 } from './show-data.ts'
-import { SHOWS_TOPICS } from './shows-library.tsx'
 import { shows as messages } from './shows-messages.ts'
 import { useTabAddress } from './tabs.ts'
 
@@ -103,7 +103,7 @@ export function ShowDetail({ id, tab = 'seasons' }: { id: string; tab?: ShowTab 
 function Page({ id, tab }: { id: string; tab: ShowTab }) {
   const t = useT(messages)
   const router = useRouter()
-  const show = useQuery(`admin-show:${id}`, (c) => c.series.get({ params: { id } }), SHOWS_TOPICS)
+  const show = useQueryDef(showQuery(id))
   const profiles = useQuery('quality-profiles', (c) => c.quality.profiles())
   const setTab = useTabAddress<ShowTab>(showPath(id), 'seasons')
   const [editing, setEditing] = useState(false)

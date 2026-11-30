@@ -52,7 +52,7 @@ import {
 import { bytes, duration, percent, rate } from '@highsea-tv/core/format'
 import { useLocale, useT } from '@highsea-tv/i18n/react'
 import type { ApiError } from '@highsea-tv/sdk'
-import { useAction, useQuery } from '@highsea-tv/sdk/react'
+import { useAction, useQuery, useQueryDef } from '@highsea-tv/sdk/react'
 import { admin, line } from '@highsea-tv/tokens'
 import {
   Badge,
@@ -92,6 +92,7 @@ import {
 import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { AddMovieDialog } from './add-dialog.tsx'
+import { movieQuery } from './ahead.ts'
 import { ArtworkDialog } from './artwork-dialog.tsx'
 import { artwork as artworkMessages } from './artwork-messages.ts'
 import { useDownloadSource } from './download-source.ts'
@@ -344,10 +345,7 @@ function LibraryMovie({
   const t = useT(messages)
   const ts = useT(shell)
   const router = useRouter()
-  const movie = useQuery(`movie:${id}`, (c) => c.movies.get({ params: { id } }), [
-    'movies.updated',
-    'item.updated',
-  ])
+  const movie = useQueryDef(movieQuery(id))
   const options = useLibraryOptions()
   // removed elsewhere: back to the metadata alone, until the metadata's `inLibrary` says so too
   const missing = movie.status === 'error' && (movie.error as ApiError).status === 404
@@ -724,7 +722,9 @@ function InTheQueue({ movie: m }: { movie: Movie }) {
   const theme = useTheme()
   const locale = useLocale()
   const source = useDownloadSource()
-  const queue = useQuery('queue', (c) => c.queue.list(), QUEUE_TOPICS)
+  const queue = useQuery('queue', (c) => c.queue.list(), QUEUE_TOPICS, {
+    live: true,
+  })
   const live = queue.data?.filter((q) => q.movieId === m.id) ?? []
   if (!live.length) return null
   return (

@@ -16,6 +16,10 @@
 //   shows anything the cache doesn't listen, so every answer events keep fresh goes stale.
 // - Prefetches run two at a time, the newest first, and a queue of more than four drops its oldest,
 //   so a remote's quick focus across a grid doesn't flood a slow connection.
+// - A live answer (HT-119: downloads' rates, who's watching, the queue, logs, work marks) is drawn
+//   from the cache only while it's current: polled, younger than its interval; kept by events, none
+//   has named it since it came and the stream has been open throughout. Otherwise the screen loads
+//   it again rather than show an old one as now.
 import { RESET_TOPIC } from '@highsea-tv/api-contract'
 import type { HighseaClient } from './client.ts'
 
@@ -38,6 +42,12 @@ type Entry = {
   shown: number
   forget: ReturnType<typeof setTimeout> | null
 }
+
+/**
+ * How a screen shows a query: `live` answers are drawn only while current (above); `every` is how
+ * often it's polled, the age past which a live answer isn't.
+ */
+export type ShowOptions = { live?: boolean; every?: number }
 
 export type QueryCacheOptions = {
   /** How long an answer counts as fresh, in milliseconds. */
@@ -141,7 +151,12 @@ export class QueryCache {
    * A screen shows `key`: fetch it when there's no answer, or quietly when its answer is stale.
    * Returns what to call when the screen stops showing it.
    */
-  show<T>(key: string, fetch: Fetcher<T>, topics: readonly string[]): () => void {
+  show<T>(
+    key: string,
+    fetch: Fetcher<T>,
+    topics: readonly string[],
+    { live = false, every }: ShowOptions = {},
+  ): () => void {
     const e = this.entry(key)
     e.fetch = fetch as Fetcher<unknown>
     for (const t of topics) e.topics.add(t)
@@ -151,7 +166,10 @@ export class QueryCache {
     e.forget = null
     // a query with no topics hears nothing (a page nobody's signed in to keeps no stream open)
     if (topics.length > 0) this.listen()
-    if (e.state.status !== 'success') {
+    if (live && e.state.status === 'success' && !this.current(e, every)) {
+      // an old answer isn't shown as now: the screen loads it again
+      void this.fetch(key, fetch, { silent: false })
+    } else if (e.state.status !== 'success') {
       if (!e.inflight || e.state.status === 'error') void this.fetch(key, fetch, { silent: false })
     } else if (this.stale(e)) {
       void this.fetch(key, fetch, { silent: true }).catch(() => {})
@@ -170,6 +188,28 @@ export class QueryCache {
    */
   private stale(e: Entry) {
     return e.topics.size === 0 || e.at === 0 || Date.now() - e.at >= this.staleMs
+  }
+
+  /**
+   * Whether a live answer is current: one polled `every` so often is, until that long has passed;
+   * one events keep is while no event has named it since it came and the cache has listened
+   * throughout (listening stopped, every such answer went stale: `deafen`).
+   */
+  private current(e: Entry, every?: number) {
+    if (e.state.status !== 'success' || e.at === 0) return false
+    if (every) return Date.now() - e.at < every
+    return e.topics.size > 0 && this.unlisten !== null
+  }
+
+  /** Whether a live answer for `key` may be drawn as now (`current` above). */
+  isCurrent(key: string, every?: number): boolean {
+    const e = this.entries.get(key)
+    return e ? this.current(e, every) : false
+  }
+
+  /** Whether a screen shows `key` now. */
+  shown(key: string): boolean {
+    return (this.entries.get(key)?.shown ?? 0) > 0
   }
 
   /**

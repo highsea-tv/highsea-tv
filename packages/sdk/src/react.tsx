@@ -5,8 +5,8 @@
 //
 // Under a `ClientProvider` with `cache`, every query shares the client's one cache (./cache.ts,
 // HT-116): a screen opened again draws at once from the answer the app has and fetches again
-// quietly behind it, and the same key asked by two screens is one request. Without it (the admin,
-// for now) each component keeps its own answer, as before.
+// quietly behind it, and the same key asked by two screens is one request. The client's apps and
+// the admin (HT-119) pass it; without it (the prototypes) each component keeps its own answer.
 import {
   createContext,
   type ReactNode,
@@ -25,24 +25,32 @@ export { QueryCache } from './cache.ts'
 
 const ClientContext = createContext<HighseaClient | null>(null)
 const CacheContext = createContext<QueryCache | null>(null)
+const WritesContext = createContext(false)
 
 /**
  * The client every hook below uses. With `cache`, its queries share the client's one cache; a new
- * client (another server, a sign-in or a sign-out) starts with an empty one.
+ * client (another server, a sign-in or a sign-out) starts with an empty one. With `writesStale`
+ * too, every change made through `useAction` marks the answers no screen shows stale, so a page
+ * opened after a save draws at once and asks again behind it, whether or not the server announces
+ * the change (the admin, HT-119, whose changes touch lists on other pages).
  */
 export function ClientProvider({
   client,
   cache = false,
+  writesStale = false,
   children,
 }: {
   client: HighseaClient
   cache?: boolean
+  writesStale?: boolean
   children: ReactNode
 }) {
   const shared = cache ? cacheFor(client) : null
   return (
     <ClientContext.Provider value={client}>
-      <CacheContext.Provider value={shared}>{children}</CacheContext.Provider>
+      <CacheContext.Provider value={shared}>
+        <WritesContext.Provider value={writesStale}>{children}</WritesContext.Provider>
+      </CacheContext.Provider>
     </ClientContext.Provider>
   )
 }
@@ -69,15 +77,26 @@ export type Query<T> = (
   | { status: 'success'; data: T; error: undefined }
 ) & { refetch: () => void; refresh: () => Promise<T> }
 
+const LOADING_STATE = { status: 'loading', data: undefined, error: undefined } as const
+
 export type QueryOptions = {
-  /** Refetch quietly this often, in milliseconds, for numbers no event announces (CPU, memory). */
+  /**
+   * Refetch quietly this often, in milliseconds, for numbers no event announces (CPU, memory). A
+   * polled answer is live: from the shared cache it's drawn only until it's this old.
+   */
   interval?: number
+  /**
+   * What must be current to be shown at all (downloads, the queue, who's watching, logs, work
+   * marks): from the shared cache it's drawn only while no event has named it since it came;
+   * otherwise the screen loads it again (cache.ts, HT-119).
+   */
+  live?: boolean
 }
 
 export function useQuery<T>(
   key: string,
   fetch: (client: HighseaClient) => Promise<T>,
-  live: string[] = [],
+  topics: string[] = [],
   options: QueryOptions = {},
 ): Query<T> {
   const client = useClient()
@@ -93,15 +112,34 @@ export function useQuery<T>(
   const call = useCallback((c: HighseaClient) => fetchRef.current(c), [])
   const subscribe = useCallback((l: () => void) => cache.subscribe(key, l), [cache, key])
   const read = () => cache.read<T>(key)
-  const state = useSyncExternalStore(subscribe, read, read)
-  const liveKey = live.join(',')
+  const stored = useSyncExternalStore(subscribe, read, read)
+  const topicsKey = topics.join(',')
+  const { interval, live: liveOption = false } = options
+  const live = liveOption || Boolean(interval)
+  // the key this component has shown: until its effect runs, a live answer that isn't current is
+  // drawn as loading, so a screen's first frame never paints an old one as now (the effect then
+  // fetches it again: cache.show)
+  const shownKey = useRef<string | null>(null)
+  const state =
+    live &&
+    shownKey.current !== key &&
+    stored.status === 'success' &&
+    !cache.isCurrent(key, interval)
+      ? LOADING_STATE
+      : stored
 
-  useEffect(
-    () => cache.show(key, call, liveKey ? liveKey.split(',') : []),
-    [cache, key, call, liveKey],
-  )
+  useEffect(() => {
+    const hide = cache.show(key, call, topicsKey ? topicsKey.split(',') : [], {
+      live,
+      every: interval,
+    })
+    shownKey.current = key
+    return () => {
+      shownKey.current = null
+      hide()
+    }
+  }, [cache, key, call, topicsKey, live, interval])
 
-  const { interval } = options
   useEffect(() => {
     if (!interval) return
     const timer = setInterval(
@@ -120,11 +158,46 @@ export function useQuery<T>(
   } as Query<T>
 }
 
+/**
+ * A query as a hook reads it and a prefetch asks for it ahead (HT-116, shared with the admin in
+ * HT-119): its key, its fetch and the topics that make it stale, in one place so both ask the same.
+ */
+export type QueryDef<T> = {
+  key: string
+  fetch: (c: HighseaClient) => Promise<T>
+  topics: string[]
+}
+
+/** `useQuery` for a `QueryDef`. */
+export const useQueryDef = <T,>(q: QueryDef<T>, options?: QueryOptions): Query<T> =>
+  useQuery(q.key, q.fetch, q.topics, options)
+
+/**
+ * Fetches ahead what a press, a hover or a focus is likely to open. Bounded by the cache (two at a
+ * time, the newest first); without a shared cache it does nothing.
+ */
+export function useAhead() {
+  const cache = useContext(CacheContext)
+  return useMemo(
+    () => ({
+      /** Queued behind other guesses (QueryCache.prefetch). */
+      query: <T,>(q: QueryDef<T>) => cache?.prefetch(q.key, q.fetch, q.topics),
+      /** A query the screen on view reads next: fetched now, not queued (QueryCache.warm). */
+      now: <T,>(q: QueryDef<T>) => cache?.warm(q.key, q.fetch, q.topics),
+      /** Whether the cache has any answer for a query yet, fresh or not. */
+      has: <T,>(q: QueryDef<T>) => cache?.data(q.key) !== undefined,
+    }),
+    [cache],
+  )
+}
+
 /** Wraps a change: `run(...)` returns its promise; `pending` and `error` follow the last call. */
 export function useAction<A extends unknown[], R>(
   action: (client: HighseaClient, ...args: A) => Promise<R>,
 ) {
   const client = useClient()
+  const cache = useContext(CacheContext)
+  const writesStale = useContext(WritesContext)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<Error | null>(null)
   const ref = useRef(action)
@@ -134,7 +207,10 @@ export function useAction<A extends unknown[], R>(
       setPending(true)
       setError(null)
       try {
-        return await ref.current(client, ...args)
+        const result = await ref.current(client, ...args)
+        // what the change touched on other pages is asked again when they're next shown
+        if (writesStale && cache) cache.invalidate((key) => !cache.shown(key))
+        return result
       } catch (e) {
         setError(e as Error)
         throw e
@@ -142,7 +218,7 @@ export function useAction<A extends unknown[], R>(
         setPending(false)
       }
     },
-    [client],
+    [client, cache, writesStale],
   )
   return { run, pending, error, reset: () => setError(null) }
 }

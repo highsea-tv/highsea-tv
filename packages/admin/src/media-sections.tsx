@@ -18,7 +18,7 @@ import { DEPARTMENTS } from '@highsea-tv/api-contract'
 import { duration } from '@highsea-tv/core/format'
 import { useLocale, useT } from '@highsea-tv/i18n/react'
 import type { ApiError } from '@highsea-tv/sdk'
-import { type Query, useQuery } from '@highsea-tv/sdk/react'
+import { type Query, useQuery, useQueryDef } from '@highsea-tv/sdk/react'
 import { admin, line } from '@highsea-tv/tokens'
 import {
   Badge,
@@ -45,6 +45,7 @@ import {
 } from '@highsea-tv/ui/native'
 import { Fragment, type ReactNode, useState } from 'react'
 import { useWindowDimensions, View, type ViewStyle } from 'react-native'
+import { movieMetadataQuery } from './ahead.ts'
 import { useHeroArt } from './hero-art.ts'
 import { Loadable } from './loadable.tsx'
 import { collectionPath, moviePath, personPath } from './media-links.ts'
@@ -67,11 +68,7 @@ export type MetadataQuery = Query<MovieMetadata>
  * A movie's metadata by TMDB id, in any state. Refetched when the library changes, so
  * `inLibrary` follows, and after a refresh.
  */
-export const useMovieMetadata = (id: number) =>
-  useQuery(`metadata:${id}`, (c) => c.metadata.movie({ params: { id } }), [
-    'movies.updated',
-    'metadata.updated',
-  ])
+export const useMovieMetadata = (id: number) => useQueryDef(movieMetadataQuery(id))
 
 // ---------------------------------------------------------------- formatting
 

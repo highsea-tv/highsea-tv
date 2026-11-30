@@ -79,7 +79,7 @@ function useWords() {
  * item's jobs by its id, or none.
  */
 export function useLibraryWork(kind: WorkKind) {
-  const work = useQuery('item-work', (c) => c.system.work(), TOPICS)
+  const work = useQuery('item-work', (c) => c.system.work(), TOPICS, { live: true })
   return useMemo(() => {
     const byId = new Map<string, ItemJob[]>()
     for (const w of work.data ?? []) if (w.kind === kind) byId.set(w.id, w.jobs)
@@ -98,6 +98,7 @@ export function useItemWork(kind: WorkKind, id: string | number, title: string |
     `item-work:${kind}:${key}`,
     (c) => c.system.itemWork({ params: { kind, id: key } }),
     TOPICS,
+    { live: true },
   )
   const seen = useRef(new Set<string>())
   const titleRef = useRef(title)
