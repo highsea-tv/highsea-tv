@@ -2,13 +2,15 @@
 // Music over HTTP (HT-101): the admin's routes, the apps' with a song's play by ranges on
 // `/stream/music/{token}`, Now playing and its history naming the song, a cover with its ETag,
 // playlists, Search, and someone without the music library hearing none of it. Rows are written
-// straight in, as the scan would leave them, so no ffprobe is needed.
+// straight in, as the scan would leave them, so no ffprobe is needed, except for a Music folder
+// added in Media management (HT-121), whose scan reads a file made here with ffmpeg.
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { schema } from '@highsea-tv/db'
+import { hasFfmpeg, runTool } from '@highsea-tv/media/testing'
 import type { Runtime } from '@highsea-tv/runtime'
 import { createApi } from '../src/api/app.ts'
 import { createHttpServer } from '../src/http.ts'
@@ -155,6 +157,52 @@ describe('the admin’s music', () => {
   })
 })
 
+describe.skipIf(!hasFfmpeg)('a Music folder added (HT-121)', () => {
+  test('queues its scan, and its album appears without Scan now', async () => {
+    const { runtime, call } = await serving()
+    const root = mkdtempSync(join(tmpdir(), 'highsea-music-added-'))
+    cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+    const album = join(root, 'Pulp', 'Different Class (1995)')
+    mkdirSync(album, { recursive: true })
+    // one second of a tone, tagged as Picard tags a FLAC
+    await runTool('ffmpeg', [
+      '-nostdin',
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=440:duration=1:sample_rate=44100',
+      ...Object.entries({
+        title: 'Common People',
+        artist: 'Pulp',
+        ALBUMARTIST: 'Pulp',
+        album: 'Different Class',
+        TRACKNUMBER: '1',
+        date: '1995-10-30',
+      }).flatMap(([k, v]) => ['-metadata', `${k}=${v}`]),
+      '-y',
+      join(album, '01 - Common People.flac'),
+    ])
+    const added = await call('/api/v1/rootfolders', {
+      method: 'POST',
+      body: JSON.stringify({ path: root, kind: 'music' }),
+    })
+    expect(added.status).toBe(201)
+    const queued = runtime.jobs
+      .list({ status: ['queued'] })
+      .filter((j) => j.type === 'music.scan')
+      .map((j) => j.payload)
+    expect(queued).toEqual([{ folder: root }])
+    await runtime.jobs.tick()
+    await runtime.jobs.idle()
+    const library = (await (await call('/api/v1/music')).json()) as {
+      albums: { title: string }[]
+    }
+    expect(library.albums.map((a) => a.title).sort()).toEqual(['Different Class', 'Parklife'])
+  })
+})
+
 describe('the apps’ music', () => {
   test('a song plays by ranges, shows on Now playing with its album, and lands in the history', async () => {
     const { call, url } = await serving()
@@ -264,6 +312,35 @@ describe('the apps’ music', () => {
     expect((await call(`/api/v1/music/playlists/${id}`)).status).toBe(404)
   })
 
+  test('plays that count order Most played; a skip early on doesn’t count', async () => {
+    const { call } = await serving()
+    /** A play of a song, heard `seconds` in, then ended. */
+    const hear = async (id: string, seconds: number) => {
+      const play = (await (
+        await call(`/api/v1/music/tracks/${id}/play`, { method: 'POST', body: '{}' })
+      ).json()) as { id: string }
+      await call(`/api/v1/music/plays/${play.id}/progress`, {
+        method: 'POST',
+        body: JSON.stringify({ position: seconds, paused: false }),
+      })
+      expect((await call(`/api/v1/music/plays/${play.id}`, { method: 'DELETE' })).status).toBe(204)
+    }
+    // Tracy Jacks heard through twice; Girls & Boys once, and skipped three times
+    await hear('tr_2', 240)
+    await hear('tr_2', 130)
+    await hear('tr_1', 125)
+    for (const _ of [1, 2, 3]) await hear('tr_1', 20)
+    const songs = (await (await call('/api/v1/music/songs')).json()) as {
+      title: string
+      plays: number
+    }[]
+    const mostPlayed = [...songs].sort((a, b) => b.plays - a.plays)
+    expect(mostPlayed.map((s) => [s.title, s.plays])).toEqual([
+      ['Tracy Jacks', 2],
+      ['Girls & Boys', 1],
+    ])
+  })
+
   test('someone without the music library hears none of it', async () => {
     const { runtime, owner, call } = await serving()
     const invite = runtime.auth.users.invite(
@@ -281,6 +358,9 @@ describe('the apps’ music', () => {
       albums: unknown[]
     }
     expect(library.albums).toEqual([])
+    // nor Songs, nor the play counts Most played is sorted by
+    await call('/api/v1/music/tracks/tr_1/play', { method: 'POST', body: '{}' })
+    expect(await (await call('/api/v1/music/songs', { as: kid })).json()).toEqual([])
     expect((await call('/api/v1/music/albums/al_parklife', { as: kid })).status).toBe(404)
     expect(
       (await call('/api/v1/music/tracks/tr_1/play', { as: kid, method: 'POST', body: '{}' }))

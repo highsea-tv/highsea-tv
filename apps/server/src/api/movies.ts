@@ -113,9 +113,10 @@ export function registerMovies(app: OpenAPIHono<Env>) {
     // Settings › Media management and Storage's folders refetch on it
     runtime.events.emit({ topic: 'settings.updated' })
     // what's already there: the scan adds the sure matches, the rest wait for Library import.
-    // Music's folders are kept for part D
+    // Music's albums are read where they are, grouped by their tags, as setup's folder is
     if (folder.kind === 'movies') runtime.movies.libraryScan.queue(folder.path)
     if (folder.kind === 'shows') runtime.shows.libraryScan.queue(folder.path)
+    if (folder.kind === 'music') runtime.music.libraryScan.queue(folder.path)
     return c.json(folder, 201)
   })
 
