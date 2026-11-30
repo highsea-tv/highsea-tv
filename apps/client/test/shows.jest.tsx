@@ -9,7 +9,17 @@ import { act, cleanup, fireEvent, screen } from '@testing-library/react-native'
 import { router } from 'expo-router'
 import { currentShuffle, endShuffle } from '../../../packages/client/src/shuffle/index.ts'
 import { showNumber } from '../../../packages/mock/src/kinds.ts'
-import { acknowledge, flush, fresh, serve, signedIn, tvSignedIn, words } from './mock.ts'
+import {
+  acknowledge,
+  flush,
+  fresh,
+  hold,
+  sent,
+  serve,
+  signedIn,
+  tvSignedIn,
+  words,
+} from './mock.ts'
 
 const g = globalThis as { __formFactor?: string }
 
@@ -147,6 +157,41 @@ describe('on the TV', () => {
     expect(text()).toMatch(/Episode 1/)
     // Shuffle sits with Play, named for the reader as the TV shows its name under it
     expect(screen.getByLabelText('Shuffle episodes')).toBeTruthy()
+  })
+})
+
+// HT-120: a show's page opened again draws its seasons and episodes from the cache at once, with
+// no loading state, while the answer asked again behind it is still on its way
+describe('a show seen before', () => {
+  test.each([
+    ['by touch', 'compact-touch'],
+    ['with a pointer', 'regular-pointer'],
+    ['on the TV', 'tv'],
+  ])('%s, draws its seasons and episodes at once, asked again behind them', async (_, factor) => {
+    g.__formFactor = factor
+    if (factor === 'tv') await tvSignedIn()
+    else await signedIn()
+    await acknowledge()
+    await go(LANTERN)
+    expect(text()).toMatch(/Episode 1/)
+    await act(async () => router.back())
+    await flush()
+    // long enough that the answer is stale: opening the page asks again
+    await flush(31_000)
+    const path = `/shows/${showNumber('the-lantern-keepers')}`
+    const asked = sent(path).length
+    const release = hold(path)
+    await act(async () => router.navigate(LANTERN as never))
+    // the first draw is the page itself, not its skeleton, while the server hasn't answered
+    expect(text()).toMatch(/The Lantern Keepers/)
+    expect(text()).toMatch(/Season 1/)
+    expect(text()).toMatch(/Episode 1/)
+    await flush()
+    expect(sent(path).length).toBe(asked + 1)
+    expect(text()).toMatch(/Episode 1/)
+    release()
+    await flush()
+    expect(text()).toMatch(/Episode 1/)
   })
 })
 
