@@ -7,6 +7,15 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.13] - 2026-11-30
+
+### Changed
+
+- Scan a new Music folder at once, and keep the plays Most played counts ([#123](https://github.com/highsea-tv/highsea-tv/pull/123))
+- Keep an unchanged answer as it was, so a revisit draws once (HT-120) ([#126](https://github.com/highsea-tv/highsea-tv/pull/126))
+- HT-119 Admin: pages seen before draw at once, from the client's cache of answers ([#127](https://github.com/highsea-tv/highsea-tv/pull/127))
+- HT-122 Desktop: updates install by themselves, without the page ([#125](https://github.com/highsea-tv/highsea-tv/pull/125))
+
 ## [0.4.12] - 2026-11-20
 
 ### Changed
@@ -274,7 +283,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.12...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.13...HEAD
+[0.4.13]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.12...v0.4.13
 [0.4.12]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.11...v0.4.12
 [0.4.11]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.10...v0.4.11
 [0.4.10]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.9...v0.4.10
