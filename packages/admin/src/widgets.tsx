@@ -1031,7 +1031,9 @@ function NowPlaying(props: WidgetProps) {
   const t = useT(messages)
   const tn = useT(nowPlaying)
   // the sidebar's count and the page share this answer
-  const query = useQuery('sessions', (c) => c.sessions.list(), [SESSIONS_TOPICS.updated])
+  const query = useQuery('sessions', (c) => c.sessions.list(), [SESSIONS_TOPICS.updated], {
+    live: true,
+  })
   const clip = useClip(LIST_ROWS)
   return (
     <Widget

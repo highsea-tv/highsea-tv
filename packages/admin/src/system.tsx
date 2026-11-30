@@ -792,6 +792,7 @@ function Logs() {
     `system:logs:${level}`,
     (c) => c.system.logs({ query: { level, limit: LOG_LIMIT } }),
     [OPERATIONS_TOPICS.logs],
+    { live: true },
   )
   const clock = new Intl.DateTimeFormat(dateLocale(locale), {
     day: '2-digit',

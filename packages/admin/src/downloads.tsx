@@ -335,7 +335,7 @@ function vpnLine(
 function VpnBanner({ limits: l }: { limits: TorrentLimits }) {
   const t = useT(messages)
   const theme = useTheme()
-  const status = useQuery('vpn:status', (c) => c.vpn.status(), ['vpn.updated'])
+  const status = useQuery('vpn:status', (c) => c.vpn.status(), ['vpn.updated'], { live: true })
   const v = status.data
   if (!v) return null
   const [icon, tone, title, detail] = vpnLine(v, t)

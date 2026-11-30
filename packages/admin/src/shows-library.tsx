@@ -51,6 +51,7 @@ import {
 } from '@highsea-tv/ui/native'
 import { type ComponentRef, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { View } from 'react-native'
+import { useAddressParam } from './address.ts'
 import { useLibraryWork, WithItemWork } from './item-work.tsx'
 import { LibraryPosters, STUCK, useLetters, WithLetters } from './library-grid.tsx'
 import { Loadable, PosterSkeletons } from './loadable.tsx'
@@ -194,9 +195,10 @@ function Shows() {
   const workOf = useLibraryWork('show')
   const profiles = useQuery('quality-profiles', (c) => c.quality.profiles())
   const [view, setView] = useStoredView()
-  const [filter, setFilter] = useState<Filter>('all')
-  const [sort, setSort] = useState<Sort>('title')
-  const [text, setText] = useState('')
+  // in the address, so Back keeps them (HT-119), as Movies does
+  const [filter, setFilter] = useAddressParam<Filter>('filter', 'all', FILTERS)
+  const [sort, setSort] = useAddressParam<Sort>('sort', 'title', SORTS)
+  const [text, setText] = useAddressParam<string>('q', '')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [confirm, setConfirm] = useState(false)
   const editAnchor = useRef<ComponentRef<typeof View>>(null)

@@ -151,7 +151,7 @@ function fieldOf(error: unknown): string | undefined {
 export function Vpn() {
   const t = useT(messages)
   const settings = useQuery('settings:vpn', (c) => c.vpn.settings(), SETTINGS_TOPICS)
-  const status = useQuery('vpn:status', (c) => c.vpn.status(), STATUS_TOPICS)
+  const status = useQuery('vpn:status', (c) => c.vpn.status(), STATUS_TOPICS, { live: true })
   return (
     <AreaPage id="vpn">
       <Loadable query={settings} what={t('what')}>
@@ -1112,7 +1112,7 @@ const toneOf: Record<VpnStatus['state'], BadgeTone> = {
 export function VpnSummary({ action }: { action: ReactNode }) {
   const t = useT(messages)
   const theme = useTheme()
-  const status = useQuery('vpn:status', (c) => c.vpn.status(), STATUS_TOPICS)
+  const status = useQuery('vpn:status', (c) => c.vpn.status(), STATUS_TOPICS, { live: true })
   if (status.status !== 'success') return null
   const head = stateLine(status.data, t)
   return (
