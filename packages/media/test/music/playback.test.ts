@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { silentLogger } from '@highsea-tv/core'
 import { schema } from '@highsea-tv/db'
 import {
+  countsAsPlay,
   createMusicPlayback,
   decideMusic,
   ffmpegMusicTranscoder,
@@ -145,6 +146,32 @@ describe('a play', () => {
     const rows = t.db.select().from(schema.musicPlays).all()
     expect(rows.map((r) => [r.played, r.finished])).toEqual([[20, false]])
     expect(t.music.client.songs().find((s) => s.id === id)?.plays).toBe(0)
+  })
+
+  test('Last.fm’s rule: longer than 30 seconds, heard half its length or four minutes', () => {
+    expect(countsAsPlay(240, 120)).toBe(true)
+    expect(countsAsPlay(240, 119)).toBe(false)
+    // a long track counts at four minutes
+    expect(countsAsPlay(1200, 240)).toBe(true)
+    expect(countsAsPlay(1200, 239)).toBe(false)
+    // a track of 30 seconds or less never counts, heard through or not
+    expect(countsAsPlay(30, 30)).toBe(false)
+    expect(countsAsPlay(31, 16)).toBe(true)
+  })
+
+  test('the prune keeps counted plays for Most played; the history still shows 30 days', async () => {
+    const { t, who, playback, tracks } = await playing()
+    const id = tracks[0]?.id as string
+    const counted = playback.play(who, id, {}, { address: '10.0.0.2' })
+    playback.progress(who, counted.id, { position: 200, paused: false })
+    playback.stop(who, counted.id)
+    const skipped = playback.play(who, id, {}, { address: '10.0.0.2' })
+    playback.progress(who, skipped.id, { position: 5, paused: false })
+    playback.stop(who, skipped.id)
+    t.clock.advance(31 * 24 * 60 * 60_000)
+    expect(playback.prune()).toBe(1)
+    expect(playback.history()).toEqual([])
+    expect(t.music.client.songs().find((s) => s.id === id)?.plays).toBe(1)
   })
 
   test('someone else’s play is a 404; a play left five minutes ends', async () => {
