@@ -5,7 +5,7 @@
 // the change on the page at once; a live page (the queue) never shows an old answer as now. The
 // shell is stood in for, except for its session read, which keeps the stream open as it does.
 import './dom.ts'
-import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, mock, setSystemTime, test } from 'bun:test'
 import type { ReactNode } from 'react'
 import { navigation } from './router.tsx'
 
@@ -210,12 +210,17 @@ beforeEach(() => {
   localStorage.setItem('highsea:movies-view', 'table')
 })
 afterEach(() => {
+  setSystemTime()
   cleanup()
   localStorage.clear()
 })
 
 describe('pages seen before (HT-119)', () => {
   test('a page gone back to draws its answer at once, with no loading state, and asks again behind it', async () => {
+    // the cache's fresh window is read against Date.now(): the test holds the clock and moves it
+    // itself (https://bun.sh/docs/test/time), so a slow runner's real time changes nothing
+    const start = Date.parse('2026-11-30T12:00:00Z')
+    setSystemTime(start)
     const a = admin(100)
     const first = a.go('movies')
     expect(first.busy).toBe(true)
@@ -225,7 +230,7 @@ describe('pages seen before (HT-119)', () => {
     await settle()
 
     // the server has a new film, and answers slowly: the page draws what it had meanwhile
-    await Bun.sleep(150)
+    setSystemTime(start + 150)
     state.titles = ['Sintel', 'Big Buck Bunny', 'Tears of Steel']
     let release = () => {}
     state.hold = new Promise((r) => {
