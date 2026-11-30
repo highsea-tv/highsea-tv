@@ -156,6 +156,8 @@ impl<S: Source> Updates<S> {
     }
 
     async fn step(&self, now_ms: u64) {
+        let current = self.view().current;
+        (self.log)(&format!("{current} asks for a newer version"));
         let found = match self.source.check().await {
             Ok(found) => found,
             Err(e) => {
@@ -164,7 +166,10 @@ impl<S: Source> Updates<S> {
             }
         };
         self.set(|v| v.checked_at = Some(now_ms));
-        let Some(found) = found else { return };
+        let Some(found) = found else {
+            (self.log)(&format!("{current} is up to date"));
+            return;
+        };
         let version = S::version(&found);
         (self.log)(&format!("{version} found, downloading"));
         let package = match self.source.download(&found).await {
@@ -535,7 +540,7 @@ mod tests {
         block(u.check(1_000));
         assert_eq!(u.view().checked_at, None);
         assert_eq!(u.view().ready, None);
-        assert!(logged.lock().unwrap()[0].contains("offline"));
+        assert!(logged.lock().unwrap()[1].contains("offline"));
         block(u.check(2_000));
         assert_eq!(u.view().ready.as_deref(), Some("0.4.13"));
         assert_eq!(u.view().checked_at, Some(2_000));
