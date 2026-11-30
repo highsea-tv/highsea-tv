@@ -44,7 +44,6 @@ import {
   type ComponentRef,
   createContext,
   Fragment,
-  type MouseEvent,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -612,19 +611,24 @@ function usePagePlaces(scroller: RefObject<ComponentRef<typeof ScrollView> | nul
   }, [scroller])
 }
 
-/**
- * Same-origin links go through Next's router, so the shell and its data stay put between pages.
- * The design system's links are plain anchors; one handler here covers them all.
- */
 /** The web client (apps/client's web export), where everyone watches; Users are sent there (ADR 0032). */
 const WEB_APP = '/web/'
 
 // react-native-web draws the browser's focus ring on a focusable View; main is focused only by the skip link
 const NO_OUTLINE = { outlineStyle: 'none' } as object
 
-function useClientLinks() {
+/**
+ * Same-origin links go through Next's router, so the shell and its data stay put between pages.
+ * The design system's links are plain anchors; one listener on the document covers them all. It
+ * listens in the capture phase (https://dom.spec.whatwg.org/#dom-eventtarget-addeventlistener):
+ * a link drawn by Press is react-native-web's Pressable, whose click handler stops the event's
+ * propagation whenever it isn't disabled (0.21.4's PressResponder, `onClick`), so a handler on the
+ * way back up never heard it and the browser loaded each page afresh, with every answer the admin
+ * had (HT-119). A View can't take `onClickCapture`: react-native-web forwards `onClick` only.
+ */
+export function useClientLinks() {
   const router = useRouter()
-  return useCallback(
+  const onClick = useCallback(
     (e: MouseEvent) => {
       const a = (e.target as Element).closest('a')
       if (!a || e.defaultPrevented || e.button !== 0) return
@@ -645,6 +649,10 @@ function useClientLinks() {
     },
     [router],
   )
+  useEffect(() => {
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [onClick])
 }
 
 /** The shell, in the library's theme (its host's ThemeProvider: the admin's providers, or the prototype's frame). */
@@ -670,7 +678,7 @@ export function AdminShell({ role: initialRole, children }: { role: Role; childr
   const regular = useRegularWindow()
   const togglePalette = useCallback(() => setPalette((o) => !o), [])
   useCommandPaletteShortcut(togglePalette)
-  const onClick = useClientLinks()
+  useClientLinks()
   // a film's, show's, artist's or album's link hovered or focused fetches its page ahead (HT-119)
   useLinksAhead()
   const t = useT(messages)
@@ -709,14 +717,12 @@ export function AdminShell({ role: initialRole, children }: { role: Role; childr
 
   return (
     <ShellContext.Provider value={shell}>
-      {/* react-native-web forwards onClick to the element: it delegates link clicks, not a control */}
       <View
         style={{
           flexDirection: 'row',
           height: '100vh' as unknown as number,
           backgroundColor: colors.bg,
         }}
-        {...({ onClick } as object)}
       >
         {/* above the screen until focused: in the row, even hidden, it pushed the sidebar along */}
         <View
