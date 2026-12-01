@@ -91,6 +91,8 @@ export const indexers = defineMessages({
   'browserCheck.solving':
     'Passing the site’s browser check now. Searches take a few seconds longer.',
   'browserCheck.cleared': 'Passed the site’s browser check.',
+  'browserCheck.off':
+    'Browser checks are turned off in Settings › General, so searches stop at this site’s check.',
 
   'catalog.what': 'the catalog',
   'catalog.search': 'Search the catalog',

@@ -11809,12 +11809,16 @@
             "items": {
               "$ref": "#/components/schemas/ExtraCatalog"
             }
+          },
+          "browserChecks": {
+            "type": "boolean"
           }
         },
         "required": [
           "channel",
           "autoUpdate",
-          "extras"
+          "extras",
+          "browserChecks"
         ]
       },
       "ExtraCatalog": {
@@ -11854,6 +11858,9 @@
             "items": {
               "$ref": "#/components/schemas/ExtraCatalog"
             }
+          },
+          "browserChecks": {
+            "type": "boolean"
           }
         }
       },

@@ -323,6 +323,9 @@ export const loginSchema = z.discriminatedUnion('method', [
 ])
 export type Login = z.infer<typeof loginSchema>
 
+/** The browser checks a definition may say its site shows (`challenge`, engine 1.6). */
+export const CHALLENGE_SERVICES = ['cloudflare'] as const
+
 const common = {
   id: z
     .string()
@@ -363,6 +366,13 @@ const common = {
    * says false: RSS sync passes it by, and its test must name keywords. Engine 1.1.
    */
   latest: z.boolean().default(true),
+  /**
+   * The site asks browsers to pass a check first, which highsea passes with its own browser
+   * (ADR 0071): `cloudflare`, Cloudflare's managed challenge. Optional, and nothing needs it to
+   * pass one: it lets A9 say so before the indexer is installed, and `catalog:verify` expect one.
+   * Engine 1.6.
+   */
+  challenge: z.enum(CHALLENGE_SERVICES).optional(),
   /** What a test searches for. Empty keywords ask for the latest releases. */
   test: z
     .object({ keywords: z.string().max(100).default('') })

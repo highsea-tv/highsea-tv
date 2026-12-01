@@ -1,0 +1,1 @@
+ALTER TABLE `indexer_status` ADD `challenge` text;

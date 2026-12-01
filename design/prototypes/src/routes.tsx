@@ -58,8 +58,6 @@ export const screenRoutes: Record<'admin' | 'web' | 'mobile' | 'tv', string[]> =
     '/admin/downloads',
     '/admin/indexers',
     '/admin/indexers/catalog',
-    '/admin/indexers-marks',
-    '/admin/indexers-marks/catalog',
     '/admin/subtitles',
     '/admin/subtitles/providers',
     '/admin/subtitles/languages',

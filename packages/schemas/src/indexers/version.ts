@@ -15,7 +15,9 @@
 // search (`onlyMusic`). An older engine doesn't validate a definition that maps it, and skips it.
 // 1.5.0 (2026-12-01): a release's own page (`search.details`), read when it's grabbed, for a site
 // whose search rows carry no magnet or torrent link. An older engine doesn't validate it.
-export const ENGINE_VERSION = '1.5.0'
+// 1.6.0 (2026-12-01): `challenge: cloudflare`, a site behind a browser check highsea passes with
+// its own browser (ADR 0071). An older engine doesn't validate it, and skips the definition.
+export const ENGINE_VERSION = '1.6.0'
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 

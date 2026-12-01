@@ -17,6 +17,9 @@ export const challengeCopy = {
   /** A solve of that site ran less than 10 minutes ago. */
   tooSoon: (service: string) =>
     `The site showed a ${service} challenge page again. highsea passes a site’s check at most once every 10 minutes, so it will try again later.`,
+  /** Settings' "Pass browser checks" is off (the plan's What the admin shows). */
+  off: (service: string) =>
+    `The site showed a ${service} challenge page, which highsea can’t pass with browser checks turned off in Settings › General.`,
   captcha: (name: string) => `The site asks a person to solve ${name}, which highsea can’t do.`,
   block: (service: string) => `The site refuses highsea’s requests (${service}’s Access denied).`,
   /** The VPN is meant to carry indexers and is down: the browser waits as the engine does. */

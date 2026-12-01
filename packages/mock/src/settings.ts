@@ -46,6 +46,8 @@ export type CatalogSettings = {
   channel: 'stable' | 'beta'
   autoUpdate: boolean
   extras: CatalogExtra[]
+  /** Pass browser checks (indexer-challenges.md › X2), on by default. */
+  browserChecks: boolean
 }
 
 export const COLON_REPLACEMENTS = [
@@ -327,6 +329,7 @@ export const defaultSettings = (
     catalog: {
       channel: 'stable',
       autoUpdate: true,
+      browserChecks: true,
       extras: empty
         ? []
         : [

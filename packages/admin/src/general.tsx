@@ -637,6 +637,17 @@ function CatalogSettingsGroup() {
                 disabled={save.pending}
                 onCheckedChange={(autoUpdate) => change({ autoUpdate }).catch(() => {})}
               />
+              {/* the challenges plan's X2: on by default; its limit said under it */}
+              <View style={{ gap: sp['1'] }}>
+                <Switch
+                  label={t('catalog.browserChecks')}
+                  hint={t('catalog.browserChecksHint')}
+                  checked={s.browserChecks}
+                  disabled={save.pending}
+                  onCheckedChange={(browserChecks) => change({ browserChecks }).catch(() => {})}
+                />
+                <Note>{t('catalog.browserChecksLimit')}</Note>
+              </View>
               <View style={{ gap: sp['2'] }}>
                 <Line weight={500}>{t('catalog.extras')}</Line>
                 {s.extras.length === 0 ? (

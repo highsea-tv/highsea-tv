@@ -107,7 +107,12 @@ export type IndexerView = {
   addedAt: string
   /** What its catalog says of the definition's upkeep, a retired one's included; absent: nothing. */
   check?: DefinitionCheck
+  /** Where its site's browser check stands (ADR 0071); absent when the site shows none. */
+  browserCheck?: BrowserCheck
 }
+
+/** Where an indexer's browser check stands (@highsea-tv/api-contract's `BROWSER_CHECK_STATES`). */
+export type BrowserCheck = 'solving' | 'cleared' | 'refused' | 'captcha' | 'off'
 
 /** A definition's upkeep as A9 reads it (ADR 0069): the catalog's status, less its name. */
 export type DefinitionCheck = SourceStatus
@@ -150,6 +155,8 @@ export type CatalogEntry = {
   installed: number
   /** What its catalog says of its upkeep; absent: nothing. */
   check?: DefinitionCheck
+  /** The site asks browsers to pass a check first (the definition's `challenge`, engine 1.6). */
+  browserCheck?: boolean
 }
 
 export type TestResult = { ok: boolean; message: string; latencyMs: number }
@@ -198,8 +205,47 @@ export function createIndexers(deps: IndexersDeps) {
   const limiter = createRateLimiter(clock, sleep)
   const capsCache = new Map<string, { caps: Caps; version: string; at: number }>()
   /** An indexer's fetch: through the solver where the server has one, a solve counting as a request. */
-  const fetchFor = (beforeSolve: () => Promise<void>) =>
-    deps.solver ? passingFetch({ fetch: deps.fetch, solver: deps.solver, beforeSolve }) : deps.fetch
+  const browserChecks = () => deps.browserChecks?.() ?? true
+  const fetchFor = (beforeSolve: () => Promise<void>, id?: string) =>
+    deps.solver
+      ? passingFetch({
+          fetch: deps.fetch,
+          solver: deps.solver,
+          enabled: browserChecks,
+          beforeSolve: async () => {
+            await beforeSolve()
+            // A9 says it's passing the check now (its Browser check state)
+            if (id) emit([id], false)
+          },
+        })
+      : deps.fetch
+
+  /**
+   * Where an indexer's browser check stands (A9's Browser check, indexer-challenges.md › What the
+   * admin shows), or null for a site that shows none: its definition says it has one (engine 1.6),
+   * or its last failure was one. Off when the owner turned browser checks off; then passing one
+   * now, a captcha, refused, and a clearance held, in that order.
+   */
+  function browserCheckOf(
+    def: Definition | null,
+    stored: StoredSettings,
+    status: { challenge: 'page' | 'captcha' | 'block' | null; failures: number } | undefined,
+  ): BrowserCheck | null {
+    const failed = status && status.failures > 0 ? status.challenge : null
+    if (!def?.challenge && !failed) return null
+    if (!browserChecks()) return 'off'
+    let origin: string | null = null
+    try {
+      origin = new URL(
+        baseUrlOf(def as Definition, openSettings(def as Definition, stored, sealer)),
+      ).origin
+    } catch {}
+    const now = origin && deps.solver ? deps.solver.status(origin) : null
+    if (now === 'solving') return 'solving'
+    if (failed === 'captcha') return 'captcha'
+    if (failed) return 'refused'
+    return now
+  }
 
   const rows = () =>
     db.select().from(indexers).orderBy(asc(indexers.priority), asc(indexers.name)).all()
@@ -225,6 +271,7 @@ export function createIndexers(deps: IndexersDeps) {
       loaded,
       loaded ? loaded.status : (source.statusOf?.(r.definitionId) ?? null),
     )
+    const browserCheck = browserCheckOf(def, r.settings as StoredSettings, status)
     return {
       id: r.id,
       definitionId: r.definitionId,
@@ -250,6 +297,7 @@ export function createIndexers(deps: IndexersDeps) {
       tags: r.tags,
       addedAt: iso(r.addedAt),
       ...(check ? { check } : {}),
+      ...(browserCheck ? { browserCheck } : {}),
     }
   }
 
@@ -278,7 +326,7 @@ export function createIndexers(deps: IndexersDeps) {
             settings: opened,
             session: record?.session ?? null,
             caps,
-            fetch: fetchFor(() => limiter.acquire(key, def.rateLimit)),
+            fetch: fetchFor(() => limiter.acquire(key, def.rateLimit), record?.id),
             timeoutMs,
             now: clock.now,
             beforeRequest: () => limiter.acquire(key, def.rateLimit),
@@ -324,7 +372,15 @@ export function createIndexers(deps: IndexersDeps) {
             )
       const message = redact(err.message, secrets)
       if (record) {
-        health.failure(record.id, clock.now(), err.kind, message, err.retryAfterMs, err.atOnce)
+        health.failure(
+          record.id,
+          clock.now(),
+          err.kind,
+          message,
+          err.retryAfterMs,
+          err.atOnce,
+          err.challenge,
+        )
         const after = health.get(record.id)
         emit(
           [record.id],
@@ -485,7 +541,7 @@ export function createIndexers(deps: IndexersDeps) {
     const stored = r.settings as StoredSettings
     const opened = openSettings(def, stored, sealer)
     const secrets = secretsOf(def, opened)
-    const grabFetch = fetchFor(() => limiter.acquire(r.id, def.rateLimit))
+    const grabFetch = fetchFor(() => limiter.acquire(r.id, def.rateLimit), r.id)
     const runCtx = {
       definition: def,
       settings: opened,
@@ -542,7 +598,15 @@ export function createIndexers(deps: IndexersDeps) {
     } catch (e) {
       const err = e instanceof IndexerError ? e : new IndexerError('parse', (e as Error).message)
       const message = redact(err.message, secrets)
-      health.failure(r.id, clock.now(), err.kind, message, err.retryAfterMs, err.atOnce)
+      health.failure(
+        r.id,
+        clock.now(),
+        err.kind,
+        message,
+        err.retryAfterMs,
+        err.atOnce,
+        err.challenge,
+      )
       emit(
         [r.id],
         healthOf(before, true, clock.now()) !== healthOf(health.get(r.id), true, clock.now()),
@@ -632,6 +696,7 @@ export function createIndexers(deps: IndexersDeps) {
             origin,
             installed: counts.get(d.id) ?? 0,
             ...(check ? { check } : {}),
+            ...(d.challenge ? { browserCheck: true } : {}),
           }
         })
         .sort((a, b) => a.name.localeCompare(b.name))

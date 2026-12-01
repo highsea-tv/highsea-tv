@@ -1,6 +1,21 @@
 {
   "about": "Written by bun run catalog:verify: each definition checked against its real site, with the date. Don’t edit by hand.",
   "definitions": {
+    "beta/1337x": {
+      "name": "1337x",
+      "version": "1.0.0",
+      "channel": "beta",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-12-01",
+      "verified": "2026-12-01",
+      "counts": {
+        "probes": 2,
+        "working": 2,
+        "releases": 28,
+        "withSize": 28
+      }
+    },
     "beta/bangumi-moe": {
       "name": "Bangumi Moe",
       "version": "1.0.0",
@@ -209,6 +224,21 @@
         "working": 2,
         "releases": 83,
         "withSize": 83
+      }
+    },
+    "beta/uindex": {
+      "name": "UIndex",
+      "version": "1.0.0",
+      "channel": "beta",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-12-01",
+      "verified": "2026-12-01",
+      "counts": {
+        "probes": 2,
+        "working": 2,
+        "releases": 96,
+        "withSize": 96
       }
     },
     "bitsearch": {

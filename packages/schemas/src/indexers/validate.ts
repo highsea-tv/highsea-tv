@@ -26,6 +26,8 @@ const FETCHABLE = ['download', 'magnet', 'infohash']
 const DETAILS = new Set<string>(DETAILS_FIELDS)
 /** The engine that first reads a release's own page (`search.details`). */
 const DETAILS_ENGINE = '1.5.0'
+/** The engine that first knows a site's browser check (`challenge`). */
+const CHALLENGE_ENGINE = '1.6.0'
 
 /** Checks a parsed definition; returns every problem rather than the first. */
 function check(def: Definition): ValidationIssue[] {
@@ -221,6 +223,11 @@ function check(def: Definition): ValidationIssue[] {
       issue(`errors.${i}`, 'Only HTML definitions use selectors.')
     if (e.path && def.kind !== 'json') issue(`errors.${i}`, 'Only JSON definitions use paths.')
   })
+
+  // a site behind a browser check (engine 1.6): an older engine's strict schema doesn't know the
+  // field, so it skips the definition; the version says so before it's tried
+  if (def.challenge && compareVersions(def.minEngineVersion, CHALLENGE_ENGINE) < 0)
+    issue('minEngineVersion', `A browser check needs minEngineVersion ${CHALLENGE_ENGINE}.`)
 
   return issues
 }

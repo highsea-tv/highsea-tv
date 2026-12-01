@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: CC0-1.0
+# Written for highsea from UIndex's own pages as it serves them, through highsea's browser check:
+# its search form (GET /search.php with "search" and the category "c") and the results table of
+# /search.php?search=sintel. No definition was copied.
+id: uindex
+version: 1.0.0
+minEngineVersion: 1.6.0
+name: UIndex
+description: Films, TV episodes, anime and music from UIndex's search pages, each row with its magnet. The site asks browsers to pass a check first, which highsea does for it.
+kind: html
+privacy: public
+language: en
+links: [https://uindex.org/]
+# Cloudflare's managed challenge on its pages
+challenge: cloudflare
+# The search form's categories ("c"), which each result row links as /search.php?c=<id>: 1 Movies,
+# 2 TV, 4 Music, 7 Anime. Games (3), Apps (5), XXX (6) and Other (8) stay unmapped, and the
+# `category` field drops their rows.
+categories:
+  - { id: '1', standard: 2000, name: Movies }
+  - { id: '2', standard: 5000, name: TV }
+  - { id: '7', standard: 5070, name: Anime }
+  - { id: '4', standard: 3000, name: Music }
+search:
+  request:
+    path: /search.php
+    query: { search: '{{ .Query.Keywords }}' }
+  rows: { selector: 'table.sr-table tbody tr' }
+  fields:
+    # the link's title is the release's whole name; its text marks the words searched for
+    title: { selector: 'a.sr-torrent-link', attribute: title }
+    details: { selector: 'a.sr-torrent-link', attribute: href }
+    magnet: { selector: 'a.sr-magnet', attribute: href }
+    category: { selector: 'a.sr-cat-badge', attribute: href, filters: [{ filter: match, pattern: '[?&]c=([1247])$' }] }
+    size: { selector: td.sr-col-size, optional: true, filters: [{ filter: size }] }
+    seeders: { selector: span.sr-seed, optional: true, filters: [{ filter: number }] }
+    leechers: { selector: span.sr-leech, optional: true, filters: [{ filter: number }] }
+  supports: [q]
+# Its rows say when a release came only as "1.4 years ago", and an empty search wasn't tried, so
+# it's searched only.
+latest: false
+# The site names no limit.
+rateLimit: { requests: 10, seconds: 60, minGapMs: 2000 }
+test: { keywords: Sintel }
+source:
+  author: highsea
+  documentation: https://uindex.org/search.php?search=sintel
+license: CC0-1.0

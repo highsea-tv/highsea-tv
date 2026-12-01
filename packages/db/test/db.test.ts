@@ -305,6 +305,7 @@ describe('0018_profiles', () => {
       '0030_episode_grabs',
       '0031_music_loudness',
       '0032_indexer_clearances',
+      '0033_indexer_challenge',
     ])
     expect(result.backup).not.toBeNull()
     const once = state(first)
@@ -417,6 +418,7 @@ describe('0020_shows', () => {
       '0030_episode_grabs',
       '0031_music_loudness',
       '0032_indexer_clearances',
+      '0033_indexer_challenge',
     ])
     expect(films(raw)).toEqual(was)
     expect(raw.all('SELECT count(*) AS n FROM media_items')).toEqual([{ n: 300 }])
@@ -572,6 +574,7 @@ describe('0020_shows', () => {
         '0030_episode_grabs',
         '0031_music_loudness',
         '0032_indexer_clearances',
+        '0033_indexer_challenge',
       ])
       expect(all(raw)).toEqual(was)
       expect(raw.all('SELECT count(*) AS n FROM unmatched_files')).toEqual([{ n: 0 }])
@@ -642,6 +645,7 @@ describe('0020_shows', () => {
           '0030_episode_grabs',
           '0031_music_loudness',
           '0032_indexer_clearances',
+          '0033_indexer_challenge',
         ])
         expect(migrate(raw).applied).toEqual([])
         raw.close()
@@ -762,6 +766,7 @@ describe('0020_shows', () => {
           '0030_episode_grabs',
           '0031_music_loudness',
           '0032_indexer_clearances',
+          '0033_indexer_challenge',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         expect(raw.all('SELECT * FROM music_artists')).toEqual(
@@ -817,6 +822,7 @@ describe('0020_shows', () => {
           '0030_episode_grabs',
           '0031_music_loudness',
           '0032_indexer_clearances',
+          '0033_indexer_challenge',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         // a file's markers, the owner's beside the found, go with the file
@@ -849,6 +855,7 @@ describe('0020_shows', () => {
           '0030_episode_grabs',
           '0031_music_loudness',
           '0032_indexer_clearances',
+          '0033_indexer_challenge',
         ])
         const downloads = raw.all('SELECT * FROM downloads ORDER BY id') as Record<
           string,
@@ -894,7 +901,11 @@ describe('0020_shows', () => {
           "INSERT INTO music_tracks (id, album_id, number, title, path, size, mtime, format, codec, added_at, updated_at) VALUES ('tr_1', 'al_1', 1, 'Girls & Boys', '/music/Blur/Parklife/01.flac', 1, 1, 'FLAC', 'flac', 1, 1)",
         )
         const was = { ...everything(raw), tracks: raw.all('SELECT * FROM music_tracks') }
-        expect(migrate(raw).applied).toEqual(['0031_music_loudness', '0032_indexer_clearances'])
+        expect(migrate(raw).applied).toEqual([
+          '0031_music_loudness',
+          '0032_indexer_clearances',
+          '0033_indexer_challenge',
+        ])
         expect({ ...everything(raw), tracks: raw.all('SELECT * FROM music_tracks') }).toEqual(was)
         raw.run(
           "INSERT INTO music_loudness (track_id, file, source, track_lufs, track_peak, measured_at) VALUES ('tr_1', '1:1', 'measured', -14.2, -0.3, 1)",
@@ -915,7 +926,9 @@ describe('0020_shows', () => {
         const { raw } = withUnmatched()
         migrate(raw, { all: migrations.filter((m) => m.tag < '0032') })
         const was = everything(raw)
-        expect(migrate(raw).applied).toEqual(['0032_indexer_clearances'])
+        expect(migrate(raw, { all: migrations.filter((m) => m.tag < '0033') }).applied).toEqual([
+          '0032_indexer_clearances',
+        ])
         expect(everything(raw)).toEqual(was)
         raw.run(
           "INSERT INTO indexer_clearances (origin, egress, data, earned_at, expires_at) VALUES ('https://site.test', 'direct', 'sealed', 1, NULL)",
@@ -928,6 +941,22 @@ describe('0020_shows', () => {
             "INSERT INTO indexer_clearances (origin, egress, data, earned_at) VALUES ('https://site.test', 'direct', 'again', 2)",
           ),
         ).toThrow()
+        expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
+        expect(migrate(raw, { all: migrations.filter((m) => m.tag < '0033') }).applied).toEqual([])
+        raw.close()
+      })
+
+      test('0033_indexer_challenge only adds a nullable column to indexer_status', () => {
+        const { raw } = withUnmatched()
+        migrate(raw, { all: migrations.filter((m) => m.tag < '0033') })
+        const was = everything(raw)
+        expect(migrate(raw).applied).toEqual(['0033_indexer_challenge'])
+        const columns = raw.all('PRAGMA table_info(indexer_status)') as {
+          name: string
+          notnull: number
+        }[]
+        expect(columns.find((c) => c.name === 'challenge')).toMatchObject({ notnull: 0 })
+        expect(everything(raw)).toEqual(was)
         expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
         expect(migrate(raw).applied).toEqual([])
         raw.close()

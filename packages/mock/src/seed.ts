@@ -1680,7 +1680,7 @@ function seedBySlug(kind: 'populated' | 'empty', now: number): ServerState {
     {
       ...idx('etree', 'BT.etree', 'public', 'failing', 2800, 9, 0),
       lastError:
-        'The site showed a Cloudflare challenge page, which highsea can’t pass with browser checks turned off in Settings › Indexers.',
+        'The site showed a Cloudflare challenge page, which highsea can’t pass with browser checks turned off in Settings › General.',
       browserCheck: 'off',
     },
   ]

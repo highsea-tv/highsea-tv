@@ -134,5 +134,9 @@ export const migrations: Migration[] = [
   {
     "tag": "0032_indexer_clearances",
     "sql": "CREATE TABLE `indexer_clearances` (\n\t`origin` text NOT NULL,\n\t`egress` text NOT NULL,\n\t`data` text NOT NULL,\n\t`earned_at` integer NOT NULL,\n\t`expires_at` integer,\n\tPRIMARY KEY(`origin`, `egress`)\n);\n"
+  },
+  {
+    "tag": "0033_indexer_challenge",
+    "sql": "ALTER TABLE `indexer_status` ADD `challenge` text;"
   }
 ]

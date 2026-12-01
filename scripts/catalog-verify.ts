@@ -6,6 +6,16 @@
 //
 //   bun run catalog:verify [id…]   every public definition, or only these
 //     --dry                        print the table, leave verified.json as it is
+//     --image <name>               run in a container of that image, through the server's own
+//                                  solver (below); the way to check a site behind a browser check
+//     --solver                     what --image runs inside: the solver passes browser checks
+//
+// A definition that says its site shows a browser check (`challenge`, engine 1.6) is checked only
+// through the solver, as a server would search it (ADR 0071; indexer-challenges.md › X2): the
+// solver needs the image's Chromium, Xvfb and as-browser helper, so on a Mac it runs in a
+// container, `docker run` with the checkout's `catalog/` and this script mounted into the image's
+// /app and run by its own Node, which resolves the workspace packages the image carries. Without
+// the solver such a definition is skipped, saying so, rather than meeting the check for nothing.
 //
 // Each definition gets up to three probes: its own `test` query, the latest releases (when the test
 // asks for something else and the site can list them), and a title search for a word from the
@@ -18,6 +28,7 @@
 // (https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/),
 // and a page that loads Turnstile, hCaptcha or reCAPTCHA is a captcha: the engine's own reading
 // (packages/indexers/src/challenge/detect.ts) with the catalog's markers (ADR 0071).
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadDefinitionFiles } from '@highsea-tv/catalog'
@@ -39,7 +50,9 @@ import {
 import type { Definition } from '@highsea-tv/schemas/indexers'
 import { parseMagnet, parseTorrentFile } from '@highsea-tv/torrent'
 
-const root = join(import.meta.dir, '..')
+// import.meta.dirname, not Bun's import.meta.dir: the image runs this with Node (--image), from
+// where the image's packages resolve, with the checkout's catalog/ elsewhere
+const root = process.env.HIGHSEA_VERIFY_ROOT ?? join(import.meta.dirname, '..')
 export const CATALOG_DIR = join(root, 'catalog/indexers')
 export const VERIFIED_FILE = join(CATALOG_DIR, 'verified.json')
 
@@ -72,6 +85,8 @@ export type Verification = {
   probes: Probe[]
   /** The first release's torrent or magnet, as parsed; null when none was checked. */
   grab: string | null
+  /** How many browser checks the solver passed for it (`--solver`); 0 without one. */
+  solves?: number
 }
 
 export type VerifyOptions = {
@@ -79,22 +94,29 @@ export type VerifyOptions = {
   clock: Clock
   sleep: (ms: number) => Promise<void>
   timeoutMs?: number
+  /**
+   * The server's solver around a fetch (`passingFetch`), when the run has one: `beforeSolve` counts
+   * a solve against the definition's rate limit, as the server does.
+   */
+  pass?: (fetch: Fetch, beforeSolve: () => Promise<void>) => Fetch
 }
 
 /** Why a definition can't be checked without someone's account or settings, or null. */
-export function skipReason(def: Definition): string | null {
+export function skipReason(def: Definition, solver = false): string | null {
   if (def.privacy !== 'public') return `It’s ${def.privacy}: it needs an account.`
   if (def.login.method !== 'none') return 'It needs a sign-in.'
   const required = def.settings.filter((s) => s.required && s.default === undefined)
   if (required.length)
     return `It needs settings: ${required.map((s) => s.label.toLowerCase()).join(', ')}.`
   if (def.baseUrl?.includes('.Config.')) return 'Its address comes from a setting.'
+  if (def.challenge && !solver)
+    return 'Its site asks browsers to pass a check first: run it with --image.'
   return null
 }
 
 /** The browser checks' markers, from the catalog's own sources (`catalog/challenges`). */
-const MARKERS = loadChallengeFiles(
-  join(import.meta.dirname, '..', 'catalog', 'challenges', 'definitions'),
+export const MARKERS = loadChallengeFiles(
+  join(root, 'catalog', 'challenges', 'definitions'),
 ).loaded.map((f) => f.definition)
 
 /** What kind of challenge an answer is, as a sentence, or null: the engine's own reading. */
@@ -157,14 +179,22 @@ export async function verifyDefinition(
   options: VerifyOptions,
 ): Promise<Verification> {
   const base = { id: def.id, name: def.name, version: def.version, channel }
-  const skip = skipReason(def)
+  const skip = skipReason(def, Boolean(options.pass))
   if (skip) return { ...base, result: 'skipped', reason: skip, probes: [], grab: null }
 
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS
   const limiter = createRateLimiter(options.clock, options.sleep)
   const rule = def.rateLimit ?? POLITE
   const beforeRequest = () => limiter.acquire(def.id, rule)
-  const { fetch, seen } = watching(options.fetch)
+  let solves = 0
+  // the solver inside the watch: a check it passes isn't one the run reports
+  const passing = options.pass
+    ? options.pass(options.fetch, async () => {
+        solves++
+        await beforeRequest()
+      })
+    : options.fetch
+  const { fetch, seen } = watching(passing)
   const ctx: RunContext = {
     definition: def,
     settings: {},
@@ -222,9 +252,10 @@ export async function verifyDefinition(
     }
   }
 
+  const checked = options.pass ? { solves } : {}
   if (seen.challenge)
-    return { ...base, result: 'challenge', reason: `${seen.challenge}.`, probes, grab }
-  return { ...base, result: reason ? 'failing' : 'working', reason, probes, grab }
+    return { ...base, result: 'challenge', reason: `${seen.challenge}.`, probes, grab, ...checked }
+  return { ...base, result: reason ? 'failing' : 'working', reason, probes, grab, ...checked }
 }
 
 /**
@@ -371,7 +402,7 @@ export function table(results: readonly Verification[]): string {
     v.version,
     LABEL[v.result],
     v.result === 'working'
-      ? `${v.probes.map((p) => `${p.name} ${p.releases}`).join(', ')}; ${v.grab ?? 'no grab'}`
+      ? `${v.probes.map((p) => `${p.name} ${p.releases}`).join(', ')}; ${v.grab ?? 'no grab'}${v.solves ? `; passed ${v.solves} browser check${v.solves === 1 ? '' : 's'}` : ''}`
       : (v.reason ?? ''),
   ])
   const head = ['Definition', 'Version', 'Result', 'Details']
@@ -403,10 +434,85 @@ export function catalogDefinitions(dir = CATALOG_DIR) {
   return out
 }
 
+/**
+ * Runs this script in a container of the image (`--image`), through the solver: the script mounted
+ * beside the image's `packages/runtime`, whose node_modules hold the workspace packages it imports
+ * (the image installs them per package, not at /app), and the checkout's `catalog/` at /work. The
+ * image's own Node runs it, as root so `as-browser` can start the browser as `highsea-browser`,
+ * the way the server's user does (ADR 0071). verified.json is written through the mount.
+ */
+const INSIDE = '/app/packages/runtime/scripts/catalog-verify.ts'
+
+function inImage(image: string, rest: string[]): number {
+  const run = spawnSync(
+    'docker',
+    [
+      'run',
+      '--rm',
+      '--init',
+      '--entrypoint',
+      'node',
+      '-e',
+      'HIGHSEA_VERIFY_ROOT=/work',
+      '-v',
+      `${join(root, 'catalog')}:/work/catalog`,
+      '-v',
+      `${join(root, 'scripts', 'catalog-verify.ts')}:${INSIDE}:ro`,
+      image,
+      INSIDE,
+      '--solver',
+      ...rest,
+    ],
+    { stdio: 'inherit' },
+  )
+  return run.status ?? 1
+}
+
+/** The server's own solver, as the runtime builds it, with a database and a key for this run. */
+async function serverSolver() {
+  const { createLogger, createSealer, generateSecretKey } = await import('@highsea-tv/core')
+  const { migrate, openDatabase } = await import('@highsea-tv/db')
+  const { chromiumLauncher, createSolver, passingFetch } = await import('@highsea-tv/indexers')
+  const { db, raw } = openDatabase(':memory:')
+  migrate(raw)
+  const lines: string[] = []
+  const solver = createSolver({
+    db,
+    sealer: createSealer(generateSecretKey()),
+    logger: createLogger({
+      sinks: [(e) => lines.push(`${e.level} ${e.message} ${JSON.stringify(e.fields ?? {})}`)],
+      level: 'info',
+      clock: { now: Date.now },
+    }),
+    clock: { now: Date.now },
+    launcher: chromiumLauncher(),
+    markers: () => MARKERS,
+    egress: () => ({ id: 'direct' }),
+  })
+  const pass = (fetch: Fetch, beforeSolve: () => Promise<void>) =>
+    passingFetch({ fetch, solver, beforeSolve })
+  return { pass, solver, lines }
+}
+
 if (import.meta.main) {
   const args = process.argv.slice(2)
+  const at = args.indexOf('--image')
+  if (at >= 0) {
+    const image = args[at + 1]
+    if (!image || image.startsWith('--')) {
+      console.error('Name the image: --image highsea:dev')
+      process.exit(1)
+    }
+    process.exit(
+      inImage(
+        image,
+        args.filter((_, i) => i !== at && i !== at + 1),
+      ),
+    )
+  }
   const dry = args.includes('--dry')
   const ids = args.filter((a) => !a.startsWith('--'))
+  const withSolver = args.includes('--solver') ? await serverSolver() : null
   const all = catalogDefinitions()
   const unknown = ids.filter((id) => !all.some((d) => d.definition.id === id))
   if (unknown.length) {
@@ -420,6 +526,7 @@ if (import.meta.main) {
       fetch: globalThis.fetch,
       clock: { now: Date.now },
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      ...(withSolver ? { pass: withSolver.pass } : {}),
     },
     (v) => {
       console.log(`${keyOf(v)}: ${LABEL[v.result].toLowerCase()}${v.reason ? `, ${v.reason}` : ''}`)
@@ -428,8 +535,14 @@ if (import.meta.main) {
           `  ${p.asked}: ${p.releases} releases, ${p.withSize} with a size, ${(p.ms / 1000).toFixed(1)} s${p.error ? `, ${p.error}` : ''}`,
         )
       if (v.grab) console.log(`  The first release: ${v.grab}`)
+      if (v.solves) console.log(`  Browser checks passed: ${v.solves}`)
     },
   )
+  if (withSolver) {
+    await withSolver.solver.stop()
+    // what the solver said: its launches, solves and the proxy's refusals, by host only
+    for (const line of withSolver.lines) console.log(`  solver: ${line}`)
+  }
   console.log(`\n${table(results)}`)
   const date = new Date().toISOString().slice(0, 10)
   if (!dry) {

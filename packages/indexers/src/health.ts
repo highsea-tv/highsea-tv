@@ -4,7 +4,7 @@
 // Stats are hourly rows, so the 24-hour numbers are one sum over at most 24 rows per indexer.
 import { type Db, schema } from '@highsea-tv/db'
 import { eq, gte, lt, sql } from 'drizzle-orm'
-import type { FailureKind } from './http.ts'
+import type { ChallengeKind, FailureKind } from './http.ts'
 
 const { indexerStatus, indexerStats } = schema
 
@@ -87,6 +87,7 @@ export function createHealth(db: Db, random: () => number) {
         backoffUntil: null,
         lastError: null,
         authFailed: false,
+        challenge: null,
         lastSuccessAt: now,
         updatedAt: now,
         ...(session !== undefined ? { session } : {}),
@@ -105,6 +106,8 @@ export function createHealth(db: Db, random: () => number) {
       retryAfter: number | null,
       /** Retrying won't help: a refused credential, or a captcha that waits for a person. */
       atOnce: boolean = kind === 'auth',
+      /** With kind `challenge`, which browser check (A9's Browser check state). */
+      challenge: ChallengeKind | null = null,
     ) {
       count(id, now, false, 0)
       const row = get(id)
@@ -117,6 +120,7 @@ export function createHealth(db: Db, random: () => number) {
         backoffUntil: auth ? null : now + backoffDelay(failures, retryAfter, random),
         lastError: message,
         authFailed: auth,
+        challenge: kind === 'challenge' ? challenge : null,
         lastFailureAt: now,
         updatedAt: now,
         // a sign-in that stopped working is thrown away
