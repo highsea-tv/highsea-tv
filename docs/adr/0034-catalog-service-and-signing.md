@@ -87,3 +87,11 @@ The signed catalog gains a third kind beside `indexers` and `vpn-providers`: `ch
 
 - It's built, signed and published with the others (`bun run catalog`, `scripts/catalog-check.ts`), and the server checks it on the same channel and schedule, seeded from `packages/catalog/seed/challenges/`, so a fix to the markers is a catalog-only publish ([ADR 0069](0069-keeping-the-indexer-catalog-fresh.md)) that reaches servers within a day, with no release.
 - `catalog:verify` reads its challenge words from the same files through the engine's `challengeOf`, so the weekly check and the server name a challenge the same way. Running `catalog:verify` through the solver in the image is X2's.
+
+## 2026-12-01: `catalog:verify` through the solver, in the image (HT-137, indexer challenges X2)
+
+A definition behind a browser check (`challenge`, engine 1.6, ADR 0033) is checked through the server's own solver, never the Mac's browser: the clearance a site gives is tied to the browser that earned it, and the one servers use is the image's Chromium ([ADR 0071](0071-passing-browser-checks.md)).
+
+- `bun run catalog:verify --image <name> [id…]` runs the check in a container of that image (`docker run --rm --init`, the image's own Node, the checkout's `catalog/` mounted at `/work/catalog`, the script mounted beside the runtime's packages, since the image installs them per package). Inside, `--solver` builds the solver as the runtime does, with an in-memory database, a fresh key, the image's Chromium launcher, the catalog's markers and direct egress, and passes each request through `passingFetch`. A solve counts against the definition's rate limit like any request; the report says how many checks it passed and prints the solver's log lines, by host only. `verified.json` is written through the mount.
+- Without `--image` such a definition is **skipped**, with "Its site asks browsers to pass a check first: run it with --image.", and never fetched, so a check from the Mac's own `fetch` can't record it as failing.
+- `--json` ends a run with its results on one line; `verifyInImage` reads them, so the weekly check (ADR 0069) can run the challenged definitions in the image and the rest on the Mac.

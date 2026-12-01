@@ -443,29 +443,52 @@ export function catalogDefinitions(dir = CATALOG_DIR) {
  */
 const INSIDE = '/app/packages/runtime/scripts/catalog-verify.ts'
 
+function dockerArgs(image: string, rest: string[]): string[] {
+  return [
+    'run',
+    '--rm',
+    '--init',
+    '--entrypoint',
+    'node',
+    '-e',
+    'HIGHSEA_VERIFY_ROOT=/work',
+    '-v',
+    `${join(root, 'catalog')}:/work/catalog`,
+    '-v',
+    `${join(root, 'scripts', 'catalog-verify.ts')}:${INSIDE}:ro`,
+    image,
+    INSIDE,
+    '--solver',
+    ...rest,
+  ]
+}
+
 function inImage(image: string, rest: string[]): number {
-  const run = spawnSync(
-    'docker',
-    [
-      'run',
-      '--rm',
-      '--init',
-      '--entrypoint',
-      'node',
-      '-e',
-      'HIGHSEA_VERIFY_ROOT=/work',
-      '-v',
-      `${join(root, 'catalog')}:/work/catalog`,
-      '-v',
-      `${join(root, 'scripts', 'catalog-verify.ts')}:${INSIDE}:ro`,
-      image,
-      INSIDE,
-      '--solver',
-      ...rest,
-    ],
-    { stdio: 'inherit' },
+  return spawnSync('docker', dockerArgs(image, rest), { stdio: 'inherit' }).status ?? 1
+}
+
+/** The line `--json` ends a run with, the results after it. */
+export const RESULTS_LINE = 'catalog-verify results: '
+
+/**
+ * Checks `ids` through the solver in a container of `image` and returns the results, writing
+ * nothing (the weekly check's `--image`, ADR 0069): the run's own lines are passed through.
+ */
+export function verifyInImage(image: string, ids: string[]): Verification[] {
+  const run = spawnSync('docker', dockerArgs(image, ['--dry', '--json', ...ids]), {
+    stdio: ['ignore', 'pipe', 'inherit'],
+    encoding: 'utf8',
+  })
+  const out = run.stdout ?? ''
+  const line = out.split('\n').find((l) => l.startsWith(RESULTS_LINE))
+  process.stdout.write(
+    out
+      .split('\n')
+      .filter((l) => !l.startsWith(RESULTS_LINE))
+      .join('\n'),
   )
-  return run.status ?? 1
+  if (!line) throw new Error(`The check in ${image} gave no results (exit ${run.status}).`)
+  return JSON.parse(line.slice(RESULTS_LINE.length)) as Verification[]
 }
 
 /** The server's own solver, as the runtime builds it, with a database and a key for this run. */
@@ -544,6 +567,7 @@ if (import.meta.main) {
     for (const line of withSolver.lines) console.log(`  solver: ${line}`)
   }
   console.log(`\n${table(results)}`)
+  if (args.includes('--json')) console.log(`${RESULTS_LINE}${JSON.stringify(results)}`)
   const date = new Date().toISOString().slice(0, 10)
   if (!dry) {
     writeVerified(VERIFIED_FILE, mergeVerified(readVerified(VERIFIED_FILE), results, date))

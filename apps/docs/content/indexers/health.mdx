@@ -17,6 +17,9 @@ description: How highsea watches each indexer, rests one that's failing so searc
     catalog's upkeep), from each definition's status in the signed catalog
     (packages/catalog/src/stages.ts: Beta to stable, broken after two failing checks, retired by
     hand) as packages/indexers/src/service.ts passes it on (checkOf).
+  - Browser checks: the badge and lines in packages/admin/src/indexers.tsx and
+    indexers-messages.ts; the state from packages/indexers/src/service.ts (browserCheckOf) and the
+    solver, packages/indexers/src/challenge/ (one solve at a time, a clearance kept per site).
 */}
 
 Written for highsea 0.1.0.
@@ -51,6 +54,17 @@ A badge by the name says more when there's more to say:
 ![Three cards on the Catalog tab: BitSearch and Knaben say Not checked yet under their language, version and licence, and Internet Archive, marked Local, says nothing](/images/admin/indexers/catalog-checked.png)
 
 Nothing is shown for an indexer marked **Local**, for a private one (the weekly check has no account to sign in with), or when your server's catalog is from before these checks. The Broken line is the catalog's own finding; your indexer's health above it is your server's.
+
+## Browser checks
+
+Some sites ask every browser to pass a check before they answer, such as Cloudflare's "Just a moment" page. highsea passes it with its own browser, so you can use these indexers like any other. Each one has a **Browser check** badge by its name, on the **Catalog** tab and the **Installed** tab, with the line "This site asks browsers to pass a check first. highsea does it for you." on its card and in **Set up** and **Edit**.
+
+The first search after a while takes a few seconds longer while highsea passes the check; after that it keeps what the site gave it and searches as quickly as any other site. Under the indexer's health, a line says where its check stands:
+
+- "Passing the site's browser check now. Searches take a few seconds longer."
+- "Passed the site's browser check."
+- When the site's check doesn't let highsea through, or the site asks a person to solve a captcha, the indexer backs off like any failing one, with the reason under its health. highsea can't solve a captcha.
+- With **Pass browser checks** turned off in [Settings › General](/settings/general/#indexer-catalog), the indexer stops at the check and says so.
 
 ## Report a problem
 

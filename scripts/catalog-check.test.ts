@@ -319,5 +319,19 @@ describe('launchd', () => {
     expect(plist).toMatch(
       /<key>Weekday<\/key>\s*<integer>1<\/integer>\s*<key>Hour<\/key>\s*<integer>9<\/integer>/,
     )
+    expect(plist).not.toContain('--image')
+  })
+
+  test('with an image, the sites behind a browser check are checked through it', () => {
+    const plist = renderPlist(template, {
+      bun: '/b',
+      repo: '/r',
+      path: '/p',
+      log: '/l',
+      image: 'highsea:dev',
+    })
+    expect(plist).toMatch(
+      /<string>--github<\/string>\s*<string>--image<\/string>\s*<string>highsea:dev<\/string>/,
+    )
   })
 })

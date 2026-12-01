@@ -6,12 +6,17 @@
 //                                      stages (stages.json, files moved from beta/ to definitions/),
 //                                      CHANGES.md and the seed, and print what changed
 //     --dry                            print the report, change no file
+//     --image <name>                   check the definitions whose site shows a browser check
+//                                      through the server's solver in a container of that image
+//                                      (catalog:verify --image); without it they're skipped and
+//                                      keep their stage
 //     --github                         also read open "An indexer isn't working" reports (a
 //                                      definition with one isn't promoted) and keep the "Catalog
 //                                      check" issue up to date, with the owner's own `gh`
 //   bun run catalog:check retire <id> --note "The site closed."
 //                                      retire a definition: its files go, its note stays 6 months
-//   bun run catalog:check schedule     install the weekly launchd job for this checkout
+//   bun run catalog:check schedule [--image <name>]
+//                                      install the weekly launchd job for this checkout
 //   bun run catalog:check unschedule   remove it
 //
 // It makes no commit and pushes nothing: what it changes is left in the working tree for review.
@@ -47,6 +52,7 @@ import {
   type Verification,
   type VerifiedFile,
   verifyAll,
+  verifyInImage,
   writeVerified,
 } from './catalog-verify.ts'
 import { catalogVersionOf, nextCatalogVersion } from './release.ts'
@@ -327,16 +333,20 @@ const xml = (s: string) =>
 /** The template with this machine's paths filled in. */
 export function renderPlist(
   template: string,
-  values: { bun: string; repo: string; path: string; log: string },
+  values: { bun: string; repo: string; path: string; log: string; image?: string },
 ): string {
+  const image = values.image
+    ? `<string>--github</string>\n    <string>--image</string>\n    <string>${xml(values.image)}</string>`
+    : '<string>--github</string>'
   return template
+    .replace('<string>--github</string>', image)
     .replaceAll('__BUN__', xml(values.bun))
     .replaceAll('__REPO__', xml(values.repo))
     .replaceAll('__PATH__', xml(values.path))
     .replaceAll('__LOG__', xml(values.log))
 }
 
-function schedule(remove: boolean): void {
+function schedule(remove: boolean, image?: string): void {
   const target = join(homedir(), 'Library/LaunchAgents', `${LAUNCHD_LABEL}.plist`)
   const domain = `gui/${process.getuid?.() ?? ''}`
   // launchctl(1): bootout removes a service, bootstrap loads one into the user's GUI domain
@@ -365,6 +375,7 @@ function schedule(remove: boolean): void {
       repo: root,
       path,
       log,
+      image,
     }),
   )
   execFileSync('launchctl', ['bootstrap', domain, target], { stdio: 'inherit' })
@@ -427,10 +438,12 @@ if (import.meta.main) {
   const args = process.argv.slice(2)
   const command = args[0]
   if (command === 'retire') retireCommand(args.slice(1))
-  else if (command === 'schedule' || command === 'unschedule') schedule(command === 'unschedule')
-  else if (command && !command.startsWith('--')) {
+  else if (command === 'schedule' || command === 'unschedule') {
+    const at = args.indexOf('--image')
+    schedule(command === 'unschedule', at >= 0 ? args[at + 1] : undefined)
+  } else if (command && !command.startsWith('--')) {
     console.error(
-      'Usage: bun run catalog:check [--dry] [--github] | retire <id> --note "…" | schedule | unschedule',
+      'Usage: bun run catalog:check [--dry] [--github] [--image <name>] | retire <id> --note "…" | schedule | unschedule',
     )
     process.exit(1)
   } else {
@@ -438,11 +451,20 @@ if (import.meta.main) {
     const github = args.includes('--github')
     const date = today()
     const held = github ? openReports() : new Set<string>()
-    const results = await verifyAll(catalogDefinitions(), {
+    const at = args.indexOf('--image')
+    const image = at >= 0 ? args[at + 1] : undefined
+    const definitions = catalogDefinitions()
+    const results = await verifyAll(definitions, {
       fetch: globalThis.fetch,
       clock: { now: Date.now },
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     })
+    // a site behind a browser check is checked through the solver in the image, or kept as it is
+    const challenged = definitions.filter((d) => d.definition.challenge).map((d) => d.definition.id)
+    if (image && challenged.length) {
+      const solved = new Map(verifyInImage(image, challenged).map((v) => [keyOf(v), v]))
+      results.splice(0, results.length, ...results.map((v) => solved.get(keyOf(v)) ?? v))
+    }
     const week = planWeek({
       dir: CATALOG_DIR,
       today: date,

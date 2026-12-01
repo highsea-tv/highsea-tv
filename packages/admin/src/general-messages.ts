@@ -73,9 +73,7 @@ export const general = defineMessages({
     'Each version is verified before it’s used. Off, a new version waits on Indexers for you to install it.',
   'catalog.browserChecks': 'Pass browser checks',
   'catalog.browserChecksHint':
-    'Some sites ask browsers to pass a check before they answer. highsea passes it with its own browser, so their indexers work. Off, those indexers stop at the check and say so on Indexers.',
-  'catalog.browserChecksLimit':
-    'On a default install that browser runs without Chromium’s own sandbox, which Docker’s default settings don’t allow. It runs as its own user and only opens the indexers’ sites.',
+    'For sites that ask browsers to pass a check first, highsea passes it with its own browser. On a default install that browser runs without Chromium’s sandbox, which Docker’s default settings don’t allow.',
   'catalog.extras': 'Extra catalogs',
   'catalog.noExtras': 'None. Add one to use definitions someone else publishes and signs.',
   'catalog.keyId': 'Key {keyId}',

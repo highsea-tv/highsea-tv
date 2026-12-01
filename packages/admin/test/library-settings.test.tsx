@@ -895,7 +895,7 @@ describe('Settings › General › Indexer catalog', () => {
     const group = page.getByRole('region', { name: 'Indexer catalog' })
     const check = within(group).getByRole('switch', { name: /Pass browser checks/ })
     expect(check.getAttribute('aria-checked')).toBe('true')
-    expect(within(group).getByText(/runs without Chromium’s own sandbox/)).toBeTruthy()
+    expect(within(group).getByText(/runs without Chromium’s sandbox/)).toBeTruthy()
     await user.click(check)
     await settle()
     expect(requested('PATCH', '/api/v1/catalog/settings')[0]?.body).toEqual({
