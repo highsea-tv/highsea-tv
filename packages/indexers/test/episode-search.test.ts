@@ -334,6 +334,31 @@ describe('searching the indexers for a show', () => {
     expect(interactive.releases).toHaveLength(automatic.releases.length)
   })
 
+  test('no show’s search asks a site that lists only music (engine 1.4)', async () => {
+    const asked: string[] = []
+    // Nyaa's search, as if its one category were music: searchable, and nothing but music
+    const music = {
+      ...catalogDefinition('nyaa'),
+      id: 'music-site',
+      categories: [{ id: '2_0', standard: 3000, name: 'Music' }],
+    }
+    const t = setup({
+      definitions: [catalogDefinition('generic-torznab'), music],
+      sites: {
+        'nyaa.si': (url: URL) => {
+          asked.push(url.hostname)
+          return readFileSync(join(import.meta.dir, 'fake/sites', 'nyaa-search.xml'), 'utf8')
+        },
+      },
+    })
+    await t.indexers.add('generic-torznab', { settings: torznabSettings })
+    await t.indexers.add('music-site', { settings: {} })
+    expect(asked).toHaveLength(1)
+    const result = await t.indexers.searchEpisodes(input({ season: 1 }))
+    expect(result.searched).toBe(1)
+    expect(asked).toHaveLength(1)
+  })
+
   test('another show’s release in the answer is left out, and says so', async () => {
     const t = await withTorznab()
     t.fake.publish({

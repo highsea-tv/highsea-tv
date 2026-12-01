@@ -69,7 +69,7 @@ Other public sites, the same way on the same day (search pages): **challenged** 
 | --- | --- | --- | --- | --- |
 | **X0. The proof, on one site** | 1337x.to searched through the engine with a clearance a browser earned, on Linux, from the owner's connection; the numbers for everything below | 1 to 2 days | A search's results from 1337x through `send()`; a table of solves, times, memory, sizes and the sandbox, on Docker Desktop and then the NAS | Neither way of searching (the engine's `fetch` with the clearance, or the browser fetching) holds for a day of searches |
 | **X1. The solver in the server** | The browser in the image, driven by highsea, behind its own proxy and user; clearances kept and reused; the engine passing challenges by itself | 3 to 4 days | Tests against a fake challenge server (offline); the image's end-to-end run; 1337x working from a local container | — |
-| **X2. The admin, the definitions and the catalog** | A9's words for a challenge; engine 1.3's `challenge` field; `catalog:verify` through the solver; the first challenged definitions on Beta | 1 to 2 days, plus each definition | Screenshots of A9's lines; `catalog:verify` saying Working for each new definition; the guide | A definition needs F3's details-page step first ([question 12](#open-questions-for-the-owner)) |
+| **X2. The admin, the definitions and the catalog** | A9's words for a challenge; engine 1.5's `challenge` field; `catalog:verify` through the solver; the first challenged definitions on Beta | 1 to 2 days, plus each definition | Screenshots of A9's lines; `catalog:verify` saying Working for each new definition; the guide | A definition needs F3's details-page step first ([question 12](#open-questions-for-the-owner)) |
 | **X3. On the NAS** | A release, installed from Package Center; a week of real use with challenged indexers enabled | Half a day, then a week of use | Memory, solve times and failures on the DS1520+ from its logs and A9 | Memory or CPU hurts playback or downloads on the NAS |
 
 About 6 to 9 days of work in all, plus the week of use. X0 is small on purpose: it proves the one thing that decides everything else, that a clearance earned by a browser highsea starts can be used for searches from the same address.
@@ -218,7 +218,7 @@ What the solver looks for and clicks (the titles, the challenge script's path, t
 ### What a definition declares (X2)
 
 - **Nothing is required.** Any indexer that meets a Cloudflare challenge gets the solver, a Local or Torznab one included.
-- **A catalog definition behind a challenge says so:** an optional `challenge: cloudflare` (engine 1.3, so a server before it skips the definition by `minEngineVersion`, ADR 0007). It lets A9's card say the site uses a browser check before it's installed, lets `catalog:verify` expect one, and lets an owner who turned the solver off see which indexers that leaves out.
+- **A catalog definition behind a challenge says so:** an optional `challenge: cloudflare` (engine 1.5, so a server before it skips the definition by `minEngineVersion`, ADR 0007; 1.3 and 1.4 went to the anime sites, HT-131, and the audio group, HT-132). It lets A9's card say the site uses a browser check before it's installed, lets `catalog:verify` expect one, and lets an owner who turned the solver off see which indexers that leaves out.
 - **SOURCES.md's step 4 changes:** a challenge that highsea's solver passes is allowed, with the field set; one it doesn't pass (a captcha that needs a person) still keeps the site out.
 
 ### What the admin shows (X2, [question 8](#open-questions-for-the-owner))
@@ -307,7 +307,7 @@ From the brief's eight and the [re-check](#the-sites-checked-again-on-2026-11-30
 ## ADRs
 
 - **New: 0071, passing browser challenges** (X1): a browser highsea runs itself (Debian's Chromium, the DevTools protocol over a pipe, headed under Xvfb or headless as X0 found); the clearance per origin and egress, sealed; the two ways to search; the limits; the containment (its own user, the proxy, no UDP, no port); the markers as data; and why not (b), (c) or a bridge, with the solvers' evidence.
-- **0033, a dated section** (X2): engine 1.3's `challenge` field, and the catalog's rule changed from "left out" to "listed when highsea passes it".
+- **0033, a dated section** (X2): engine 1.5's `challenge` field, and the catalog's rule changed from "left out" to "listed when highsea passes it".
 - **0034, a dated section** (X1, X2): the `challenges` kind in the signed catalog; `catalog:verify` through the solver, run in the image.
 - **0035, a dated section** (X1): the `challenge` failure kind, a captcha failing at once, a failed solve backing off, a solve counted against the rate limit.
 - **0003, a dated section** (X1): Chromium and Xvfb in the runtime stage, their size on each architecture, `/dev/shm`.

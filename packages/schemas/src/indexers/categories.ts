@@ -2,7 +2,10 @@
 // The standard categories every Newznab and Torznab indexer shares, from the Newznab API's
 // "Predefined categories" table (torznab.github.io/spec-1.3-draft/external/newznab/api.html).
 // Definitions map their site's own categories onto these; a film's search asks for the movie ones,
-// a show's (Phase 5 C1) for the TV ones. Only the groups highsea searches are listed.
+// a show's (Phase 5 C1) for the TV ones. Only the groups highsea searches or maps are listed: the
+// audio group (HT-132, engine 1.4) lets a definition say which of its releases are music, though
+// nothing searches for music yet (downloading music is its own phase after Phase 5). Audio/Audiobook
+// (3030) is left out, as books stay unmapped, so a definition can't map one.
 export const STANDARD_CATEGORIES = {
   2000: 'Movies',
   2010: 'Movies/Foreign',
@@ -12,6 +15,10 @@ export const STANDARD_CATEGORIES = {
   2045: 'Movies/UHD',
   2050: 'Movies/BluRay',
   2060: 'Movies/3D',
+  3000: 'Audio',
+  3010: 'Audio/MP3',
+  3020: 'Audio/Video',
+  3040: 'Audio/Lossless',
   5000: 'TV',
   5020: 'TV/Foreign',
   5030: 'TV/SD',
@@ -36,6 +43,9 @@ export const TV_CATEGORIES: readonly StandardCategory[] = [
   5000, 5020, 5030, 5040, 5045, 5050, 5060, 5080,
 ]
 
+/** The audio group: music, its lossless and MP3 releases, and music videos (HT-132). */
+export const AUDIO_CATEGORIES: readonly StandardCategory[] = [3000, 3010, 3020, 3040]
+
 export function isStandardCategory(id: number): id is StandardCategory {
   return id in STANDARD_CATEGORIES
 }
@@ -53,6 +63,10 @@ export function isMovieCategory(id: number): boolean {
 
 export function isTvCategory(id: number): boolean {
   return id >= 5000 && id < 6000
+}
+
+export function isAudioCategory(id: number): boolean {
+  return id >= 3000 && id < 4000
 }
 
 export function categoryName(id: number): string {

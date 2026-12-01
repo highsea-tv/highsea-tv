@@ -25,7 +25,7 @@ import {
   type QualitySize,
   sizeLimits,
 } from '@highsea-tv/quality'
-import { type Definition, isMovieCategory } from '@highsea-tv/schemas/indexers'
+import { type Definition, isAudioCategory, isMovieCategory } from '@highsea-tv/schemas/indexers'
 import { and, asc, eq, gt, inArray, lte } from 'drizzle-orm'
 import type { RunResult, SearchQuery } from './engine.ts'
 import type { IndexerRelease } from './release.ts'
@@ -162,6 +162,15 @@ const isFeed = (d: Definition) => d.kind === 'torznab' || d.kind === 'newznab'
  */
 export const servesFilms = (d: Definition) =>
   isFeed(d) || d.categories.some((c) => isMovieCategory(c.standard))
+
+/**
+ * Whether a site lists only music: every category it maps is in the audio group (PandaCD's and
+ * BT.etree's feeds, HT-132). Nothing searches for music yet, so a show's search passes such a site
+ * by, as a film's does (`servesFilms`), rather than asking it about every episode. A feed says what
+ * it serves in its caps, so it is never counted.
+ */
+export const onlyMusic = (d: Definition) =>
+  !isFeed(d) && d.categories.length > 0 && d.categories.every((c) => isAudioCategory(c.standard))
 
 /**
  * Whether a site can be searched at all. One whose definition lists no search inputs (a feed of its

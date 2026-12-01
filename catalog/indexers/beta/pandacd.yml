@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: CC0-1.0
+# Written for highsea from PandaCD's own pages: the RSS link on every page
+# (https://pandacd.io/index.php?p=feeds&type=torrents_all) and the feed as it serves it; no
+# definition was copied.
+id: pandacd
+version: 1.0.0
+minEngineVersion: 1.4.0
+name: PandaCD
+description: New music from PandaCD, where artists share their own work under Creative Commons licences, from its public feed. The feed can't be searched, so highsea reads only its newest releases.
+kind: rss
+privacy: public
+language: en
+links: [https://pandacd.io/]
+# Everything on PandaCD is music, in FLAC, MP3 and Opus, so the one category is Audio. Its feed
+# carries no category: an item's format is only in its title ("[2019 / FLAC / Lossless / WEB]").
+# It hosts nothing else, so there is nothing adult to leave out.
+categories:
+  - { id: music, standard: 3000, name: Music }
+search:
+  request:
+    # "RSS feed for all new torrent uploads", linked from every page; its items link the .torrent,
+    # which PandaCD hands out without an account
+    path: /index.php
+    query: { p: feeds, type: torrents_all }
+  # its search page lists albums, each album's torrents only in a second request, and the feed
+  # takes no search
+  supports: []
+# The site names no limit.
+rateLimit: { requests: 10, seconds: 60, minGapMs: 2000 }
+test: { keywords: '' }
+source:
+  author: highsea
+  documentation: https://pandacd.io/index.php?p=feeds&type=torrents_all
+license: CC0-1.0

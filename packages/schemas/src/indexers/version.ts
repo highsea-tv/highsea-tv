@@ -10,7 +10,10 @@
 // 1.3.0 (2026-11-30): a site whose one TV category is TV/Anime counts as anime-only though it
 // lists films too (`onlyAnime`), and its test and newest read keep every kind: an older engine
 // would put nekoBT and Bangumi Moe in the automatic show search and find nothing in their test.
-export const ENGINE_VERSION = '1.3.0'
+// 1.4.0 (2026-11-30): the audio group (3000 Audio, 3010 MP3, 3020 Video, 3040 Lossless) is standard,
+// so a definition may map its music, and a site that lists only music is passed by in a show's
+// search (`onlyMusic`). An older engine doesn't validate a definition that maps it, and skips it.
+export const ENGINE_VERSION = '1.4.0'
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 

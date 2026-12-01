@@ -117,6 +117,11 @@ describe('validateDefinition', () => {
     expect(errors(bend(rss, (d) => (d.categories[0].standard = 2999)))[0]).toContain(
       'isn’t a standard category',
     )
+    // the audio group (engine 1.4), but not Audio/Audiobook: books stay unmapped
+    expect(errors(bend(rss, (d) => d.categories.push({ id: 'flac', standard: 3040 })))).toEqual([])
+    expect(
+      errors(bend(rss, (d) => d.categories.push({ id: 'books', standard: 3030 })))[0],
+    ).toContain('isn’t a standard category')
     expect(
       errors(bend(rss, (d) => (d.settings = [{ key: 'sort', label: 'Sort', type: 'select' }]))),
     ).toContain('settings.0.options: A select needs options.')
