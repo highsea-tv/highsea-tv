@@ -163,3 +163,25 @@ export const rssSeen = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.indexerId, t.guid] }), index('rss_seen_at').on(t.seenAt)],
 )
+
+/**
+ * Clearances a browser check's solver earned (ADR 0071): per site and per way out, since a
+ * clearance earned from one address is no good from another. `data` is sealed with the server's
+ * key like indexer secrets: the cookies the solve set, the browser's exact user agent and the
+ * headers it sent, and whether that site's searches must go through the browser itself. Never
+ * logged and never in the API.
+ */
+export const indexerClearances = sqliteTable(
+  'indexer_clearances',
+  {
+    /** The site's scheme and host, `https://example.com`. */
+    origin: text('origin').notNull(),
+    /** `direct`, or `vpn:{address}` when indexers go through the VPN (ADR 0042). */
+    egress: text('egress').notNull(),
+    data: text('data').notNull(),
+    earnedAt: integer('earned_at').notNull(),
+    /** The clearance cookie's own expiry; a site may end it sooner by challenging again. */
+    expiresAt: integer('expires_at'),
+  },
+  (t) => [primaryKey({ columns: [t.origin, t.egress] })],
+)

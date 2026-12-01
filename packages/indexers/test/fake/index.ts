@@ -26,6 +26,12 @@ import {
   SHOW_RELEASES,
 } from './fixtures.ts'
 
+export {
+  challengeSite,
+  FAKE_BROWSER_UA,
+  type SiteContent,
+  type SiteMode,
+} from './challenge/site.ts'
 export * from './definitions.ts'
 export * from './fixtures.ts'
 

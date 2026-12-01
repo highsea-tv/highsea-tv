@@ -15,6 +15,11 @@
 //     TMDB from the recordings in packages/metadata, and the subtitle providers from their fakes,
 //     where Subdl has Sintel's official English subtitle, 2.5 s late;
 //   - /ready: 200 once the clip is seeding.
+// - :4100, the same search behind a fake browser check (packages/indexers/test/fake/challenge), as
+//   Cloudflare's managed challenge answers: `cf-mitigated: challenge` until a browser passes it,
+//   then the search with the clearance cookie and the browser's user agent. The catalog's
+//   `e2e-challenged` indexer searches there, so the server's own solver passes it in the image
+//   (ADR 0071).
 // - A tracker (HTTP and UDP) and a seeding engine on 6882, for the clip: 330 seconds (Sintel's
 //   runtime makes anything under 300 a sample) of black 1080p, speaking 52 seconds of Sintel.
 // - :3000, the browser's way in: a plain proxy to the server, which is on the closed network only.
@@ -22,8 +27,13 @@
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { join } from 'node:path'
-import { buildCatalog, buildVpnProviderCatalog, writeCatalog } from '@highsea-tv/catalog/build'
-import { createFakeIndexer, RELEASES } from '@highsea-tv/indexers/fake'
+import {
+  buildCatalog,
+  buildChallengeCatalog,
+  buildVpnProviderCatalog,
+  writeCatalog,
+} from '@highsea-tv/catalog/build'
+import { challengeSite, createFakeIndexer, RELEASES } from '@highsea-tv/indexers/fake'
 import { createReplayFetch } from '@highsea-tv/metadata/replay'
 import { createFakeSubtitles } from '@highsea-tv/subtitles/fake'
 import { makeSyncClip, sintel } from '@highsea-tv/subtitles/testing'
@@ -39,6 +49,7 @@ import {
 const ROOT = join(import.meta.dir, '../..')
 const HOST = process.env.FIXTURES_HOST ?? 'fixtures'
 const ORIGIN = `http://${HOST}:4000`
+const CHALLENGED = `http://${HOST}:4100`
 const SERVER = { host: process.env.FIXTURES_SERVER ?? 'highsea', port: 3000 }
 const RELEASE = 'Sintel.2010.1080p.BluRay.x264-GRP'
 const RELEASE_ID = 101
@@ -102,6 +113,47 @@ source:
 license: CC0-1.0
 `,
 )
+// the same search behind a browser check (:4100 below): not a starter, so setup leaves it out, and
+// step 12 of the run adds it
+writeFileSync(
+  join(catalogSource, 'definitions', 'e2e-challenged.yml'),
+  `# SPDX-License-Identifier: CC0-1.0
+id: e2e-challenged
+version: 1.0.0
+minEngineVersion: 1.0.0
+name: Harbor Checked Indexer
+description: The end-to-end run's indexer behind a browser check, on the fixtures service.
+kind: json
+privacy: public
+language: en
+links: ['${CHALLENGED}/']
+categories:
+  - { id: '2040', standard: 2040, name: Movies HD }
+search:
+  request:
+    path: /e2e/search
+    query:
+      q: '{{ .Query.Keywords }}'
+  rows: { path: torrents }
+  fields:
+    _id: { path: id }
+    title: { path: name }
+    guid: { path: id, filters: [{ filter: prepend, value: 'e2e-checked:' }] }
+    download: { text: '/dl/{{ .Result._id }}.torrent' }
+    size: { path: size, filters: [{ filter: size }] }
+    seeders: { path: seeders }
+    leechers: { path: leechers }
+    category: { path: cat }
+    published: { path: added, filters: [{ filter: date, format: unix }] }
+  supports: [q]
+rateLimit: { requests: 30, seconds: 60 }
+test: { keywords: 'sintel' }
+source:
+  author: highsea
+  documentation: https://github.com/highsea-tv/highsea-tv/blob/main/scripts/e2e/fixtures.ts
+license: CC0-1.0
+`,
+)
 // a starter, so stages.json lists it: the build refuses a starter its `starters` doesn't name
 // (packages/catalog › stages.ts, starterProblem; ADR 0069)
 const stagesFile = join(catalogSource, 'stages.json')
@@ -124,6 +176,11 @@ writeCatalog(buildCatalog({ root: catalogSource }, key), catalogDir)
 writeCatalog(
   buildVpnProviderCatalog({ root: join(ROOT, 'catalog/vpn-providers') }, key),
   join(catalogDir, 'vpn-providers'),
+)
+// and the browser checks' markers, as the catalog ships them
+writeCatalog(
+  buildChallengeCatalog({ root: join(ROOT, 'catalog/challenges') }, key),
+  join(catalogDir, 'challenges'),
 )
 
 // ---------------------------------------------------------------- the release, seeded
@@ -174,6 +231,29 @@ subtitles.add({
   content: shiftSrt(sintel.srt(), 2_500),
 })
 
+/** The indexer's search: the fake's Sintel release, which /dl/101.torrent serves as the clip. */
+function searchAnswer(url: URL) {
+  const q = (url.searchParams.get('q') ?? '').toLowerCase()
+  const release = RELEASES.find((r) => r.id === RELEASE_ID)
+  const hit = release && (!q || release.name.toLowerCase().includes(q.split(' ')[0] ?? ''))
+  return {
+    torrents: hit
+      ? [
+          {
+            id: release.id,
+            name: release.name,
+            size: release.size,
+            seeders: release.seeders,
+            leechers: release.leechers,
+            cat: '2040',
+            added: Math.floor(Date.now() / 1000) - 86_400,
+            imdb: release.imdbId,
+          },
+        ]
+      : [],
+  }
+}
+
 const forwarded: string[] = []
 Bun.serve({
   port: 4000,
@@ -192,31 +272,18 @@ Bun.serve({
         body: req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.arrayBuffer(),
       }
       if (TMDB.has(target.hostname)) return tmdb(new Request(target, init))
+      // the engine's own requests to the challenged search come here forwarded; the solver's
+      // browser reaches :4100 directly, through its proxy
+      if (target.origin === CHALLENGED)
+        return fetch(`http://127.0.0.1:4100${target.pathname}${target.search}`, {
+          ...init,
+          redirect: 'manual',
+        })
       return subtitles.fetch(new Request(target, init))
     }
     if (url.pathname === '/ready') return new Response('ready')
     // the indexer's search: the fake's Sintel release, which /dl/101.torrent serves as the clip
-    if (url.pathname === '/e2e/search') {
-      const q = (url.searchParams.get('q') ?? '').toLowerCase()
-      const release = RELEASES.find((r) => r.id === RELEASE_ID)
-      const hit = release && (!q || release.name.toLowerCase().includes(q.split(' ')[0] ?? ''))
-      return Response.json({
-        torrents: hit
-          ? [
-              {
-                id: release.id,
-                name: release.name,
-                size: release.size,
-                seeders: release.seeders,
-                leechers: release.leechers,
-                cat: '2040',
-                added: Math.floor(Date.now() / 1000) - 86_400,
-                imdb: release.imdbId,
-              },
-            ]
-          : [],
-      })
-    }
+    if (url.pathname === '/e2e/search') return Response.json(searchAnswer(url))
     // what the server asked the outside for, for the run's report
     if (url.pathname === '/forwarded') return Response.json(forwarded)
     if (url.pathname.startsWith('/catalog/')) {
@@ -241,6 +308,13 @@ createServer((req, res) => {
   })
   req.pipe(upstream)
 }).listen(3000, '0.0.0.0')
+
+// the search behind a browser check (managed: it passes by itself in a browser, never without one)
+const checked = challengeSite(
+  () => 'managed',
+  (url) => ({ type: 'application/json', body: JSON.stringify(searchAnswer(url)) }),
+)
+createServer(checked.handle).listen(4100, '0.0.0.0')
 
 console.log(`fixtures: ready at ${ORIGIN}, seeding ${RELEASE}, proxying :3000 to ${SERVER.host}`)
 

@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// X0's proof only (docs/plans/indexer-challenges.md), never imported by the server; X1 replaces it.
-//
 // A few commands of the Chrome DevTools Protocol over a pipe, with no dependency (answer 3).
 // `--remote-debugging-pipe` makes the browser read commands from its fd 3 and write answers and
 // events to its fd 4 (content_switches.cc, kRemoteDebuggingPipe:
@@ -9,7 +7,9 @@
 // (https://github.com/puppeteer/puppeteer/blob/main/packages/puppeteer-core/src/node/PipeTransport.ts).
 // Commands and events are the protocol's own (https://chromedevtools.github.io/devtools-protocol/);
 // a command for a page carries the `sessionId` that Target.attachToTarget with `flatten: true`
-// returned. No Runtime or Console domain is ever enabled, and no script is run in the page.
+// returned. No Runtime or Console domain is ever enabled, and no script is run in the page: both
+// are how pages tell an automated browser (Patchright's notes; Byparr: "running page scripts resets
+// the challenge"). Written in X0 (scripts/challenge-proof, now removed) and kept as it proved.
 
 import type { Readable, Writable } from 'node:stream'
 
@@ -33,8 +33,6 @@ export class Cdp {
   private readonly listeners = new Set<(e: CdpEvent) => void>()
   private readonly framer = new Framer()
   private closed: Error | null = null
-  // a plain field, not a parameter property: Node strips types but doesn't transform them
-  // (https://nodejs.org/api/typescript.html#type-stripping)
   private readonly toBrowser: Writable
 
   constructor(toBrowser: Writable, fromBrowser: Readable) {
@@ -48,7 +46,13 @@ export class Cdp {
   }
 
   private receive(raw: string): void {
-    const msg = JSON.parse(raw) as {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      return
+    }
+    const msg = parsed as {
       id?: number
       result?: Record<string, unknown>
       error?: { message: string }
@@ -76,6 +80,11 @@ export class Cdp {
     this.closed = e
     for (const p of this.pending.values()) p.reject(e)
     this.pending.clear()
+  }
+
+  /** Whether the pipe is gone: the browser closed or was killed. */
+  get isClosed(): boolean {
+    return this.closed !== null
   }
 
   send<T = Record<string, unknown>>(

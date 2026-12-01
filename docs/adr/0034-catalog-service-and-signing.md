@@ -80,3 +80,10 @@ The tests run every definition against the fake indexer, and they stay offline. 
 ## 2026-11-19: publishing without a release, and each definition's standing in the bundle (HT-94)
 
 The catalog no longer waits for a release: `catalog-release.yml` publishes it on its own, from `next`, behind the `release` environment, with the release's own catalog steps ([ADR 0069](0069-keeping-the-indexer-catalog-fresh.md)). The bundle gains an optional `status` field: per definition, its stage, its status (working, broken or retired) with a note, and its last check from `verified.json`, built from `stages.json`. Older servers ignore the field; the service reads each entry on its own and answers `statusOf(id)`, which still knows a retired definition after it has left `definitions()`. The 2026-11-18 section's "not in the admin yet" stands for the admin; the data is now on servers.
+
+## 2026-12-01: the `challenges` kind (HT-135, indexer challenges X1)
+
+The signed catalog gains a third kind beside `indexers` and `vpn-providers`: `challenges`, the markers the browser check solver reads ([ADR 0071](0071-passing-browser-checks.md)). One YAML file per service in `catalog/challenges/definitions/` (Cloudflare's for now), validated by `@highsea-tv/schemas/challenges`: the headers, titles, scripts and element ids that mark a challenge page; the frame to click and when; the clearance's cookie names; the hosts a challenge loads from (the browser's proxy allows them); the captchas that wait for a person; the block pages; and the sources each fact came from.
+
+- It's built, signed and published with the others (`bun run catalog`, `scripts/catalog-check.ts`), and the server checks it on the same channel and schedule, seeded from `packages/catalog/seed/challenges/`, so a fix to the markers is a catalog-only publish ([ADR 0069](0069-keeping-the-indexer-catalog-fresh.md)) that reaches servers within a day, with no release.
+- `catalog:verify` reads its challenge words from the same files through the engine's `challengeOf`, so the weekly check and the server name a challenge the same way. Running `catalog:verify` through the solver in the image is X2's.

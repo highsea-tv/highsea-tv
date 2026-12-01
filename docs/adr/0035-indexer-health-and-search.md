@@ -46,3 +46,12 @@ Part C of [the indexer catalog's upkeep](../plans/indexer-catalog-upkeep.md) ([A
 - **A definition the catalog marks broken keeps its backoff.** highsea searches it as before, under this schedule, so a site that recovers on its own is used again at once; the catalog's note ("Broken since {date}. {note}") is drawn under the indexer's own health in A9, so an owner can tell a known breakage from their own setup. Each server's health stays its own and is never sent anywhere.
 - **A retired definition** leaves the catalog, so its indexers are skipped as a gone definition's are; A9 keeps their rows with the catalog's Retired note in place of "definition gone".
 - **Report a problem** in A9's More menu opens a prefilled issue form the owner chooses to send, for every indexer from highsea's own catalog; it carries nothing from health (an error's text can hold an address).
+
+## 2026-12-01: the `challenge` failure kind (HT-135, indexer challenges X1)
+
+With the browser check solver ([ADR 0071](0071-passing-browser-checks.md)):
+
+- **A new failure kind, `challenge`,** for a browser check highsea couldn't get past; `IndexerError.challenge` says which: `page` (a challenge the solver couldn't pass, or a second try within 10 minutes), `captcha` (it waits for a person) or `block` (the site refuses, as Cloudflare's error 1020 does). `checkStatus` reports a challenge page with this kind where it used to say `unavailable`.
+- **A captcha fails at once,** as a refused credential does (`atOnce`): no backoff schedule, since retrying won't help; it waits for Retry now or new settings. A block and a page the solver couldn't pass back off on the usual schedule, and neither starts the browser again within 10 minutes.
+- **A solve counts as one request** against the indexer's rate limit, taken before the browser starts, and at most one solve per site runs every 10 minutes.
+- **The wording** names the service and what happened ("The site asks a person to solve an hCaptcha, which highsea can’t do."), never a cookie or an address.

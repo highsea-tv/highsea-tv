@@ -24,6 +24,9 @@
 //    Download logs;
 // 11. Who's watching on `/web` (Phase 5's A2b, ADR 0068): a profile with a PIN, a wrong PIN
 //    refused, the right one chosen, and only that browser watching as it.
+// 12. An indexer behind a browser check (ADR 0071): added, its test search passing only once the
+//    server's own browser has solved the fixtures' fake challenge inside the image, as its own
+//    user, through its proxy; then the browser's processes gone after the server stops it.
 //
 //   HIGHSEA_IMAGE=highsea:ci bun scripts/e2e/run.ts
 //
@@ -708,6 +711,35 @@ try {
       if (mine.current === theo.id || !mine.profiles.find((p) => p.id === mine.current)?.main)
         throw new Error('Choosing Theo in the browser changed another device’s profile')
       await context.close()
+    },
+  )
+
+  await step(
+    '12. An indexer behind a browser check, passed by the browser in the image',
+    async () => {
+      // adding tests it first: a search that meets the fixtures' challenge (:4100, fixtures.ts)
+      const added = await api<{ test: { ok: boolean; message: string } }>(
+        'POST',
+        '/indexers',
+        { definitionId: 'e2e-challenged' },
+        token,
+      )
+      if (!added.test.ok)
+        throw new Error(`The checked indexer's test failed: ${added.test.message}`)
+      const log = docker([...COMPOSE, 'logs', 'highsea'], true)
+      const check = log.split('\n').find((l) => l.includes('"a browser check"'))
+      if (!check?.includes('"passed":true'))
+        throw new Error(`No passed browser check in the server's log: ${check ?? 'none'}`)
+      // the solver's browser ran as its own user, never the server's
+      const users = inServer(
+        "ps -eo user:32=,comm= | awk '$2 ~ /chromium|Xvfb/ {print $1}' | sort -u",
+      )
+      if (users && users !== 'highsea-browser')
+        throw new Error(`The browser ran as ${users}, not highsea-browser`)
+      // and /config is the server's alone
+      const mode = inServer('stat -c %a /config')
+      if (mode !== '700') throw new Error(`/config is ${mode}, not 700`)
+      console.log(`   ${check.match(/"ms":\d+/)?.[0] ?? ''}, browser as ${users || '(stopped)'}`)
     },
   )
 

@@ -152,3 +152,7 @@ On 0.4.8 the DS1520+ got past the capability, then logged `start wireguard-go fa
 - **The other installs are unchanged.** They start as root: the entrypoint makes a 0666 node in the container's own `/dev` where there's none, and switches to PUID. `bun scripts/image.ts tun` runs the built image both ways (as the package does, and as root with PUID) and fails unless wireguard-go makes `hswg0`. CI runs it after the user check.
 - **The kill switch is unchanged.** A tunnel that doesn't come up leaves the binding empty, and torrents wait.
 
+
+## 2026-12-01: the browser check solver goes out as indexer searches do (HT-135, indexer challenges X1)
+
+The browser that passes a site's challenge ([ADR 0071](0071-passing-browser-checks.md)) leaves only through a proxy inside the server, and that proxy goes out exactly as the engine's searches do: the VPN's `indexerEgress()` sits beside `indexerFetch()` and gives the tunnel's address to bind to and the tunnel's resolvers, so a name is resolved and connected through the tunnel and the clearance is earned from the address that will use it. Its id (`direct`, `vpn:container`, or `vpn:<address>`) is kept with each clearance, which is dropped when it changes. While the VPN is meant for indexers and is down, the egress is none and the proxy refuses everything, as the searches wait. No UDP leaves: WebRTC is limited to proxied connections and QUIC is off.
