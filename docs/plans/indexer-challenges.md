@@ -131,6 +131,21 @@ Where it ran: Docker Desktop 29.8.2 on this Mac (arm64, a home connection), in a
 
 **For X2:** the Settings switch and its copy; A9's badge, prototyped first; engine 1.6's `challenge` field and the first challenged definitions (1337x, TorrentKitty, uindex) on Beta; `catalog:verify` through the solver in the image.
 
+### 2026-12-01: X2, the admin, the definitions and the catalog (HT-137)
+
+**Built, and at X2's gate.** The owner's decision first: the browser runs without Chromium's sandbox on a default install. A seccomp profile that allows the sandbox's namespaces, or a network namespace of the browser's own, would close what [ADR 0071](../adr/0071-passing-browser-checks.md) says the proxy doesn't; each costs the zero-config install a step (below, and in the PR). Neither is built.
+
+- **The way the owner chose from HT-136:** the kinds as words on the detail and meta lines; a neutral Browser check badge by the name, beside Beta and Broken; each state in words under Health; "This site asks browsers to pass a check first. highsea does it for you." on cards and in Set up and Edit. HT-136's review page (`/admin/indexers-marks`, A9m), its variants, context, routes, tests and screenshots are gone. **A change to A9:** at a phone's width the badges take their own line under the name, above the detail line, so the name isn't cut short.
+- **Served for real:** `browserCheck` on the catalog's entries (from the definition's `challenge`) and on an installed indexer (solving from the solver's work in flight; cleared from a clearance it holds for the current egress; refused or captcha from the stored failure until a search works, `indexer_status.challenge`, migration 0033; off from the switch). `openapi.json` regenerated; the mock keeps its answers, its off line now naming Settings › General.
+- **Engine 1.6:** `challenge: cloudflare`, with `minEngineVersion: 1.6.0` asked for (ADR 0033, dated section).
+- **Pass browser checks,** Settings › General › Indexer catalog, on by default, stored with the catalog's settings since there's no Settings › Indexers. Off, a request is sent without the browser and a challenge page fails at once, naming the setting. **A change to the locked General screen:** one switch, with its hint saying what it does and the sandbox limit.
+- **`catalog:verify --image <name>`** runs the check in a container of the image through the server's own solver; without it a challenged definition is skipped. `catalog:check --image` does the same for the weekly check, and `schedule --image` puts it in the launchd job (ADRs 0034 and 0069, dated sections).
+- **On Beta, catalog 2026.12.1.3:** 1337x (search rows, the magnet from each release's page) and UIndex, each Working through the solver in `highsea:ht137` built from this branch: 1337x test 8 and title 20, its page's magnet, 1 check passed in 8.3 s; UIndex test 1 and title 95, 1 check in 5.2 s. Adult categories dropped by a required match. **Left out:** TorrentKitty, which passed the check (5.2 s) but has no categories, so adult can't be kept out. Every page was read through the solver, never Prowlarr's or Jackett's definitions; the requests are in [SOURCES.md](../../catalog/indexers/SOURCES.md#adding-a-definition).
+- **Checked:** 812 tests pass, 2 skip, across the touched packages, the admin's and prototype's screens and the catalog scripts (70 files); 3 new state tests over the fake site and browser, 2 more solver tests, the migration's, the switch's, verify's skip and solve; lint, typecheck and `one-place` clean; the page sweep clean on 182 admin pages at 1440 and 390; the guides' tests (13,992) and build.
+- **Not proven:** the NAS (X3); the switch turned off on a real site (only the fake); `catalog:check --image` over the whole catalog (one definition through `verifyInImage`); amd64.
+
+**For X3:** the NAS's own image with the switch on, a search on 1337x and UIndex from the NAS's address and through the VPN, the browser's memory and start time there, and the owner's choice on the sandbox.
+
 ## What "our own solver" can honestly be
 
 ### What the clearance is tied to

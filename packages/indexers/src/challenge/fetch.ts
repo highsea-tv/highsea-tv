@@ -18,6 +18,11 @@ export type PassingOptions = {
   solver: Solver
   /** Waits the indexer's rate limit: a solve counts as one request against it. */
   beforeSolve: () => Promise<void>
+  /**
+   * Settings' "Pass browser checks" (the plan's answer 7), on unless it says otherwise. Off, a
+   * challenge page is named as one the owner turned off, and the browser never starts.
+   */
+  enabled?: () => boolean
 }
 
 /** The request's headers with the clearance's, the browser's first and in Chrome's order. */
@@ -86,6 +91,13 @@ export function passingFetch(options: PassingOptions): Fetch {
   return async (input, init) => {
     const markers = solver.markers()
     if (!markers.length) return options.fetch(input, init)
+    if (options.enabled && !options.enabled()) {
+      const res = await options.fetch(input, init)
+      const found = await inspect(res, markers)
+      if (!found) return res
+      if (found.kind !== 'page') refuse(found)
+      throw new IndexerError('challenge', challengeCopy.off(found.service), null, 'page')
+    }
     const url = new URL(input instanceof Request ? input.url : input.toString())
     const origin = url.origin
     const host = url.hostname.toLowerCase()

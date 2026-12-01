@@ -233,6 +233,42 @@ describe('a challenge page', () => {
   })
 })
 
+describe('a site behind a browser check (engine 1.6)', () => {
+  const behind = { ...archive, challenge: 'cloudflare', minEngineVersion: '1.6.0' } as Definition
+
+  test('without the solver it’s skipped, saying how to check it, and never fetched', async () => {
+    const { options: o, fake } = options()
+    const v = await verifyDefinition(behind, 'beta', o)
+    expect(v.result).toBe('skipped')
+    expect(v.reason).toBe('Its site asks browsers to pass a check first: run it with --image.')
+    expect(fake.requests).toEqual([])
+  })
+
+  test('through the solver, a check it passes isn’t a challenge, and the table counts the solve', async () => {
+    const { options: o } = options()
+    // a stand-in for passingFetch: the first request meets the check, the solver passes it
+    // (counted against the rate limit) and the engine's request goes on
+    let passed = false
+    const pass =
+      (fetch: Fetch, beforeSolve: () => Promise<void>): Fetch =>
+      async (input, init) => {
+        if (!passed) {
+          await beforeSolve()
+          passed = true
+        }
+        return fetch(input, init)
+      }
+    const v = await verifyDefinition(behind, 'beta', { ...o, pass })
+    expect(v.result).toBe('working')
+    expect(v.solves).toBe(1)
+    expect(table([v])).toContain('passed 1 browser check')
+    // a definition that says nothing still goes through the solver when the run has one
+    const plain = await verifyDefinition(archive, 'stable', { ...o, pass })
+    expect(plain.result).toBe('working')
+    expect(plain.solves).toBe(0)
+  })
+})
+
 describe('skipped definitions', () => {
   test('one that needs an account or settings is listed, never run', async () => {
     const { options: o, fake } = options()

@@ -135,6 +135,7 @@ let state: {
     channel: 'stable' | 'beta'
     autoUpdate: boolean
     extras: { url: string; keyId: string; publicKey: string }[]
+    browserChecks: boolean
   }
   media: Record<string, unknown>
   /** Shows' drafted settings, asked for only when `sources` lists `shows` (D3's answer 5). */
@@ -392,7 +393,7 @@ beforeEach(() => {
     recent: [movie(2, 'Sintel', '2010-09-30'), movie(3, 'Tears of Steel', '2012-09-26')],
     requests: [],
     checkedAt: null,
-    catalog: { channel: 'stable', autoUpdate: true, extras: [] },
+    catalog: { channel: 'stable', autoUpdate: true, extras: [], browserChecks: true },
     media: {
       rename: true,
       folderFormat: '{Movie Title} ({Release Year})',
@@ -887,6 +888,20 @@ describe('Settings › General › Indexer catalog', () => {
     expect(state.catalog.autoUpdate).toBe(false)
     // one Save bar on the page, Metadata's, and it stays hidden
     expect(page.queryByRole('button', { name: 'Save' })).toBeNull()
+  })
+
+  test('Pass browser checks: on by default, saved at once, with its limit said', async () => {
+    const { user, page } = await open(<General />)
+    const group = page.getByRole('region', { name: 'Indexer catalog' })
+    const check = within(group).getByRole('switch', { name: /Pass browser checks/ })
+    expect(check.getAttribute('aria-checked')).toBe('true')
+    expect(within(group).getByText(/runs without Chromium’s sandbox/)).toBeTruthy()
+    await user.click(check)
+    await settle()
+    expect(requested('PATCH', '/api/v1/catalog/settings')[0]?.body).toEqual({
+      browserChecks: false,
+    })
+    expect(state.catalog.browserChecks).toBe(false)
   })
 
   test('an extra catalog is added with its key, refused in place, and removed after asking', async () => {

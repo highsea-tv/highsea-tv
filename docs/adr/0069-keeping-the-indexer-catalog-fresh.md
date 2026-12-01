@@ -30,3 +30,9 @@ The indexer catalog ([ADR 0007](0007-signed-independent-catalogs.md), [ADR 0034]
 - The seed changes whenever `verified.json` or `stages.json` does; `catalog:check` refreshes it, and anything else that edits them runs `bun run catalog:build --seed`.
 - The checks depend on the owner's Mac being on; the issue's date shows a missed week.
 - The admin's "Checked working on …", Broken and Retired lines (part C) read `statusOf` and the definition's `status`; the API contract carries them when that part is built.
+
+## 2026-12-01: the weekly check covers sites behind a browser check (HT-137, indexer challenges X2)
+
+- `bun run catalog:check --image <name>` checks the definitions with `challenge` (engine 1.6, ADR 0033) through the server's solver in a container of that image (`verifyInImage`, ADR 0034), and the rest from the Mac as before; their results go through the same stages, so a challenged definition is promoted, marked broken or recovered by the same rules. `catalog:check schedule --image <name>` puts the option in the launchd job; the image must be on the Mac, built from the checkout (`docker build --target runtime -t highsea:dev .`).
+- Without `--image` they're skipped and keep their stage: a skip is no failure, so nothing is marked broken because the run had no browser, and nothing on Beta is promoted without two passing checks.
+- **A fix to the challenge markers is a catalog-only publish** (the `challenges` kind, ADR 0034): when Cloudflare changes its page, the markers change and reach servers within a day, with no release. A change to how the solver acts (a new frame to click, a different wait) is code and needs a release.

@@ -75,12 +75,18 @@ export type CatalogSettings = {
   /** Install new versions on their own (owner's answer 4); false is "Ask first". */
   autoUpdate: boolean
   extras: ExtraCatalog[]
+  /**
+   * Pass the browser checks sites show, with highsea's own browser (ADR 0071). On by default, the
+   * zero-config way (indexer-challenges.md, answer 7); off, a site behind one says so in Health.
+   */
+  browserChecks: boolean
 }
 
 export const defaultCatalogSettings: CatalogSettings = {
   channel: 'stable',
   autoUpdate: true,
   extras: [],
+  browserChecks: true,
 }
 
 type Installed = {
@@ -552,6 +558,7 @@ export function createCatalog(deps: CatalogDeps) {
         next.channel = patch.channel
       }
       if (patch.autoUpdate !== undefined) next.autoUpdate = patch.autoUpdate
+      if (patch.browserChecks !== undefined) next.browserChecks = patch.browserChecks
       if (patch.extras !== undefined) {
         const seen = new Set<string>()
         for (const e of patch.extras) {

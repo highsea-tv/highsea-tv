@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A9's drafted marks for the owner's review (HT-136): what each indexer finds, and the Browser
-// check badge with its lines, over the mock's real cases; the review page's other ways to draw
-// them. Each screen is checked with axe.
+// A9's Browser check and what each indexer finds, the way the owner chose from HT-136's review:
+// the kinds as words, the neutral badge by the name, each state in words under Health, over the
+// mock's real cases. Each screen is checked with axe.
 import './dom.ts'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createMock } from '@highsea-tv/mock/client'
@@ -61,7 +61,7 @@ describe('the kinds an indexer finds', () => {
   })
 })
 
-describe('A9 with the drafted marks (recommended)', () => {
+describe('A9’s Browser check and kinds', () => {
   test('Installed: the kinds in the line under the name, the badge by it, the state in Health', async () => {
     await open('/admin/indexers')
     expect(row(/^Shana Project/).getByText('Public · Anime · priority 25')).toBeTruthy()
@@ -80,7 +80,7 @@ describe('A9 with the drafted marks (recommended)', () => {
     const etree = row(/^BT\.etree/)
     expect(etree.getByText('Beta')).toBeTruthy()
     expect(etree.getByText('Browser check')).toBeTruthy()
-    expect(etree.getByText(/browser checks turned off in Settings › Indexers/)).toBeTruthy()
+    expect(etree.getByText(/turned off in Settings › General/)).toBeTruthy()
     // a site without a check has no badge
     expect(row(/^Lighthouse/).queryByText('Browser check')).toBeNull()
     expect(await violations()).toEqual([])
@@ -112,19 +112,5 @@ describe('A9 with the drafted marks (recommended)', () => {
       dialog.getByText('This site asks browsers to pass a check first. highsea does it for you.'),
     ).toBeTruthy()
     expect(await violations(page().getByRole('dialog'))).toEqual([])
-  })
-})
-
-describe('the review page’s other ways', () => {
-  test('icons, the badge in Health, and its colour following the state', async () => {
-    await open('/admin/indexers-marks?categories=icons&place=health&tone=state')
-    const tpb = row(/^The Pirate Bay/)
-    expect(tpb.getByText('Films')).toBeTruthy()
-    expect(tpb.getByText('Music')).toBeTruthy()
-    expect(tpb.getByText('Public · priority 25')).toBeTruthy()
-    const uindex = row(/^uindex/)
-    const health = uindex.getByText('Backing off').closest('[role="cell"]') as HTMLElement
-    expect(within(health).getByText('Browser check')).toBeTruthy()
-    expect(await violations()).toEqual([])
   })
 })

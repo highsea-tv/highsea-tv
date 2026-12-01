@@ -36,6 +36,8 @@ async function setup(
     unavailable?: string | null
     markers?: ChallengeMarkers[]
     limitMs?: number
+    /** Settings' "Pass browser checks"; on when absent. */
+    enabled?: () => boolean
   } = {},
 ) {
   const site = await startChallengeSite(options.mode ?? 'managed')
@@ -66,12 +68,15 @@ async function setup(
   })
   cleanup.push(() => solver.stop())
   let solveRequests = 0
+  let statusWhileSolving: ReturnType<typeof solver.status> = null
   const fetch = passingFetch({
     fetch: globalThis.fetch,
     solver,
     beforeSolve: async () => {
       solveRequests++
+      statusWhileSolving = solver.status(site.origin)
     },
+    ...(options.enabled ? { enabled: options.enabled } : {}),
   })
   return {
     site,
@@ -82,6 +87,7 @@ async function setup(
     fake,
     fetch,
     solveRequests: () => solveRequests,
+    statusWhileSolving: () => statusWhileSolving,
     setEgress(e: Egress | null) {
       egress = e
     },
@@ -224,6 +230,39 @@ describe('the solver', () => {
     expect(a.status).toBe(200)
     expect(b.status).toBe(200)
     expect(t.solveRequests()).toBe(1)
+    expect(t.fake.launches.length).toBe(1)
+  }, 20_000)
+
+  test('says where a site’s check stands: solving, then cleared, and nothing for another way out', async () => {
+    const t = await setup({ mode: 'managed' })
+    expect(t.solver.status(t.site.origin)).toBeNull()
+    expect((await t.search()).status).toBe(200)
+    expect(t.statusWhileSolving()).toBe('solving')
+    expect(t.solver.status(t.site.origin)).toBe('cleared')
+    // reading it keeps the clearance: status only reads
+    t.setEgress({ id: 'vpn:10.2.0.2' })
+    expect(t.solver.status(t.site.origin)).toBeNull()
+    t.setEgress({ id: 'direct' })
+    expect(t.solver.status(t.site.origin)).toBe('cleared')
+  }, 20_000)
+
+  test('with browser checks turned off, a challenge page says so and the browser never starts', async () => {
+    let on = false
+    const t = await setup({ mode: 'managed', enabled: () => on })
+    const e = await failure(t.search())
+    expect(e.kind).toBe('challenge')
+    expect(e.challenge).toBe('page')
+    expect(e.message).toBe(
+      'The site showed a Cloudflare challenge page, which highsea can’t pass with browser checks turned off in Settings › General.',
+    )
+    expect(t.fake.launches.length).toBe(0)
+    // a captcha is still a captcha
+    t.site.setMode('captcha')
+    expect((await failure(t.search())).challenge).toBe('captcha')
+    // turned on again, the next search passes it
+    on = true
+    t.site.setMode('managed')
+    expect((await t.search()).status).toBe(200)
     expect(t.fake.launches.length).toBe(1)
   }, 20_000)
 

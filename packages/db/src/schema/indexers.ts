@@ -78,6 +78,12 @@ export const indexerStatus = sqliteTable('indexer_status', {
   lastFailureAt: integer('last_failure_at'),
   /** A form sign-in's cookies, sealed. */
   session: text('session'),
+  /**
+   * The last failure was a browser check (ADR 0071), and which: `page` (one highsea couldn't pass,
+   * or with browser checks turned off), `captcha` or `block`. A success clears it. A9 reads it
+   * for the Browser check's state (indexer-challenges.md › X2).
+   */
+  challenge: text('challenge', { enum: ['page', 'captcha', 'block'] }),
   updatedAt: integer('updated_at').notNull(),
 })
 

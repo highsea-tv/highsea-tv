@@ -10,6 +10,7 @@
         "@highsea-tv/catalog": "workspace:*",
         "@highsea-tv/client": "workspace:*",
         "@highsea-tv/core": "workspace:*",
+        "@highsea-tv/db": "workspace:*",
         "@highsea-tv/importers": "workspace:*",
         "@highsea-tv/indexers": "workspace:*",
         "@highsea-tv/media": "workspace:*",

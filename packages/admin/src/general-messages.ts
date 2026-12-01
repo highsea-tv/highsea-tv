@@ -71,6 +71,9 @@ export const general = defineMessages({
   'catalog.auto': 'Install new versions automatically',
   'catalog.autoHint':
     'Each version is verified before it’s used. Off, a new version waits on Indexers for you to install it.',
+  'catalog.browserChecks': 'Pass browser checks',
+  'catalog.browserChecksHint':
+    'For sites that ask browsers to pass a check first, highsea passes it with its own browser. On a default install that browser runs without Chromium’s sandbox, which Docker’s default settings don’t allow.',
   'catalog.extras': 'Extra catalogs',
   'catalog.noExtras': 'None. Add one to use definitions someone else publishes and signs.',
   'catalog.keyId': 'Key {keyId}',

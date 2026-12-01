@@ -351,6 +351,8 @@ export function createSolver(deps: SolverDeps) {
       if (last !== undefined && now() - last < minGapMs)
         throw new IndexerError('challenge', challengeCopy.tooSoon(markers.name), null, 'page')
       const work = (async () => {
+        // a turn first, so the solve is in flight, and `status` says so, before its rate limit
+        await Promise.resolve()
         await beforeSolve()
         lastTry.set(origin, now())
         drop(origin, egress.id)
@@ -370,6 +372,20 @@ export function createSolver(deps: SolverDeps) {
       write(next)
       log.info('a site’s searches go through the browser', { site: new URL(c.origin).hostname })
       return next
+    },
+
+    /**
+     * Where a site's check stands, for A9 (indexer-challenges.md › What the admin shows): a solve
+     * of it running now, or a clearance held from the way out searches take now. Reads only: an
+     * expired or other-way clearance is left for `clearance` to drop.
+     */
+    status(origin: string): 'solving' | 'cleared' | null {
+      if (inFlight.has(origin)) return 'solving'
+      const egress = deps.egress()
+      if (!egress) return null
+      const c = read(origin, egress.id)
+      if (!c || (c.expiresAt && c.expiresAt <= now())) return null
+      return 'cleared'
     },
 
     /** Forgets a site's clearance: the site challenged it. */

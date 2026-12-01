@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: CC0-1.0
+# Written for highsea from 1337x's own pages as it serves them, through highsea's browser check:
+# its header search form (GET /srch, which leads to /search/<words>/1/), the results table of
+# /search/sintel/1/, the category pages /cat/Movies/1/, /cat/TV/1/, /cat/Music/1/ and /cat/Anime/1/
+# for the subcategory each row links, and one release's page (/torrent/<id>/<name>/). No definition
+# was copied.
+id: 1337x
+version: 1.0.0
+minEngineVersion: 1.6.0
+name: 1337x
+description: Films, TV episodes, anime and music from 1337x's search pages. The site asks browsers to pass a check first, which highsea does for it, and its results carry no magnet, so highsea reads a release's own page when it's grabbed.
+kind: html
+privacy: public
+language: en
+links: [https://1337x.to/]
+# Cloudflare's managed challenge on every page (indexer-challenges.md, X0)
+challenge: cloudflare
+# Each result row links its subcategory (/sub/<id>/0/). The category pages list these: Movies 1
+# (DVD), 2 (Divx/Xvid), 42 (HD), 54 (h.264/x264, which a release's page names "Movies" and
+# "h.264/x264") and 70 (HEVC/x265); TV 41, 71 and 75; Music 23, 53 and 58; Anime 28 and 78. Every
+# other subcategory, XXX's among them, stays unmapped, and the `category` field drops its rows.
+categories:
+  - { id: '1', standard: 2000, name: Movies }
+  - { id: '2', standard: 2000, name: Movies }
+  - { id: '42', standard: 2000, name: Movies }
+  - { id: '54', standard: 2000, name: Movies }
+  - { id: '70', standard: 2000, name: Movies }
+  - { id: '41', standard: 5000, name: TV }
+  - { id: '71', standard: 5000, name: TV }
+  - { id: '75', standard: 5000, name: TV }
+  - { id: '28', standard: 5070, name: Anime }
+  - { id: '78', standard: 5070, name: Anime }
+  - { id: '23', standard: 3000, name: Music }
+  - { id: '53', standard: 3000, name: Music }
+  - { id: '58', standard: 3000, name: Music }
+search:
+  request:
+    path: '/search/{{ .Query.Keywords | urlencode }}/1/'
+  rows: { selector: 'table.table-list tbody tr' }
+  fields:
+    # the second link in the name cell is the release's page; the first is its subcategory's icon
+    title: { selector: 'td.name a[href^="/torrent/"]' }
+    details: { selector: 'td.name a[href^="/torrent/"]', attribute: href }
+    category: { selector: 'td.name a.icon', attribute: href, filters: [{ filter: match, pattern: '^/sub/(1|2|42|54|70|41|71|75|28|78|23|53|58)/' }] }
+    seeders: { selector: td.seeds, optional: true, filters: [{ filter: number }] }
+    leechers: { selector: td.leeches, optional: true, filters: [{ filter: number }] }
+    # "4.8 GB" and, for the phone's layout, the seeds again in a span: "4.8 GB1"
+    size: { selector: td.size, optional: true, filters: [{ filter: match, pattern: '^\s*([\d.,]+\s*[KMGT]?B)' }, { filter: size }] }
+  # a release's own page, read when it's grabbed: its magnet link and "Infohash : <HASH>"
+  details:
+    fields:
+      magnet: { selector: 'a[href^="magnet:"]', attribute: href }
+      infohash: { selector: '.infohash-box span', optional: true, filters: [{ filter: match, pattern: '([0-9A-Fa-f]{40})' }] }
+  supports: [q]
+# Its newest lists (/trending, /cat/<name>/1/) carry no magnet either, so it's searched only.
+latest: false
+# The site names no limit.
+rateLimit: { requests: 10, seconds: 60, minGapMs: 2000 }
+test: { keywords: Sintel }
+source:
+  author: highsea
+  documentation: https://1337x.to/search/sintel/1/
+license: CC0-1.0

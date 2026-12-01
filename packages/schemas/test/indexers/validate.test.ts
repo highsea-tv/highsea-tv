@@ -154,6 +154,27 @@ describe('validateDefinition', () => {
     expect(errors(bend(rss, (d) => (d.search.elements = { quality: 'x' }))).length).toBe(1)
   })
 
+  test('a site behind a browser check says which, from engine 1.6', () => {
+    const behind = (d: { challenge?: string; minEngineVersion: string }) => {
+      d.challenge = 'cloudflare'
+      d.minEngineVersion = '1.6.0'
+    }
+    for (const base of [torznab, json, html, rss]) expect(errors(bend(base, behind))).toEqual([])
+    const r = bend(html, behind)
+    if (r.ok) expect(r.definition.challenge).toBe('cloudflare')
+    const tooOld = (d: { challenge?: string; minEngineVersion: string }) => {
+      d.challenge = 'cloudflare'
+      d.minEngineVersion = '1.5.0'
+    }
+    expect(errors(bend(html, tooOld))).toEqual([
+      'minEngineVersion: A browser check needs minEngineVersion 1.6.0.',
+    ])
+    expect(errors(bend(html, (d) => (d.challenge = 'ddos-guard')))[0]).toContain('challenge:')
+    // absent is the usual case: nothing in front of the site
+    const plain = validateDefinition(html)
+    if (plain.ok) expect(plain.definition.challenge).toBeUndefined()
+  })
+
   test('every problem is reported, one per line', () => {
     const r = bend(json, (d) => {
       d.starter = true

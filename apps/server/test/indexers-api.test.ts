@@ -73,7 +73,19 @@ describe('the catalog', () => {
     const { ownerApi, adminApi } = await started()
     expect(await failure(adminApi.catalog.settings())).toMatchObject({ code: 'forbidden' })
     const saved = await ownerApi.catalog.updateSettings({ body: { autoUpdate: false } })
-    expect(saved).toEqual({ channel: 'stable', autoUpdate: false, extras: [] })
+    expect(saved).toEqual({
+      channel: 'stable',
+      autoUpdate: false,
+      extras: [],
+      browserChecks: true,
+    })
+    // Pass browser checks, on by default, turned off and on again
+    expect(
+      (await ownerApi.catalog.updateSettings({ body: { browserChecks: false } })).browserChecks,
+    ).toBe(false)
+    expect(
+      (await ownerApi.catalog.updateSettings({ body: { browserChecks: true } })).browserChecks,
+    ).toBe(true)
     expect((await ownerApi.catalog.status()).autoUpdate).toBe(false)
     expect(
       await failure(

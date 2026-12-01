@@ -8,7 +8,9 @@ description: The server's language and time zone, where film details come from, 
   Sources:
   - The screen and its copy: packages/admin/src/general.tsx and general-messages.ts.
   - Defaults: packages/runtime/src/operations.ts (language, time zone, update channel),
-    packages/catalog/src/service.ts (catalog channel and automatic updates).
+    packages/catalog/src/service.ts (catalog channel, automatic updates and browser checks).
+  - Pass browser checks: packages/indexers/src/challenge/fetch.ts (what off does) and the image's
+    Chromium (Dockerfile, as-browser), which runs without its sandbox under Docker's defaults.
 */}
 
 Written for highsea 0.1.0.
@@ -41,12 +43,13 @@ Setup sets it from your browser. When your compose file sets `TZ`, highsea start
 
 Where indexer definitions come from, and how new versions arrive. The catalog is the list of public indexers you can add in one click on [Indexers](/indexers/). Every version is signed, and highsea checks the signature before it uses one.
 
-![The Indexer catalog group: Channel, Install new versions automatically, and the form to add an extra catalog.](/images/admin/settings-general/catalog.png)
+![The Indexer catalog group: Channel, Install new versions automatically, Pass browser checks, and the form to add an extra catalog.](/images/admin/settings-general/catalog.png)
 
 | Setting | What it does | Default |
 | --- | --- | --- |
 | **Channel** | **Stable** or **Beta**. Beta gets new and changed definitions first. | Stable |
 | **Install new versions automatically** | Off, a new version waits on Indexers until you install it. | On |
+| **Pass browser checks** | For sites that ask browsers to pass a check first, highsea passes it with its own browser. Off, those indexers stop at the check and say so on Indexers. See [Browser checks](/indexers/health/#browser-checks). | On |
 | **Extra catalogs** | Catalogs someone else publishes and signs, used beside highsea's own. | None |
 
 To add an extra catalog, fill in all three fields under **Add a catalog** with what the publisher gives you:
@@ -54,6 +57,8 @@ To add an extra catalog, fill in all three fields under **Add a catalog** with w
 - **Manifest address**: an `https://` address that publishes a signed catalog manifest.
 - **Key ID**: the ID of the publisher's signing key, as they publish it.
 - **Public key**: the publisher's ed25519 public key, in base64.
+
+highsea's browser is a copy of Chromium in the image. It starts only when a site shows a check, runs as its own user, opens only the indexers' sites, and stops after a few idle minutes. On a default install it runs without Chromium's own sandbox, because Docker's default settings don't allow that sandbox. Turn **Pass browser checks** off if you'd rather it never ran.
 
 Only add catalogs from people you trust. Removing one takes its definitions with it, and indexers that use them stop working until you add it again.
 

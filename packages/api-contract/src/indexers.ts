@@ -31,10 +31,9 @@ export const DEFINITION_STATUSES = ['working', 'broken', 'retired'] as const
 /** What a live check of a definition found (@highsea-tv/catalog's `CHECK_RESULTS`). */
 export const DEFINITION_CHECK_RESULTS = ['working', 'failing', 'challenge', 'skipped'] as const
 /**
- * Where an indexer behind a browser check stands (indexer-challenges.md › What the admin shows;
- * drafted for the owner's review in HT-136, served by the mock only until X2): passing the check
- * now, holding a clearance it earned, refused by the check, asked for a person (a captcha), or
- * with browser checks turned off in Settings › Indexers.
+ * Where an indexer behind a browser check stands (indexer-challenges.md › What the admin shows,
+ * X2): passing the check now, holding a clearance it earned, refused by the check, asked for a
+ * person (a captcha), or with browser checks turned off in Settings › General.
  */
 export const BROWSER_CHECK_STATES = ['solving', 'cleared', 'refused', 'captcha', 'off'] as const
 /** @highsea-tv/quality's `INDEXER_FLAGS`. */
@@ -131,8 +130,7 @@ export const CatalogIndexer = z
     check: DefinitionCheck.optional(),
     /**
      * The site asks browsers to pass a check first, which highsea passes with its own browser: the
-     * definition's `challenge` field (engine 1.6, indexer-challenges.md › X2). Drafted for the
-     * owner's review (HT-136): only the mock serves it; absent means no check.
+     * definition's `challenge` field (engine 1.6, indexer-challenges.md › X2); absent means none.
      */
     browserCheck: z.boolean().optional(),
   })
@@ -210,8 +208,8 @@ export const Indexer = z
      */
     check: DefinitionCheck.optional(),
     /**
-     * Where its site's browser check stands (`BROWSER_CHECK_STATES`); absent when the site has
-     * none. Drafted for the owner's review (HT-136): only the mock serves it.
+     * Where its site's browser check stands (`BROWSER_CHECK_STATES`): from the definition's
+     * `challenge`, the solver and Settings' "Pass browser checks"; absent when the site has none.
      */
     browserCheck: z.enum(BROWSER_CHECK_STATES).optional(),
   })
@@ -290,6 +288,8 @@ export const CatalogSettings = z
     /** Install new versions on their own; false is "Ask first". */
     autoUpdate: z.boolean(),
     extras: z.array(ExtraCatalog),
+    /** Pass the browser checks sites show, with highsea's own browser (ADR 0071); on by default. */
+    browserChecks: z.boolean(),
   })
   .openapi('CatalogSettings')
 

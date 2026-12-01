@@ -62,6 +62,8 @@ export type IndexersDeps = {
    * in tests that don't need it, and wherever the server has none.
    */
   solver?: Solver
+  /** Settings' "Pass browser checks" (indexer-challenges.md, answer 7); on when absent. */
+  browserChecks?: () => boolean
   definitions: DefinitionSource
   /** Waits for a rate limit; tests pass one that moves a fake clock. */
   sleep?: (ms: number) => Promise<void>

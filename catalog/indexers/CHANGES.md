@@ -2,6 +2,10 @@
 
 Newest first. Each version's notes appear in the server's What changed dialog.
 
+## 2026.12.1.3
+
+- Two indexers behind a browser check are on the Beta channel for films, TV, anime and music: 1337x, whose release pages give the magnet, and UIndex. highsea passes the check with its own browser. Both need indexer engine 1.6.
+
 ## 2026.12.1.2
 
 - Three indexers are on the Beta channel for films and TV: Torlock and TheRARBG, through their own Torznab feeds, and Torrent Downloads, whose release pages give the magnet when one is grabbed. Torrent Downloads needs indexer engine 1.5.

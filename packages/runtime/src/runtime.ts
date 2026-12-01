@@ -812,6 +812,8 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
     sealer,
     fetch: indexerFetch,
     solver,
+    browserChecks: () =>
+      readSetting(db, CATALOG_SETTINGS_KEY, defaultCatalogSettings).browserChecks,
     definitions: catalog,
     timeoutMs: options.indexerTimeoutMs,
   })
