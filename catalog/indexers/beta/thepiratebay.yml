@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: CC0-1.0
+# Written for highsea from The Pirate Bay's own pages: the script every page loads
+# (https://thepiratebay.org/static/main.js) reads its JSON API at apibay.org; no definition was copied.
+id: thepiratebay
+version: 1.0.0
+minEngineVersion: 1.1.0
+name: The Pirate Bay
+description: Films and TV episodes from The Pirate Bay, through the JSON its own pages read. It finds a film by its IMDb id or its title, and lists the site's newest video for RSS.
+kind: json
+privacy: public
+language: en
+links: [https://thepiratebay.org/]
+# main.js: "var server='https://apibay.org'", the address of every search and list it reads
+baseUrl: https://apibay.org
+# main.js's print_category names each id. Only films and shows are mapped. Music (101, 104) has no
+# standard category in highsea yet; adult (500s), software, games, books and the rest stay unmapped,
+# and the `category` field below drops every row that isn't one of these.
+categories:
+  - { id: '201', standard: 2000, name: Movies }
+  - { id: '202', standard: 2000, name: Movies DVDR }
+  - { id: '207', standard: 2040, name: HD Movies }
+  - { id: '209', standard: 2060, name: 3D }
+  - { id: '210', standard: 2000, name: CAM/TS }
+  - { id: '211', standard: 2045, name: UHD/4k Movies }
+  - { id: '205', standard: 5000, name: TV-Shows }
+  - { id: '208', standard: 5040, name: HD TV-Shows }
+  - { id: '212', standard: 5045, name: UHD/4k TV-Shows }
+search:
+  request:
+    # main.js: a search is "/q.php?q=" with "&cat=" (comma-separated ids), and browsing a category
+    # is "q=category:<id>": category:200, Video, lists its newest releases first
+    path: /q.php
+    query:
+      # q.php takes an IMDb id as its words (q=tt1727587 answers that film's releases)
+      q: '{{ if .Query.IMDBID }}{{ .Query.IMDBID }}{{ else }}{{ .Query.Keywords | default "category:200" }}{{ end }}'
+      # main.js sends no cat with a category's browse
+      cat: '{{ if .Query.IMDBID }}{{ .Query.Categories }}{{ else }}{{ if .Query.Keywords }}{{ .Query.Categories }}{{ end }}{{ end }}'
+  # the answer is the list itself
+  rows: { path: '' }
+  fields:
+    # nothing found is one row, id "0" and "No results returned": no id above 0 skips it
+    _id: { path: id, filters: [{ filter: match, pattern: '^[1-9][0-9]*$', group: 0 }] }
+    # required: a row in any other category (adult, software, games, books, music) is dropped,
+    # as Video's browse also lists clips, music videos and handheld
+    category: { path: category, filters: [{ filter: match, pattern: '^(201|202|205|207|208|209|210|211|212)$', group: 0 }] }
+    title: { path: name }
+    guid: { text: 'thepiratebay:{{ .Result._id }}' }
+    infohash: { path: info_hash, filters: [{ filter: match, pattern: '^[0-9A-Fa-f]{40}$', group: 0 }] }
+    # main.js's print_magnet: the hash, the name, and the trackers its print_trackers lists first
+    magnet: { text: 'magnet:?xt=urn:btih:{{ .Result.infohash }}&dn={{ .Result.title | urlencode }}&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337&tr=udp%3A%2F%2Fopen.stealth.si%3A80%2Fannounce&tr=udp%3A%2F%2Ftracker.torrent.eu.org%3A451%2Fannounce' }
+    # main.js: each result links "/description.php?id=" on the site, not the API's host
+    details: { text: 'https://thepiratebay.org/description.php?id={{ .Result._id }}' }
+    imdbId: { path: imdb, optional: true, filters: [{ filter: match, pattern: '^tt[0-9]+$', group: 0 }] }
+    size: { path: size, optional: true, filters: [{ filter: number }] }
+    seeders: { path: seeders, optional: true }
+    leechers: { path: leechers, optional: true }
+    files: { path: num_files, optional: true }
+    published: { path: added, optional: true, filters: [{ filter: date, format: unix }] }
+  supports: [q, imdbid]
+# The site names no limit. A search it hasn't cached takes up to 20 seconds to answer.
+rateLimit: { requests: 10, seconds: 60, minGapMs: 2000 }
+test: { keywords: '' }
+source:
+  author: highsea
+  documentation: https://thepiratebay.org/static/main.js
+license: CC0-1.0

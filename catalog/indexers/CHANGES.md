@@ -2,6 +2,10 @@
 
 Newest first. Each version's notes appear in the server's What changed dialog.
 
+## 2026.11.30.2
+
+- Two general indexers for films and TV are on the Beta channel: The Pirate Bay (a film by its IMDb id or its title, an episode by its title, and its newest video for RSS) and LimeTorrents (films and episodes by their title, for searches only). Each lists only its films and TV: adult, software, games, books and music never come back.
+
 ## 2026.11.30
 
 - highsea 0.4.13 is out. System › Updates has its notes.

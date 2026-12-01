@@ -97,6 +97,45 @@ describe('the TV and anime sites (HT-110)', () => {
   })
 })
 
+describe('the general film and show sites (HT-127)', () => {
+  const sites = join(import.meta.dir, '../packages/indexers/test/fake/sites')
+  const answer = (file: string) => () => new Response(readFileSync(join(sites, file), 'utf8'))
+
+  test('LimeTorrents, which can’t list its newest: its test search and a title search only', async () => {
+    const lime = byId('limetorrents')
+    expect(lime.latest).toBe(false)
+    const fetch = around((url) =>
+      url.hostname === 'www.limetorrents.fun' ? answer('limetorrents-movies.html')() : null,
+    )
+    const v = await verifyDefinition(lime, 'beta', options(fetch).options)
+    expect(v.result).toBe('working')
+    // no "The latest" probe: RSS passes such a site by, so there's nothing to check
+    expect(v.probes.map((p) => [p.name, p.releases])).toEqual([
+      ['test', 2],
+      ['title', 2],
+    ])
+    expect(v.grab).toBe('a magnet for 8192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4')
+  })
+
+  test('The Pirate Bay: its newest, a title search, and its first magnet', async () => {
+    const fetch = around((url) =>
+      url.hostname === 'apibay.org'
+        ? answer(
+            url.searchParams.get('q') === 'category:200'
+              ? 'thepiratebay-video.json'
+              : 'thepiratebay-imdb.json',
+          )()
+        : null,
+    )
+    const v = await verifyDefinition(byId('thepiratebay'), 'beta', options(fetch).options)
+    expect(v.result).toBe('working')
+    expect(v.probes.map((p) => [p.name, p.releases])).toEqual([
+      ['test', 1],
+      ['title', 2],
+    ])
+  })
+})
+
 describe('a failing definition', () => {
   test('one that finds nothing says so in words', async () => {
     const { options: o, fake } = options()
