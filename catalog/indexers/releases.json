@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.4.16",
+    "channel": "stable",
+    "date": "2026-12-01",
+    "notes": [
+      "Read the second batch of challenged sites and leave all five out (HT-139) (#143)",
+      "Move ws to 8.23.0 and 7.5.14 for GHSA-37g9-w4hg-h9qr (#144)",
+      "Start PEX only for peers that offer it, and keep peers' extension messages off the process (HT-143) (#146)",
+      "HT-142 Browser checks: the first add times out and the idle stop hangs (found on the NAS) (#147)"
+    ],
+    "url": "https://github.com/highsea-tv/highsea-tv/releases/tag/v0.4.16"
+  },
+  {
     "version": "0.4.15",
     "channel": "stable",
     "date": "2026-12-01",

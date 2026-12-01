@@ -7,6 +7,15 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.16] - 2026-12-01
+
+### Changed
+
+- Read the second batch of challenged sites and leave all five out (HT-139) ([#143](https://github.com/highsea-tv/highsea-tv/pull/143))
+- Move ws to 8.23.0 and 7.5.14 for GHSA-37g9-w4hg-h9qr ([#144](https://github.com/highsea-tv/highsea-tv/pull/144))
+- Start PEX only for peers that offer it, and keep peers' extension messages off the process (HT-143) ([#146](https://github.com/highsea-tv/highsea-tv/pull/146))
+- HT-142 Browser checks: the first add times out and the idle stop hangs (found on the NAS) ([#147](https://github.com/highsea-tv/highsea-tv/pull/147))
+
 ## [0.4.15] - 2026-12-01
 
 ### Changed
@@ -308,7 +317,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.15...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.16...HEAD
+[0.4.16]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.15...v0.4.16
 [0.4.15]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.14...v0.4.15
 [0.4.14]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.13...v0.4.14
 [0.4.13]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.12...v0.4.13
