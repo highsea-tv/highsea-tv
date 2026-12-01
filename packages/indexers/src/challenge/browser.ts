@@ -5,18 +5,17 @@
 // `--remote-debugging-pipe`, never a port (answer 3).
 //
 // Both run as the browser's own user, `highsea-browser`, which can't read `/config` (answer 6).
-// The server switches to it with the image's helper, a copy of setpriv(1) holding CAP_SETUID and
-// CAP_SETGID (the Dockerfile says why): it works where the entrypoint drops to the PUID user and
-// where the Synology package starts the container as its own user, since Docker's default
-// capabilities include both
-// (https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities). It
-// clears every supplementary group and the inheritable and ambient sets, so nothing the server
-// holds (CAP_NET_ADMIN for the VPN) reaches the browser, and the browser's execve keeps no
-// capability (capabilities(7), "Transformation of capabilities during execve()"). Where the switch
-// is refused, the browser doesn't start: it never falls back to the server's own user.
+// The server switches to it with the image's helper, as-browser (docker/as-browser.c, the Dockerfile
+// says why), which runs only Chromium, Xvfb, kill, rm and true, only as that user: no groups, every capability set
+// cleared and no_new_privs set before its execve, so nothing the server holds (CAP_NET_ADMIN for
+// the VPN) reaches the browser. It takes no user or option from its arguments. It works where the
+// entrypoint drops to the PUID user and where the Synology package starts the container as its own
+// user, since Docker's default capabilities include what it needs
+// (https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities). Where
+// the switch is refused, the browser doesn't start: it never falls back to the server's own user.
 //
 // The server's user can't signal another user's processes (kill(2), EPERM), so the browser is
-// stopped through the same helper: `kill -KILL -1` as `highsea-browser` ends every process of that
+// stopped through the same helper: `kill -KILL -- -1` as `highsea-browser` ends every process of that
 // user (kill(2): "If pid equals -1, then sig is sent to every process for which the calling process
 // has permission to send signals"), the browser, its renderers and Xvfb, and tini reaps them. Its
 // profile, a fresh folder in /tmp, is removed the same way.
@@ -57,7 +56,7 @@ export type Launcher = {
 /** Where Debian's packages put them, and the image's helper (Dockerfile). */
 export const CHROMIUM = '/usr/lib/chromium/chromium'
 export const XVFB = '/usr/bin/Xvfb'
-export const HELPER = '/usr/local/lib/highsea/setpriv-browser'
+export const HELPER = '/usr/local/lib/highsea/as-browser'
 export const BROWSER_USER = 'highsea-browser'
 
 /** The language the browser speaks, so the challenge's titles are English ones (the markers'). */
@@ -113,33 +112,23 @@ export function chromiumArgs(profile: string, options: LaunchOptions): string[] 
   ]
 }
 
-/** The helper's switch to the browser's user: no groups, no capabilities carried over. */
-const asBrowserUser = (user: string) => [
-  `--reuid=${user}`,
-  `--regid=${user}`,
-  '--clear-groups',
-  '--inh-caps=-all',
-  '--ambient-caps=-all',
-  '--',
-]
-
 const tail = (lines: string[]) => lines.join('').slice(-1200)
 
 /** The image's Chromium on Xvfb, as `highsea-browser`, through the helper. */
 export function chromiumLauncher(
-  paths: { chromium?: string; xvfb?: string; helper?: string; user?: string } = {},
+  paths: { chromium?: string; xvfb?: string; helper?: string } = {},
 ): Launcher {
   const chromium = paths.chromium ?? CHROMIUM
   const xvfb = paths.xvfb ?? XVFB
   const helper = paths.helper ?? HELPER
-  const user = paths.user ?? BROWSER_USER
-  const as = (program: string, args: string[]) =>
-    [helper, [...asBrowserUser(user), program, ...args]] as const
+  // the helper takes the program's path and its arguments, nothing else
+  const as = (program: string, args: string[]) => [helper, [program, ...args]] as const
 
   /** Ends every process of the browser's user, and removes a profile. */
   async function sweep(profile: string | null): Promise<void> {
     try {
-      await run(...as('/bin/kill', ['-KILL', '-1']), { timeout: 5000 })
+      // `--` first: procps' kill reads a bare `-1` after the signal as an option and kills nothing
+      await run(...as('/bin/kill', ['-KILL', '--', '-1']), { timeout: 5000 })
     } catch {
       // nothing left to kill answers with an error too
     }

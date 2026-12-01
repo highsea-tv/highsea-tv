@@ -58,6 +58,16 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 CMD ["bun", "scripts/e2e/fixtures.ts"]
 
+# ---- browser-helper: as-browser (docker/as-browser.c), the one program that switches to the browser
+# check solver's own user (ADR 0071), built here so its compiler never reaches the runtime stage
+FROM node:26.11.1-trixie-slim AS browser-helper
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends gcc libc6-dev \
+  && rm -rf /var/lib/apt/lists/*
+COPY docker/as-browser.c /src/as-browser.c
+RUN gcc -O2 -Wall -Wextra -Werror -D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIE -pie \
+  -Wl,-z,relro,-z,now -o /as-browser /src/as-browser.c
+
 # ---- runtime
 FROM node:26.11.1-trixie-slim AS runtime
 # unar (LGPL-2.1, Debian main) extracts archived releases (ADR 0039 › 6b); never unrar (non-free)
@@ -99,25 +109,30 @@ RUN apt-get update \
 # (https://www.debian.org/security/, DSAs for chromium), and a Chromium security fix is a reason
 # for a release. procps gives the solver `kill`. It runs as its own user, highsea-browser, with no
 # home and no shell, who can't read /config (the server keeps it 0700, ADR 0071). The server starts it
-# through setpriv-browser, a copy of setpriv with CAP_SETUID and CAP_SETGID in its file permitted and
-# effective sets, which switches to that user with no groups and clears the inheritable and ambient
-# sets, so nothing the server holds reaches the browser. Docker's default capabilities include both
-# (https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities); a
-# host that drops them makes execve refuse the helper (capabilities(7), the effective bit), and the
-# browser stays off and says so. The helper belongs to root and to highsea-browser's group, mode
-# 0705: the group's class (highsea-browser itself) may not run it, everyone else (the server's PUID
-# user, or the Synology package's) may (path_resolution(7), "Permission checking"). Xvfb keeps its
+# through as-browser (docker/as-browser.c, built in the browser-helper stage), which runs only
+# Chromium, Xvfb, kill, rm and true, only as highsea-browser, with no groups, every capability set
+# cleared and no_new_privs set. It takes no user or id from its arguments: a general helper (a copy
+# of setpriv with these capabilities) would let its caller take uid 0 and get Docker's default
+# capabilities back on the next execve (capabilities(7), "Capabilities and execution of programs by
+# root"). Its file capabilities are permitted only, raised by the program itself, so a host that
+# drops one makes the switch fail rather than execve (capabilities(7), "Safety checking for
+# capability-dumb binaries"); Docker's default capabilities include all three
+# (https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities), and
+# where the switch fails the browser stays off and says so. It belongs to root and to
+# highsea-browser's group, mode 0705: the group's class (highsea-browser itself) may not run it,
+# everyone else (the server's PUID user, or the Synology package's) may (path_resolution(7),
+# "Permission checking").
 # lock file and sockets' folder in /tmp, every user's.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends chromium xvfb procps \
   && rm -rf /var/lib/apt/lists/* \
   && useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin \
     --user-group highsea-browser \
-  && cp /usr/bin/setpriv /usr/local/lib/highsea/setpriv-browser \
-  && chown root:highsea-browser /usr/local/lib/highsea/setpriv-browser \
-  && chmod 0705 /usr/local/lib/highsea/setpriv-browser \
-  && setcap cap_setuid,cap_setgid+ep /usr/local/lib/highsea/setpriv-browser \
   && install -d -m 1777 /tmp/.X11-unix
+COPY --from=browser-helper /as-browser /usr/local/lib/highsea/as-browser
+RUN chown root:highsea-browser /usr/local/lib/highsea/as-browser \
+  && chmod 0705 /usr/local/lib/highsea/as-browser \
+  && setcap cap_setuid,cap_setgid,cap_setpcap+p /usr/local/lib/highsea/as-browser
 # Hardware acceleration (ADR 0056), on amd64 only, where Intel and AMD graphics are: Intel's media
 # driver for VAAPI, oneVPL's runtime and dispatcher for Quick Sync (libmfx-gen1.2, libvpl2), Mesa's
 # VAAPI driver for AMD, and Mesa's Vulkan drivers so libplacebo tone maps on AMD and Intel GPUs. The
