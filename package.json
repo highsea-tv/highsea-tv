@@ -11,7 +11,7 @@
   "scripts": {
     "lint": "biome check .",
     "format": "biome format --write .",
-    "typecheck": "bun run --filter '*' typecheck && tsc -p scripts/tsconfig.json",
+    "typecheck": "bun run --sequential --no-exit-on-error --filter '*' typecheck && tsc -p scripts/tsconfig.json",
     "test": "bun test --isolate && bun run --filter @highsea-tv/app test",
     "smoke": "node scripts/check-node.ts && node apps/server/scripts/smoke.ts",
     "check:node": "node scripts/check-node.ts",
