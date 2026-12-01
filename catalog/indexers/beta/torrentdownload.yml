@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: CC0-1.0
+# Written for highsea from TorrentDownload's own pages as it serves them: its header search form
+# (GET /search with the field "q") and its results (https://www.torrentdownload.info/search?q=sintel).
+# No definition was copied. (Not Torrent Downloads, torrentdownloads.pro, which has its own.)
+id: torrentdownload
+version: 1.0.0
+minEngineVersion: 1.4.0
+name: TorrentDownload
+description: Films, TV episodes and music from TorrentDownload's search pages, each row linking its release by the torrent's hash. Its newest list isn't read, so RSS passes it by.
+kind: html
+privacy: public
+language: en
+links: [https://www.torrentdownload.info/]
+# The category each result row names after its link ("» Movies", "» Movies > Movies 4K",
+# "» TV shows"), which the home page's sections write "Video Movies" and "Audio Music". The search
+# form takes no category, so every kind comes back; Anime, Games, Software, Books and Other (where
+# adult is filed: every row of the home page's Other section was) stay unmapped, and the `category`
+# field drops their rows. Music needs engine 1.4's audio group.
+categories:
+  - { id: Movies, standard: 2000, name: Movies }
+  - { id: TV shows, standard: 5000, name: TV shows }
+  - { id: Music, standard: 3000, name: Music }
+search:
+  request:
+    path: /search
+    query: { q: '{{ .Query.Keywords }}' }
+  # the results table; the sponsored "Fast Links" table above it has no leech column
+  rows: { selector: 'table.table2 tr:has(td.tdleech)' }
+  fields:
+    # the link's text; the site cuts a very long name short with ".."
+    title: { selector: 'div.tt-name > a' }
+    # the release's own page is /<HASH>/<name>, and that page's InfoHash is the same hash
+    details: { selector: 'div.tt-name > a', attribute: href }
+    infohash: { selector: 'div.tt-name > a', attribute: href, filters: [{ filter: match, pattern: '^/([0-9A-Fa-f]{40})/' }] }
+    guid: { text: 'torrentdownload:{{ .Result.infohash | lower }}' }
+    # the magnet is built from the hash, with no trackers (DHT), as LimeTorrents' is
+    magnet: { text: 'magnet:?xt=urn:btih:{{ .Result.infohash }}&dn={{ .Result.title | urlencode }}' }
+    # "» Movies", "» Video Movies", "» Movies > Movies 4K", "» Audio Music": the main category, with
+    # any subcategory that doesn't name adult
+    category: { selector: span.smallish, filters: [{ filter: match, pattern: '^\W*(?:Video |Audio )?(Movies|TV shows|Music)(?:\s*>(?!.*(?:XXX|Adult|Porn)).*)?$', ignoreCase: true }] }
+    # "Yesterday", "4 hours ago" or "1 Year+"
+    published: { selector: 'td.tdnormal', optional: true, filters: [{ filter: date, format: relative }] }
+    size: { selector: 'td.tdnormal:nth-of-type(3)', optional: true, filters: [{ filter: size }] }
+    seeders: { selector: td.tdseed, optional: true, filters: [{ filter: number }] }
+    leechers: { selector: td.tdleech, optional: true, filters: [{ filter: number }] }
+  supports: [q]
+# An empty search wasn't tried, and its newest list (/latest) is another page, so it's searched only.
+latest: false
+# Its robots.txt asks for "Crawl-delay: 1" and leaves the search open; it names no other limit.
+rateLimit: { requests: 10, seconds: 60, minGapMs: 2000 }
+test: { keywords: Sintel }
+source:
+  author: highsea
+  documentation: https://www.torrentdownload.info/search?q=sintel
+license: CC0-1.0

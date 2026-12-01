@@ -19,6 +19,7 @@ Small answers in each API's documented shape, trimmed by hand from neutral queri
 | `shanaproject-search.html` | Shana Project's search page, `/search/?title=` | https://www.shanaproject.com/search/?title=frieren |
 | `pandacd-feed.xml` | PandaCD's feed of new uploads, `/index.php?p=feeds&type=torrents_all` | https://pandacd.io/index.php?p=feeds&type=torrents_all |
 | `etree-feed.rdf` | bt.etree.org's feed, `/rss/bt_etree_org.rdf` | https://bt.etree.org/rss/bt_etree_org.rdf |
+| `torrentdownload-search.html`, `torrentdownload-tv.html` | TorrentDownload's search page, `/search?q=` | https://www.torrentdownload.info/search?q=sintel |
 | `torrentdownloads-search.html`, `torrentdownloads-details.html` | Torrent Downloads' search page, `/search/?search=`, and a release's own page, `/torrent/<id>/<name>` | https://www.torrentdownloads.pro/search/?search=sintel |
 
 The general film and show sites' answers (HT-127) were written by hand in the shape each site served on 2026-11-30, trimmed to a few rows: Sintel, the made-up show Harbour Lights, and one row of each kind a definition must drop (a clip, an adult film with a neutral made-up name, a music video, a row filed under Other, a sponsored row). Every hash, id, size and count is made up.
@@ -26,6 +27,8 @@ The general film and show sites' answers (HT-127) were written by hand in the sh
 The anime sites' answers (HT-131) were written by hand in the shape each site served on 2026-11-30, for the made-up anime Kumo no Michi and the made-up anime film Hoshi no Kaze, with one row of each kind a definition must drop (a soundtrack under Bangumi Moe's Music tag); every hash, id, size and count is made up.
 
 Torrent Downloads' pages (HT-134) were written by hand in the shape the site served on 2026-12-01: a search for Sintel with one row of each kind the definition must drop (a sponsored row to another site, a row filed under Other with a neutral made-up adult name, a game, the /td/ rows), a made-up episode of Harbour Lights, and one release's own page with its infohash and magnet. Every id, hash, size and count is made up.
+
+TorrentDownload's pages (HT-144) were written by hand in the shape torrentdownload.info served on 2026-12-01: a search for Sintel with its sponsored Fast Links row and one row of each kind the definition must drop or map (a row under Other with a neutral made-up adult name, another under Other, a game, Sintel's soundtrack under Audio Music, a film under Movies > Movies 4K), and a made-up episode of Harbour Lights. Every hash, size and count is made up.
 
 The music feeds' answers (HT-132) were written by hand in the shape each feed served on 2026-11-30, trimmed to two items of a made-up band, Harbour Lights Ensemble on PandaCD and Harbour Lights Band on BT.etree; every id and date is made up.
 
