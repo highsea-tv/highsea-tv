@@ -2,8 +2,8 @@
 # Written for highsea from The Pirate Bay's own pages: the script every page loads
 # (https://thepiratebay.org/static/main.js) reads its JSON API at apibay.org; no definition was copied.
 id: thepiratebay
-version: 1.0.0
-minEngineVersion: 1.1.0
+version: 1.1.0
+minEngineVersion: 1.4.0
 name: The Pirate Bay
 description: Films and TV episodes from The Pirate Bay, through the JSON its own pages read. It finds a film by its IMDb id or its title, and lists the site's newest video for RSS.
 kind: json
@@ -12,9 +12,9 @@ language: en
 links: [https://thepiratebay.org/]
 # main.js: "var server='https://apibay.org'", the address of every search and list it reads
 baseUrl: https://apibay.org
-# main.js's print_category names each id. Only films and shows are mapped. Music (101, 104) has no
-# standard category in highsea yet; adult (500s), software, games, books and the rest stay unmapped,
-# and the `category` field below drops every row that isn't one of these.
+# main.js's print_category names each id. Only films, shows and music are mapped (music needs engine
+# 1.4's audio group); adult (500s), software, games, audiobooks (102), sound clips (103) and the rest
+# stay unmapped, and the `category` field below drops every row that isn't one of these.
 categories:
   - { id: '201', standard: 2000, name: Movies }
   - { id: '202', standard: 2000, name: Movies DVDR }
@@ -25,6 +25,9 @@ categories:
   - { id: '205', standard: 5000, name: TV-Shows }
   - { id: '208', standard: 5040, name: HD TV-Shows }
   - { id: '212', standard: 5045, name: UHD/4k TV-Shows }
+  - { id: '101', standard: 3000, name: Music }
+  - { id: '104', standard: 3040, name: FLAC }
+  - { id: '203', standard: 3020, name: Music videos }
 search:
   request:
     # main.js: a search is "/q.php?q=" with "&cat=" (comma-separated ids), and browsing a category
@@ -40,9 +43,10 @@ search:
   fields:
     # nothing found is one row, id "0" and "No results returned": no id above 0 skips it
     _id: { path: id, filters: [{ filter: match, pattern: '^[1-9][0-9]*$', group: 0 }] }
-    # required: a row in any other category (adult, software, games, books, music) is dropped,
-    # as Video's browse also lists clips, music videos and handheld
-    category: { path: category, filters: [{ filter: match, pattern: '^(201|202|205|207|208|209|210|211|212)$', group: 0 }] }
+    # required: a row in any other category (adult, software, games, books) is dropped, as Video's
+    # browse also lists clips and handheld; music's rows are kept, and a film's or show's search
+    # leaves them out by their category
+    category: { path: category, filters: [{ filter: match, pattern: '^(101|104|201|202|203|205|207|208|209|210|211|212)$', group: 0 }] }
     title: { path: name }
     guid: { text: 'thepiratebay:{{ .Result._id }}' }
     infohash: { path: info_hash, filters: [{ filter: match, pattern: '^[0-9A-Fa-f]{40}$', group: 0 }] }

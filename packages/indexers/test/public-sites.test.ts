@@ -11,8 +11,8 @@ import { type Definition, validateDefinition } from '@highsea-tv/schemas/indexer
 import { type RunContext, runSearch, type SearchQuery } from '../src/engine.ts'
 import type { IndexerError } from '../src/http.ts'
 import { createRateLimiter, MAX_RATE_WAIT_MS } from '../src/rate-limit.ts'
-import { scrapeJson } from '../src/scrape.ts'
-import { onlyAnime, searchable, servesFilms } from '../src/search.ts'
+import { loadHtml, scrapeHtml, scrapeJson } from '../src/scrape.ts'
+import { onlyAnime, onlyMusic, searchable, servesFilms } from '../src/search.ts'
 import { FAKE_CREDENTIALS, FAKE_NOW, FAKE_ORIGIN, fakeJson, MOVIES } from './fake/index.ts'
 import { catalogDefinition, setup } from './helpers.ts'
 
@@ -841,5 +841,134 @@ describe('Shana Project', () => {
   test('it lists only anime and no films', () => {
     expect(onlyAnime(shana)).toBe(true)
     expect(servesFilms(shana)).toBe(false)
+  })
+})
+
+// The music sites of HT-132: PandaCD's and BT.etree's feeds of their newest releases, against
+// answers written by hand in each feed's shape on 2026-11-30, and The Pirate Bay's and LimeTorrents'
+// music mapped to the audio group (engine 1.4)
+describe('the music feeds: PandaCD and BT.etree', () => {
+  const pandacd = catalogDefinition('pandacd')
+  const etree = catalogDefinition('etree')
+
+  test('PandaCD: its feed of new uploads, each linking its .torrent', async () => {
+    const { ctx, requests } = context(pandacd, (url) =>
+      url.hostname === 'pandacd.io' && url.pathname === '/index.php'
+        ? saved('pandacd-feed.xml')
+        : null,
+    )
+    const result = await runSearch(ctx, { keywords: pandacd.test.keywords })
+    expect(requests.map((u) => u.href)).toEqual([
+      'https://pandacd.io/index.php?p=feeds&type=torrents_all',
+    ])
+    expect(result.releases.map((r) => r.title)).toEqual([
+      'Harbour Lights Ensemble - Tidal Notes [2024 / FLAC / Lossless / WEB]',
+      'Harbour Lights Ensemble - Tidal Notes [2024 / MP3 / V0 (VBR) / WEB]',
+    ])
+    expect(result.releases[0]).toMatchObject({
+      guid: 'https://pandacd.io/index.php?p=release&action=download&id=90002',
+      download: 'https://pandacd.io/index.php?p=release&action=download&id=90002',
+      magnet: null,
+      details: 'https://pandacd.io/index.php?p=release&id=40001#thread',
+      // the feed gives no size or seeders
+      size: null,
+      seeders: null,
+      published: '2026-11-29T14:46:23.000Z',
+    })
+  })
+
+  test('BT.etree: its feed, the enclosure as the .torrent and the guid as its page', async () => {
+    const { ctx, requests } = context(etree, (url) =>
+      url.hostname === 'bt.etree.org' && url.pathname === '/rss/bt_etree_org.rdf'
+        ? saved('etree-feed.rdf')
+        : null,
+    )
+    const result = await runSearch(ctx, { keywords: etree.test.keywords })
+    expect(requests.map((u) => u.href)).toEqual(['https://bt.etree.org/rss/bt_etree_org.rdf'])
+    expect(result.releases).toHaveLength(2)
+    expect(result.releases[0]).toMatchObject({
+      title: 'Harbour Lights Band The Pier Ballroom 11/28/2026 (FOB 24 Bit)',
+      download: 'http://bt.etree.org/download.php/900002/hlb2026-11-28.flac24.torrent',
+      details: 'http://bt.etree.org/details.php?id=900002',
+      size: null,
+      // its dates name no zone, so they're read as the server's own time (ECMAScript's Date.parse)
+      published: new Date('2026-11-29T14:27:57').toISOString(),
+    })
+  })
+
+  test('each lists only music and can’t be searched: no film’s or show’s search asks it', async () => {
+    expect(pandacd.categories.map((c) => c.standard)).toEqual([3000])
+    expect(etree.categories.map((c) => c.standard)).toEqual([3040])
+    for (const def of [pandacd, etree]) {
+      expect(def.minEngineVersion).toBe('1.4.0')
+      expect(onlyMusic(def)).toBe(true)
+      expect(servesFilms(def)).toBe(false)
+      expect(searchable(def)).toBe(false)
+      const { ctx, requests } = context(def, () => '')
+      expect((await runSearch(ctx, harbourLights)).releases).toEqual([])
+      expect(requests).toHaveLength(0)
+    }
+  })
+
+  test('a site with films or shows, or a feed whose caps say, isn’t music-only', () => {
+    for (const id of ['thepiratebay', 'limetorrents', 'yts', 'generic-torznab', 'generic-rss'])
+      expect(onlyMusic(catalogDefinition(id))).toBe(false)
+  })
+})
+
+describe('music on The Pirate Bay and LimeTorrents', () => {
+  const tpb = catalogDefinition('thepiratebay') as Extract<Definition, { kind: 'json' }>
+  const lime = catalogDefinition('limetorrents') as Extract<Definition, { kind: 'html' }>
+  const mapCategory = (def: Definition) => (text: string) =>
+    def.categories.find((c) => c.id === text || c.name === text)?.standard ?? null
+  const scrapeContext = <D extends Definition>(definition: D) => ({
+    definition,
+    config: {},
+    pageUrl: 'https://example.org/',
+    mapCategory: mapCategory(definition),
+    now: FAKE_NOW,
+  })
+  const row = (id: string, category: string) => ({
+    id,
+    name: `Harbour Lights Ensemble - Tidal Notes (2024) ${category}`,
+    info_hash: `${id}`.padStart(40, 'A'),
+    seeders: '1',
+    leechers: '0',
+    size: '1000',
+    num_files: '1',
+    added: '1796093600',
+    category,
+    imdb: '',
+  })
+
+  test('The Pirate Bay: Music, FLAC and Music videos are audio; audiobooks and clips stay out', () => {
+    expect(tpb.version).toBe('1.1.0')
+    expect(tpb.minEngineVersion).toBe('1.4.0')
+    const releases = scrapeJson(
+      scrapeContext(tpb),
+      JSON.stringify([
+        row('1', '101'),
+        row('2', '104'),
+        row('3', '203'),
+        row('4', '102'),
+        row('5', '103'),
+      ]),
+    )
+    expect(releases.map((r) => r.categories)).toEqual([[3000], [3040], [3020]])
+  })
+
+  test('LimeTorrents: a row in Music is audio', () => {
+    expect(lime.version).toBe('1.1.0')
+    expect(lime.minEngineVersion).toBe('1.4.0')
+    const page = saved('limetorrents-tv.html').replace('- in TV shows', '- in Music')
+    const releases = scrapeHtml(scrapeContext(lime), loadHtml(page))
+    expect(releases.map((r) => r.categories)).toEqual([[3000]])
+  })
+
+  test('a film’s search still asks only for films, and keeps no music', async () => {
+    const { ctx, requests } = context(tpb, () => JSON.stringify([row('1', '101'), row('6', '207')]))
+    const result = await runSearch(ctx, sintel)
+    expect(requests[0]?.searchParams.get('cat')).toBe('201,202,207,209,210,211')
+    expect(result.releases.map((r) => r.categories)).toEqual([[2040]])
   })
 })

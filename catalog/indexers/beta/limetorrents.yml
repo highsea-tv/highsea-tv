@@ -2,8 +2,8 @@
 # Written for highsea from LimeTorrents' own search page as it serves it
 # (https://www.limetorrents.fun/search/movies/sintel/) and its search form; no definition was copied.
 id: limetorrents
-version: 1.0.0
-minEngineVersion: 1.1.0
+version: 1.1.0
+minEngineVersion: 1.4.0
 name: LimeTorrents
 description: Films and TV episodes from LimeTorrents' search pages. It finds a release by its words; its list of newest releases carries no hashes, so RSS passes it by.
 kind: html
@@ -11,11 +11,13 @@ privacy: public
 language: en
 links: [https://www.limetorrents.fun/]
 # The search form's "catname" choices, which name the search page (/search/movies/…, /search/tv/…),
-# and the "in Movies" or "in TV shows" each result row says. Anime, music, games, applications and
-# other (where adult is filed) stay unmapped, and the `category` field drops their rows.
+# and the "in Movies", "in TV shows" or "in Music" each result row says. Anime, games, applications
+# and other (where adult is filed) stay unmapped, and the `category` field drops their rows. Music
+# needs engine 1.4's audio group.
 categories:
   - { id: movies, standard: 2000, name: Movies }
   - { id: tv, standard: 5000, name: TV shows }
+  - { id: music, standard: 3000, name: Music }
 search:
   request:
     # the search form posts to /post/search.php, which redirects to /search/{catname}/{words}/
@@ -29,7 +31,7 @@ search:
     infohash: { selector: 'div.tt-name a.csprite_dl14', attribute: href, filters: [{ filter: match, pattern: '/torrent/([0-9A-Fa-f]{40})\.torrent' }] }
     # "1 Year+ - in Movies": a row in another category is dropped, as the search for one category
     # still lists some filed under Other
-    category: { selector: 'td.tdnormal', filters: [{ filter: match, pattern: '- in (Movies|TV shows)\s*$' }] }
+    category: { selector: 'td.tdnormal', filters: [{ filter: match, pattern: '- in (Movies|TV shows|Music)\s*$' }] }
     details: { selector: 'div.tt-name a:not(.csprite_dl14)', attribute: href }
     guid: { text: 'limetorrents:{{ .Result.infohash | lower }}' }
     # the magnet is built from the hash, with no trackers (DHT); the .torrent is a third party's cache

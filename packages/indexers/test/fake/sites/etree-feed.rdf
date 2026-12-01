@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<rss version="2.0"
+ xmlns:blogChannel="http://backend.userland.com/blogChannelModule"
+>
+
+<channel>
+<title>bt.etree.org</title>
+<link>http://bt.etree.org/</link>
+<description>etree.org BitTorrent Tracker</description>
+<language>en-us</language>
+<copyright>Copyright 2018, etree.org</copyright>
+<pubDate>Mon, 30 Nov 2026 18:00:01 -0000</pubDate>
+<lastBuildDate>Mon, 30 Nov 2026 18:00:01 -0000</lastBuildDate>
+
+<item>
+<title>Harbour Lights Band The Pier Ballroom 11/28/2026 (FOB 24 Bit)</title>
+<description>Harbour Lights Band&#x3C;br /&#x3E;
+A made-up show.&#x3C;br /&#x3E;</description>
+<guid isPermaLink="true">http://bt.etree.org/details.php?id=900002</guid>
+<pubDate>2026-11-29T14:27:57</pubDate>
+<enclosure url="http://bt.etree.org/download.php/900002/hlb2026-11-28.flac24.torrent" type="application/x-bittorrent" />
+</item>
+
+<item>
+<title>Harbour Lights Band The Pier Ballroom 11/27/2026 (SBD)</title>
+<description>Harbour Lights Band&#x3C;br /&#x3E;
+A made-up show.&#x3C;br /&#x3E;</description>
+<guid isPermaLink="true">http://bt.etree.org/details.php?id=900001</guid>
+<pubDate>2026-11-28T08:57:50</pubDate>
+<enclosure url="http://bt.etree.org/download.php/900001/hlb2026-11-27.flac16.torrent" type="application/x-bittorrent" />
+</item>
+
+</channel>
+</rss>
