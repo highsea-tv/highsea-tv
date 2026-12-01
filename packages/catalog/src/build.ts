@@ -21,6 +21,7 @@ import {
   type CatalogKind,
   CHANNELS,
   type Channel,
+  changeSchema,
   type HighseaRelease,
   isCatalogVersion,
   type Manifest,
@@ -75,8 +76,15 @@ export function parseChanges(text: string): CatalogChange[] {
     if (note && out.length) out[out.length - 1]?.notes.push(note[1] as string)
   }
   if (!out.length) throw new BuildError('CHANGES.md has no versions.')
-  for (const c of out)
+  for (const c of out) {
     if (!c.notes.length) throw new BuildError(`CHANGES.md: ${c.version} has no notes.`)
+    // the manifest's own limit: a server refuses a whole manifest with a note over it (HT-127)
+    const parsed = changeSchema.safeParse(c)
+    if (!parsed.success)
+      throw new BuildError(
+        `CHANGES.md: ${c.version}: ${parsed.error.issues[0]?.path.join('.')}: ${parsed.error.issues[0]?.message}`,
+      )
+  }
   return out
 }
 

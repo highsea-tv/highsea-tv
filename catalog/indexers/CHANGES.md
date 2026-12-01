@@ -4,7 +4,7 @@ Newest first. Each version's notes appear in the server's What changed dialog.
 
 ## 2026.11.30.2
 
-- Two general indexers for films and TV are on the Beta channel: The Pirate Bay (a film by its IMDb id or its title, an episode by its title, and its newest video for RSS) and LimeTorrents (films and episodes by their title, for searches only). Each lists only its films and TV: adult, software, games, books and music never come back.
+- The Pirate Bay and LimeTorrents are on the Beta channel for films and TV. The Pirate Bay finds a film by its IMDb id or title and lists its newest video; LimeTorrents is searched only. Each lists only its films and TV.
 
 ## 2026.11.30
 
