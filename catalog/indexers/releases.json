@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.4.14",
+    "channel": "stable",
+    "date": "2026-12-01",
+    "notes": [
+      "Add The Pirate Bay and LimeTorrents to the catalog (HT-127) (#132)",
+      "Add nekoBT, Bangumi Moe and Shana Project to the catalog (HT-131) (#134)",
+      "Add the audio group, PandaCD and BT.etree to the catalog (HT-132) (#135)",
+      "Build Android on this Mac: the doctor, the emulator and the TV build (HT-126) (#130)",
+      "Typecheck one workspace at a time, so CI's runner keeps its memory (HT-133) (#136)"
+    ],
+    "url": "https://github.com/highsea-tv/highsea-tv/releases/tag/v0.4.14"
+  },
+  {
     "version": "0.4.13",
     "channel": "stable",
     "date": "2026-11-30",
