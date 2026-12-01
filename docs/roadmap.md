@@ -463,7 +463,7 @@ Tags: **[M1]** pull into server milestone 1 · **[Arch]** affects architecture n
   - *As built (checkpoint 8a, [ADR 0045](adr/0045-automation.md)):* TMDB lists and charts, Trakt (charts, public lists, and the watchlist through the device flow), and a generic JSON list (StevenLu or MDBList), through which IMDb and Letterboxd lists come, since neither has an open list API. Checked every 6 hours; a list never removes a movie, and exclusions keep a deleted one away.
 - **[M1] Calendar** plus an iCal feed.
   - *As built (checkpoint 8a):* each of a movie's dates (in cinemas, digital, physical) is its own entry; the feed is RFC 5545 at `/feed/v1/calendar.ics`, with a `calendar` key that opens only the feed.
-- **[Later] Cloudflare challenge solving** (FlareSolverr/Byparr): optional headless-browser component, needed by some public indexers.
+- **Cloudflare challenge solving:** highsea's own, a browser the server runs itself, no bridge to FlareSolverr or Byparr; scoped on 2026-11-30 in [indexer-challenges.md](plans/indexer-challenges.md) (HT-128).
 - **[Later] TV series** (Sonarr): seasons/episodes, season packs, multi-episode files, daily shows, specials, scene numbering (TheXEM). Metadata from TVDB/TMDB/TVmaze.
 - **[Later] Anime**: absolute numbering, AniDB/AniList mappings, dual-audio, fansub groups.
 - **[Later] Music** (Lidarr + beets): MusicBrainz, release groups, AcoustID fingerprinting, tagging, lyrics (LRC), audio quality profiles.
