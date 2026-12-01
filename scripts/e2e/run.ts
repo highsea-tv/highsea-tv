@@ -731,7 +731,9 @@ try {
       if (!check?.includes('"passed":true'))
         throw new Error(`No passed browser check in the server's log: ${check ?? 'none'}`)
       // the solver's browser ran as its own user, never the server's
-      const users = inServer("ps -eo user:32=,comm= | awk '$2 ~ /chromium|Xvfb/ {print $1}' | sort -u")
+      const users = inServer(
+        "ps -eo user:32=,comm= | awk '$2 ~ /chromium|Xvfb/ {print $1}' | sort -u",
+      )
       if (users && users !== 'highsea-browser')
         throw new Error(`The browser ran as ${users}, not highsea-browser`)
       // and /config is the server's alone
