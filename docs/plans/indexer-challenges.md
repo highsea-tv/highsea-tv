@@ -1,6 +1,6 @@
 # Plan: indexers behind a challenge page
 
-- **Status:** scoped on 2026-11-30 (HT-128), docs only. Nothing is built, installed or added. Waiting for the owner's review and [the open questions](#open-questions-for-the-owner).
+- **Status:** scoped on 2026-11-30 (HT-128); approved the same day with [the owner's answers of 2026-11-30](#the-owners-answers), every recommendation taken except question 8 (a "Browser check" badge, prototyped first). X0 is under way (HT-129); F3 of the upkeep plan follows it, then X1 to X3.
 - **Asked for by the owner on 2026-11-30:** "adding one [a solver] to highsea seems like it would be a worthwhile investment as many public indexers are behind some kind of captcha. because i want the highsea server to be as self-contained as possible (simple, low-config install) i would lean towards creating our own solver."
 - **Gate:** each part below is reviewed by the owner before the next starts. X0 is the smallest thing that proves the approach on one site; if it doesn't hold, the work stops there and the plan says what was learned.
 - **Parent plans:** [indexer-catalog-upkeep.md](indexer-catalog-upkeep.md), whose part F4 this replaces ([below](#answered-before-review)), and [phase-5-real-use.md](phase-5-real-use.md), whose real use on the NAS is where it's felt. [phase-3-server.md](phase-3-server.md)'s standing rules apply.
@@ -24,7 +24,7 @@ A public site that answers highsea with Cloudflare's managed challenge works lik
 - **Interactive captchas** (hCaptcha, reCAPTCHA, a Turnstile or Cloudflare Interactive Challenge that waits for a person). Cloudflare's own words: Interactive Challenges "require a visitor to interact with the challenge to pass" ([Challenge pages](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/)). They're named in A9 and left there. Handing one to the owner to solve in their own browser is a possible later item, not planned (it can't carry the clearance across: [Clearance](#what-the-clearance-is-tied-to)).
 - **DDoS-Guard's, Sucuri's and other services' own challenges.** Cloudflare's is the one the owner's sites use. The design leaves room (the markers are data, [below](#the-challenges-markers-as-catalog-data-x1-question-11)), but nothing is built for them until a site the owner uses needs one. Nyaa sits behind DDoS-Guard and answers highsea today.
 - **Private trackers' sign-in.** The upkeep plan's part G.
-- **The engine's HTML gaps** (a details-page step, pagination, dates in a site's own format). They're F3 of the upkeep plan; some challenged sites need them too ([Which indexers it unlocks](#which-indexers-it-would-unlock-and-what-it-wouldnt)), so the order is [question 12](#open-questions-for-the-owner).
+- **The engine's HTML gaps** (a details-page step, pagination, dates in a site's own format). They're F3 of the upkeep plan; some challenged sites need them too ([Which indexers it unlocks](#which-indexers-it-would-unlock-and-what-it-wouldnt)), so F3 comes between X0 and X1 ([answer 12](#the-owners-answers)).
 - **The desktop app.** It runs the client, not a server (ADR 0058), so nothing changes there.
 
 ## Answered before review
@@ -69,14 +69,50 @@ Other public sites, the same way on the same day (search pages): **challenged** 
 | --- | --- | --- | --- | --- |
 | **X0. The proof, on one site** | 1337x.to searched through the engine with a clearance a browser earned, on Linux, from the owner's connection; the numbers for everything below | 1 to 2 days | A search's results from 1337x through `send()`; a table of solves, times, memory, sizes and the sandbox, on Docker Desktop and then the NAS | Neither way of searching (the engine's `fetch` with the clearance, or the browser fetching) holds for a day of searches |
 | **X1. The solver in the server** | The browser in the image, driven by highsea, behind its own proxy and user; clearances kept and reused; the engine passing challenges by itself | 3 to 4 days | Tests against a fake challenge server (offline); the image's end-to-end run; 1337x working from a local container | — |
-| **X2. The admin, the definitions and the catalog** | A9's words for a challenge; engine 1.6's `challenge` field; `catalog:verify` through the solver; the first challenged definitions on Beta | 1 to 2 days, plus each definition | Screenshots of A9's lines; `catalog:verify` saying Working for each new definition; the guide | A definition needs F3's details-page step first ([question 12](#open-questions-for-the-owner)) |
+| **X2. The admin, the definitions and the catalog** | First a prototype of A9's "Browser check" badge, approved by the owner at its own gate; then the badge and A9's words for a challenge; engine 1.6's `challenge` field; `catalog:verify` through the solver; the first challenged definitions on Beta | 2 to 3 days, plus each definition | The prototype's screenshots at its gate; then screenshots of A9's badge and lines; `catalog:verify` saying Working for each new definition; the guide | A definition needs F3's details-page step first ([question 12](#the-owners-answers): F3 comes before X1) |
 | **X3. On the NAS** | A release, installed from Package Center; a week of real use with challenged indexers enabled | Half a day, then a week of use | Memory, solve times and failures on the DS1520+ from its logs and A9 | Memory or CPU hurts playback or downloads on the NAS |
 
-About 6 to 9 days of work in all, plus the week of use. X0 is small on purpose: it proves the one thing that decides everything else, that a clearance earned by a browser highsea starts can be used for searches from the same address.
+About 7 to 10 days of work in all, plus the week of use and the badge's review. The order ([answer 12](#the-owners-answers)): X0, then the upkeep plan's F3 details-page step, then X1 to X3. X0 is small on purpose: it proves the one thing that decides everything else, that a clearance earned by a browser highsea starts can be used for searches from the same address.
 
 ## Progress
 
-Nothing yet.
+### 2026-11-30: X0, the proof on one site (HT-129)
+
+**It holds.** A headed Chromium that highsea starts passed 1337x.to's managed challenge, and the engine's own `send()` then searched 1337x with that clearance from the same address and read its results, with the browser closed. Both ways of searching work on 1337x; the first (the engine's `fetch`) is enough. A whole day wasn't run: 4 hours of searches 20 minutes apart held on one solve, and the challenge that came back at 240 minutes was passed again in 8 s, so a day is about 6 solves. The stop rule isn't met.
+
+Where it ran: Docker Desktop 29.8.2 on this Mac (arm64, a home connection), in a throwaway image of `node:26.11.1-trixie-slim` with Debian's `chromium` 156.0.8078.114-1~deb13u1 and `xvfb` 2:21.1.16-1.3+deb13u4. The proof is `scripts/challenge-proof/` ([its README](../../scripts/challenge-proof/README.md)): a few DevTools commands over `--remote-debugging-pipe`, no dependency, no script run in the page, no Runtime or Console domain. Nothing is wired into the server, the image or the catalog; **X1 replaces it.**
+
+| Run | Solve | Clicks | The engine's `send()` with the clearance | The browser fetching |
+| --- | --- | --- | --- | --- |
+| Headed under Xvfb, 1st | passed, 8.4 s | 1 | 3 of 3 searches 200, 8, 0 and 11 rows | 2 of 2 200, 4 and 9 rows, about 1 s each |
+| Headed under Xvfb, 2nd | passed, 8.3 s | 1 | 3 of 3 searches 200, 8, 6 and 11 rows, 0.7 to 0.8 s each | 2 of 2 200, 4 and 9 rows |
+| Headed, the watch's first solve | passed, 8.3 s | 1 | 11 of 12 checks 200 over 4 hours, one every 20 minutes, with the browser closed; the 12th challenged (below) | — |
+| Headed, the watch's second solve, after that challenge | passed, 8.3 s | 1 | 1 of 1 search 200, 11 rows | — |
+| Headed, Docker's 64 MB `/dev/shm` without `--disable-dev-shm-usage` | passed, 8.3 s | 1 | 1 of 1 search 200, 8 rows | 1 of 1 200, 4 rows |
+| Headless (new headless, as it ships) | **failed**, 60 s | 7 | — | — |
+| Headless, `HeadlessChrome` replaced, client hints kept | **failed**, 60 s | 8 | — | — |
+
+- **Controls, each once after the browser closed:** the same search through `send()` without the cookie, and with the cookie but highsea's own user agent, both got the challenge (403, `cf-mitigated: challenge`, "Just a moment..."). With **only the cookie and the browser's user agent**, no other header, it got 200 and 8 rows. So on 1337x today the clearance is bound to the user agent, and neither Chrome's header order nor its client hints are checked; Node's `fetch` speaks HTTP/1.1 with its own TLS, against Chrome's HTTP/2, and passes. The first run's 0 rows for "big buck bunny" came from sending the challenge form's own headers (`content-type`, `origin`, `cache-control`) again with a GET; the second run leaves them out and got 6.
+- **Headed or headless (answer 2):** headed passed 5 of 5 with one click each; headless failed 2 of 2, looping through the Turnstile until the 60-second limit, with or without the user agent fixed. **Headed under Xvfb it is**, as FlareSolverr does.
+- **The clearance:** one cookie, `cf_clearance`, whose `Expires` is a year away; the real lifetime is the site's Challenge Passage, which the watch below measures.
+- **Header order:** read offline (`proof.ts headers`) from a server on loopback, since the protocol's `Network.Headers` is an object Chromium sorts: Chromium sends `sec-ch-ua`, `sec-ch-ua-mobile`, `sec-ch-ua-platform`, `upgrade-insecure-requests`, `user-agent`, `accept`, `sec-fetch-site`, `sec-fetch-mode`, `sec-fetch-user`, `sec-fetch-dest`, `accept-encoding`, `accept-language`. Node's `fetch` keeps the order it's given, except that `send()` puts `user-agent` first (its `new Headers({ 'user-agent': 'highsea', ... })`) and `accept-encoding` goes last. Not needed for 1337x; X1 keeps Chrome's order anyway, for sites that check it.
+- **Times:** the browser answers on its pipe 110 to 160 ms after it's started (spawn to `Browser.getVersion`); a solve takes 8.3 to 8.4 s from the navigation, one click included; a search through `send()` 0.4 to 1.6 s; through the browser about 1 s.
+- **Memory,** from the container's cgroup (`memory.current` and `memory.peak`; summed resident sets overstate, about 1.4 GB, since they count shared pages once per process): Node alone 41 to 44 MB; Node, Xvfb and the browser idle on `about:blank` 248 to 250 MB; the peak while solving 556 to 611 MB (headless, looping, 686 MB); after two search pages 317 to 323 MB. So **about 200 MB idle and 520 to 570 MB at a solve's peak** for the browser and Xvfb.
+- **`/dev/shm`:** one headed solve with Docker's default 64 MB `/dev/shm` and without `--disable-dev-shm-usage` passed like the others, peaking at 556 MB. One small page doesn't fill 64 MB; Debian's own wrapper adds the flag whenever `/dev/shm` is under 3.8 GB (`/etc/chromium.d/dev-shm`), so X1 passes it too.
+- **The sandbox, under Docker Desktop's defaults:** Chromium's namespace sandbox doesn't start ("No usable sandbox!") as `highsea-browser`, and Chromium refuses to run as root with it. With `--security-opt seccomp=unconfined`, run only to confirm the documented cause, the same launch starts with the namespace and seccomp-BPF sandboxes on (`chrome://sandbox`): it's Docker's default seccomp profile, as [Docker › Seccomp](https://docs.docker.com/engine/security/seccomp/) says. Debian's `chromium-sandbox` (the setuid helper) fails too. So under a default install the browser runs with `--no-sandbox`, and X1's containment (its own user, the proxy, a short life) is what stands in front of the owner's data, as answer 6 expects.
+- **What the challenge tried:** WebRTC to `stun.cloudflare.com` and `stun1.l.google.com`, refused by `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` with no proxy set; the headed solves passed anyway. X1's proxy will refuse them the same way.
+- **Running as its own user:** every launch ran Chromium as `highsea-browser` (Node's `spawn` with `uid` and `gid`, which drops supplementary groups) from a root process, with a fresh profile in `/tmp` removed after. The capability helper for a container that starts as a non-root user is X1's.
+- **`navigator.webdriver`:** read offline in a page of the proof's own (a `data:` URL): over `--remote-debugging-pipe` it's `true`, and `false` with `--disable-blink-features=AutomationControlled`, the flag FlareSolverr's undetected-chromedriver passes. Every solve above had the flag; a solve without it wasn't tried, to keep the requests few.
+- **How long the clearance lasts (the watch):** after one solve at 05:22 UTC, Chromium closed, the engine's `send()` searched every 20 minutes with that clearance. Checks at 20 to 220 minutes all got 200, not challenged; the check at 240 minutes got the challenge (403, "Just a moment..."), a new solve passed in 8.3 s with one click, and the search again got 200 with 11 rows. So **the clearance lasted between 220 and 240 minutes**, most likely a Challenge Passage of 4 hours, the period a site sets for how long a solve spares a visitor ([Cloudflare › Challenge Passage](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/challenge-passage/)); 20-minute checks can't say closer. The cookie's year-long `Expires` says nothing about it, so X1 re-solves on the challenge, not on a timer. Over 4 hours that's 2 solves; a day's searches would be about 6.
+- **1337x's own error page:** 4 of the 11 good checks were 200 and not challenged, but the page was 1337x's "Error something went wrong." with no rows, each time for the same two searches ("elephants dream" and "cosmos laundromat", twice each), while the other three searches between them got their rows. So it's the site answering those searches that way, not the clearance; F3's parser should report that page as the site's error, not as no results.
+- **Requests to 1337x, in all:** 7 solves (5 headed, 2 headless; each one navigation through the challenge page and its Turnstile) and 33 searches (12 in the solve runs, 8 controls, 13 in the watch), between 05:10 and 09:23 UTC on 1 December, searches never closer than 8 s apart, the watch one every 20 minutes. No page past the search page, no download.
+- **Not done here: the NAS.** The brief allowed it only in a throwaway container touching nothing of the installed highsea and without any credential printed or copied; reaching Docker on the DS1520+ needs a sign-in this task doesn't hold, so it's left to X3, which measures memory, solve times and failures there anyway.
+
+**Saved as a fixture:** nothing from 1337x. The proof's offline tests (`detect.test.ts`) use a page written for them in the shape of 1337x's.
+
+**Disk:** the proof's image (`highsea-x0-proof`, 1.41 GB) is removed; no container is left. `node:26.11.1-trixie-slim` (733 MB) stays, since the server's own Dockerfile builds from it. Docker's build cache keeps the image's Chromium layer until a `bun run clean --docker`, about 1 GB at most; the worktree's `bun install` is 2.1 GB. The Mac had 111 GB free at the start and 105 GB at the end, with other tasks running alongside.
+
+**For X1:** headed under Xvfb; the engine's `fetch` with the clearance's cookie and the browser's exact user agent (plus Chrome's headers in its order, harmless here); `--no-sandbox` expected under Docker's defaults; `--disable-dev-shm-usage` as Debian's wrapper does; about 450 MB in the image and about 570 MB at a solve's peak; a solve about 8 s with one click at the Turnstile's frame. F3's details-page step comes first (answer 12): 1337x's search rows carry no magnet.
 
 ## What "our own solver" can honestly be
 
@@ -103,7 +139,7 @@ And plainly: "Automated browsers are not supported for solving production challe
 | **(c) A browser-like TLS and HTTP/2 client only** (curl-impersonate, curl_cffi) | No: they don't run JavaScript. curl_cffi points elsewhere "for solving JavaScript challenges". It can help a site that blocks by TLS fingerprint without a challenge page, and could carry a clearance with a browser's fingerprint | No | No | Browser versions' fingerprints moving | A native library per architecture (lwthiker's last release 2024-03; lexiforest's fork is active) |
 | **(d) As now: challenged sites left out** | No | No | No | Nothing | None |
 
-**Recommended: (a).** It's the only one that passes a managed challenge today without a paid service, and it's what every maintained solver does. (c) may come back in X0 as a remedy if the engine's `fetch` can't use the browser's clearance; the plan's first fallback is the browser fetching the search itself ([question 10](#open-questions-for-the-owner)). (d) stays what happens for any site (a) can't pass, and for an owner who turns it off ([question 7](#open-questions-for-the-owner)).
+**Decided: (a).** It's the only one that passes a managed challenge today without a paid service, and it's what every maintained solver does. (c) may come back in X0 as a remedy if the engine's `fetch` can't use the browser's clearance; the first fallback is the browser fetching the search itself ([answer 10](#the-owners-answers)). (d) stays what happens for any site (a) can't pass, and for an owner who turns it off ([answer 7](#the-owners-answers)).
 
 ### What the existing solvers do
 
@@ -127,7 +163,7 @@ Prowlarr's own wiki: "Flaresolverr and Byparr (and alternatives) are actively be
 
 **What they converge on, which X0 tests and X1 follows:**
 
-1. **A headed browser on a virtual display beats headless.** FlareSolverr's code: "headless mode is detected … we launch the browser in head-full mode with the window hidden", under Xvfb; SeleniumBase, puppeteer-real-browser and cf-clearance-scraper document the same, and Camoufox offers `headless="virtual"`. Chrome's own docs say new Headless "is the real Chrome browser, and is thus more authentic" than the old shell ([Chrome headless shell](https://developer.chrome.com/blog/chrome-headless-shell)), but it still names itself `HeadlessChrome` in its user agent (Chromium's `user_agent_utils_unittest.cc`), and removing it drops the client hints unless done carefully (zendriver 0.18). [Question 2](#open-questions-for-the-owner).
+1. **A headed browser on a virtual display beats headless.** FlareSolverr's code: "headless mode is detected … we launch the browser in head-full mode with the window hidden", under Xvfb; SeleniumBase, puppeteer-real-browser and cf-clearance-scraper document the same, and Camoufox offers `headless="virtual"`. Chrome's own docs say new Headless "is the real Chrome browser, and is thus more authentic" than the old shell ([Chrome headless shell](https://developer.chrome.com/blog/chrome-headless-shell)), but it still names itself `HeadlessChrome` in its user agent (Chromium's `user_agent_utils_unittest.cc`), and removing it drops the client hints unless done carefully (zendriver 0.18). [Answer 2](#the-owners-answers): X0 decides, starting headed.
 2. **The user agent is never invented.** It's read from the browser and handed over with the cookie, from the same address.
 3. **Leaks are fixed at the protocol, not with injected scripts:** no `Runtime.enable` or `Console.enable` (Patchright), no page script run on the challenge ("running page scripts resets the challenge", Byparr). Stealth plugins that override JavaScript are abandoned.
 4. **Detect broadly, finish narrowly:** a challenge is `cf-mitigated`, the title, the `/cdn-cgi/challenge-platform/` script or the `#challenge-*` elements (a title alone breaks on a translated page, Byparr v3.0.2); "Access denied" (error 1020) is a block, not a challenge; done means the markers stay gone over two polls and the cookie is there.
@@ -150,9 +186,9 @@ So: **a few breakages a year**, each needing a change to markers, clicks or the 
 
 ## The browser, and its cost on the NAS and in the image
 
-### Which browser (X1, [question 1](#open-questions-for-the-owner))
+### Which browser (X1, [answer 1](#the-owners-answers))
 
-- **Recommended: Debian trixie's `chromium`,** from the same apt as the rest of the runtime stage. It's what FlareSolverr ships, it's built for amd64 and arm64, and Debian's security team updates it, so each image rebuild takes the latest fixes. Version 156.0.8078.114-1~deb13u1 on 2026-11-30 ([packages.debian.org › chromium](https://packages.debian.org/trixie/chromium)).
+- **Decided: Debian trixie's `chromium`,** from the same apt as the rest of the runtime stage. It's what FlareSolverr ships, it's built for amd64 and arm64, and Debian's security team updates it, so each image rebuild takes the latest fixes. Version 156.0.8078.114-1~deb13u1 on 2026-11-30 ([packages.debian.org › chromium](https://packages.debian.org/trixie/chromium)).
 - **Or: Chrome for Testing,** Google's build, closer to "real Chrome" that Patchright and nodriver prefer; `linux-arm64` "supported since v153.0.8001.0" ([chrome-for-testing](https://github.com/GoogleChromeLabs/chrome-for-testing#readme)). Its updates would be highsea's to fetch and pin, and it has no Debian security channel.
 - **Or: Camoufox (Firefox).** Not in Debian; a ten-month gap in 2025; Firefox's identity is rarer, which a site may notice.
 
@@ -162,14 +198,14 @@ So: **a few breakages a year**, each needing a change to markers, clicks or the 
 | --- | --- | --- |
 | `chromium` (installed) | 324 MB | 302 MB |
 | `chromium-common` (installed) | 67 MB | 86 MB |
-| `xvfb` and the X libraries it pulls in | to measure in X0 | to measure in X0 |
+| `xvfb`, once `chromium` is in (measured in X0) | 3 MB | 4 MB |
 | `chromium-headless-shell` instead (installed, with `chromium-common`) | about 297 MB | about 300 MB |
 
-Installed sizes from [packages.debian.org](https://packages.debian.org/trixie/chromium) ([common](https://packages.debian.org/trixie/chromium-common), [headless-shell](https://packages.debian.org/trixie/chromium-headless-shell)); the last row is a sum, not a published figure. So about **390 MB more** on either architecture before Xvfb, against today's 2,796 MB (arm64): about 14%. X0 measures the real difference on both, since shared libraries (NSS, X, fonts) partly overlap with ffmpeg's. The headless shell barely saves space, because it still needs `chromium-common` and X's libraries, and it's the "old headless", the least authentic.
+Installed sizes from [packages.debian.org](https://packages.debian.org/trixie/chromium) ([common](https://packages.debian.org/trixie/chromium-common), [headless-shell](https://packages.debian.org/trixie/chromium-headless-shell)); the last row is a sum, not a published figure. They suggested about 390 MB more on either architecture. **Measured in X0** (2026-11-30, `du` of a throwaway container holding the runtime stage's packages, before and after each install; amd64's non-free Intel drivers left out): `chromium` adds **444 MB on amd64 and 448 MB on arm64**, and `xvfb` 3 to 4 MB more, since Chromium already brings X's libraries. So about **450 MB** against today's 2,796 MB (arm64): about 16%. The headless shell barely saves space, because it still needs `chromium-common` and X's libraries, and it's the "old headless", the least authentic.
 
-### Bundled, fetched or started on demand ([question 4](#open-questions-for-the-owner), [question 5](#open-questions-for-the-owner))
+### Bundled, fetched or started on demand ([answer 4](#the-owners-answers), [answer 5](#the-owners-answers))
 
-- **Recommended: in the image, run only while a challenge needs passing.** The browser is installed with the image, so nothing is set up and it's updated with each release. It starts at the first challenge, stays for 5 minutes after its last solve so a search's several sites share one start, then is stopped. A server whose indexers never meet a challenge never starts it and pays only the disk.
+- **Decided: in the image, run only while a challenge needs passing.** The browser is installed with the image, so nothing is set up and it's updated with each release. It starts at the first challenge, stays for 5 minutes after its last solve so a search's several sites share one start, then is stopped. A server whose indexers never meet a challenge never starts it and pays only the disk.
 - **Or: fetched on first use** (Chrome for Testing's zip into `/config`). Saves about 400 MB for owners who never need it, but the image still needs its libraries, the download is highsea's to verify and keep updated, and the Synology package's user can't use apt. Debian's package can't be fetched at runtime without root.
 - **Or: a second image tag with the browser.** Two images to build and test, and an owner has to know which to pick, against zero-config.
 - **The Synology package** runs the same image, so it gets the same browser. **The desktop app** runs no server: nothing.
@@ -186,20 +222,20 @@ No official figure exists for Chromium's memory per page or its start time (none
 - `send()` and `grab.ts` share one path: when an indexer's request meets a challenge and the solver is on, the request waits for a solve of that site (or joins one already running), then is sent again once with the clearance. A second challenge straight after a fresh solve is a failure, not a loop.
 - Torznab, Newznab and RSS indexers take the same path; an owner's own Torznab behind Cloudflare is helped too.
 
-### The clearance kept per site, reused until it lapses (X1, [question 9](#open-questions-for-the-owner))
+### The clearance kept per site, reused until it lapses (X1, [answer 9](#the-owners-answers))
 
 - **Kept per origin and egress:** the site's scheme and host, and which way out it was earned (direct, or the VPN's tunnel), since a clearance from one address is no good from another. With it: the cookies the solve set (`cf_clearance` and any others the site set), the browser's exact user agent and the `accept-language` it sent, when it was earned, and when it lapses (the cookie's own `Expires`).
-- **Recommended: in the database, sealed** with the server's key like indexer secrets (ADR 0035), in a small table made with `bun run generate`, so a restart doesn't solve again. A clearance is a credential for that site from this address, so it's never logged, never in the API, and dropped when the egress changes (the VPN going up or down).
+- **Decided: in the database, sealed** with the server's key like indexer secrets (ADR 0035), in a small table made with `bun run generate`, so a restart doesn't solve again. A clearance is a credential for that site from this address, so it's never logged, never in the API, and dropped when the egress changes (the VPN going up or down).
 - **Every later request to that origin** sends the cookies and the same user agent and language, in place of `user-agent: highsea`. X0 decides whether the engine's own `fetch` can do this or whether the browser must fetch the search itself ([Two ways to search](#two-ways-to-search-x0-question-10)).
 
-### Two ways to search (X0, [question 10](#open-questions-for-the-owner))
+### Two ways to search (X0, [answer 10](#the-owners-answers))
 
 Cloudflare reads TLS fingerprints (JA3/JA4) and header order, and Node's `fetch` (undici) doesn't look like Chrome. FlareSolverr's whole model (hand the cookie to Prowlarr's .NET client) works for many sites and fails for some ("The cookies provided by FlareSolverr are not valid", "returns 200, but cloudflare blocks it anyway"). So X0 tries both, on 1337x:
 
 1. **The engine's `fetch` with the cookie and user agent,** headers in Chrome's order. Light: the browser runs only to earn a clearance, about once per 30 minutes per site at most.
 2. **The browser fetches the search page itself** while it's running (a navigation in its tab, the body read over the protocol), when 1 is challenged again. Heavier: the browser runs for every search of that site, so its 5-minute idle stop matters more.
 
-Recommended: 1 where it holds, 2 per site where it doesn't, recorded in the clearance so the engine knows which to use. A browser-like TLS client (curl-impersonate) is a third remedy only if X0 shows both fail and the owner wants to go further.
+Decided: 1 where it holds, 2 per site where it doesn't, recorded in the clearance so the engine knows which to use. A browser-like TLS client (curl-impersonate) is a third remedy only if X0 shows both fail and the owner wants to go further.
 
 ### How often the browser runs (X1)
 
@@ -211,32 +247,34 @@ As light as a person's, under the catalog's limits:
 - **A failed solve backs the indexer off** on ADR 0035's schedule (5 minutes, 15, 30, an hour…), so a site that has started asking for a person isn't tried every search.
 - **damag.net's `Crawl-delay: 1`** and any site's own limit go into its definition's `minGapMs`, as now.
 
-### The challenge's markers as catalog data (X1, [question 11](#open-questions-for-the-owner))
+### The challenge's markers as catalog data (X1, [answer 11](#the-owners-answers))
 
-What the solver looks for and clicks (the titles, the challenge script's path, the elements, the Turnstile's frame and where to click in it, the hosts a challenge page may load from, the block pages) changes when Cloudflare changes, a few times a year ([above](#how-often-they-break)). **Recommended:** keep them as a small signed catalog kind, `challenges`, beside `vpn-providers` (ADR 0034, 0042), so a fix is a catalog-only publish that reaches servers within a day (ADR 0069), not an app release. The mechanism (the browser, the protocol, the proxy, the clicks) stays code; the facts are data, as with VPN providers. A change that needs code (a new kind of challenge, the browser's disguise) still needs a release.
+What the solver looks for and clicks (the titles, the challenge script's path, the elements, the Turnstile's frame and where to click in it, the hosts a challenge page may load from, the block pages) changes when Cloudflare changes, a few times a year ([above](#how-often-they-break)). **Decided:** keep them as a small signed catalog kind, `challenges`, beside `vpn-providers` (ADR 0034, 0042), so a fix is a catalog-only publish that reaches servers within a day (ADR 0069), not an app release. The mechanism (the browser, the protocol, the proxy, the clicks) stays code; the facts are data, as with VPN providers. A change that needs code (a new kind of challenge, the browser's disguise) still needs a release.
 
 ### What a definition declares (X2)
 
 - **Nothing is required.** Any indexer that meets a Cloudflare challenge gets the solver, a Local or Torznab one included.
-- **A catalog definition behind a challenge says so:** an optional `challenge: cloudflare` (engine 1.6, so a server before it skips the definition by `minEngineVersion`, ADR 0007; 1.3 and 1.4 went to the anime sites, HT-131, and the audio group, HT-132, and 1.5 to the details-page step, HT-134). It lets A9's card say the site uses a browser check before it's installed, lets `catalog:verify` expect one, and lets an owner who turned the solver off see which indexers that leaves out.
+- **A catalog definition behind a challenge says so:** an optional `challenge: cloudflare` (engine 1.6, so a server before it skips the definition by `minEngineVersion`, ADR 0007; 1.3 and 1.4 went to the anime sites, HT-131, and the audio group, HT-132, and 1.5 to the details-page step, HT-134). It lets A9's card say the site uses a browser check before it's installed, lets `catalog:verify` expect one, and lets an owner who turned the solver off see which indexers that leaves out, and draws A9's badge.
 - **SOURCES.md's step 4 changes:** a challenge that highsea's solver passes is allowed, with the field set; one it doesn't pass (a captcha that needs a person) still keeps the site out.
 
-### What the admin shows (X2, [question 8](#open-questions-for-the-owner))
+### What the admin shows (X2, [answer 8](#the-owners-answers))
 
-A9 is locked, and nothing new is needed in its layout: the health badge and the line under it already carry an error, "Trying again in…", Broken and Retired. **Recommended:** words only, in `@highsea-tv/i18n`, in the places A9 already has:
+**Changed by the owner:** a **"Browser check" badge** on A9, beside Beta and Broken, as well as the words. A9 is locked, so the badge is **prototyped first** in `design/prototypes` and approved by the owner at its own gate inside X2, before it's built in `@highsea-tv/admin`. The prototype settles where it sits (the catalog card, Set up, the indexer's row), its tone beside Beta and Broken, and whether it changes with the solver's state; nothing else in A9's layout moves.
+
+The words, in `@highsea-tv/i18n`, go in the places A9 already has:
 
 - **While it's passing a check:** nothing new; a search is a few seconds slower.
-- **Working with a clearance:** healthy as usual. Under the name on a catalog card and in Set up, "This site asks browsers to pass a check first. highsea does it for you." (from the `challenge` field).
+- **Working with a clearance:** healthy as usual. The badge on a catalog card, in Set up and on the indexer's row (from the `challenge` field), and under the name, "This site asks browsers to pass a check first. highsea does it for you."
 - **The check failed:** Backing off, with "The site's browser check didn't let highsea through. It will try again in 15m." Failing after 6 hours, as now.
 - **It asks for a person:** "The site asks a person to solve a captcha, which highsea can't do." Failing at once, like a refused credential, since retrying won't help; Retry now still tries.
-- **The solver is off** ([question 7](#open-questions-for-the-owner)): today's line, "The site showed a Cloudflare challenge page, which highsea can't pass with browser checks turned off in Settings › Indexers."
+- **The solver is off** ([answer 7](#the-owners-answers)): today's line, "The site showed a Cloudflare challenge page, which highsea can't pass with browser checks turned off in Settings › Indexers."
 - **The Test button** says which of these happened, and how long the solve took.
 
-If real use shows a need for anything beyond words (a "browser check" badge, a count in the dashboard), it's prototyped and approved first.
+The badge's exact words, placement and states are the prototype's to settle; anything else beyond words (a count in the dashboard) is prototyped and approved first too.
 
 ### Zero-config
 
-Nothing to set up. No compose line, no port, no capability or security option, no second container, no setting to find. The browser is in the image; it starts when needed. The only setting is the off switch, if the owner wants one ([question 7](#open-questions-for-the-owner)).
+Nothing to set up. No compose line, no port, no capability or security option, no second container, no setting to find. The browser is in the image; it starts when needed. The only setting is the off switch, "Pass browser checks" in Settings › Indexers, on by default ([answer 7](#the-owners-answers)).
 
 ## Security
 
@@ -250,11 +288,11 @@ A browser in the server's container runs JavaScript from sites highsea doesn't t
 
 Without the sandbox, a flaw in Chromium's renderer would run code as the user Chromium runs as, in the server's container. So the containment below is what stands between a hostile page and the owner's data, and it's layered.
 
-### The user it runs as ([question 6](#open-questions-for-the-owner))
+### The user it runs as ([answer 6](#the-owners-answers))
 
-- **Recommended: its own user, `highsea-browser`,** with no access to `/config` (the database, the server's key, sealed secrets) or `/data`. The image already keeps a file-capability helper for the VPN (`setpriv-caps`, ADR 0042); a second copy with `cap_setuid` and `cap_setgid` in its permitted set starts Chromium as that user. Docker's default capabilities include `SETUID` and `SETGID` ([Docker › Runtime privilege and Linux capabilities](https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities)), so it works both where the entrypoint drops to the PUID user and where the Synology package starts the container as its own user, with no compose change. X0 confirms it on the NAS. `/config` and the database files are made `0700`/`0600` for the server's user, which X1 checks at start and repairs.
+- **Decided: its own user, `highsea-browser`,** with no access to `/config` (the database, the server's key, sealed secrets) or `/data`. The image already keeps a file-capability helper for the VPN (`setpriv-caps`, ADR 0042); a second copy with `cap_setuid` and `cap_setgid` in its permitted set starts Chromium as that user. Docker's default capabilities include `SETUID` and `SETGID` ([Docker › Runtime privilege and Linux capabilities](https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities)), so it works both where the entrypoint drops to the PUID user and where the Synology package starts the container as its own user, with no compose change. X0 confirms it on the NAS. `/config` and the database files are made `0700`/`0600` for the server's user, which X1 checks at start and repairs.
 - The browser's profile is a fresh folder in a tmpfs or `/tmp`, owned by `highsea-browser`, removed when the browser stops. No extensions, no downloads (`Browser.setDownloadBehavior` deny), no saved passwords, no service workers kept.
-- Where the helper can't switch user (a host that drops `SETUID`), the browser doesn't start and A9 says why; it never falls back to running as the server's user. ([Question 6](#open-questions-for-the-owner) asks whether that's right.)
+- Where the helper can't switch user (a host that drops `SETUID`), the browser doesn't start and A9 says why; it never falls back to running as the server's user ([answer 6](#the-owners-answers)).
 
 ### Its network
 
@@ -269,7 +307,7 @@ Without the sandbox, a flaw in Chromium's renderer would run code as the user Ch
 
 - It starts only for a challenge on an indexer the owner enabled, opens only that indexer's address, and stops after 5 idle minutes; killed with its process group after 60 seconds on any solve, and reaped by `tini`.
 - Only the solve's page runs; highsea reads cookies (`Storage.getCookies`) and the user agent (`Browser.getVersion`) and runs no script of its own in the page.
-- **Kept current:** Chromium is the image's most exposed package, so each release takes Debian's latest `chromium`, and the release notes say which version shipped. A stale browser is the real risk between releases; [question 6](#open-questions-for-the-owner) asks whether a release should be cut when Debian ships a Chromium security update.
+- **Kept current:** Chromium is the image's most exposed package, so each release takes Debian's latest `chromium`, and the release notes say which version shipped. A stale browser is the real risk between releases, so a release is cut when Debian ships a Chromium security update ([answer 6](#the-owners-answers)).
 
 ## Which indexers it would unlock, and what it wouldn't
 
@@ -288,7 +326,7 @@ From the brief's eight and the [re-check](#the-sites-checked-again-on-2026-11-30
 | tokyotosho.info | Anime | Search | — | Waits for anime's part like Nyaa |
 | bt4gprx.com | General (DHT) | Search | To read | |
 
-**From the wider lists:** `bun run catalog:watch --dry --all` on 2026-11-30 found 583 names in Prowlarr's list, 588 in Jackett's and 8 in qBittorrent's plugins; highsea lacks 590, many of them private trackers. The lists give names only, not which sites are public or challenged, so they can't say how many this unlocks without a request to each. The 23 public sites probed on 2026-11-30 split about evenly: **challenged** (the eight, tokyotosho, bt4g, EZTV's site search) and **not challenged** (LimeTorrents, Torlock, TorrentDownloads, TheRARBG, apibay, kickasstorrents.to, dmhy, Mikan, bangumi.moe, acg.rip, rutor, Nyaa). The second group needs no solver at all, only F3's HTML gaps for most of them, which is why the order is a question ([question 12](#open-questions-for-the-owner)).
+**From the wider lists:** `bun run catalog:watch --dry --all` on 2026-11-30 found 583 names in Prowlarr's list, 588 in Jackett's and 8 in qBittorrent's plugins; highsea lacks 590, many of them private trackers. The lists give names only, not which sites are public or challenged, so they can't say how many this unlocks without a request to each. The 23 public sites probed on 2026-11-30 split about evenly: **challenged** (the eight, tokyotosho, bt4g, EZTV's site search) and **not challenged** (LimeTorrents, Torlock, TorrentDownloads, TheRARBG, apibay, kickasstorrents.to, dmhy, Mikan, bangumi.moe, acg.rip, rutor, Nyaa). The second group needs no solver at all, only F3's HTML gaps for most of them, which is why F3 comes between X0 and X1 ([answer 12](#the-owners-answers)).
 
 **What it won't unlock:**
 
@@ -319,7 +357,7 @@ From the brief's eight and the [re-check](#the-sites-checked-again-on-2026-11-30
 
 - **Cloudflare wins for a while.** Its detection retrains often and calls automated browsers unsupported. A site can work for months and then not, for every highsea at once. The weekly check sees it within a week, the markers fix travels in a day, but a disguise fix needs a release and sometimes there won't be one quickly. A9's words stay honest meanwhile.
 - **The clearance doesn't carry to the engine's `fetch`.** Then every search of that site runs in the browser: slower, and the browser runs more on the NAS. X0 finds out first.
-- **No sandbox.** The containment is a separate user, a proxy and a short life, not Chromium's own sandbox. A Chromium flaw between Debian's fix and highsea's next release is the exposure. It's the most important thing for the owner to weigh ([question 6](#open-questions-for-the-owner)).
+- **No sandbox.** The containment is a separate user, a proxy and a short life, not Chromium's own sandbox. A Chromium flaw between Debian's fix and highsea's next release is the exposure. The owner weighed it and took this containment ([answer 6](#the-owners-answers)).
 - **Memory on the NAS.** A solve during a transcode on a Celeron with 8 GB may be felt. X0 and X3 measure; the browser stops when idle.
 - **Image size.** About 400 MB more for every owner, needed or not. Reported, not gated (ADR 0003).
 - **Upkeep.** Chromium's updates, the markers, the disguise: a few fixes a year by the projects' record, more than any other indexer work. The owner's rule is features over upkeep; this is a feature that brings upkeep with it.
@@ -377,3 +415,19 @@ From the brief's eight and the [re-check](#the-sites-checked-again-on-2026-11-30
 ## The owner's changes
 
 ## The owner's answers
+
+On 2026-11-30 the owner took every recommendation for questions 1 to 13 except question 8.
+
+1. **Browser:** Debian's `chromium` from the image's own apt.
+2. **Headed or headless:** decided in X0 on 1337x, starting headed under Xvfb as FlareSolverr does; headless kept only if it passes as often.
+3. **Driver:** highsea's own few commands over the DevTools protocol through a pipe; no dependency.
+4. **Bundled** in the image for every install.
+5. **When it runs:** started at a challenge, kept 5 minutes after its last solve, then stopped.
+6. **Containment:** its own user with no access to `/config` or `/data`, the proxy that allows only the indexer and the challenge's hosts and refuses every local address, no UDP, the protocol over a pipe, a fresh profile, a 5-minute life; Chromium's sandbox used where the host allows it and not required. If the user switch isn't possible on a host, the browser doesn't start; a release is cut when Debian ships a Chromium security fix.
+7. **Off switch:** on by default, with one switch in Settings › Indexers ("Pass browser checks"). This answer approves that small change to the locked settings screen.
+8. **Changed by the owner:** a "Browser check" badge beside Beta and Broken in A9, not words only. It's prototyped and approved by the owner first, so X2 gains a prototype step and its own gate before the badge is built ([What the admin shows](#what-the-admin-shows-x2-answer-8)).
+9. **Clearances:** in the database, sealed, per site and way out.
+10. **Using a clearance:** the engine's own `fetch` with the cookie, the browser's user agent and Chrome's header order; where a site challenges that again, the browser fetches that site's searches, decided per site.
+11. **Markers:** a signed `challenges` kind in the catalog.
+12. **Order:** X0 now, then the upkeep plan's F3 details-page step, then X1 to X3.
+13. **First sites:** 1337x, TorrentKitty and uindex first on Beta, then the rest in batches of two to four.

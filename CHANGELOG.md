@@ -7,6 +7,19 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.14] - 2026-12-01
+
+### Added
+
+- Add The Pirate Bay and LimeTorrents to the catalog (HT-127) ([#132](https://github.com/highsea-tv/highsea-tv/pull/132))
+- Add nekoBT, Bangumi Moe and Shana Project to the catalog (HT-131) ([#134](https://github.com/highsea-tv/highsea-tv/pull/134))
+- Add the audio group, PandaCD and BT.etree to the catalog (HT-132) ([#135](https://github.com/highsea-tv/highsea-tv/pull/135))
+
+### Changed
+
+- Build Android on this Mac: the doctor, the emulator and the TV build (HT-126) ([#130](https://github.com/highsea-tv/highsea-tv/pull/130))
+- Typecheck one workspace at a time, so CI's runner keeps its memory (HT-133) ([#136](https://github.com/highsea-tv/highsea-tv/pull/136))
+
 ## [0.4.13] - 2026-11-30
 
 ### Changed
@@ -284,7 +297,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.13...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.14...HEAD
+[0.4.14]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.13...v0.4.14
 [0.4.13]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.12...v0.4.13
 [0.4.12]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.11...v0.4.12
 [0.4.11]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.10...v0.4.11

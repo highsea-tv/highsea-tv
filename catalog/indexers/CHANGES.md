@@ -2,9 +2,13 @@
 
 Newest first. Each version's notes appear in the server's What changed dialog.
 
-## 2026.12.01
+## 2026.12.1.2
 
 - Three indexers are on the Beta channel for films and TV: Torlock and TheRARBG, through their own Torznab feeds, and Torrent Downloads, whose release pages give the magnet when one is grabbed. Torrent Downloads needs indexer engine 1.5.
+
+## 2026.12.1
+
+- highsea 0.4.14 is out. System › Updates has its notes.
 
 ## 2026.11.30.4
 
