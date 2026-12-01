@@ -12,7 +12,6 @@ import type net from 'node:net'
 import { AppError, type Clock, type Logger, newId, systemClock } from '@highsea-tv/core'
 import { unref } from '@highsea-tv/core/timers'
 import { type Db, readSetting, schema, writeSetting } from '@highsea-tv/db'
-import Wire from 'bittorrent-protocol'
 import { asc, eq } from 'drizzle-orm'
 import { NO_BLOCKLIST, type RangeSet } from './blocklist.ts'
 import { DEFAULT_BOOTSTRAP, DEFAULT_BOOTSTRAP6, type Dht, startDht } from './dht.ts'
@@ -29,6 +28,7 @@ import { createSession } from './torrent.ts'
 import { newPeerId } from './trackers.ts'
 import { createUdpMux, type UdpMux, type UdpSend } from './udp.ts'
 import { createUtp, type Utp } from './utp.ts'
+import { PeerWire } from './wire.ts'
 
 const { torrents, torrentFiles, torrentResume } = schema
 
@@ -443,7 +443,7 @@ export function createTorrentEngine(options: {
     // plaintext or MSE, as the policy allows (mse.ts); the wire reads what comes after
     secureIncoming(socket, encryption, () => byHash.keys()).then(
       ({ stream, method, infoHash }) => {
-        const wire = new Wire()
+        const wire = new PeerWire()
         stream.pipe(wire).pipe(stream)
         wire.on('error', () => wire.destroy())
         wire.once('close', () => {
