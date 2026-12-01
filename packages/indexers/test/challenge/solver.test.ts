@@ -21,6 +21,7 @@ import {
   FAKE_CLEARANCE,
   fakeLauncher,
   startChallengeSite,
+  startStuckUpstream,
   testMarkers,
 } from '../fake/challenge/index.ts'
 
@@ -38,6 +39,10 @@ async function setup(
     limitMs?: number
     /** Settings' "Pass browser checks"; on when absent. */
     enabled?: () => boolean
+    /** What the launcher says of the kernel's sandbox (`Launcher.noSandbox`). */
+    noSandbox?: string | null
+    /** A loopback port the fake browser opens a tunnel to at its first page, and the proxy permits. */
+    tunnelTo?: number
   } = {},
 ) {
   const site = await startChallengeSite(options.mode ?? 'managed')
@@ -51,6 +56,8 @@ async function setup(
   const fake = fakeLauncher({
     ...(options.behaviour ? { behaviour: options.behaviour } : {}),
     unavailable: options.unavailable ?? null,
+    ...(options.noSandbox !== undefined ? { noSandbox: options.noSandbox } : {}),
+    ...(options.tunnelTo ? { tunnelTo: options.tunnelTo } : {}),
   })
   let egress: Egress | null = { id: 'direct' }
   const solver = createSolver({
@@ -62,7 +69,7 @@ async function setup(
     markers: () => options.markers ?? [testMarkers()],
     egress: () => egress,
     // the fake site, and only it, on its loopback port
-    permit: (address, p) => address === '127.0.0.1' && p === port,
+    permit: (address, p) => address === '127.0.0.1' && (p === port || p === options.tunnelTo),
     limitMs: options.limitMs ?? 8000,
     idleMs: 60_000,
   })
@@ -223,6 +230,44 @@ describe('the solver', () => {
     expect(t.fake.launches.map((l) => l.sandbox)).toEqual([true, false])
     expect(t.solver.state()).toEqual({ state: 'running', sandbox: false })
   }, 30_000)
+
+  test('a kernel with no user namespaces starts the browser without the sandbox, in one launch', async () => {
+    const t = await setup({
+      behaviour: 'needs-no-sandbox',
+      noSandbox: 'this kernel has no user namespaces',
+    })
+    expect((await t.search()).status).toBe(200)
+    expect(t.fake.launches.map((l) => l.sandbox)).toEqual([false])
+    expect(
+      t.logs.entries().some((e) => e.message.includes('since this kernel has no user namespaces')),
+    ).toBe(true)
+  }, 30_000)
+
+  test('a kernel that may have them still tries the sandbox first', async () => {
+    const t = await setup({ noSandbox: null })
+    expect((await t.search()).status).toBe(200)
+    expect(t.fake.launches.map((l) => l.sandbox)).toEqual([true])
+  }, 30_000)
+
+  test('a stop with a tunnel left half-closed returns promptly and holds no later solve', async () => {
+    // HT-142: on the NAS the idle stop waited 16 minutes on three such tunnels
+    const up = await startStuckUpstream()
+    cleanup.push(up.close)
+    const t = await setup({ tunnelTo: up.port })
+    expect((await t.search()).status).toBe(200)
+    for (let i = 0; i < 50 && up.connections() === 0; i++) await Bun.sleep(20)
+    expect(up.connections()).toBe(1)
+    const started = Date.now()
+    // the stop goes first in the solver's queue, the next solve behind it
+    const stopping = t.solver.stop()
+    t.solver.forget(t.site.origin)
+    t.clock.advance(11 * 60_000)
+    const next = await t.search('again')
+    await stopping
+    expect(next.status).toBe(200)
+    expect(t.fake.launches.length).toBe(2)
+    expect(Date.now() - started).toBeLessThan(5000)
+  }, 20_000)
 
   test('two searches at once share one solve', async () => {
     const t = await setup({ mode: 'managed' })

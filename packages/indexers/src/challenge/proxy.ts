@@ -211,33 +211,76 @@ export async function startProxy(options: ProxyOptions): Promise<BrowserProxy> {
     req.pipe(out)
   })
 
+  /**
+   * Every tunnel's sockets, both sides, until they close: `close()` destroys them. Node's
+   * `server.closeAllConnections()` "does not destroy sockets upgraded to a different protocol"
+   * (https://nodejs.org/api/http.html#servercloseallconnections), and a CONNECT tunnel's socket is
+   * handed to the 'connect' listener as one (https://nodejs.org/api/http.html#event-connect), while
+   * `server.close()` waits for every connection to end (https://nodejs.org/api/net.html#serverclosecallback).
+   * On the owner's NAS three tunnels held the idle stop 16 minutes (HT-142).
+   */
+  const tunnels = new Set<net.Socket>()
+  const track = (socket: net.Socket) => {
+    tunnels.add(socket)
+    socket.once('close', () => tunnels.delete(socket))
+  }
+
+  /**
+   * Joins a tunnel's two sides so neither outlives the other. An HTTP server's sockets allow half-
+   * open connections (`allowHalfOpen`, https://nodejs.org/api/net.html#netcreateserveroptions-connectionlistener;
+   * http.Server sets it), so when the browser ends its side, `pipe` ends the upstream and the
+   * browser's side waits, half-closed, for the upstream's end, which a dead upstream never sends
+   * (the NAS's client sockets in CLOSE_WAIT, its upstreams in FIN_WAIT1). So one side's `end` ends
+   * the other and destroys it once its data is written (`socket.destroySoon()`,
+   * https://nodejs.org/api/net.html#socketdestroysoon), and one side's error or close destroys the
+   * other at once, which closes the side that ended too.
+   */
+  function join(a: net.Socket, b: net.Socket): void {
+    for (const [one, other] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      one.once('end', () => other.destroySoon())
+      one.once('error', () => other.destroy())
+      one.once('close', () => other.destroy())
+    }
+  }
+
   // HTTPS: a tunnel to the checked address (RFC 9110 § 9.3.6, CONNECT)
   server.on('connect', async (req: http.IncomingMessage, client: net.Socket, head: Buffer) => {
+    track(client)
     client.on('error', () => client.destroy())
     const target = splitHostPort(req.url ?? '')
     if (!target) {
       client.end('HTTP/1.1 400 Bad Request\r\n\r\n')
+      client.destroySoon()
       return
     }
     const checked = await vet(target.host, target.port)
     if ('why' in checked) {
       refuse(target.host, checked.why)
       client.end('HTTP/1.1 403 Forbidden\r\n\r\n')
+      client.destroySoon()
       return
     }
+    if (client.destroyed) return
     const upstream = net.connect({
       host: checked.address,
       port: target.port,
       ...(checked.egress.localAddress ? { localAddress: checked.egress.localAddress } : {}),
     })
+    track(upstream)
     upstream.on('connect', () => {
       client.write('HTTP/1.1 200 Connection Established\r\n\r\n')
       if (head.length) upstream.write(head)
       upstream.pipe(client)
       client.pipe(upstream)
+      join(client, upstream)
     })
     upstream.on('error', () => {
       if (!client.destroyed) client.end('HTTP/1.1 502 Bad Gateway\r\n\r\n')
+      client.destroySoon()
+      upstream.destroy()
     })
     client.on('close', () => upstream.destroy())
   })
@@ -253,8 +296,11 @@ export async function startProxy(options: ProxyOptions): Promise<BrowserProxy> {
     refused: () => [...refusedHosts],
     close: () =>
       new Promise<void>((resolve) => {
-        server.closeAllConnections?.()
         server.close(() => resolve())
+        // every tunnel's sockets first: closeAllConnections leaves them (see `tunnels` above)
+        for (const socket of tunnels) socket.destroy()
+        tunnels.clear()
+        server.closeAllConnections()
       }),
   }
 }

@@ -23,6 +23,12 @@ export type PassingOptions = {
    * challenge page is named as one the owner turned off, and the browser never starts.
    */
   enabled?: () => boolean
+  /**
+   * Wraps every wait on the browser (a solve with its launch and its turn in the solver's queue, or
+   * a page the browser fetches): the search's own timer stops for it, since the solver has its own
+   * limits (HT-142). By default it only runs the work.
+   */
+  browserTime?: <T>(work: () => Promise<T>) => Promise<T>
 }
 
 /** The request's headers with the clearance's, the browser's first and in Chrome's order. */
@@ -88,6 +94,7 @@ function asResponse(b: { status: number; headers: Record<string, string>; body: 
 /** The fetch an indexer's requests go through when the server has a solver. */
 export function passingFetch(options: PassingOptions): Fetch {
   const { solver } = options
+  const browserTime = options.browserTime ?? (<T>(work: () => Promise<T>) => work())
   return async (input, init) => {
     const markers = solver.markers()
     if (!markers.length) return options.fetch(input, init)
@@ -112,7 +119,7 @@ export function passingFetch(options: PassingOptions): Fetch {
       })
 
     const viaBrowser = async (service: Found & { kind: 'page' }) => {
-      const page = await solver.browse(url.href, service.markers)
+      const page = await browserTime(() => solver.browse(url.href, service.markers))
       const res = asResponse(page)
       const found = await inspect(res, markers)
       if (!found) return res
@@ -135,7 +142,7 @@ export function passingFetch(options: PassingOptions): Fetch {
     if (clearance) solver.forget(origin)
     // a GET is solved on its own page; anything else on the site's front page
     const solveAt = get ? url.href : `${origin}/`
-    clearance = await solver.pass(solveAt, found.markers, options.beforeSolve)
+    clearance = await browserTime(() => solver.pass(solveAt, found.markers, options.beforeSolve))
     const second = await send(clearance, true)
     const again = await inspect(second, markers)
     if (!again) return second

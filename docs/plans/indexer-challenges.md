@@ -199,6 +199,10 @@ Where it ran: Docker Desktop 29.8.2 on this Mac (arm64, a home connection), in a
 
 **For the follow-up task** (two defects, neither built here): (1) the solve inside the search's 30 s, in `service.ts` (`run`'s timer, `add` → `test`) and the engine's call to the solver's `pass`; (2) the proxy's half-closed tunnels holding up the idle stop and the solver's queue, in `proxy.ts` (`connect`, `close`) and `solver.ts` (`stopBrowser`). Both can be tested offline: the first with the fake browser taking longer than the timer, the second with a fake upstream that never ends its side of a tunnel.
 
+### 2026-12-01: X3's two faults, fixed (HT-142)
+
+The two defects X3's first read of the NAS found (HT-140) are fixed for the next release, 0.4.16: the first challenged add or search after a start no longer times out (the search's own 30 seconds stop while it waits on the browser, with 3 minutes over the whole), a kernel with no user namespaces starts the browser without the sandbox in one launch, and the idle stop no longer waits on half-closed tunnels. ADR 0071's dated section of 2026-12-01 (HT-142) has why.
+
 ## What "our own solver" can honestly be
 
 ### What the clearance is tied to

@@ -71,6 +71,11 @@ export type IndexersDeps = {
   random?: () => number
   /** Each indexer's time to answer, 30 seconds unless a test shortens it (owner's answer 7). */
   timeoutMs?: number
+  /**
+   * How much longer than `timeoutMs` a search may take while it waits on its site's browser check,
+   * 150 seconds unless a test shortens it (`BROWSER_CHECK_ALLOWANCE_MS`, HT-142).
+   */
+  browserCheckAllowanceMs?: number
 }
 
 /** `indexers.updated`, with the indexer ids that changed. */
