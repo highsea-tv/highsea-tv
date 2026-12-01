@@ -2,6 +2,10 @@
 
 Newest first. Each version's notes appear in the server's What changed dialog.
 
+## 2026.11.30.3
+
+- Three anime indexers are on the Beta channel: nekoBT (episodes and films, by words or TMDB id), Bangumi Moe and Shana Project. They need indexer engine 1.3. The automatic search leaves them out for now, as it does Nyaa; interactive search lists what they find.
+
 ## 2026.11.30.2
 
 - The Pirate Bay and LimeTorrents are on the Beta channel for films and TV. The Pirate Bay finds a film by its IMDb id or title and lists its newest video; LimeTorrents is searched only. Each lists only its films and TV.

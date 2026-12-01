@@ -115,11 +115,21 @@ function watching(fetch: Fetch) {
   return { fetch: wrapped, seen }
 }
 
-/** A word from a title that a title search should find again: the longest of four letters or more. */
+/**
+ * A word from a title that a title search should find again: the longest of four letters or more,
+ * leaving out a resolution (`1080p`) and a fansub's CRC32 (`[FC641D07]`, eight hex digits), which a
+ * search by the show's title won't find (HT-131).
+ */
 export function probeWord(title: string): string | null {
   const words = title
     .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length >= 4 && /\p{L}/u.test(w) && !/^\d+p$/i.test(w))
+    .filter(
+      (w) =>
+        w.length >= 4 &&
+        /\p{L}/u.test(w) &&
+        !/^\d+p$/i.test(w) &&
+        !(/^[0-9a-f]{8}$/i.test(w) && /\d/.test(w)),
+    )
   return words.sort((a, b) => b.length - a.length)[0] ?? null
 }
 
@@ -192,7 +202,8 @@ export async function verifyDefinition(
   const takesWords =
     def.kind === 'torznab' || def.kind === 'newznab' || def.search.supports.includes('q')
   if (def.kind !== 'rss' && takesWords && word)
-    await run('title', { title: word }, `A title search for “${word}”`)
+    // films and shows alike: the word may be an episode's, as on an anime site (HT-131)
+    await run('title', { title: word, both: true }, `A title search for “${word}”`)
 
   let grab: string | null = null
   if (first) {

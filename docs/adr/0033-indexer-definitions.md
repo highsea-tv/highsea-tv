@@ -67,3 +67,16 @@ What the engine does from 1.2.0 (`ENGINE_VERSION`, `packages/schemas/src/indexer
 - **The automatic show search passes by a site that lists only anime** (`onlyAnime`: TV/Anime, 5070, and no other TV or film category; `automatic` on the show search, set by the runtime for Search and its retries). Anime's releases count episodes from the show's start (`- 13`) or by cour, which highsea can't place until anime's own part (absolute numbering and its mapping to TMDB's seasons); the parser reads only those that name their season (`S2 - 07`, `2nd Season - 07`). Interactive search still asks such a site and shows each release with its reasons.
 
 A server on engine 1.1 doesn't load these definitions: the new fields don't validate there, which it logs, and the catalog's notes say they need 1.2.
+
+## 2026-11-30: engine 1.3, anime sites that list films too (HT-131)
+
+Two of the second batch of anime sites list anime films beside their episodes: nekoBT's caps name TV/Anime (5070) and Movies (2000) ([nekoBT Torznab](https://wiki.nekobt.to/technical-details/torznab/)), and Bangumi Moe files each torrent under one of its own tags, of which Movie is one. Under 1.2, a film category made such a site count as a general one: the automatic show search asked it for shows it can't number yet, and its test and newest-releases read kept only film kinds, so they found nothing on a site whose releases are mostly episodes.
+
+What the engine does from 1.3.0:
+
+- **`onlyAnime` ignores film categories.** A site whose one TV category is TV/Anime counts as anime-only whatever films it lists, so the automatic show search passes it by as it does Nyaa. Its films are still searched like any film's (`servesFilms`). A Torznab or Newznab feed is never counted, as its caps, not its definition, say what it serves.
+- **A bare test or newest-releases read on an anime-only site keeps every kind**, as it already did on a site with no film category.
+
+The engine reads the definition as before; nothing in the format changed. The two definitions say `minEngineVersion: 1.3.0`, so a 1.2 server leaves them out rather than putting them in the automatic show search.
+
+nekoBT is read as an `rss` definition, not through `generic-torznab`: its server turns down Torznab's `t=movie` (HTTP 400, "unsupported torznab function"; its wiki names the function `movie-search`), which the Torznab kind sends for a film, and answers `t=search` with `q` or `tmdbid`, which the RSS kind's request can send.

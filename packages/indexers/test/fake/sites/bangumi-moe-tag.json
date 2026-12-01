@@ -1,0 +1,41 @@
+{
+  "torrents": [
+    {
+      "_id": "6b0000000000000000000001",
+      "category_tag_id": "549ef207fe682f7549f1ea90",
+      "title": "[字幕组] 云之路 第二季 / Kumo no Michi 2nd Season - 07 (WEB 1920x1080 AVC AAC MP4)",
+      "downloads": 120,
+      "leechers": 4,
+      "seeders": 38,
+      "publish_time": "2026-10-18T17:31:00.000Z",
+      "magnet": "magnet:?xt=urn:btih:3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f",
+      "infoHash": "3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f",
+      "size": "420.5 MB"
+    },
+    {
+      "_id": "6b0000000000000000000002",
+      "category_tag_id": "549cc9369310bc7d04cddf9f",
+      "title": "[字幕组] 星之风 / Hoshi no Kaze (2024) [BDRip 1080p HEVC FLAC]",
+      "downloads": 60,
+      "leechers": 1,
+      "seeders": 9,
+      "publish_time": "2026-10-17T08:00:00.000Z",
+      "magnet": "magnet:?xt=urn:btih:4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f70",
+      "infoHash": "4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f70",
+      "size": "8.02 GB"
+    },
+    {
+      "_id": "6b0000000000000000000003",
+      "category_tag_id": "549cc9a29310bc7d04cddfa0",
+      "title": "[Music] Kumo no Michi Original Soundtrack [FLAC]",
+      "downloads": 15,
+      "leechers": 0,
+      "seeders": 3,
+      "publish_time": "2026-10-16T08:00:00.000Z",
+      "magnet": "magnet:?xt=urn:btih:5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7081",
+      "infoHash": "5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7081",
+      "size": "612 MB"
+    }
+  ],
+  "page_count": 1
+}

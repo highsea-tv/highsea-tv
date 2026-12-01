@@ -7,7 +7,10 @@
 // (`rows.optional`), and `latest: false` for a site that can't list its newest releases.
 // 1.2.0 (2026-11-19): `search.supports` may be empty, for a feed that only lists its newest
 // releases, and a feed's own item elements by name (`search.elements`, such as `nyaa:seeders`).
-export const ENGINE_VERSION = '1.2.0'
+// 1.3.0 (2026-11-30): a site whose one TV category is TV/Anime counts as anime-only though it
+// lists films too (`onlyAnime`), and its test and newest read keep every kind: an older engine
+// would put nekoBT and Bangumi Moe in the automatic show search and find nothing in their test.
+export const ENGINE_VERSION = '1.3.0'
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 
