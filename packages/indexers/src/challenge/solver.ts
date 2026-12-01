@@ -21,6 +21,9 @@ import { type Browsed, browse, openPage, type Page, solve } from './solve.ts'
 
 const { indexerClearances } = schema
 
+/** How long a stop waits for the browser's proxy to close (HT-142). */
+const PROXY_CLOSE_MS = 5000
+
 /** A clearance as the engine uses it. Never logged, never in the API. */
 export type Clearance = {
   origin: string
@@ -175,7 +178,18 @@ export function createSolver(deps: SolverDeps) {
         ])
     } catch {}
     await r.started.stop()
-    await r.proxy.close()
+    // bounded: this runs in the solver's queue, and a solve waiting behind it must not wait on a
+    // stuck tunnel (HT-142: the NAS's idle stop finished 16 minutes late); the proxy destroys its
+    // sockets itself, so this only guards against what nobody has seen yet
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const closed = await Promise.race([
+      r.proxy.close().then(() => true),
+      new Promise<boolean>((res) => {
+        timer = setTimeout(() => res(false), PROXY_CLOSE_MS)
+      }),
+    ])
+    clearTimeout(timer)
+    if (!closed) log.warn('the browser’s proxy didn’t close in time', { ms: PROXY_CLOSE_MS })
     log.info('stopped the browser', { why, refused: r.proxy.refused().length })
   }
 
@@ -209,17 +223,22 @@ export function createSolver(deps: SolverDeps) {
       ...(deps.permit ? { permit: deps.permit } : {}),
     })
     try {
-      const tries = sandboxWorks === null ? [true, false] : [sandboxWorks]
+      // a kernel with no user namespaces can't start the sandbox: no launch is spent finding out
+      const noSandbox = sandboxWorks === null ? await deps.launcher.noSandbox?.() : null
+      const tries = sandboxWorks !== null ? [sandboxWorks] : noSandbox ? [false] : [true, false]
       for (const sandbox of tries) {
         const r = await launchOnce(proxy, sandbox)
         if (!r) continue
         if (sandboxWorks === null) {
+          // remembered for the life of the process: every later launch starts the way that worked
           sandboxWorks = sandbox
           // X0: under Docker's default seccomp profile the namespace sandbox can't start
           log.info(
             sandbox
               ? 'the browser runs with Chromium’s sandbox'
-              : 'the browser runs without Chromium’s sandbox, which this container doesn’t allow; its own user and proxy contain it',
+              : noSandbox
+                ? `the browser runs without Chromium’s sandbox, since ${noSandbox}; its own user and proxy contain it`
+                : 'the browser runs without Chromium’s sandbox, which this container doesn’t allow; its own user and proxy contain it',
           )
         }
         running = r

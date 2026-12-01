@@ -5,8 +5,12 @@
 // `<meta>` is followed and a click on a frame loads the frame's address, which is all the fake
 // challenge site (site.ts) needs. FAKE_BROWSER=silent never answers; FAKE_BROWSER=needs-no-sandbox
 // exits at once unless started with `--no-sandbox`, as Chromium does under Docker's seccomp.
+// FAKE_BROWSER_SLOW_MS waits that long before it first answers, as a first launch on the owner's
+// NAS did (HT-142). FAKE_BROWSER_TUNNEL={port} opens a CONNECT tunnel to that loopback port at its
+// first navigation and leaves it open, as a page's connections do, until the process ends.
 import { createReadStream, createWriteStream } from 'node:fs'
 import http from 'node:http'
+import net from 'node:net'
 import { FAKE_BROWSER_UA } from './site.ts'
 
 const args = process.argv.slice(2)
@@ -14,6 +18,17 @@ const mode = process.env.FAKE_BROWSER ?? ''
 if (mode === 'needs-no-sandbox' && !args.includes('--no-sandbox')) process.exit(1)
 const proxyArg = args.find((a) => a.startsWith('--proxy-server='))
 const proxy = new URL((proxyArg ?? '--proxy-server=http://127.0.0.1:9').slice(15))
+let slowMs = Number(process.env.FAKE_BROWSER_SLOW_MS ?? 0)
+const tunnelPort = Number(process.env.FAKE_BROWSER_TUNNEL ?? 0)
+const tunnels: net.Socket[] = []
+
+function openTunnel(): void {
+  const s = net.connect(Number(proxy.port), proxy.hostname, () =>
+    s.write(`CONNECT 127.0.0.1:${tunnelPort} HTTP/1.1\r\nHost: 127.0.0.1:${tunnelPort}\r\n\r\n`),
+  )
+  s.on('error', () => {})
+  tunnels.push(s)
+}
 
 const input = createReadStream('', { fd: 3 })
 const output = createWriteStream('', { fd: 4 })
@@ -128,6 +143,7 @@ function answer(msg: Message): unknown {
     case 'Browser.setDownloadBehavior':
       return {}
     case 'Page.navigate':
+      if (tunnelPort && !tunnels.length) openTunnel()
       void navigate(p.url as string)
       return { frameId: 'F1' }
     case 'Target.getTargetInfo':
@@ -172,7 +188,14 @@ function answer(msg: Message): unknown {
 
 let buffer = ''
 input.setEncoding('utf8')
-input.on('data', (chunk: string) => {
+input.on('data', async (chunk: string) => {
+  if (slowMs) {
+    const wait = slowMs
+    slowMs = 0
+    input.pause()
+    await new Promise((r) => setTimeout(r, wait))
+    input.resume()
+  }
   buffer += chunk
   let end = buffer.indexOf('\0')
   while (end >= 0) {

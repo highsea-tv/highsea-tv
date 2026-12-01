@@ -48,6 +48,7 @@ import {
   summarize,
 } from './health.ts'
 import { IndexerError, redact } from './http.ts'
+import { indexerT } from './messages.ts'
 import { createRateLimiter } from './rate-limit.ts'
 import { readsDetails } from './scrape.ts'
 import {
@@ -72,6 +73,13 @@ const { indexers, releases: releasesTable } = schema
 export const DEFAULT_PRIORITY = 25
 /** Each indexer's time to answer a search (owner's answer 7). */
 export const SEARCH_TIMEOUT_MS = 30_000
+/**
+ * How much longer a search may take while it waits on its site's browser check (HT-142): the
+ * search's own 30 seconds stop for that wait, which the solver bounds itself (two launches of up to
+ * 15 seconds, a solve of up to 60, and maybe another site's solve ahead in its queue), and this
+ * keeps a bound over the whole so nothing waits for ever.
+ */
+export const BROWSER_CHECK_ALLOWANCE_MS = 150_000
 /** Capabilities change rarely; a day keeps a search to one request. */
 const CAPS_TTL_MS = 24 * 60 * 60 * 1000
 export const INDEXERS_PRUNE_JOB = 'indexers.prune'
@@ -194,6 +202,65 @@ function checkName(name: string) {
     })
 }
 
+/**
+ * A search's limit (HT-142). Its own `ms` covers the indexer's requests and their retries, and it
+ * stops while the search waits on the browser (`browserTime`): the solver bounds a solve itself, and
+ * a first solve after a start, its browser launched, took 29 seconds on the owner's NAS. `ms +
+ * extraMs` bounds the whole, the wait included, and says the check took too long.
+ */
+function searchTimer(ms: number, extraMs: number) {
+  let fail: (e: IndexerError) => void = () => {}
+  const expired = new Promise<never>((_, reject) => {
+    fail = reject
+  })
+  const ownTimeout = () =>
+    fail(
+      new IndexerError(
+        'timeout',
+        `The indexer didn’t answer within ${Math.round(ms / 1000)} seconds.`,
+      ),
+    )
+  let done = false
+  let left = ms
+  let since = Date.now()
+  let own: ReturnType<typeof setTimeout> | undefined = setTimeout(ownTimeout, ms)
+  /** How many waits on the browser are open: a search's requests can run side by side. */
+  let waiting = 0
+  const overall = setTimeout(
+    () =>
+      fail(
+        new IndexerError(
+          'timeout',
+          indexerT('challenge.tooLong', { seconds: Math.round((ms + extraMs) / 1000) }),
+        ),
+      ),
+    ms + extraMs,
+  )
+  return {
+    expired,
+    async browserTime<T>(work: () => Promise<T>): Promise<T> {
+      if (waiting++ === 0 && own) {
+        clearTimeout(own)
+        own = undefined
+        left -= Date.now() - since
+      }
+      try {
+        return await work()
+      } finally {
+        if (--waiting === 0 && !done) {
+          since = Date.now()
+          own = setTimeout(ownTimeout, Math.max(0, left))
+        }
+      }
+    },
+    clear() {
+      done = true
+      clearTimeout(own)
+      clearTimeout(overall)
+    },
+  }
+}
+
 export function createIndexers(deps: IndexersDeps) {
   const { db, clock, events, sealer } = deps
   const logger = deps.logger.child('indexers')
@@ -201,17 +268,23 @@ export function createIndexers(deps: IndexersDeps) {
   const random = deps.random ?? Math.random
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const timeoutMs = deps.timeoutMs ?? SEARCH_TIMEOUT_MS
+  const allowanceMs = deps.browserCheckAllowanceMs ?? BROWSER_CHECK_ALLOWANCE_MS
   const health = createHealth(db, random)
   const limiter = createRateLimiter(clock, sleep)
   const capsCache = new Map<string, { caps: Caps; version: string; at: number }>()
   /** An indexer's fetch: through the solver where the server has one, a solve counting as a request. */
   const browserChecks = () => deps.browserChecks?.() ?? true
-  const fetchFor = (beforeSolve: () => Promise<void>, id?: string) =>
+  const fetchFor = (
+    beforeSolve: () => Promise<void>,
+    id?: string,
+    browserTime?: <T>(work: () => Promise<T>) => Promise<T>,
+  ) =>
     deps.solver
       ? passingFetch({
           fetch: deps.fetch,
           solver: deps.solver,
           enabled: browserChecks,
+          ...(browserTime ? { browserTime } : {}),
           beforeSolve: async () => {
             await beforeSolve()
             // A9 says it's passing the check now (its Browser check state)
@@ -317,7 +390,7 @@ export function createIndexers(deps: IndexersDeps) {
         ? cached.caps
         : null
     const before = record ? health.get(record.id) : undefined
-    let timer: ReturnType<typeof setTimeout> | undefined
+    const timer = searchTimer(timeoutMs, allowanceMs)
     try {
       const result = await Promise.race([
         runSearch(
@@ -326,25 +399,18 @@ export function createIndexers(deps: IndexersDeps) {
             settings: opened,
             session: record?.session ?? null,
             caps,
-            fetch: fetchFor(() => limiter.acquire(key, def.rateLimit), record?.id),
+            fetch: fetchFor(
+              () => limiter.acquire(key, def.rateLimit),
+              record?.id,
+              timer.browserTime,
+            ),
             timeoutMs,
             now: clock.now,
             beforeRequest: () => limiter.acquire(key, def.rateLimit),
           },
           query,
         ),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () =>
-              reject(
-                new IndexerError(
-                  'timeout',
-                  `The indexer didn’t answer within ${Math.round(timeoutMs / 1000)} seconds.`,
-                ),
-              ),
-            timeoutMs,
-          )
-        }),
+        timer.expired,
       ])
       if (record) {
         if (result.caps)
@@ -390,7 +456,7 @@ export function createIndexers(deps: IndexersDeps) {
       }
       throw new IndexerError(err.kind, message, err.retryAfterMs)
     } finally {
-      clearTimeout(timer)
+      timer.clear()
     }
   }
 
@@ -420,6 +486,14 @@ export function createIndexers(deps: IndexersDeps) {
         latencyMs: Math.max(clock.now() - started, Date.now() - wall, result.ms),
       }
     } catch (e) {
+      // an installed indexer's failure is logged by `run`; an add's test (HT-140 had nothing to go on)
+      if (!record)
+        logger.warn('an indexer’s test failed', {
+          definition: def.id,
+          kind: e instanceof IndexerError ? e.kind : 'parse',
+          error: (e as Error).message,
+          ms: Math.max(clock.now() - started, Date.now() - wall),
+        })
       return {
         ok: false,
         message: (e as Error).message,

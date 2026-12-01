@@ -477,6 +477,7 @@
       "dependencies": {
         "@highsea-tv/core": "workspace:*",
         "@highsea-tv/db": "workspace:*",
+        "@highsea-tv/i18n": "workspace:*",
         "@highsea-tv/jobs": "workspace:*",
         "@highsea-tv/parser": "workspace:*",
         "@highsea-tv/quality": "workspace:*",

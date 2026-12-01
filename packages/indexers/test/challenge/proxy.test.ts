@@ -12,6 +12,7 @@ import {
   isPublicAddress,
   startProxy,
 } from '../../src/challenge/proxy.ts'
+import { startStuckUpstream } from '../fake/challenge/index.ts'
 
 const opened: BrowserProxy[] = []
 afterEach(async () => {
@@ -147,6 +148,61 @@ describe('the proxy', () => {
       expect(await connect(p.port, `127.0.0.1:${port}`)).toContain('200')
     } finally {
       site.close()
+    }
+  })
+})
+
+/** A tunnel through the proxy, open once the proxy says so. */
+function tunnel(port: number, target: string): Promise<net.Socket> {
+  return new Promise((resolve, reject) => {
+    const s = net.connect(port, '127.0.0.1', () =>
+      s.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`),
+    )
+    s.once('data', (d) => {
+      if (d.toString().startsWith('HTTP/1.1 200')) resolve(s.resume())
+      else reject(new Error(d.toString()))
+    })
+    s.on('error', reject)
+  })
+}
+
+const within = <T>(p: Promise<T>, ms: number) =>
+  Promise.race([p.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), ms))])
+
+describe('its tunnels (HT-142)', () => {
+  test('the browser ending its side closes a tunnel whose upstream never ends', async () => {
+    const up = await startStuckUpstream()
+    try {
+      const { p } = await proxy({
+        allowed: ['127.0.0.1'],
+        permit: (a, port) => a === '127.0.0.1' && port === up.port,
+      })
+      const s = await tunnel(p.port, `127.0.0.1:${up.port}`)
+      const closed = new Promise((r) => s.once('close', r))
+      s.end()
+      expect(await within(closed, 1000)).toBe(true)
+    } finally {
+      await up.close()
+    }
+  })
+
+  test('close() returns at once with tunnels still open, and ends them', async () => {
+    const up = await startStuckUpstream()
+    try {
+      const { p } = await proxy({
+        allowed: ['127.0.0.1'],
+        permit: (a, port) => a === '127.0.0.1' && port === up.port,
+      })
+      const open = await tunnel(p.port, `127.0.0.1:${up.port}`)
+      const half = await tunnel(p.port, `127.0.0.1:${up.port}`)
+      half.end()
+      const gone = Promise.all([open, half].map((s) => new Promise((r) => s.once('close', r))))
+      const started = Date.now()
+      expect(await within(p.close(), 1000)).toBe(true)
+      expect(Date.now() - started).toBeLessThan(1000)
+      expect(await within(gone, 1000)).toBe(true)
+    } finally {
+      await up.close()
     }
   })
 })

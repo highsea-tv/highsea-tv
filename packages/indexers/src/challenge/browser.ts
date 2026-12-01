@@ -21,7 +21,7 @@
 // profile, a fresh folder in /tmp, is removed the same way.
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import type { Readable, Writable } from 'node:stream'
 import { promisify } from 'node:util'
 
@@ -50,7 +50,44 @@ export type LaunchOptions = {
 export type Launcher = {
   /** Why this server can't start the browser at all, or null. Checked once, at the first challenge. */
   unavailable(): Promise<string | null>
+  /**
+   * Why Chromium's sandbox can't start here, when that's known without trying, or null: the solver
+   * then starts the browser without it at once instead of after a failed launch (HT-142).
+   */
+  noSandbox?(): Promise<string | null>
   launch(options: LaunchOptions): Promise<Started>
+}
+
+/**
+ * Why this kernel can't give Chromium's sandbox the user namespaces it needs, or null where it may.
+ * Chromium's Linux sandbox builds its layer-1 sandbox from user namespaces, and falls back only to
+ * the setuid sandbox (https://chromium.googlesource.com/chromium/src/+/HEAD/docs/linux/sandboxing.md),
+ * which can't take root here: the helper sets no_new_privs before its execve, and then "execve(2)
+ * promises not to grant privileges", set-user-ID bits included (prctl(2), PR_SET_NO_NEW_PRIVS). So
+ * where the kernel plainly offers no user namespaces the sandbox can't start, and trying costs a
+ * launch on every start (HT-140 on the owner's NAS, kernel 4.4). Plainly means one of:
+ * - no `/proc/self/ns/user`: the kernel was built without user namespaces (its entry is compiled
+ *   in only with CONFIG_USER_NS, fs/proc/namespaces.c);
+ * - `/proc/sys/user/max_user_namespaces` is 0, which "disables the creation of new user
+ *   namespaces" (namespaces(7), /proc/sys/user);
+ * - Debian's `/proc/sys/kernel/unprivileged_userns_clone` is 0: only root may make one, and the
+ *   browser's user isn't root.
+ * Anything else, Docker's seccomp profile included, is left to the launch itself to find out.
+ */
+export function userNamespacesMissing(proc = '/proc'): string | null {
+  if (!existsSync(`${proc}/self/ns/user`)) return 'this kernel has no user namespaces'
+  const read = (file: string) => {
+    try {
+      return readFileSync(`${proc}/${file}`, 'utf8').trim()
+    } catch {
+      return null
+    }
+  }
+  if (read('sys/user/max_user_namespaces') === '0')
+    return 'this kernel has user namespaces turned off'
+  if (read('sys/kernel/unprivileged_userns_clone') === '0')
+    return 'this kernel lets only root make user namespaces'
+  return null
 }
 
 /** Where Debian's packages put them, and the image's helper (Dockerfile). */
@@ -150,6 +187,10 @@ export function chromiumLauncher(
         return 'this container doesn’t let it start its browser as the browser’s own user'
       }
       return null
+    },
+
+    async noSandbox() {
+      return process.platform === 'linux' ? userNamespacesMissing() : null
     },
 
     async launch(options) {
