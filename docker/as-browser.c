@@ -16,9 +16,12 @@
 // In order:
 //   1. the program is one of PROGRAMS, or it exits 126;
 //   2. highsea-browser is looked up (getpwnam(3)); a missing user or a uid or gid of 0 is refused;
-//   3. setgroups(0), setresgid(2) and setresuid(2) to that user, every id, checked after;
-//   4. the bounding set dropped, cap by cap (prctl(2), PR_CAPBSET_DROP, which needs CAP_SETPCAP;
-//      a host without it leaves the bounding set, and step 6 makes it irrelevant);
+//   3. the bounding set dropped, cap by cap (prctl(2), PR_CAPBSET_DROP, which needs CAP_SETPCAP in
+//      the effective set; a host without it leaves the bounding set, and step 6 makes it
+//      irrelevant). Before the switch: a caller running as root (PUID=0) loses its permitted and
+//      effective sets at setresuid (capabilities(7), "Effect of user ID changes on
+//      capabilities"), and the switch itself needs only the effective set, not the bounding set;
+//   4. setgroups(0), setresgid(2) and setresuid(2) to that user, every id, checked after;
 //   5. the ambient set cleared (prctl(2), PR_CAP_AMBIENT_CLEAR_ALL), then the permitted, effective
 //      and inheritable sets (capset(2));
 //   6. PR_SET_NO_NEW_PRIVS (prctl(2)): no later execve can gain a privilege, whatever file
@@ -80,6 +83,10 @@ int main(int argc, char *argv[]) {
   __u32 permitted = data[0].permitted;
   if (capset_all(permitted, permitted) != 0) return fail("capset");
 
+  if (permitted & (1u << CAP_SETPCAP))
+    for (int cap = 0; prctl(PR_CAPBSET_READ, cap, 0, 0, 0) >= 0; cap++)
+      if (prctl(PR_CAPBSET_DROP, cap, 0, 0, 0) != 0) return fail("dropping the bounding set");
+
   if (setgroups(0, NULL) != 0) return fail("setgroups");
   if (setresgid(gid, gid, gid) != 0) return fail("setresgid");
   if (setresuid(uid, uid, uid) != 0) return fail("setresuid");
@@ -90,10 +97,6 @@ int main(int argc, char *argv[]) {
   if (getresgid(&rg, &eg, &sg) != 0 || rg != gid || eg != gid || sg != gid)
     return fail("the gid didn't change");
   if (getgroups(0, NULL) != 0) return fail("groups are left");
-
-  if (permitted & (1u << CAP_SETPCAP))
-    for (int cap = 0; prctl(PR_CAPBSET_READ, cap, 0, 0, 0) >= 0; cap++)
-      if (prctl(PR_CAPBSET_DROP, cap, 0, 0, 0) != 0) return fail("dropping the bounding set");
 
   if (prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0) != 0 && errno != EINVAL)
     return fail("clearing the ambient set");
