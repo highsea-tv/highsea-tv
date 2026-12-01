@@ -272,6 +272,13 @@ Bun.serve({
         body: req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.arrayBuffer(),
       }
       if (TMDB.has(target.hostname)) return tmdb(new Request(target, init))
+      // the engine's own requests to the challenged search come here forwarded; the solver's
+      // browser reaches :4100 directly, through its proxy
+      if (target.origin === CHALLENGED)
+        return fetch(`http://127.0.0.1:4100${target.pathname}${target.search}`, {
+          ...init,
+          redirect: 'manual',
+        })
       return subtitles.fetch(new Request(target, init))
     }
     if (url.pathname === '/ready') return new Response('ready')

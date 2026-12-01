@@ -152,10 +152,13 @@ async function fixturesChallenges() {
   const { isPublicAddress } = await import('@highsea-tv/indexers')
   const url = new URL(fixtures)
   const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80))
+  // the fixtures' search and, 100 above it, the same search behind its fake browser check
+  // (scripts/e2e/fixtures.ts: 4000 and 4100)
+  const ports = new Set([port, port + 100])
   const own = new Set((await lookup(url.hostname, { all: true })).map((a) => a.address))
   return {
     permit: (address: string, p: number) =>
-      own.has(address) ? p === port : (p === 80 || p === 443) && isPublicAddress(address),
+      own.has(address) ? ports.has(p) : (p === 80 || p === 443) && isPublicAddress(address),
   }
 }
 

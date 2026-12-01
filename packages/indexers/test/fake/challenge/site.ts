@@ -6,7 +6,7 @@
 // "challenge" is a redirect to `/__pass`, by a refresh (managed) or by a click on its frame.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-/** The user agent the fake browser sends: the fake site's clearance is bound to it, as X0 found. */
+/** The user agent the fake browser sends. */
 export const FAKE_BROWSER_UA =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36'
 
@@ -50,10 +50,13 @@ export type SiteContent = (url: URL) => { type: string; body: string }
  */
 export function challengeSite(mode: () => SiteMode, content?: SiteContent) {
   const hits: SiteHits = { search: 0, passes: 0, challenged: 0 }
+  // the clearance is bound to the user agent that earned it, as X0 found on 1337x
+  let passedBy: string | null = null
   const handle = (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://site.invalid')
     if (url.pathname === '/__pass') {
       hits.passes++
+      passedBy = req.headers['user-agent'] ?? null
       const next = url.searchParams.get('next') ?? '/'
       res.writeHead(302, {
         location: next,
@@ -81,7 +84,8 @@ export function challengeSite(mode: () => SiteMode, content?: SiteContent) {
     }
     const cleared =
       cookieOf(req, 'cf_clearance') === FAKE_CLEARANCE &&
-      req.headers['user-agent'] === FAKE_BROWSER_UA &&
+      passedBy !== null &&
+      req.headers['user-agent'] === passedBy &&
       // the strict site checks something only the browser sends: its own accept-encoding
       (m !== 'strict' || String(req.headers['accept-encoding'] ?? '').includes('fake'))
     if (cleared && m !== 'loop') {

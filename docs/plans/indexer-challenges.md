@@ -114,6 +114,21 @@ Where it ran: Docker Desktop 29.8.2 on this Mac (arm64, a home connection), in a
 
 **For X1:** headed under Xvfb; the engine's `fetch` with the clearance's cookie and the browser's exact user agent (plus Chrome's headers in its order, harmless here); `--no-sandbox` expected under Docker's defaults; `--disable-dev-shm-usage` as Debian's wrapper does; about 450 MB in the image and about 570 MB at a solve's peak; a solve about 8 s with one click at the Turnstile's frame. F3's details-page step comes first (answer 12): 1337x's search rows carry no magnet.
 
+### 2026-12-01: X1, the solver in the server (HT-135)
+
+**Built, and at X1's gate.** The solver is in the server (`packages/indexers/src/challenge/`, [ADR 0071](../adr/0071-passing-browser-checks.md)) and the image, with nothing to set. Not yet used by any catalog definition: the switch, the badge, engine 1.6's `challenge` field and the challenged definitions are X2's.
+
+- **The browser:** Debian's Chromium 156.0.8078.114-1~deb13u1 and Xvfb in the runtime stage, unpinned, so each build takes trixie's latest security update. Headed on Xvfb, highsea's own DevTools commands over `--remote-debugging-pipe`, no dependency, no script in the page. Started at a challenge, stopped after 5 idle minutes; one solve at a time, killed at 60 s; one solve per site every 10 minutes, counted as one request against the rate limit.
+- **Containment:** `highsea-browser` through `setpriv-browser` (cap_setuid, cap_setgid; mode 0705, so the browser's own user can't run it, checked in the image: "Permission denied"); `/config` 0700 and its key and database 0600, checked and repaired at each start; the proxy inside the server (the indexer's and the markers' hosts only, 80 and 443, names resolved by highsea, local addresses refused, refusals logged by host), going out as indexer searches do; no UDP or QUIC; a fresh profile removed at stop. Chromium's sandbox is tried first and `--no-sandbox` used where it can't start, as under Docker's default seccomp.
+- **Clearances** sealed in `indexer_clearances` (migration 0032) per origin and egress, dropped when the egress changes. The engine's request first; then the clearance with the browser's user agent in Chrome's order; where a site challenges that again, its GET searches go through the browser.
+- **Failures:** a `challenge` kind (page, captcha or block); a captcha fails at once; `challengeOf` moved into the engine, with `catalog:verify` reading the same markers. The markers are the signed catalog's `challenges` kind, 2026.12.1, Cloudflare's.
+- **The image:** the Chromium, Xvfb and procps layer is 481 MB on arm64 (estimate about 445 MB); the whole image 3,486 MB. Reported, not gated.
+- **Checked:** 30 solver tests on loopback with a fake site and a fake browser process over the same pipe (detection, the proxy's refusals, the solve, clicks, the second way, a captcha, a block, the limit and the 10-minute gap, a changed egress, the VPN down, no browser, the sandbox fallback, a shared solve, the stop); the image's end-to-end run's new step 12, an indexer behind the fixtures' fake challenge added through the API, its test passing only once the image's Chromium solved it as `highsea-browser` (2.0 s).
+- **The manual proof on 1337x.to,** from a container of the built image on this Mac, as the server's user, with the server's own solver and fetch: two searches 10 s apart. The first met the challenge; Chromium's sandbox didn't start ("No usable sandbox"), the solver went on without it, passed in 8.2 s with one click, and the engine's retry got 200 with 9 rows (9.4 s in all). The second went through the engine's own fetch with the clearance: 200, 7 rows, 0.6 s. The proxy refused Chromium's own calls to Google's hosts and Cloudflare's analytics. Requests to 1337x: 3 from the engine and one navigation through the challenge.
+- **Not proven:** the NAS (X3); amd64's image size (CI's image job); a site that needs the second way for real (1337x didn't).
+
+**For X2:** the Settings switch and its copy; A9's badge, prototyped first; engine 1.6's `challenge` field and the first challenged definitions (1337x, TorrentKitty, uindex) on Beta; `catalog:verify` through the solver in the image.
+
 ## What "our own solver" can honestly be
 
 ### What the clearance is tied to
