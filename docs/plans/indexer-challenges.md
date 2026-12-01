@@ -146,6 +146,18 @@ Where it ran: Docker Desktop 29.8.2 on this Mac (arm64, a home connection), in a
 
 **For X3:** the NAS's own image with the switch on, a search on 1337x and UIndex from the NAS's address and through the VPN, the browser's memory and start time there, and the owner's choice on the sandbox.
 
+### 2026-12-01: the second batch of sites (HT-139)
+
+**None added.** The other five general sites from [Which indexers it would unlock](#which-indexers-it-would-unlock-and-what-it-wouldnt), extratorrent.st, kickass.torrentbay.st, damag.net, bt4gprx.com and btmulu.live, were each read through the solver in an image built from `next` (`highsea:ht139`), and each is left out for what its own pages show, with the reasons in [SOURCES.md](../../catalog/indexers/SOURCES.md):
+
+- **Copies, not the sites:** extratorrent.st (ExtraTorrent closed and erased its data in 2017) and kickass.torrentbay.st (its about page is KAT's text from before the 2016 seizure), held to kickasstorrents.to's question.
+- **DHT indexes with no way to keep adult out:** damag.net (rows of name, files and size), bt4gprx.com (categories by kind of file, adult video under Video) and btmulu.live, whose trending searches include terms for sexual material involving children.
+- **The solver passed every check it met:** 6 solves, 8.7 to 10.1 s, no captcha and no refusal. bt4gprx.com didn't challenge its home page this time.
+- **Requests:** 10 pages and 6 solves through the solver, 16 requests from the containers in all (a solve is the challenged request, then the retry with the clearance), and 5 plain requests for the `robots.txt` files. None of the five disallows highsea's pages; damag.net's `Crawl-delay: 1` would have been its `minGapMs`.
+- **Not in this batch:** bt.etree.org's site (music's part; its `robots.txt` call is the owner's) and tokyotosho.info (anime's part). No engine change was needed.
+
+**For the next batch:** what's left behind a browser check is bt.etree.org's and tokyotosho.info's, each waiting for its own part. A new candidate from `catalog:watch`'s names faces the same three questions first: the site or a copy, categories that keep adult out, and its `robots.txt`.
+
 ## What "our own solver" can honestly be
 
 ### What the clearance is tied to
@@ -348,15 +360,15 @@ From the brief's eight and the [re-check](#the-sites-checked-again-on-2026-11-30
 | Site | Focus | Challenged on | Also needs | Note |
 | --- | --- | --- | --- | --- |
 | 1337x.to | General | Everything | F3's details-page step: its search lists no magnet, each release's page has it | X0's site. Knaben's API already reaches much of 1337x's listing ([Knaben API](https://knaben.org/api/v2)) |
-| extratorrent.st | General | Everything | Likely F3 | |
-| kickass.torrentbay.st | General | Everything | Likely F3 | |
+| extratorrent.st | General | Everything | Likely F3 | Left out (HT-139): a copy of a site closed in 2017 |
+| kickass.torrentbay.st | General | Everything | Likely F3 | Left out (HT-139): a copy of a site closed in 2016 |
 | torrentkitty.cam | General (DHT) | Everything | To read | |
-| btmulu.live | General (DHT) | Everything | To read | |
+| btmulu.live | General (DHT) | Everything | To read | Left out (HT-139): no categories; its trending searches include sexual material involving children |
 | uindex.org | General | Search | To read | |
-| damag.net | General | Search | To read | `Crawl-delay: 1` |
+| damag.net | General | Search | To read | `Crawl-delay: 1`. Left out (HT-139): a DHT index with no categories |
 | bt.etree.org | Live concert recordings | Everything | To read | Music, for D; its `robots.txt` disallows every robot |
 | tokyotosho.info | Anime | Search | — | Waits for anime's part like Nyaa |
-| bt4gprx.com | General (DHT) | Search | To read | |
+| bt4gprx.com | General (DHT) | Search | To read | Left out (HT-139): its categories are kinds of file, so adult video is filed as Video |
 
 **From the wider lists:** `bun run catalog:watch --dry --all` on 2026-11-30 found 583 names in Prowlarr's list, 588 in Jackett's and 8 in qBittorrent's plugins; highsea lacks 590, many of them private trackers. The lists give names only, not which sites are public or challenged, so they can't say how many this unlocks without a request to each. The 23 public sites probed on 2026-11-30 split about evenly: **challenged** (the eight, tokyotosho, bt4g, EZTV's site search) and **not challenged** (LimeTorrents, Torlock, TorrentDownloads, TheRARBG, apibay, kickasstorrents.to, dmhy, Mikan, bangumi.moe, acg.rip, rutor, Nyaa). The second group needs no solver at all, only F3's HTML gaps for most of them, which is why F3 comes between X0 and X1 ([answer 12](#the-owners-answers)).
 
