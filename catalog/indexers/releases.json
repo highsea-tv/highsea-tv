@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.4.15",
+    "channel": "stable",
+    "date": "2026-12-01",
+    "notes": [
+      "Read a release's own page at a grab, and add three sites to the catalog (HT-134) (#138)",
+      "HT-135 Indexer challenges X1: the solver in the server (#140)",
+      "HT-136 Prototype: the Browser check badge and supported categories on Indexers (A9) (#139)",
+      "HT-137 Indexer challenges X2: the badge, the switch, engine 1.6 and the first challenged sites (#141)"
+    ],
+    "url": "https://github.com/highsea-tv/highsea-tv/releases/tag/v0.4.15"
+  },
+  {
     "version": "0.4.14",
     "channel": "stable",
     "date": "2026-12-01",

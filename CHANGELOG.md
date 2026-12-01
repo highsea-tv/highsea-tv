@@ -7,6 +7,15 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.15] - 2026-12-01
+
+### Changed
+
+- Read a release's own page at a grab, and add three sites to the catalog (HT-134) ([#138](https://github.com/highsea-tv/highsea-tv/pull/138))
+- HT-135 Indexer challenges X1: the solver in the server ([#140](https://github.com/highsea-tv/highsea-tv/pull/140))
+- HT-136 Prototype: the Browser check badge and supported categories on Indexers (A9) ([#139](https://github.com/highsea-tv/highsea-tv/pull/139))
+- HT-137 Indexer challenges X2: the badge, the switch, engine 1.6 and the first challenged sites ([#141](https://github.com/highsea-tv/highsea-tv/pull/141))
+
 ## [0.4.14] - 2026-12-01
 
 ### Added
@@ -298,7 +307,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.14...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.15...HEAD
+[0.4.15]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.14...v0.4.15
 [0.4.14]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.13...v0.4.14
 [0.4.13]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.12...v0.4.13
 [0.4.12]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.11...v0.4.12
