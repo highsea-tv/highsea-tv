@@ -1,0 +1,5 @@
+{
+  "keyId": "development",
+  "manifest": "{\n  \"format\": 1,\n  \"kind\": \"challenges\",\n  \"channel\": \"beta\",\n  \"version\": \"2026.12.1\",\n  \"minEngineVersion\": \"1.0.0\",\n  \"bundle\": {\n    \"path\": \"challenges-2026.12.1.json\",\n    \"sha256\": \"6789df16cc67d12ce23cdc25b97ad7e17ad980336c81a8c4c1b13b125766e752\",\n    \"size\": 1574\n  },\n  \"changes\": [\n    {\n      \"version\": \"2026.12.1\",\n      \"date\": \"2026-12-01\",\n      \"notes\": [\n        \"Cloudflare's challenge page: how highsea tells it (the `cf-mitigated` header, its titles, its script and elements), where it clicks its widget, the clearance cookie, the host it loads from, the captchas that wait for a person and the refusal page (error 1020).\"\n      ]\n    }\n  ]\n}",
+  "signature": "+I6Sg+7RAbfvn5iannbEFrhN2HlL2mjBVMP1ff2j4Q3+z90/G2XwfZuPqsIZlTisYCPCa+HQJISUDP1ZbxMsBw=="
+}

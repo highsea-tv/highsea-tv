@@ -36,7 +36,26 @@ export {
   type Health,
   type IndexerStats,
 } from './health.ts'
-export { type FailureKind, IndexerError, joinUrl, redact } from './http.ts'
+export {
+  type Launcher,
+  type LaunchOptions,
+  type Started,
+  BROWSER_USER,
+  chromiumArgs,
+  chromiumLauncher,
+} from './challenge/browser.ts'
+export { Cdp, type CdpEvent } from './challenge/cdp.ts'
+export { challengeOf, type Found } from './challenge/detect.ts'
+export { passingFetch, withClearance } from './challenge/fetch.ts'
+export { type BrowserProxy, type Egress, hostAllowed, isPublicAddress, startProxy } from './challenge/proxy.ts'
+export {
+  type Clearance,
+  createSolver,
+  type Solver,
+  type SolverDeps,
+  type SolverState,
+} from './challenge/solver.ts'
+export { type ChallengeKind, type FailureKind, IndexerError, joinUrl, redact } from './http.ts'
 export { createRateLimiter, type RateLimiter, type RateRule } from './rate-limit.ts'
 export { fetchable, type IndexerRelease } from './release.ts'
 export { readsDetails } from './scrape.ts'

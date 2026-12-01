@@ -47,6 +47,8 @@ export async function fetchRelease(ctx: FetchReleaseContext, link: string): Prom
         signal: AbortSignal.timeout(ctx.timeoutMs),
       })
     } catch (e) {
+      // a browser check the solver couldn't pass says so itself (challenge/fetch.ts)
+      if (e instanceof IndexerError) throw e
       const err = e as Error
       if (err.name === 'TimeoutError' || err.name === 'AbortError')
         throw new IndexerError(

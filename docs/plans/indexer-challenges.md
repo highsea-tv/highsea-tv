@@ -80,7 +80,7 @@ About 7 to 10 days of work in all, plus the week of use and the badge's review. 
 
 **It holds.** A headed Chromium that highsea starts passed 1337x.to's managed challenge, and the engine's own `send()` then searched 1337x with that clearance from the same address and read its results, with the browser closed. Both ways of searching work on 1337x; the first (the engine's `fetch`) is enough. A whole day wasn't run: 4 hours of searches 20 minutes apart held on one solve, and the challenge that came back at 240 minutes was passed again in 8 s, so a day is about 6 solves. The stop rule isn't met.
 
-Where it ran: Docker Desktop 29.8.2 on this Mac (arm64, a home connection), in a throwaway image of `node:26.11.1-trixie-slim` with Debian's `chromium` 156.0.8078.114-1~deb13u1 and `xvfb` 2:21.1.16-1.3+deb13u4. The proof is `scripts/challenge-proof/` ([its README](../../scripts/challenge-proof/README.md)): a few DevTools commands over `--remote-debugging-pipe`, no dependency, no script run in the page, no Runtime or Console domain. Nothing is wired into the server, the image or the catalog; **X1 replaces it.**
+Where it ran: Docker Desktop 29.8.2 on this Mac (arm64, a home connection), in a throwaway image of `node:26.11.1-trixie-slim` with Debian's `chromium` 156.0.8078.114-1~deb13u1 and `xvfb` 2:21.1.16-1.3+deb13u4. The proof was `scripts/challenge-proof/` (commit 440d7798; X1 removed it): a few DevTools commands over `--remote-debugging-pipe`, no dependency, no script run in the page, no Runtime or Console domain. Nothing is wired into the server, the image or the catalog; **X1 replaces it.**
 
 | Run | Solve | Clicks | The engine's `send()` with the clearance | The browser fetching |
 | --- | --- | --- | --- | --- |

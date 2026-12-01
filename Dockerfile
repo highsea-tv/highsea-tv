@@ -93,6 +93,31 @@ RUN apt-get update \
   && setcap cap_net_admin,cap_mknod+p /usr/local/lib/highsea/setpriv-caps \
   && install -d -m 1777 /run/wireguard \
   && rm -rf /var/lib/apt/lists/*
+# The browser check solver (ADR 0071; docs/plans/indexer-challenges.md, answers 1, 2 and 6): Debian's
+# Chromium, headed on Xvfb's virtual display, here in the runtime stage only and in no other. Not
+# pinned: each image build takes trixie's current Chromium, which Debian's security team updates
+# (https://www.debian.org/security/, DSAs for chromium), and a Chromium security fix is a reason
+# for a release. procps gives the solver `kill`. It runs as its own user, highsea-browser, with no
+# home and no shell, who can't read /config (the server keeps it 0700, ADR 0071). The server starts it
+# through setpriv-browser, a copy of setpriv with CAP_SETUID and CAP_SETGID in its file permitted and
+# effective sets, which switches to that user with no groups and clears the inheritable and ambient
+# sets, so nothing the server holds reaches the browser. Docker's default capabilities include both
+# (https://docs.docker.com/engine/containers/run/#runtime-privilege-and-linux-capabilities); a
+# host that drops them makes execve refuse the helper (capabilities(7), the effective bit), and the
+# browser stays off and says so. The helper belongs to root and to highsea-browser's group, mode
+# 0705: the group's class (highsea-browser itself) may not run it, everyone else (the server's PUID
+# user, or the Synology package's) may (path_resolution(7), "Permission checking"). Xvfb keeps its
+# lock file and sockets' folder in /tmp, every user's.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends chromium xvfb procps \
+  && rm -rf /var/lib/apt/lists/* \
+  && useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin \
+    --user-group highsea-browser \
+  && cp /usr/bin/setpriv /usr/local/lib/highsea/setpriv-browser \
+  && chown root:highsea-browser /usr/local/lib/highsea/setpriv-browser \
+  && chmod 0705 /usr/local/lib/highsea/setpriv-browser \
+  && setcap cap_setuid,cap_setgid+ep /usr/local/lib/highsea/setpriv-browser \
+  && install -d -m 1777 /tmp/.X11-unix
 # Hardware acceleration (ADR 0056), on amd64 only, where Intel and AMD graphics are: Intel's media
 # driver for VAAPI, oneVPL's runtime and dispatcher for Quick Sync (libmfx-gen1.2, libvpl2), Mesa's
 # VAAPI driver for AMD, and Mesa's Vulkan drivers so libplacebo tone maps on AMD and Intel GPUs. The

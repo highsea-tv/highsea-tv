@@ -16,16 +16,40 @@ export type FailureKind =
   | 'parse'
   /** The indexer's settings can't make a request: a missing setting, an address on another host. */
   | 'config'
+  /**
+   * A browser check stood in the way (ADR 0071): a challenge page highsea couldn't pass, a captcha
+   * that waits for a person, or a page that refuses. `IndexerError.challenge` says which.
+   */
+  | 'challenge'
+
+/**
+ * What kind of browser check: a challenge page (passed by the solver when it can), a captcha that
+ * needs a person (never tried, so health fails at once, as a refused credential does), or a page
+ * that refuses outright (Cloudflare's error 1020).
+ */
+export type ChallengeKind = 'page' | 'captcha' | 'block'
 
 export class IndexerError extends Error {
   override name = 'IndexerError'
   readonly kind: FailureKind
   /** From `Retry-After`, when the indexer sent one. */
   readonly retryAfterMs: number | null
-  constructor(kind: FailureKind, message: string, retryAfter: number | null = null) {
+  /** With kind `challenge`, which kind of check it was. */
+  readonly challenge: ChallengeKind | null
+  constructor(
+    kind: FailureKind,
+    message: string,
+    retryAfter: number | null = null,
+    challenge: ChallengeKind | null = null,
+  ) {
     super(message)
     this.kind = kind
     this.retryAfterMs = retryAfter
+    this.challenge = challenge
+  }
+  /** Retrying won't help: a refused credential, or a captcha that waits for a person. */
+  get atOnce(): boolean {
+    return this.kind === 'auth' || this.challenge === 'captcha'
   }
 }
 
@@ -101,6 +125,8 @@ export async function send(fetch: Fetch, url: URL, options: RequestOptions): Pro
       signal: AbortSignal.timeout(options.timeoutMs),
     })
   } catch (e) {
+    // a browser check the solver couldn't pass says so itself (challenge/fetch.ts)
+    if (e instanceof IndexerError) throw e
     const err = e as Error
     if (err.name === 'TimeoutError' || err.name === 'AbortError')
       throw new IndexerError(
@@ -142,10 +168,13 @@ export async function send(fetch: Fetch, url: URL, options: RequestOptions): Pro
 export function checkStatus(answer: Answer, now: number): void {
   const { status } = answer
   // Cloudflare marks its challenge pages so (https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/)
+  // and the solver (ADR 0071) has already tried by the time an answer gets here
   if (answer.headers.get('cf-mitigated')?.toLowerCase() === 'challenge')
     throw new IndexerError(
-      'unavailable',
+      'challenge',
       `The site showed a Cloudflare challenge page (HTTP ${status}), which highsea can’t pass.`,
+      null,
+      'page',
     )
   if (status === 401)
     throw new IndexerError(

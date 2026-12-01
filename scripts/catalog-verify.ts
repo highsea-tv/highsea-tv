@@ -16,12 +16,15 @@
 // skipped and listed. A challenge page is reported as one: Cloudflare marks its own with
 // `cf-mitigated: challenge`
 // (https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/),
-// and a page that loads Turnstile, hCaptcha or reCAPTCHA is a captcha.
+// and a page that loads Turnstile, hCaptcha or reCAPTCHA is a captcha: the engine's own reading
+// (packages/indexers/src/challenge/detect.ts) with the catalog's markers (ADR 0071).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadDefinitionFiles } from '@highsea-tv/catalog'
+import { loadChallengeFiles } from '@highsea-tv/catalog/build'
 import type { Clock, Fetch } from '@highsea-tv/core'
 import {
+  challengeOf as engineChallengeOf,
   createRateLimiter,
   fetchable,
   fetchRelease,
@@ -89,20 +92,18 @@ export function skipReason(def: Definition): string | null {
   return null
 }
 
-const TURNSTILE = /challenges\.cloudflare\.com\/turnstile/i
-const HCAPTCHA = /(?:js\.)?hcaptcha\.com\/1\/api\.js|class="h-captcha"/i
-const RECAPTCHA = /google\.com\/recaptcha\/|class="g-recaptcha"/i
+/** The browser checks' markers, from the catalog's own sources (`catalog/challenges`). */
+const MARKERS = loadChallengeFiles(
+  join(import.meta.dirname, '..', 'catalog', 'challenges', 'definitions'),
+).loaded.map((f) => f.definition)
 
-/** What kind of challenge an answer is, or null. */
-export function challengeOf(headers: Headers, body: string): string | null {
-  if (headers.get('cf-mitigated')?.toLowerCase() === 'challenge')
-    return 'Cloudflare showed a challenge page'
-  if (!/html/i.test(headers.get('content-type') ?? '') && !/^\s*</.test(body)) return null
-  const head = body.slice(0, 200_000)
-  if (TURNSTILE.test(head)) return 'The site showed a Cloudflare Turnstile captcha'
-  if (HCAPTCHA.test(head)) return 'The site showed an hCaptcha'
-  if (RECAPTCHA.test(head)) return 'The site showed a reCAPTCHA'
-  return null
+/** What kind of challenge an answer is, as a sentence, or null: the engine's own reading. */
+export function challengeOf(headers: Headers, body: string, status = 200): string | null {
+  const found = engineChallengeOf(status, headers, body, MARKERS, { anyPage: true })
+  if (!found) return null
+  if (found.kind === 'page') return `${found.service} showed a challenge page`
+  if (found.kind === 'captcha') return `The site showed ${found.name}`
+  return `The site refuses highsea (${found.service}’s Access denied)`
 }
 
 /** A fetch that notices challenge pages without changing what the engine reads. */
@@ -113,7 +114,7 @@ function watching(fetch: Fetch) {
     const type = response.headers.get('content-type') ?? ''
     if (response.headers.get('cf-mitigated') || /html/i.test(type)) {
       const text = await response.clone().text()
-      seen.challenge ??= challengeOf(response.headers, text)
+      seen.challenge ??= challengeOf(response.headers, text, response.status)
     }
     return response
   }

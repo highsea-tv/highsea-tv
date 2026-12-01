@@ -143,3 +143,12 @@ The owner removed the image's size budget on 2026-11-05, at D2's review (one-cli
 ## 2026-11-15: the guides' build after E2 (one client platform, part E2)
 
 The guides' build is as D3's section left it: Next.js's static export (`output: 'export'`), on webpack with the library's `libraryWebpack`, and react-native-web's sheet written through the library's `StyleRegistry` ([Next.js › Static exports](https://nextjs.org/docs/app/guides/static-exports)). E2 changed only what the build reads: the site's sheet imports the library's faces (`@highsea-tv/brand/native-fonts.css`), as the admin's does, since the library's `Text` names a face per weight; and the MDX preset's `rehypeCodeOptions` maps github-dark's comment colour onto the tokens' `text-3` through Shiki's `colorReplacements`, so code comments reach 4.5:1 ([Shiki › Themes](https://shiki.style/guide/theme-colors#color-replacements)). The server's runtime is unchanged.
+
+## 2026-12-01: Chromium and Xvfb for the browser check solver (HT-135, indexer challenges X1)
+
+The runtime stage, and only it, installs Debian's `chromium`, `xvfb` and `procps` for the solver ([ADR 0071](0071-passing-browser-checks.md)), adds the `highsea-browser` system user (no home, no shell) and a second copy of setpriv, `setpriv-browser`, with `cap_setuid,cap_setgid+ep`, owned by root and `highsea-browser`'s group, mode 0705, so the browser's own user can't run it ([path_resolution(7)](https://man7.org/linux/man-pages/man7/path_resolution.7.html), "Permission checking"). Chromium isn't pinned: each build takes trixie's current package, which Debian's security team updates, and docker/NOTICE lists the three packages.
+
+- **Size:** SIZE_PLACEHOLDER
+- **`/dev/shm`:** Docker's default 64 MB is left as it is; Chromium gets `--disable-dev-shm-usage`, as Debian's own wrapper (`/etc/chromium.d/dev-shm`) passes it under 3.8 GB, and X0's solve passed either way.
+- **Nothing to set:** no compose change, no device, no capability added. Where a host drops SETUID or SETGID, the browser doesn't start and the server says why.
+- **The end-to-end run** gains step 12: an indexer behind the fixtures' fake challenge (`:4100`), added through the API, whose test search passes only once the image's Chromium has solved it as `highsea-browser`.

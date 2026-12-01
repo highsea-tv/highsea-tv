@@ -6,6 +6,12 @@
 // owner says so (decision 5).
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
+import {
+  type ChallengeMarkers,
+  compareChallengeVersions,
+  formatMarkersIssues,
+  validateChallengeMarkers,
+} from '@highsea-tv/schemas/challenges'
 import { compareVersions, type Definition } from '@highsea-tv/schemas/indexers'
 import {
   compareProviderVersions,
@@ -270,6 +276,35 @@ export function buildVpnProviderCatalog(
       kind: 'vpn-providers',
       load: (dir) => loadEntryFiles(dir, validateProviderEntry),
       compare: compareProviderVersions,
+    },
+    sources,
+    key,
+  )
+}
+
+/** Checks a browser check's markers with `@highsea-tv/schemas/challenges`, for the loader. */
+export function validateChallengeEntry(raw: unknown) {
+  const result = validateChallengeMarkers(raw)
+  return result.ok
+    ? { ok: true as const, value: result.definition }
+    : { ok: false as const, message: formatMarkersIssues(result.errors) }
+}
+
+/** The browser checks' markers in a folder of sources, for `catalog:verify`. */
+export function loadChallengeFiles(dir: string) {
+  return loadEntryFiles(dir, validateChallengeEntry)
+}
+
+/** The same for the browser checks' markers (`catalog/challenges`, ADR 0071). */
+export function buildChallengeCatalog(
+  sources: CatalogSources,
+  key: { privateKey: string; keyId: string },
+): BuiltChannel<ChallengeMarkers>[] {
+  return buildKind(
+    {
+      kind: 'challenges',
+      load: (dir) => loadEntryFiles(dir, validateChallengeEntry),
+      compare: compareChallengeVersions,
     },
     sources,
     key,
