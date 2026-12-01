@@ -77,6 +77,21 @@ export const indexers = defineMessages({
   'check.retiredOn': 'Retired on {date}. {note}',
   'check.definition': 'Definition v{version}.',
 
+  // drafted for the owner's review (HT-136): what an indexer finds, at the level a person thinks
+  // in, and the Browser check badge with its lines (indexer-challenges.md › What the admin shows)
+  'kind.films': 'Films',
+  'kind.shows': 'Shows',
+  'kind.anime': 'Anime',
+  'kind.music': 'Music',
+  'kinds.label': 'Finds {kinds}',
+  detailKinds: '{privacy} · {kinds} · priority {priority}',
+  'catalog.metaKinds': '{kinds} · {language} · v{version} · {license}',
+  browserCheck: 'Browser check',
+  'browserCheck.about': 'This site asks browsers to pass a check first. highsea does it for you.',
+  'browserCheck.solving':
+    'Passing the site’s browser check now. Searches take a few seconds longer.',
+  'browserCheck.cleared': 'Passed the site’s browser check.',
+
   'catalog.what': 'the catalog',
   'catalog.search': 'Search the catalog',
   'catalog.privacy': 'Privacy',

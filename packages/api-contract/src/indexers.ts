@@ -30,6 +30,13 @@ export const CATALOG_CHANNELS = ['stable', 'beta'] as const
 export const DEFINITION_STATUSES = ['working', 'broken', 'retired'] as const
 /** What a live check of a definition found (@highsea-tv/catalog's `CHECK_RESULTS`). */
 export const DEFINITION_CHECK_RESULTS = ['working', 'failing', 'challenge', 'skipped'] as const
+/**
+ * Where an indexer behind a browser check stands (indexer-challenges.md › What the admin shows;
+ * drafted for the owner's review in HT-136, served by the mock only until X2): passing the check
+ * now, holding a clearance it earned, refused by the check, asked for a person (a captcha), or
+ * with browser checks turned off in Settings › Indexers.
+ */
+export const BROWSER_CHECK_STATES = ['solving', 'cleared', 'refused', 'captcha', 'off'] as const
 /** @highsea-tv/quality's `INDEXER_FLAGS`. */
 export const RELEASE_FLAGS = [
   'freeleech',
@@ -122,6 +129,12 @@ export const CatalogIndexer = z
     installed: z.number().int(),
     /** What the catalog says of its upkeep; absent when it says nothing (`DefinitionCheck`). */
     check: DefinitionCheck.optional(),
+    /**
+     * The site asks browsers to pass a check first, which highsea passes with its own browser: the
+     * definition's `challenge` field (engine 1.6, indexer-challenges.md › X2). Drafted for the
+     * owner's review (HT-136): only the mock serves it; absent means no check.
+     */
+    browserCheck: z.boolean().optional(),
   })
   .openapi('CatalogIndexer')
 
@@ -196,6 +209,11 @@ export const Indexer = z
      * with the Retired line); absent when it says nothing (`DefinitionCheck`).
      */
     check: DefinitionCheck.optional(),
+    /**
+     * Where its site's browser check stands (`BROWSER_CHECK_STATES`); absent when the site has
+     * none. Drafted for the owner's review (HT-136): only the mock serves it.
+     */
+    browserCheck: z.enum(BROWSER_CHECK_STATES).optional(),
   })
   .openapi('Indexer')
 

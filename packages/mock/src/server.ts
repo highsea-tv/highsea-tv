@@ -1849,6 +1849,8 @@ export function createApi(srv: MockServer, ctx: Ctx) {
             avgResponseMs: 145,
             successRate: 1.0,
           },
+          // a site behind a browser check is added once highsea has passed it (HT-136, drafted)
+          ...(def.browserCheck ? { browserCheck: 'cleared' as const } : {}),
         }
         state.indexers.push(newIndexer)
         srv.events.emit({ type: 'indexers.updated' })
