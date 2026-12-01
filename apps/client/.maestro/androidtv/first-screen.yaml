@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# The Android TV client's first screen, driven with the remote (docs/plans/android-tv.md › T0):
+# Choose a server on a fresh install, its one stop (Look again) focused, held there by the arrows,
+# pressed with OK, then Back leaves the app for the launcher, as Android TV's Back does at a root.
+# Maestro presses the TV remote's arrows and OK with pressKey's "Remote Dpad …" keys
+# (https://docs.maestro.dev/reference/commands-available/presskey); it has no remote Back key, so
+# Back is its `back` command, Android's KEYCODE_BACK
+# (https://docs.maestro.dev/reference/commands-available/back). `focused` matches the view
+# Android has focused (https://docs.maestro.dev/api-reference/selectors).
+#
+#   bun run android:emulator && bun run --cwd apps/client android:tv     (once, then leave Metro running)
+#   ~/.maestro/bin/maestro --device emulator-5554 test apps/client/.maestro/androidtv/first-screen.yaml \
+#     --test-output-dir "$TMPDIR/highsea-maestro-androidtv"
+#
+# T2 grows the walk over every screen from here (scripts/sweeps/tv.ts --android).
+appId: tv.highsea.tv
+name: Android TV · the first screen with the remote
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: Servers on this network
+    timeout: 60000
+- assertVisible:
+    text: Look again
+    focused: true
+- takeScreenshot: 01-choose-a-server
+# the screen's only stop: each arrow keeps focus on it
+- pressKey: Remote Dpad Down
+- pressKey: Remote Dpad Right
+- pressKey: Remote Dpad Left
+- assertVisible:
+    text: Look again
+    focused: true
+- takeScreenshot: 02-after-the-arrows
+# OK looks again, and focus stays
+- pressKey: Remote Dpad Center
+- extendedWaitUntil:
+    visible:
+      text: Look again
+      focused: true
+    timeout: 15000
+- takeScreenshot: 03-after-ok
+# Back at the root passes to Android, which leaves for the launcher (back-key.ts)
+- back
+- extendedWaitUntil:
+    notVisible: Servers on this network
+    timeout: 10000
+- takeScreenshot: 04-back-to-the-launcher

@@ -12,6 +12,8 @@
     "prebuild:tv": "EXPO_TV=1 expo prebuild --platform ios --clean",
     "ios": "expo run:ios",
     "tv": "EXPO_TV=1 expo run:ios",
+    "prebuild:android-tv": "EXPO_TV=1 expo prebuild --platform android --clean",
+    "android:tv": "EXPO_TV=1 bun ../../scripts/android-env.ts expo run:android",
     "export:web": "EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH=1 EXPO_UNSTABLE_TREE_SHAKING=1 expo export --platform web --output-dir dist",
     "export:web:mock": "bun scripts/export-mock.ts",
     "export:desktop": "EXPO_PUBLIC_HIGHSEA_APP=desktop EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH=1 EXPO_UNSTABLE_TREE_SHAKING=1 expo export --platform web --output-dir dist-desktop",

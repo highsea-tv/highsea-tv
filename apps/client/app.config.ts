@@ -119,8 +119,18 @@ const phone: ExpoConfig = {
   ],
 }
 
+/**
+ * The TV's config, for the Apple TV and Android TV alike: `expo prebuild --platform ios` reads its
+ * `ios` and `--platform android` its `android`, and config-tv's `isTV` makes either a TV app
+ * (https://docs.expo.dev/guides/building-for-tv/). On Android it adds the leanback launcher's
+ * intent and drops the phone's touchscreen and portrait requirements (its withTVAndroidManifest).
+ */
 const appleTV: ExpoConfig = {
   ...shared,
+  // Android TV's first lines (docs/plans/android-tv.md › T0): the application id a prebuild needs,
+  // the Apple TV's identifier (the owner's answer 6 of 2026-11-30); the banner, the TV-only
+  // `leanback` requirement and signing are T1's
+  android: { package: 'tv.highsea.tv' },
   ios: {
     bundleIdentifier: 'tv.highsea.tv',
     infoPlist: {

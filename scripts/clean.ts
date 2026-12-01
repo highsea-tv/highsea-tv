@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // `bun run clean`: removes what development rebuilds, and says how much it freed.
 //
-// - In this checkout: the builds (`.next`, `dist`, the desktop app's Rust `target`), the tools'
+// - In this checkout: the builds (`.next`, `dist`, the desktop app's Rust `target`, the client's
+//   generated `android` project with its Gradle output), the tools'
 //   caches and the tests' and sweeps' output, each only where git ignores it (`git check-ignore`,
 //   https://git-scm.com/docs/git-check-ignore), so nothing git tracks can go.
 // - In the temp folder (os.tmpdir(), https://nodejs.org/api/os.html#ostmpdir): `highsea-*` folders
@@ -41,8 +42,10 @@ const OUTPUT = [
   'playwright-report',
   'test-results',
 ]
-/** Output at its own place. */
-const PLACED = ['apps/desktop/src-tauri/target']
+/** Output at its own place. `apps/client/android` is the Android TV prebuild with its Gradle build
+ *  output (docs/plans/android-tv.md › T0): a prebuild makes it again, and Gradle's own cache in
+ *  ~/.gradle stays, as Xcode's does. */
+const PLACED = ['apps/desktop/src-tauri/target', 'apps/client/android']
 
 export type Options = { docker: boolean; deps: boolean; dryRun: boolean }
 

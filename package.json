@@ -29,6 +29,8 @@
     "catalog:check": "bun scripts/catalog-check.ts",
     "catalog:watch": "bun scripts/catalog-watch.ts",
     "clean": "bun scripts/clean.ts",
+    "android:doctor": "bun scripts/android-doctor.ts",
+    "android:emulator": "bun scripts/android-emulator.ts",
     "flaky": "bun scripts/flaky.ts"
   },
   "engines": {
