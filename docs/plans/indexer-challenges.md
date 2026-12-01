@@ -158,6 +158,10 @@ Where it ran: Docker Desktop 29.8.2 on this Mac (arm64, a home connection), in a
 
 **For the next batch:** what's left behind a browser check is bt.etree.org's and tokyotosho.info's, each waiting for its own part. A new candidate from `catalog:watch`'s names faces the same three questions first: the site or a copy, categories that keep adult out, and its `robots.txt`.
 
+### 2026-12-01: X3's two faults, fixed (HT-142)
+
+The two defects X3's first read of the NAS found (HT-140) are fixed for the next release, 0.4.16: the first challenged add or search after a start no longer times out (the search's own 30 seconds stop while it waits on the browser, with 3 minutes over the whole), a kernel with no user namespaces starts the browser without the sandbox in one launch, and the idle stop no longer waits on half-closed tunnels. ADR 0071's dated section of 2026-12-01 (HT-142) has why.
+
 ## What "our own solver" can honestly be
 
 ### What the clearance is tied to
