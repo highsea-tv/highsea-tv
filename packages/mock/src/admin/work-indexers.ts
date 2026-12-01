@@ -59,6 +59,11 @@ const CHECKS: Record<
     note: 'The site closed.',
     checked: { days: 27, result: 'failing' },
   },
+  // A9's drafted marks (HT-136): real definitions, on Beta as they ship
+  thepiratebay: { verified: 2, stage: 'beta' },
+  shanaproject: { verified: 2, stage: 'beta' },
+  pandacd: { verified: 2, stage: 'beta' },
+  etree: { verified: 4, stage: 'beta' },
 }
 
 /** A definition's settings as the mock's test reads them: strings, nulls left out. */
@@ -142,6 +147,7 @@ export function indexerAnswers(kit: AdminKit): Answers {
       // the mock keeps no date it was added: two months before the mock's now
       addedAt: wallMs(ctx.srv.clock.now() - 60 * DAY),
       ...(upkeep ? { check: upkeep } : {}),
+      ...(ix.browserCheck ? { browserCheck: ix.browserCheck } : {}),
     }
   }
 
@@ -198,6 +204,7 @@ export function indexerAnswers(kit: AdminKit): Answers {
       origin: 'main',
       installed: ctx.srv.state.indexers.filter((i) => i.definitionId === d.id).length,
       ...(check ? { check } : {}),
+      ...(d.browserCheck ? { browserCheck: true } : {}),
     }
   }
 

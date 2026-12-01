@@ -332,6 +332,19 @@ const users = (now: number): User[] => [
 const qualityProfiles: QualityProfile[] = seedProfiles()
 const customFormats: CustomFormat[] = seedFormats()
 
+// Each definition's standard categories by name, as the server passes them on (`categoryName`,
+// @highsea-tv/schemas/indexers/categories.ts): A9 groups them into Films, Shows, Anime and Music.
+const FILMS = ['Movies', 'Movies/HD', 'Movies/UHD']
+const SHOWS = ['TV', 'TV/HD']
+const ANIME = ['TV/Anime']
+const MUSIC = ['Audio', 'Audio/Lossless']
+
+/**
+ * The mock's catalog: its own made-up sites, then real ones from highsea's catalog for A9's drafted
+ * marks (HT-136): one kind (Shana Project, anime), several (The Pirate Bay), music only (PandaCD),
+ * and sites behind a browser check (indexer-challenges.md), one of them on Beta too (BT.etree) and
+ * one with a long name.
+ */
 const catalog: CatalogDefinition[] = [
   def(
     'lighthouse',
@@ -339,28 +352,126 @@ const catalog: CatalogDefinition[] = [
     'public',
     'General movies and TV. Fast, large, well seeded.',
     true,
+    [...FILMS, ...SHOWS],
   ),
-  def('anchorage', 'Anchorage', 'public', 'Movies only, with good 4K coverage.', true),
+  def('anchorage', 'Anchorage', 'public', 'Movies only, with good 4K coverage.', true, FILMS),
   def(
     'driftnet',
     'Driftnet',
     'public',
     'A broad general index. Slower, but finds older films.',
     true,
+    [...FILMS, ...SHOWS, ...MUSIC],
   ),
-  def('keel', 'Keel', 'public', 'Classic and public-domain cinema.', true),
-  def('beacon', 'Beacon', 'public', 'Animation and short films.', false),
-  def('tidewater', 'Tidewater', 'public', 'A Spanish-language general index.', false, 'es'),
-  def('mooring', 'Mooring', 'semi-private', 'Open sign-up. Needs an account for downloads.', false),
+  def('keel', 'Keel', 'public', 'Classic and public-domain cinema.', true, FILMS),
+  def('beacon', 'Beacon', 'public', 'Animation and short films.', false, [...FILMS, ...ANIME]),
+  def(
+    'tidewater',
+    'Tidewater',
+    'public',
+    'A Spanish-language general index.',
+    false,
+    [...FILMS, ...SHOWS],
+    'es',
+  ),
+  def(
+    'mooring',
+    'Mooring',
+    'semi-private',
+    'Open sign-up. Needs an account for downloads.',
+    false,
+    [...FILMS, ...SHOWS],
+  ),
   def(
     'fathom',
     'Fathom',
     'private',
     'An invite-only movie tracker with strict seeding rules.',
     false,
+    FILMS,
   ),
-  def('quarterdeck', 'Quarterdeck', 'private', 'An invite-only general tracker.', false),
-  def('bosun', 'Bosun', 'private', 'An invite-only tracker for remuxes and 4K.', false),
+  def('quarterdeck', 'Quarterdeck', 'private', 'An invite-only general tracker.', false, [
+    ...FILMS,
+    ...SHOWS,
+    ...MUSIC,
+  ]),
+  def('bosun', 'Bosun', 'private', 'An invite-only tracker for remuxes and 4K.', false, FILMS),
+  def(
+    'thepiratebay',
+    'The Pirate Bay',
+    'public',
+    'Films, TV episodes and music from The Pirate Bay, through the JSON its own pages read.',
+    false,
+    [...FILMS, ...SHOWS, ...MUSIC],
+  ),
+  def(
+    'shanaproject',
+    'Shana Project',
+    'public',
+    'Anime episodes from Shana Project, the fansub releases it tracks.',
+    false,
+    ANIME,
+  ),
+  def(
+    'pandacd',
+    'PandaCD',
+    'public',
+    'New music that artists share under Creative Commons licences, from its public feed.',
+    false,
+    ['Audio'],
+  ),
+  {
+    ...def(
+      '1337x',
+      '1337x',
+      'public',
+      'A large general index of films, TV, anime and music.',
+      false,
+      [...FILMS, ...SHOWS, ...ANIME, ...MUSIC],
+    ),
+    browserCheck: true,
+  },
+  {
+    ...def(
+      'torrentkitty',
+      'TorrentKitty',
+      'public',
+      'Searches torrents shared in the DHT network.',
+      false,
+      [...FILMS, ...SHOWS],
+    ),
+    browserCheck: true,
+  },
+  {
+    ...def('uindex', 'uindex', 'public', 'A general index with a plain search page.', false, [
+      ...FILMS,
+      ...SHOWS,
+      ...MUSIC,
+    ]),
+    browserCheck: true,
+  },
+  {
+    ...def(
+      'kickasstorrentbay',
+      'Kickass Torrents (the torrentbay mirror)',
+      'public',
+      'A mirror of the old Kickass Torrents index.',
+      false,
+      [...FILMS, ...SHOWS, ...ANIME, ...MUSIC],
+    ),
+    browserCheck: true,
+  },
+  {
+    ...def(
+      'etree',
+      'BT.etree',
+      'public',
+      'New live concert recordings, lossless, from artists who allow trading.',
+      false,
+      ['Audio/Lossless'],
+    ),
+    browserCheck: true,
+  },
 ]
 
 function def(
@@ -369,6 +480,7 @@ function def(
   privacy: CatalogDefinition['privacy'],
   description: string,
   starter: boolean,
+  categories: string[],
   language = 'en',
 ): CatalogDefinition {
   const account =
@@ -397,7 +509,7 @@ function def(
     description,
     privacy,
     language,
-    categories: ['Movies', 'Movies/UHD', 'Movies/HD'],
+    categories,
     settings: account,
     source: { name: 'highsea catalog', license: 'AGPL-3.0-only' },
     minEngineVersion: '1.0.0',
@@ -1534,6 +1646,43 @@ function seedBySlug(kind: 'populated' | 'empty', now: number): ServerState {
       lastError: 'Keel didn’t answer 3 searches in a row (timed out after 30 s).',
     },
     idx('fathom', 'Fathom', 'private', 'healthy', 260, 140, 3),
+    // A9's drafted marks (HT-136): one kind, several, music only
+    idx('thepiratebay', 'The Pirate Bay', 'public', 'healthy', 520, 226, 4),
+    idx('shanaproject', 'Shana Project', 'public', 'healthy', 310, 64, 1),
+    idx('pandacd', 'PandaCD', 'public', 'healthy', 240, 12, 0),
+    // and a site behind a browser check in each of its states (indexer-challenges.md › What the
+    // admin shows): holding a clearance, passing the check now, refused, asked for a person, and
+    // with browser checks turned off in Settings (which in real use holds for every such site)
+    { ...idx('1337x', '1337x', 'public', 'healthy', 1900, 180, 5), browserCheck: 'cleared' },
+    {
+      ...idx('torrentkitty', 'TorrentKitty', 'public', 'healthy', 6400, 41, 0),
+      browserCheck: 'solving',
+    },
+    {
+      ...idx('uindex', 'uindex', 'public', 'backoff', 2100, 58, 1),
+      backoffUntil: iso(now + 15 * MIN),
+      lastError: 'The site’s browser check didn’t let highsea through.',
+      browserCheck: 'refused',
+    },
+    {
+      ...idx(
+        'kickasstorrentbay',
+        'Kickass Torrents (the torrentbay mirror)',
+        'public',
+        'failing',
+        3100,
+        22,
+        0,
+      ),
+      lastError: 'The site asks a person to solve a captcha, which highsea can’t do.',
+      browserCheck: 'captcha',
+    },
+    {
+      ...idx('etree', 'BT.etree', 'public', 'failing', 2800, 9, 0),
+      lastError:
+        'The site showed a Cloudflare challenge page, which highsea can’t pass with browser checks turned off in Settings › Indexers.',
+      browserCheck: 'off',
+    },
   ]
 
   const announcements: Announcement[] = [

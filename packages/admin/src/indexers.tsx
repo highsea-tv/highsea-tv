@@ -23,6 +23,12 @@
 //   catalog's cards, the Installed table and the dialogs say so; when it says nothing (an older
 //   bundle, a Local or private definition), nothing is drawn. An installed indexer whose definition
 //   is retired keeps its row, with the Retired badge and line in place of "definition gone".
+// - drafted for the owner's review (HT-136), over the mock only: what each indexer finds (Films,
+//   Shows, Anime, Music, grouped from the definition's standard categories) and the Browser check
+//   badge with its lines (indexer-challenges.md › What the admin shows, the owner's answer 8). Each
+//   has a few ways to draw it (`IndexerMarks`); this screen draws the recommended one, and the
+//   prototype's review page (indexers-marks.tsx) flips between them. The server sends neither yet,
+//   so nothing is drawn there.
 // Since D2 (one-client-platform-d.md) it's drawn with the library's native renderer, on the web
 // through react-native-web, with the same parts, words and behaviour as the web renderer's.
 import type {
@@ -38,6 +44,7 @@ import { useLocale, useT } from '@highsea-tv/i18n/react'
 import { ApiError } from '@highsea-tv/sdk'
 import { useAction, useQuery } from '@highsea-tv/sdk/react'
 import { admin, line } from '@highsea-tv/tokens'
+import type { IconName } from '@highsea-tv/ui'
 import {
   Badge,
   type BadgeTone,
@@ -66,7 +73,7 @@ import {
   useRegularWindow,
   useTheme,
 } from '@highsea-tv/ui/native'
-import { type ReactNode, useState } from 'react'
+import { createContext, type ReactNode, useContext, useState } from 'react'
 import { Linking, View } from 'react-native'
 import { hoursText, minutesOf, ratioOf, ratioText } from './download-client-seeding.ts'
 import { indexers as messages } from './indexers-messages.ts'
@@ -97,6 +104,104 @@ const privacyTone: Record<Privacy, BadgeTone> = {
 }
 
 const LIVE = ['indexers.updated', 'health.updated', 'catalog.updated']
+
+// ---------------------------------------------------------------- the drafted marks (HT-136)
+
+/** What an indexer finds, at the level a person thinks in. */
+export const KINDS = ['films', 'shows', 'anime', 'music'] as const
+export type Kind = (typeof KINDS)[number]
+
+/**
+ * A standard category's kind, by the name the server passes on (`categoryName` in
+ * @highsea-tv/schemas/indexers/categories.ts, the Newznab table's names): the Movies group is
+ * films, TV/Anime (5070) anime, the rest of the TV group shows, and the Audio group music. Other
+ * and a site's own numbers say nothing.
+ */
+export function kindOf(category: string): Kind | null {
+  if (category === 'TV/Anime') return 'anime'
+  const group = category.split('/')[0]
+  if (group === 'Movies') return 'films'
+  if (group === 'TV') return 'shows'
+  if (group === 'Audio') return 'music'
+  return null
+}
+
+/** The kinds a definition's categories cover, in KINDS' order. */
+export const kindsOf = (categories: readonly string[]): Kind[] => {
+  const found = new Set(categories.map(kindOf))
+  return KINDS.filter((k) => found.has(k))
+}
+
+/** The ways the owner can choose between (the review page's controls), the recommended first. */
+export const CATEGORY_MARKS = ['words', 'badges', 'icons'] as const
+export const CHECK_PLACES = ['name', 'health'] as const
+export const CHECK_TONES = ['steady', 'state'] as const
+export type IndexerMarks = {
+  /** In the line under the name, as quiet badges, or as badges with an icon. */
+  categories: (typeof CATEGORY_MARKS)[number]
+  /** The Browser check badge by the name, with Beta and Broken, or in the Health column. */
+  place: (typeof CHECK_PLACES)[number]
+  /** Always neutral, or warning while the check stops the indexer. */
+  tone: (typeof CHECK_TONES)[number]
+}
+export const RECOMMENDED_MARKS: IndexerMarks = {
+  categories: 'words',
+  place: 'name',
+  tone: 'steady',
+}
+
+const Marks = createContext<IndexerMarks>(RECOMMENDED_MARKS)
+
+/** The library's icons for each kind; there's no anime icon, so anime has the TV's. */
+const KIND_ICON = { films: 'movie', shows: 'series', anime: 'tv', music: 'music' } as const
+
+type Mark = { tone: BadgeTone; label: string; dot?: boolean; icon?: IconName }
+
+/** The kinds as words ("Films, Shows, Music") and, when the marks are badges, as badges. */
+function useKinds() {
+  const t = useT(messages)
+  const locale = useLocale()
+  const { categories: way } = useContext(Marks)
+  return (categories: readonly string[] | undefined) => {
+    const kinds = kindsOf(categories ?? [])
+    const names = kinds.map((k) => t(`kind.${k}`))
+    let words = names.join(', ')
+    try {
+      words = new Intl.ListFormat(locale, { type: 'unit', style: 'short' }).format(names)
+    } catch {}
+    const badges: Mark[] =
+      way === 'words'
+        ? []
+        : kinds.map((k, i) => ({
+            tone: 'neutral' as const,
+            label: names[i] ?? k,
+            ...(way === 'icons' ? { icon: KIND_ICON[k] } : { dot: false }),
+          }))
+    return { words: way === 'words' && kinds.length > 0 ? words : null, badges }
+  }
+}
+
+/** The Browser check badge: neutral with a shield, or warning while the check stops the indexer. */
+function useCheckBadge() {
+  const t = useT(messages)
+  const { tone } = useContext(Marks)
+  return (state: Indexer['browserCheck'] | true): Mark => ({
+    tone:
+      tone === 'state' && (state === 'refused' || state === 'captcha' || state === 'off')
+        ? 'warning'
+        : 'neutral',
+    label: t('browserCheck'),
+    icon: 'shield',
+  })
+}
+
+function MarkBadge({ mark }: { mark: Mark }) {
+  return (
+    <Badge tone={mark.tone} dot={mark.dot} icon={mark.icon}>
+      {mark.label}
+    </Badge>
+  )
+}
 
 export type IndexersTab = 'installed' | 'catalog'
 type Tab = IndexersTab
@@ -223,9 +328,22 @@ function UpkeepNotes({ upkeep, lead }: { upkeep: Upkeep; lead?: string }) {
   )
 }
 
-export function Indexers({ tab = 'installed' }: { tab?: Tab }) {
+export function Indexers({
+  tab = 'installed',
+  base = '/indexers',
+  marks = RECOMMENDED_MARKS,
+  review,
+}: {
+  tab?: Tab
+  /** The page's address, for its tabs: the review page's own (HT-136). */
+  base?: string
+  /** How the drafted marks are drawn (HT-136); the recommended way unless the review page asks. */
+  marks?: IndexerMarks
+  /** The review page's controls, above the tabs. */
+  review?: ReactNode
+}) {
   const t = useT(messages)
-  const setTab = useTabAddress<Tab>('/indexers', 'installed')
+  const setTab = useTabAddress<Tab>(base, 'installed')
   const installed = useQuery('indexers', (c) => c.indexers.list(), LIVE)
   const status = useQuery('catalog:status', (c) => c.catalog.status(), ['catalog.updated'])
   const [notes, setNotes] = useState(false)
@@ -258,22 +376,25 @@ export function Indexers({ tab = 'installed' }: { tab?: Tab }) {
         </Button>
       }
     >
-      <View>
-        <Tabs
-          variant="line"
-          aria-label={t('sections')}
-          options={tabs}
-          value={tab}
-          onValueChange={setTab}
-        />
-        <View
-          role="tabpanel"
-          aria-label={tabs.find((x) => x.value === tab)?.label}
-          style={{ paddingTop: sp['5'] }}
-        >
-          {tab === 'installed' ? <Installed onBrowse={() => setTab('catalog')} /> : <Catalog />}
+      <Marks.Provider value={marks}>
+        <View>
+          {review}
+          <Tabs
+            variant="line"
+            aria-label={t('sections')}
+            options={tabs}
+            value={tab}
+            onValueChange={setTab}
+          />
+          <View
+            role="tabpanel"
+            aria-label={tabs.find((x) => x.value === tab)?.label}
+            style={{ paddingTop: sp['5'] }}
+          >
+            {tab === 'installed' ? <Installed onBrowse={() => setTab('catalog')} /> : <Catalog />}
+          </View>
         </View>
-      </View>
+      </Marks.Provider>
       {status.data && (
         <WhatChanged status={status.data} open={notes} onClose={() => setNotes(false)} />
       )}
@@ -424,6 +545,9 @@ function Installed({ onBrowse }: { onBrowse: () => void }) {
   const status = useQuery('catalog:status', (c) => c.catalog.status(), ['catalog.updated'])
   const server = useQuery('server', (c) => c.system.server(), ['server.updated'])
   const upkeepOf = useUpkeep()
+  const kindsOfDef = useKinds()
+  const checkBadge = useCheckBadge()
+  const { place } = useContext(Marks)
   const toggle = useAction((c, id: string, enabled: boolean) =>
     c.indexers.update({ params: { id }, body: { enabled } }),
   )
@@ -477,17 +601,22 @@ function Installed({ onBrowse }: { onBrowse: () => void }) {
                 <TableBody>
                   {xs.map((ix) => {
                     const health: Health = ix.enabled ? ix.health : 'disabled'
-                    const detail = t('detail', {
-                      privacy: ix.privacy ? t(`privacy.${ix.privacy}`) : '',
-                      priority: ix.priority,
-                    })
                     const def = catalog.data?.find((d) => d.id === ix.definitionId)
+                    // what it finds, from its definition's categories (HT-136, drafted)
+                    const kinds = kindsOfDef(def?.categories)
+                    const privacy = ix.privacy ? t(`privacy.${ix.privacy}`) : ''
+                    const detail = kinds.words
+                      ? t('detailKinds', { privacy, kinds: kinds.words, priority: ix.priority })
+                      : t('detail', { privacy, priority: ix.priority })
                     // the indexer's own, so a retired definition, gone from the catalog, still says why
                     const upkeep = upkeepOf(ix.check)
                     const retired = ix.check?.status === 'retired'
-                    const badges = [
+                    const check = ix.browserCheck ? checkBadge(ix.browserCheck) : null
+                    const badges: Mark[] = [
                       ...(ix.local ? [{ tone: 'info' as const, label: t('local') }] : []),
                       ...(upkeep?.badges ?? []),
+                      ...(check && place === 'name' ? [check] : []),
+                      ...kinds.badges,
                     ]
                     const report =
                       def && reportable(ix, def)
@@ -511,7 +640,20 @@ function Installed({ onBrowse }: { onBrowse: () => void }) {
                         </TableCell>
                         <TableCell maxWidth={HEALTH_WIDTH}>
                           <View style={{ alignItems: 'flex-start', gap: sp['1'], minWidth: 0 }}>
-                            <Badge tone={healthTone[health]}>{t(`health.${health}`)}</Badge>
+                            {check && place === 'health' ? (
+                              <View
+                                style={{ flexDirection: 'row', flexWrap: 'wrap', gap: sp['2'] }}
+                              >
+                                <Badge tone={healthTone[health]}>{t(`health.${health}`)}</Badge>
+                                <MarkBadge mark={check} />
+                              </View>
+                            ) : (
+                              <Badge tone={healthTone[health]}>{t(`health.${health}`)}</Badge>
+                            )}
+                            {health === 'healthy' &&
+                              (ix.browserCheck === 'solving' || ix.browserCheck === 'cleared') && (
+                                <Note>{t(`browserCheck.${ix.browserCheck}`)}</Note>
+                              )}
                             {health !== 'healthy' && health !== 'disabled' && (
                               <Note>
                                 {ix.lastError ?? t('notAnswering')}
@@ -623,17 +765,9 @@ function Installed({ onBrowse }: { onBrowse: () => void }) {
   )
 }
 
-/** A title cell with badges after the name (Local; Beta, Broken, Retired), laid out as TitleCell
- * lays out its text. */
-function BadgedTitle({
-  name,
-  detail,
-  badges,
-}: {
-  name: string
-  detail: string
-  badges: { tone: BadgeTone; label: string }[]
-}) {
+/** A title cell with badges after the name (Local; Beta, Broken, Retired; the drafted Browser
+ * check and kinds), laid out as TitleCell lays out its text. */
+function BadgedTitle({ name, detail, badges }: { name: string; detail: string; badges: Mark[] }) {
   return (
     <View style={{ flex: 1, minWidth: 0 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: sp['2'], minWidth: 0 }}>
@@ -641,9 +775,7 @@ function BadgedTitle({
           {name}
         </Text>
         {badges.map((b) => (
-          <Badge key={b.label} tone={b.tone}>
-            {b.label}
-          </Badge>
+          <MarkBadge key={b.label} mark={b} />
         ))}
       </View>
       <Text variant="caption" mono color="text-3" numberOfLines={1}>
@@ -810,7 +942,14 @@ function CatalogCard({
   const theme = useTheme()
   const languageName = useLanguageName()
   const upkeep = useUpkeep()(d.check)
+  const kinds = useKinds()(d.categories)
+  const checkBadge = useCheckBadge()
   const figure = tokens.adminText.figure
+  const meta = {
+    language: languageName(d.language),
+    version: d.version,
+    license: d.license,
+  }
   return (
     <View
       role="listitem"
@@ -842,15 +981,18 @@ function CatalogCard({
               {b.label}
             </Badge>
           ))}
+          {d.browserCheck && <MarkBadge mark={checkBadge(true)} />}
+          {kinds.badges.map((b) => (
+            <MarkBadge key={b.label} mark={b} />
+          ))}
         </View>
         <Note color="text-2">{d.description}</Note>
         <Text size={figure.size} leading={figure.leading} mono color="text-3">
-          {t('catalog.meta', {
-            language: languageName(d.language),
-            version: d.version,
-            license: d.license,
-          })}
+          {kinds.words
+            ? t('catalog.metaKinds', { ...meta, kinds: kinds.words })
+            : t('catalog.meta', meta)}
         </Text>
+        {d.browserCheck && <Note>{t('browserCheck.about')}</Note>}
         {upkeep && <UpkeepNotes upkeep={upkeep} />}
       </View>
       {d.installed > 0 ? (
@@ -951,6 +1093,11 @@ function SettingsForm({
   const regular = useRegularWindow()
   const fields = d?.settings ?? []
   const upkeep = useUpkeep()(d?.check)
+  const checkBadge = useCheckBadge()
+  const marks: Mark[] = [
+    ...(upkeep?.badges ?? []),
+    ...(d?.browserCheck ? [checkBadge(indexer?.browserCheck ?? true)] : []),
+  ]
   const [initial] = useState(() => initialValues(fields, indexer))
   const [values, setValues] = useState<Record<string, Value>>(initial)
   const [name, setName] = useState(indexer?.name ?? '')
@@ -1044,18 +1191,19 @@ function SettingsForm({
       }
     >
       <View style={{ gap: sp['4'] }}>
-        {d && upkeep && (
+        {d && (upkeep || d.browserCheck) && (
           <View style={{ alignItems: 'flex-start', gap: sp['1'] }}>
-            {upkeep.badges.length > 0 && (
+            {marks.length > 0 && (
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: sp['2'] }}>
-                {upkeep.badges.map((b) => (
-                  <Badge key={b.label} tone={b.tone}>
-                    {b.label}
-                  </Badge>
+                {marks.map((b) => (
+                  <MarkBadge key={b.label} mark={b} />
                 ))}
               </View>
             )}
-            <UpkeepNotes upkeep={upkeep} lead={t('check.definition', { version: d.version })} />
+            {upkeep && (
+              <UpkeepNotes upkeep={upkeep} lead={t('check.definition', { version: d.version })} />
+            )}
+            {d.browserCheck && <Note>{t('browserCheck.about')}</Note>}
           </View>
         )}
         {mode === 'edit' && (

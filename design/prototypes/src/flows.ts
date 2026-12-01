@@ -222,6 +222,22 @@ export const flows: Flow[] = [
     },
   ),
   admin(
+    'A9m',
+    'Indexers: Browser check and kinds',
+    '/indexers-marks',
+    2,
+    'A9’s drafted marks for the owner’s choice (HT-136): what each indexer finds, and the Browser check badge with its states.',
+    {
+      ready: true,
+      spec: 'docs/plans/indexer-challenges.md',
+      hints: [
+        'The controls above the tabs flip each choice; the first of each is the recommendation, which Indexers itself shows.',
+        'Installed has one site behind a browser check in each state: 1337x passed it, TorrentKitty is passing it, uindex was refused, Kickass Torrents asks for a captcha, and BT.etree has browser checks off.',
+        'Catalog: the cards say what each finds; Set up on 1337x shows the badge and its line in the dialog.',
+      ],
+    },
+  ),
+  admin(
     'A10',
     'Subtitles',
     '/subtitles',

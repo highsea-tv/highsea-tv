@@ -1007,6 +1007,8 @@ export type CatalogDefinition = {
   minEngineVersion: string
   /** In the setup wizard's starter pack. */
   starter: boolean
+  /** The site asks browsers to pass a check first, which highsea passes (HT-136, drafted). */
+  browserCheck?: boolean
 }
 
 export type IndexerHealth = 'healthy' | 'backoff' | 'failing' | 'disabled'
@@ -1022,6 +1024,8 @@ export type Indexer = {
   backoffUntil: ISODate | null
   lastError: string | null
   stats: { queries24h: number; grabs24h: number; avgResponseMs: number; successRate: number }
+  /** Where its site's browser check stands, when it has one (HT-136, drafted). */
+  browserCheck?: 'solving' | 'cleared' | 'refused' | 'captcha' | 'off'
 }
 
 // ---------------------------------------------------------------- subtitles

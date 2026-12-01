@@ -248,7 +248,7 @@ describe('A9 Indexers', () => {
     expect(row.getByText('Backing off')).toBeTruthy()
     expect(row.getByText(/The indexer answered 503\. Trying again in/)).toBeTruthy()
     expect(row.getByText('Local')).toBeTruthy()
-    expect(row.getByText('Public · priority 25')).toBeTruthy()
+    expect(row.getByText('Public · Films · priority 25')).toBeTruthy()
     expect(row.getAllByText('—')).toHaveLength(2)
 
     await user.click(row.getByRole('button', { name: 'Retry now' }))
@@ -338,8 +338,8 @@ describe('A9’s catalog', () => {
 
   test('cards, filters and one-click Add', async () => {
     const { user, page } = await catalogTab()
-    expect(page.getAllByText('English · v1.0.0 · CC0-1.0')).toHaveLength(2)
-    expect(page.getByText('Spanish · v1.0.0 · CC0-1.0')).toBeTruthy()
+    expect(page.getAllByText('Films · English · v1.0.0 · CC0-1.0')).toHaveLength(2)
+    expect(page.getByText('Films · Spanish · v1.0.0 · CC0-1.0')).toBeTruthy()
     expect(page.getByRole('button', { name: 'Set up Torznab' })).toBeTruthy()
     expect(page.getByRole('button', { name: 'Set up Bosun' })).toBeTruthy()
 

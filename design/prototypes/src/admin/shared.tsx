@@ -26,6 +26,7 @@ import { Downloads } from '@highsea-tv/admin/downloads.tsx'
 import { General } from '@highsea-tv/admin/general.tsx'
 import { ManualImport } from '@highsea-tv/admin/import.tsx'
 import { Indexers, type IndexersTab } from '@highsea-tv/admin/indexers.tsx'
+import { IndexersMarks } from '@highsea-tv/admin/indexers-marks.tsx'
 import { MoviesLibrary } from '@highsea-tv/admin/library.tsx'
 import { LibraryImport } from '@highsea-tv/admin/library-import.tsx'
 import { ImportLists } from '@highsea-tv/admin/lists.tsx'
@@ -319,6 +320,11 @@ export function SharedAdmin() {
           <Indexers />
         </Route>
         <Route path="/indexers/:tab">{(p) => <Indexers tab={p.tab as IndexersTab} />}</Route>
+        {/* A9's drafted marks (HT-136): the prototype's alone, the server has no such page; one
+            route for both tabs, so the controls keep their choice from one tab to the other */}
+        <Route path="/indexers-marks/:tab?">
+          {(p) => <IndexersMarks tab={p.tab as IndexersTab | undefined} />}
+        </Route>
         <Route path="/curation">
           <Curation tab="announcements" />
         </Route>

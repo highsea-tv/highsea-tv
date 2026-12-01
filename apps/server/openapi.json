@@ -1012,6 +1012,9 @@
           },
           "check": {
             "$ref": "#/components/schemas/DefinitionCheck"
+          },
+          "browserCheck": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -12008,6 +12011,16 @@
           },
           "check": {
             "$ref": "#/components/schemas/DefinitionCheck"
+          },
+          "browserCheck": {
+            "type": "string",
+            "enum": [
+              "solving",
+              "cleared",
+              "refused",
+              "captcha",
+              "off"
+            ]
           }
         },
         "required": [
