@@ -11,7 +11,8 @@
 // asks for something else and the site can list them), and a title search for a word from the
 // first result (a feed can't be searched, so RSS skips it). A probe works only when it finds releases a grab can use, and the
 // first release's torrent is fetched (never downloaded: no peers are contacted) and parsed with the
-// torrent engine's own parser, or its magnet is. A definition that needs an account or settings is
+// torrent engine's own parser, or its magnet is. A definition that reads each release's own page
+// (engine 1.5) has that page read for the first release only, as a grab would. A definition that needs an account or settings is
 // skipped and listed. A challenge page is reported as one: Cloudflare marks its own with
 // `cf-mitigated: challenge`
 // (https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/),
@@ -22,9 +23,13 @@ import { loadDefinitionFiles } from '@highsea-tv/catalog'
 import type { Clock, Fetch } from '@highsea-tv/core'
 import {
   createRateLimiter,
+  fetchable,
   fetchRelease,
   IndexerError,
   type IndexerRelease,
+  type RunContext,
+  readDetails,
+  readsDetails,
   runSearch,
   type SearchQuery,
 } from '@highsea-tv/indexers'
@@ -133,10 +138,11 @@ export function probeWord(title: string): string | null {
   return words.sort((a, b) => b.length - a.length)[0] ?? null
 }
 
-/** Why a release can't be grabbed, or null. */
-function unusable(r: IndexerRelease): string | null {
+/** Why a release can't be grabbed, or null. One fetched through its own page needs the page. */
+function unusable(r: IndexerRelease, def: Definition): string | null {
   if (!r.title.trim()) return 'a release has no title'
-  if (!r.download && !r.magnet && !r.infohash) return `“${r.title}” has no torrent or magnet`
+  if (!fetchable(r) && !(readsDetails(def) && r.details))
+    return `“${r.title}” has no torrent or magnet`
   if (r.size !== null && !(r.size > 0)) return `“${r.title}” has a size of ${r.size}`
   return null
 }
@@ -158,7 +164,7 @@ export async function verifyDefinition(
   const rule = def.rateLimit ?? POLITE
   const beforeRequest = () => limiter.acquire(def.id, rule)
   const { fetch, seen } = watching(options.fetch)
-  const ctx = {
+  const ctx: RunContext = {
     definition: def,
     settings: {},
     session: null,
@@ -180,7 +186,7 @@ export async function verifyDefinition(
       const result = await runSearch(ctx, query)
       probe.releases = result.releases.length
       probe.withSize = result.releases.filter((r) => r.size !== null).length
-      const bad = result.releases.map(unusable).find((u) => u !== null)
+      const bad = result.releases.map((r) => unusable(r, def)).find((u) => u !== null)
       if (!result.releases.length) probe.error = 'It found nothing.'
       else if (bad) probe.error = `It found releases a grab can’t use: ${bad}.`
       first ??= result.releases[0] ?? null
@@ -209,12 +215,7 @@ export async function verifyDefinition(
   if (first) {
     const release = first as IndexerRelease
     try {
-      grab = await checkGrab(release, def, {
-        fetch,
-        timeoutMs,
-        now: options.clock.now,
-        beforeRequest,
-      })
+      grab = await checkGrab(release, def, ctx)
     } catch (e) {
       reason ??= `The first release’s torrent: ${message(e)}`
     }
@@ -225,23 +226,29 @@ export async function verifyDefinition(
   return { ...base, result: reason ? 'failing' : 'working', reason, probes, grab }
 }
 
-/** Fetches the release's torrent and parses it, or parses its magnet. Says what it found. */
+/**
+ * Fetches the release's torrent and parses it, or parses its magnet. Says what it found. A release
+ * whose search row has neither has its own page read first (engine 1.5).
+ */
 async function checkGrab(
   release: IndexerRelease,
   def: Definition,
-  ctx: { fetch: Fetch; timeoutMs: number; now: () => number; beforeRequest: () => Promise<void> },
+  ctx: RunContext,
 ): Promise<string> {
+  const byPage = !fetchable(release)
+  const target = byPage ? (await readDetails(ctx, release)).release : release
+  const from = byPage ? 'its page gave ' : ''
   const magnet =
-    release.magnet ?? (release.infohash ? `magnet:?xt=urn:btih:${release.infohash}` : null)
-  if (!release.download) {
+    target.magnet ?? (target.infohash ? `magnet:?xt=urn:btih:${target.infohash}` : null)
+  if (!target.download) {
     const m = parseMagnet(magnet as string)
-    return `a magnet for ${m.infoHash}`
+    return `${from}a magnet for ${m.infoHash}`
   }
-  const origin = new URL(def.links[0] ?? release.download).origin
-  const fetched = await fetchRelease({ ...ctx, origin, cookie: null }, release.download)
-  if ('magnet' in fetched) return `a magnet for ${parseMagnet(fetched.magnet).infoHash}`
+  const origin = new URL(def.links[0] ?? target.download).origin
+  const fetched = await fetchRelease({ ...ctx, origin, cookie: null }, target.download)
+  if ('magnet' in fetched) return `${from}a magnet for ${parseMagnet(fetched.magnet).infoHash}`
   const info = parseTorrentFile(fetched.torrent)
-  return `a torrent of ${info.files.length} file${info.files.length === 1 ? '' : 's'}, ${info.pieceCount} pieces, ${info.infoHash}`
+  return `${from}a torrent of ${info.files.length} file${info.files.length === 1 ? '' : 's'}, ${info.pieceCount} pieces, ${info.infoHash}`
 }
 
 /** Runs each definition in turn: one failing never stops the rest. */

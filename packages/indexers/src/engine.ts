@@ -17,8 +17,8 @@ import {
 } from '@highsea-tv/schemas/indexers'
 import { type Caps, movieCategoryIds, readCaps, readItems, tvCategoryIds } from './feed.ts'
 import { type Answer, checkStatus, IndexerError, joinUrl, send } from './http.ts'
-import type { IndexerRelease } from './release.ts'
-import { loadHtml, scrapeHtml, scrapeJson } from './scrape.ts'
+import { fetchable, type IndexerRelease, withPage } from './release.ts'
+import { loadHtml, scrapeDetails, scrapeHtml, scrapeJson } from './scrape.ts'
 
 export type SettingValue = string | number | boolean
 
@@ -348,6 +348,134 @@ export function cookieOf(ctx: Pick<RunContext, 'definition' | 'settings'>): stri
   return login.method === 'cookie' ? renderTemplate(login.cookie, { Config: ctx.settings }) : null
 }
 
+/** A form session that's run out shows as a page without the signed-in marker. */
+function signedOut(def: Definition, answer: Answer): boolean {
+  return (
+    def.kind === 'html' &&
+    def.login.method === 'form' &&
+    def.login.loggedIn !== undefined &&
+    loadHtml(answer.body)(def.login.loggedIn.selector).length === 0
+  )
+}
+
+/** The hosts a definition's requests may reach: its links' and its address's (ADR 0033). */
+function ownHosts(def: Definition, config: RunContext['settings']): Set<string> {
+  const hosts = new Set<string>()
+  for (const link of [...def.links, baseUrlOf(def, config)]) {
+    try {
+      hosts.add(new URL(link).host.toLowerCase())
+    } catch {
+      // validation keeps links to addresses; a setting's may be anything
+    }
+  }
+  return hosts
+}
+
+const MAX_PAGE_REDIRECTS = 5
+
+const otherHost = () =>
+  new IndexerError(
+    'config',
+    'The release’s page is on another host than the indexer’s, so highsea doesn’t read it.',
+  )
+
+/** What a release needs for its own page to be read, and what the page may fill in. */
+type PageTarget = Pick<IndexerRelease, 'title' | 'details' | 'download' | 'magnet' | 'infohash'>
+
+/**
+ * Reads a release's own page (engine 1.5) and fills in what its search row lacked: above all the
+ * magnet or the `.torrent` link, for a site whose search lists neither. Called when a release is
+ * grabbed (and by `catalog:verify` for its first), never per row of a search. The request follows
+ * a search's rules: the definition's rate limit (`beforeRequest`), the engine's client, headers,
+ * size and time limits (`send`), the sign-in, and a Cloudflare challenge named as one
+ * (`checkStatus`). It stays on the site's own hosts, its `links` and its address: a page or a
+ * redirect elsewhere is refused, so a row can't send highsea, or a sign-in cookie, anywhere else.
+ * Redirects are followed by hand for that reason (the Fetch standard's `redirect: "manual"`,
+ * https://fetch.spec.whatwg.org/#concept-request-redirect-mode).
+ */
+export async function readDetails<R extends PageTarget>(
+  ctx: RunContext,
+  release: R,
+): Promise<{ release: R; session: string | null }> {
+  const def = ctx.definition
+  if (def.kind !== 'html' || !def.search.details) return { release, session: null }
+  if (!release.details)
+    throw new IndexerError('parse', 'The release has no page to read its torrent from.')
+  let url: URL
+  try {
+    url = new URL(release.details)
+  } catch {
+    throw new IndexerError('parse', 'The release’s page isn’t an address.')
+  }
+  const hosts = ownHosts(def, ctx.settings)
+  const base = baseUrlOf(def, ctx.settings)
+  let session = def.login.method === 'form' ? ctx.session : null
+  let signedIn = false
+
+  const get = async (): Promise<Answer> => {
+    if (def.login.method === 'form' && !session) {
+      session = await signIn(ctx, def, base)
+      signedIn = true
+    }
+    let at = url
+    for (let hop = 0; hop <= MAX_PAGE_REDIRECTS; hop++) {
+      if ((at.protocol !== 'http:' && at.protocol !== 'https:') || !hosts.has(at.host))
+        throw otherHost()
+      const headers: Record<string, string> = {}
+      const cookie = session ?? cookieOf(ctx)
+      if (cookie) headers.cookie = cookie
+      await ctx.beforeRequest()
+      const answer = await send(ctx.fetch, at, {
+        headers,
+        redirect: 'manual',
+        timeoutMs: ctx.timeoutMs,
+        now: ctx.now,
+      })
+      if (answer.status >= 300 && answer.status < 400) {
+        const location = answer.headers.get('location')
+        if (!location) throw new IndexerError('parse', 'The site redirected to nowhere.')
+        at = new URL(location, at)
+        continue
+      }
+      checkStatus(answer, ctx.now())
+      return { ...answer, url: at.href }
+    }
+    throw new IndexerError('parse', 'The site redirected too many times.')
+  }
+
+  let answer = await get()
+  if (signedOut(def, answer)) {
+    if (signedIn)
+      throw new IndexerError(
+        'auth',
+        'The site signed highsea out straight away. Check the account.',
+      )
+    session = null
+    answer = await get()
+    if (signedOut(def, answer))
+      throw new IndexerError('auth', 'The site didn’t keep highsea signed in.')
+  }
+  const now = ctx.now()
+  const fields = scrapeDetails(
+    {
+      definition: def,
+      config: ctx.settings,
+      pageUrl: answer.url,
+      mapCategory: categoryMapper(def).toStandard,
+      now,
+    },
+    loadHtml(answer.body),
+    release,
+  )
+  const filled = withPage(release, fields, now)
+  if (!fetchable(filled))
+    throw new IndexerError(
+      'parse',
+      'The release’s page has no torrent or magnet. Its layout may have changed.',
+    )
+  return { release: filled, session: signedIn ? session : null }
+}
+
 async function siteSearch(
   ctx: RunContext,
   def: Extract<Definition, { kind: 'json' | 'html' | 'rss' }>,
@@ -388,12 +516,7 @@ async function siteSearch(
     return answer
   }
 
-  /** A form session that's run out shows as a page without the signed-in marker. */
-  const sessionExpired = (answer: Answer) =>
-    def.kind === 'html' &&
-    def.login.method === 'form' &&
-    def.login.loggedIn !== undefined &&
-    loadHtml(answer.body)(def.login.loggedIn.selector).length === 0
+  const sessionExpired = (answer: Answer) => signedOut(def, answer)
 
   const read = (answer: Answer): IndexerRelease[] => {
     const now = ctx.now()

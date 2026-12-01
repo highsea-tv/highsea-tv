@@ -24,6 +24,7 @@ import {
   baseUrlOf,
   cookieOf,
   type RunResult,
+  readDetails,
   runSearch,
   type SearchQuery,
   signInTo,
@@ -47,6 +48,7 @@ import {
 } from './health.ts'
 import { IndexerError, redact } from './http.ts'
 import { createRateLimiter } from './rate-limit.ts'
+import { readsDetails } from './scrape.ts'
 import {
   createSearch,
   type ReleaseView,
@@ -436,7 +438,13 @@ export function createIndexers(deps: IndexersDeps) {
   const search = createSearch(searchDeps)
   const episodeSearch = createEpisodeSearch(searchDeps)
 
-  type Link = { download: string | null; magnet: string | null; infohash: string | null }
+  type Link = {
+    download: string | null
+    magnet: string | null
+    infohash: string | null
+    /** The release's own page; absent in results cached before engine 1.5. */
+    details?: string | null
+  }
 
   /**
    * Fetches a cached release by its indexer: its `.torrent` through the indexer's rate limit and
@@ -462,12 +470,14 @@ export function createIndexers(deps: IndexersDeps) {
       emit([r.id], false)
       return { release, source, seeding }
     }
-    if (!link.download) {
-      const magnet =
-        link.magnet ?? (link.infohash ? `magnet:?xt=urn:btih:${link.infohash.toLowerCase()}` : null)
-      if (!magnet) throw new AppError('conflict', 'That release has nothing to download.')
-      return done({ magnet })
-    }
+    // a site whose search rows carry no magnet or torrent link gives it on each release's own
+    // page, read now (engine 1.5) and never during the search
+    const byPage = !link.download && !link.magnet && !link.infohash
+    if (byPage && !(link.details && readsDetails(def)))
+      throw new AppError('conflict', 'That release has nothing to download.')
+    const magnetOf = (l: Link) =>
+      l.magnet ?? (l.infohash ? `magnet:?xt=urn:btih:${l.infohash.toLowerCase()}` : null)
+    if (!byPage && !link.download) return done({ magnet: magnetOf(link) as string })
     const stored = r.settings as StoredSettings
     const opened = openSettings(def, stored, sealer)
     const secrets = secretsOf(def, opened)
@@ -482,7 +492,7 @@ export function createIndexers(deps: IndexersDeps) {
       beforeRequest: () => limiter.acquire(r.id, def.rateLimit),
     }
     const before = health.get(r.id)
-    const attempt = (cookie: string | null) =>
+    const attempt = (target: string, cookie: string | null) =>
       fetchRelease(
         {
           fetch: deps.fetch,
@@ -492,22 +502,37 @@ export function createIndexers(deps: IndexersDeps) {
           origin: new URL(baseUrlOf(def, opened)).origin,
           cookie,
         },
-        link.download as string,
+        target,
       )
     try {
+      let target: Link = link
+      if (byPage) {
+        const page = await readDetails(runCtx, {
+          ...link,
+          details: link.details ?? null,
+          title: release.title,
+        })
+        target = page.release
+        if (page.session) {
+          runCtx.session = page.session
+          health.saveSession(r.id, clock.now(), sealer.seal(page.session))
+        }
+        if (!target.download) return done({ magnet: magnetOf(target) as string })
+      }
+      const download = target.download as string
       let source: Fetched
       if (def.login.method === 'form') {
         let session = runCtx.session ?? (await signInTo(runCtx))
         try {
-          source = await attempt(session)
+          source = await attempt(download, session)
         } catch (e) {
           // a session that ran out sends the sign-in page: sign in once more and try again
           if (!(e instanceof IndexerError && e.kind === 'auth')) throw e
           session = await signInTo(runCtx)
-          source = await attempt(session)
+          source = await attempt(download, session)
         }
         if (session !== runCtx.session) health.saveSession(r.id, clock.now(), sealer.seal(session))
-      } else source = await attempt(cookieOf(runCtx))
+      } else source = await attempt(download, cookieOf(runCtx))
       return done(source)
     } catch (e) {
       const err = e instanceof IndexerError ? e : new IndexerError('parse', (e as Error).message)

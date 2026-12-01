@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: CC0-1.0
+# Written for highsea from Torlock's own API page (https://www.torlock.com/apis.html), which offers a
+# Torznab feed with no key, and its caps (/torznab/api?t=caps). No definition was copied.
+id: torlock
+version: 1.0.0
+minEngineVersion: 1.0.0
+name: Torlock
+description: Films, TV episodes and music from Torlock's own Torznab feed, which needs no key.
+kind: torznab
+privacy: public
+language: en
+links: [https://www.torlock.com/]
+# The feed's caps. Anime is filed under TV (5070); PC, XXX, books and other stay unmapped, and the
+# engine asks only for films' or shows' categories.
+categories:
+  - { id: '2000', standard: 2000, name: Movies }
+  - { id: '5000', standard: 5000, name: TV }
+  - { id: '5070', standard: 5070, name: Anime }
+  - { id: '3000', standard: 3000, name: Audio }
+api:
+  path: /torznab/api
+# The API page asks automated apps to "please cache on your side and don't re-request the same URL
+# more than once a minute"; searches are cached, and this keeps the requests light.
+rateLimit: { requests: 10, seconds: 60, minGapMs: 2000 }
+source:
+  author: highsea
+  documentation: https://www.torlock.com/apis.html
+license: CC0-1.0

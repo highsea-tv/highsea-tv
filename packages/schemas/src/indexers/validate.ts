@@ -4,6 +4,7 @@
 // pattern compiles, fields fit their kind, and the keys are unique.
 import { STANDARD_CATEGORIES } from './categories.ts'
 import {
+  DETAILS_FIELDS,
   type Definition,
   definitionSchema,
   type FieldMapping,
@@ -12,6 +13,7 @@ import {
   type RequestTemplate,
 } from './definition.ts'
 import { parseTemplate, QUERY_KEYS, TemplateError, type TemplateRoot } from './template.ts'
+import { compareVersions } from './version.ts'
 
 export type ValidationIssue = { path: string; message: string }
 export type ValidationResult =
@@ -21,6 +23,9 @@ export type ValidationResult =
 const RELEASE = new Set<string>(RELEASE_FIELDS)
 const QUERY = new Set<string>(QUERY_KEYS)
 const FETCHABLE = ['download', 'magnet', 'infohash']
+const DETAILS = new Set<string>(DETAILS_FIELDS)
+/** The engine that first reads a release's own page (`search.details`). */
+const DETAILS_ENGINE = '1.5.0'
 
 /** Checks a parsed definition; returns every problem rather than the first. */
 function check(def: Definition): ValidationIssue[] {
@@ -170,7 +175,43 @@ function check(def: Definition): ValidationIssue[] {
     for (const [key, f] of entries)
       templ(`search.fields.${key}.text`, f.text, ['Result', 'Config'], read)
     if (!def.search.fields.title) issue('search.fields', 'Every result needs a title.')
-    if (!FETCHABLE.some((k) => def.search.fields[k])) {
+
+    // the release's own page (engine 1.5): read at a grab, from the row's `details` link
+    const details = def.kind === 'html' ? def.search.details : undefined
+    if (details) {
+      const link = def.search.fields.details
+      if (!link) issue('search.details', 'A details page is read from the `details` field.')
+      else if (link.optional)
+        issue('search.fields.details', 'A details page needs the link on every row.')
+      if (compareVersions(def.minEngineVersion, DETAILS_ENGINE) < 0)
+        issue('minEngineVersion', `A details page needs minEngineVersion ${DETAILS_ENGINE}.`)
+      // the release's own name and page are the only search fields a grab still has
+      const pageRead = new Set<string>(['title', 'details'])
+      const pageEntries = Object.entries(details.fields) as [string, FieldMapping][]
+      for (const [key, f] of pageEntries) {
+        const at = `search.details.fields.${key}`
+        if (!DETAILS.has(key) && !key.startsWith('_')) {
+          issue(
+            at,
+            `A details page gives only ${DETAILS_FIELDS.join(', ')}; helper fields start with "_".`,
+          )
+        }
+        if (f.path !== undefined) issue(at, 'A details page’s fields are read by selector.')
+        if (f.text === undefined && f.selector === undefined)
+          issue(at, 'Give a selector or a template.')
+        if (f.text !== undefined && f.selector !== undefined)
+          issue(at, 'A field is read by template, or by selector, not both.')
+        if (f.text === undefined) pageRead.add(key)
+        f.filters.forEach((flt, i) => {
+          if (flt.filter === 'replace' || flt.filter === 'match') {
+            pattern(`${at}.filters.${i}.pattern`, flt.pattern, flt.ignoreCase)
+          }
+        })
+      }
+      for (const [key, f] of pageEntries)
+        templ(`search.details.fields.${key}.text`, f.text, ['Result', 'Config'], pageRead)
+    }
+    if (!FETCHABLE.some((k) => def.search.fields[k] || details?.fields[k])) {
       issue('search.fields', 'Every result needs a download, magnet or infohash.')
     }
   }

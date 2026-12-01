@@ -13,7 +13,9 @@
 // 1.4.0 (2026-11-30): the audio group (3000 Audio, 3010 MP3, 3020 Video, 3040 Lossless) is standard,
 // so a definition may map its music, and a site that lists only music is passed by in a show's
 // search (`onlyMusic`). An older engine doesn't validate a definition that maps it, and skips it.
-export const ENGINE_VERSION = '1.4.0'
+// 1.5.0 (2026-12-01): a release's own page (`search.details`), read when it's grabbed, for a site
+// whose search rows carry no magnet or torrent link. An older engine doesn't validate it.
+export const ENGINE_VERSION = '1.5.0'
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 

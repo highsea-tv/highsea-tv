@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: CC0-1.0
+# Written for highsea from Torrent Downloads' own pages as it serves them: its header search form
+# (GET /search/ with the field "search"), its results (https://www.torrentdownloads.pro/search/?search=sintel)
+# and a release's page (/torrent/<id>/<name>). No definition was copied.
+id: torrentdownloads
+version: 1.0.0
+minEngineVersion: 1.5.0
+name: Torrent Downloads
+description: Films, TV episodes and music from Torrent Downloads' search pages. Its results carry no magnet, so highsea reads a release's own page when it's grabbed.
+kind: html
+privacy: public
+language: en
+links: [https://www.torrentdownloads.pro/]
+# The icon each result row shows (/templates/new/images/icons/menu_icon<N>.png), the same icons the
+# home page's sections use: 4 Movies, 8 TV Shows, 5 Music. Anime (1), books (2), games (3),
+# software (7) and other (9, where adult is filed) stay unmapped, and the `category` field drops
+# their rows.
+categories:
+  - { id: '4', standard: 2000, name: Movies }
+  - { id: '8', standard: 5000, name: TV Shows }
+  - { id: '5', standard: 3000, name: Music }
+search:
+  request:
+    path: /search/
+    query: { search: '{{ .Query.Keywords }}' }
+  # the result rows; the header row has no link, and the sponsored rows above the results link to
+  # other sites or to /td/, so only rows linking to a release's own page are kept
+  rows: { selector: 'div.grey_bar3:has(p > a[href^="/torrent/"])' }
+  fields:
+    # the link's text is cut short on long names; its title isn't: "View torrent info : <name>"
+    title: { selector: 'p > a', attribute: title, filters: [{ filter: replace, pattern: '^View torrent info :\s*(-\s+)?' }, { filter: trim }] }
+    details: { selector: 'p > a', attribute: href, filters: [{ filter: match, pattern: '^/torrent/\d+/.*$', group: 0 }] }
+    category: { selector: 'p > img', attribute: src, filters: [{ filter: match, pattern: '/menu_icon([458])\.png$' }] }
+    # the columns are health, leech, seeds and size
+    leechers: { selector: 'span:nth-of-type(2)', optional: true, filters: [{ filter: number }] }
+    seeders: { selector: 'span:nth-of-type(3)', optional: true, filters: [{ filter: number }] }
+    size: { selector: 'span:nth-of-type(4)', optional: true, filters: [{ filter: size }] }
+  # a release's own page, read when it's grabbed: "Infohash: <HASH>" and the "Magnet Download" link
+  details:
+    fields:
+      magnet: { selector: 'a[href^="magnet:"]', attribute: href }
+      infohash: { selector: 'div p:contains("Infohash:")', optional: true, filters: [{ filter: match, pattern: '([0-9A-Fa-f]{40})' }] }
+  supports: [q]
+# The site's newest lists (/today/, /yesterday/) give no magnet either, and were empty when checked.
+latest: false
+# The site names no limit.
+rateLimit: { requests: 10, seconds: 60, minGapMs: 2000 }
+test: { keywords: Sintel }
+source:
+  author: highsea
+  documentation: https://www.torrentdownloads.pro/search/?search=sintel
+license: CC0-1.0

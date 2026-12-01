@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: CC0-1.0
+# Written for highsea from TheRARBG's own developer page (https://therarbg.com/developers/), which
+# documents its Torznab feed at /api/torznab, and its caps (/api/torznab/api?t=caps). The page
+# mentions another project's definition; it wasn't read or copied.
+id: therarbg
+version: 1.0.0
+minEngineVersion: 1.0.0
+name: TheRARBG
+description: Films and TV episodes from TheRARBG's own Torznab feed, which needs no key and searches by IMDb and TMDB ids.
+kind: torznab
+privacy: public
+language: en
+links: [https://therarbg.com/]
+# The feed's caps. Music is listed as Audio (3000) but its caps say music search isn't available;
+# PC, XXX, books and other stay unmapped, and the engine asks only for films' or shows' categories.
+categories:
+  - { id: '2000', standard: 2000, name: Movies }
+  - { id: '2030', standard: 2030, name: Movies/SD }
+  - { id: '2040', standard: 2040, name: Movies/HD }
+  - { id: '2045', standard: 2045, name: Movies/UHD }
+  - { id: '5000', standard: 5000, name: TV }
+  - { id: '5030', standard: 5030, name: TV/SD }
+  - { id: '5040', standard: 5040, name: TV/HD }
+  - { id: '5045', standard: 5045, name: TV/UHD }
+  - { id: '5070', standard: 5070, name: TV/Anime }
+  - { id: '5080', standard: 5080, name: TV/Documentary }
+api:
+  path: /api/torznab/api
+# The developer page: 30 requests a minute and 10,000 a day without a key, with 429 and Retry-After
+# over them. This stays under the minute's.
+rateLimit: { requests: 25, seconds: 60, minGapMs: 1000 }
+source:
+  author: highsea
+  documentation: https://therarbg.com/developers/
+license: CC0-1.0

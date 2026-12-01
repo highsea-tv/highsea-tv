@@ -166,6 +166,51 @@
         "withSize": 112
       }
     },
+    "beta/therarbg": {
+      "name": "TheRARBG",
+      "version": "1.0.0",
+      "channel": "beta",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-12-01",
+      "verified": "2026-12-01",
+      "counts": {
+        "probes": 2,
+        "working": 2,
+        "releases": 100,
+        "withSize": 100
+      }
+    },
+    "beta/torlock": {
+      "name": "Torlock",
+      "version": "1.0.0",
+      "channel": "beta",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-12-01",
+      "verified": "2026-12-01",
+      "counts": {
+        "probes": 2,
+        "working": 2,
+        "releases": 103,
+        "withSize": 103
+      }
+    },
+    "beta/torrentdownloads": {
+      "name": "Torrent Downloads",
+      "version": "1.0.0",
+      "channel": "beta",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-12-01",
+      "verified": "2026-12-01",
+      "counts": {
+        "probes": 2,
+        "working": 2,
+        "releases": 83,
+        "withSize": 83
+      }
+    },
     "bitsearch": {
       "name": "BitSearch",
       "version": "1.0.0",

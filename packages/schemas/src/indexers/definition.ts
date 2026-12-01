@@ -217,12 +217,55 @@ const rowsSchema = z.union([
  */
 const supportsSchema = z.array(z.enum(SEARCH_INPUTS)).default(['q'])
 
+const fieldKey = z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,39}$/)
+
 const scrapeSearchSchema = z
   .object({
     request: requestSchema,
     rows: rowsSchema,
-    fields: z.record(z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,39}$/), fieldSchema),
+    fields: z.record(fieldKey, fieldSchema),
     supports: supportsSchema,
+  })
+  .strict()
+
+/**
+ * Release fields a release's own page may give: what a search row lacks and a grab or a judgement
+ * needs. Its name, guid, category and the page's own address stay the search row's. Engine 1.5.
+ */
+export const DETAILS_FIELDS = [
+  'download',
+  'magnet',
+  'infohash',
+  'size',
+  'seeders',
+  'leechers',
+  'peers',
+  'grabs',
+  'files',
+  'published',
+  'imdbId',
+  'tmdbId',
+] as const
+
+/**
+ * A second request, to each release's own page (the search row's `details` link), and the fields
+ * read from it by selector, for a site whose search rows carry no magnet or torrent link. The page
+ * is read only when a release is grabbed (and by `catalog:verify` for its first release), never
+ * once per row of a search. Its fields fill only what the row left empty. Engine 1.5.
+ */
+const detailsSchema = z
+  .object({
+    fields: z.record(fieldKey, fieldSchema),
+  })
+  .strict()
+
+const htmlSearchSchema = z
+  .object({
+    request: requestSchema,
+    rows: rowsSchema,
+    fields: z.record(fieldKey, fieldSchema),
+    supports: supportsSchema,
+    details: detailsSchema.optional(),
   })
   .strict()
 
@@ -349,7 +392,7 @@ const torznabSchema = z.object({ ...common, kind: z.literal('torznab'), api: fee
 const newznabSchema = z.object({ ...common, kind: z.literal('newznab'), api: feedApi })
 
 const jsonSchema = z.object({ ...common, kind: z.literal('json'), search: scrapeSearchSchema })
-const htmlSchema = z.object({ ...common, kind: z.literal('html'), search: scrapeSearchSchema })
+const htmlSchema = z.object({ ...common, kind: z.literal('html'), search: htmlSearchSchema })
 const rssSchema = z.object({
   ...common,
   kind: z.literal('rss'),
