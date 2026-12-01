@@ -523,3 +523,133 @@ describe('the feeds of newest releases: SubsPlease and showRSS', () => {
     }
   })
 })
+
+// HT-127: the general film and show sites, each keeping adult and every other kind out by a
+// required `category` field that matches only the film and TV ids it maps
+const harbourLightsS1: SearchQuery = { ...harbourLights, tv: { season: 1, episode: 2 } }
+
+describe('The Pirate Bay', () => {
+  const tpb = catalogDefinition('thepiratebay')
+  const FILMS = '201,202,207,209,210,211'
+  const route = (url: URL) => {
+    if (url.hostname !== 'apibay.org' || url.pathname !== '/q.php') return null
+    const q = url.searchParams.get('q')
+    if (q === 'tt1727587') return saved('thepiratebay-imdb.json')
+    if (q === 'category:200') return saved('thepiratebay-video.json')
+    return saved('thepiratebay-none.json')
+  }
+
+  test('finds a film by its IMDb id in the film categories, dropping every other kind', async () => {
+    const { ctx, requests } = context(tpb, route)
+    const result = await runSearch(ctx, sintel)
+    expect(result.by).toBe('imdbid')
+    expect(requests.map((u) => [u.searchParams.get('q'), u.searchParams.get('cat')])).toEqual([
+      ['tt1727587', FILMS],
+    ])
+    // the clip (204) and the adult film (505) aren't listed, though the answer holds them
+    expect(result.releases.map((r) => r.title)).toEqual([
+      'Sintel.2010.1080p.WEB.H264-CLASSiCALHD',
+      'Sintel.2010.HDRip.XviD.AC3-ViSiON',
+    ])
+    expect(result.releases[0]).toMatchObject({
+      guid: 'thepiratebay:79925957',
+      infohash: '1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d',
+      magnet: expect.stringMatching(
+        /^magnet:\?xt=urn:btih:1A2B3C4D5E6F708192A3B4C5D6E7F8091A2B3C4D&dn=Sintel\.2010\.1080p.*&tr=udp%3A%2F%2Ftracker\.opentrackr\.org/,
+      ),
+      download: null,
+      details: 'https://thepiratebay.org/description.php?id=79925957',
+      categories: [2040],
+      imdbId: 'tt1727587',
+      size: 583_689_809,
+      seeders: 22,
+      leechers: 3,
+      published: new Date(1753213824 * 1000).toISOString(),
+    })
+    expect(result.releases[1]).toMatchObject({ categories: [2000], imdbId: null })
+  })
+
+  test('without an IMDb id it searches the title and year; nothing found is no results', async () => {
+    const { ctx, requests } = context(tpb, route)
+    const result = await runSearch(ctx, { ...sintel, imdbId: null })
+    expect(requests.map((u) => [u.searchParams.get('q'), u.searchParams.get('cat')])).toEqual([
+      ['Sintel 2010', FILMS],
+    ])
+    // the one row "No results returned", id 0, isn't a release
+    expect(result).toMatchObject({ releases: [], by: 'title' })
+  })
+
+  test('a show is searched by its title and episode in the TV categories', async () => {
+    const { ctx, requests } = context(tpb, route)
+    await runSearch(ctx, harbourLightsS1)
+    expect(requests.map((u) => [u.searchParams.get('q'), u.searchParams.get('cat')])).toEqual([
+      ['Harbour Lights S01E02', '205,208,212'],
+    ])
+  })
+
+  test('its newest are Video’s browse, without the music video', async () => {
+    const { ctx, requests } = context(tpb, route)
+    const result = await runSearch(ctx, { keywords: '', both: true })
+    // main.js sends no cat with a browse; the engine leaves an empty value out
+    expect(requests[0]?.search).toBe('?q=category%3A200')
+    expect(result.releases.map((r) => [r.title, r.categories])).toEqual([
+      ['Harbour Lights S01E02 720p HDTV x264-GRP', [5040]],
+      ['Sintel.2010.2160p.WEB.H265-GRP', [2045]],
+    ])
+    expect(servesFilms(tpb)).toBe(true)
+    expect(tpb.latest).toBe(true)
+  })
+})
+
+describe('LimeTorrents', () => {
+  const lime = catalogDefinition('limetorrents')
+  const route = (url: URL) => {
+    if (url.hostname !== 'www.limetorrents.fun') return null
+    if (url.pathname.startsWith('/search/movies/')) return saved('limetorrents-movies.html')
+    if (url.pathname.startsWith('/search/tv/')) return saved('limetorrents-tv.html')
+    return null
+  }
+
+  test('searches films on the Movies page, dropping the sponsored row and Other', async () => {
+    const { ctx, requests } = context(lime, route)
+    const result = await runSearch(ctx, sintel)
+    // it takes no id: the title and year, as the search form would send them
+    expect(result.by).toBe('title')
+    expect(requests.map((u) => u.pathname)).toEqual(['/search/movies/Sintel%202010/'])
+    expect(result.releases.map((r) => r.title)).toEqual([
+      'Sintel 2010 1080p WEB H264-GRP',
+      'Sintel.2010.2K.X264-VODO',
+    ])
+    expect(result.releases[0]).toMatchObject({
+      guid: 'limetorrents:8192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4',
+      infohash: '8192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4',
+      magnet:
+        'magnet:?xt=urn:btih:8192A3B4C5D6E7F8091A2B3C4D5E6F708192A3B4&dn=Sintel%202010%201080p%20WEB%20H264-GRP',
+      download: null,
+      details: 'https://www.limetorrents.fun/Sintel-2010-1080p-WEB-H264-GRP-torrent-19099188.html',
+      categories: [2000],
+      size: Math.round(556.65 * 1024 * 1024),
+      seeders: 4,
+      leechers: 5,
+      published: new Date(FAKE_NOW - 3 * 24 * 60 * 60 * 1000).toISOString(),
+    })
+  })
+
+  test('searches a show’s episode on the TV page', async () => {
+    const { ctx, requests } = context(lime, route)
+    const result = await runSearch(ctx, harbourLightsS1)
+    expect(requests.map((u) => u.pathname)).toEqual(['/search/tv/Harbour%20Lights%20S01E02/'])
+    expect(result.releases).toEqual([
+      expect.objectContaining({
+        title: 'Harbour Lights S01E02 1080p WEB H264-GRP',
+        categories: [5000],
+      }),
+    ])
+  })
+
+  test('its newest list has no hashes, so it tests with keywords and RSS passes it by', () => {
+    expect(lime.latest).toBe(false)
+    expect(lime.test.keywords).toBe('Sintel')
+    expect(servesFilms(lime)).toBe(true)
+  })
+})

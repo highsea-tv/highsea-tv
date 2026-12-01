@@ -73,6 +73,8 @@ describe('the build', () => {
     ])
     expect(() => parseChanges('## 2026.10.21\n')).toThrow('has no notes')
     expect(() => parseChanges('## next\n- a')).toThrow('isn’t a catalog version')
+    // a note the manifest can't carry fails the build, not every server that reads it (HT-127)
+    expect(() => parseChanges(`## 2026.10.21\n- ${'a'.repeat(301)}\n`)).toThrow('notes.0')
   })
 
   test('both channels are signed; beta adds and replaces definitions', () => {

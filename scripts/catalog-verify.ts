@@ -8,8 +8,8 @@
 //     --dry                        print the table, leave verified.json as it is
 //
 // Each definition gets up to three probes: its own `test` query, the latest releases (when the test
-// asks for something else), and a title search for a word from the first result (a feed can't be
-// searched, so RSS skips it). A probe works only when it finds releases a grab can use, and the
+// asks for something else and the site can list them), and a title search for a word from the
+// first result (a feed can't be searched, so RSS skips it). A probe works only when it finds releases a grab can use, and the
 // first release's torrent is fetched (never downloaded: no peers are contacted) and parsed with the
 // torrent engine's own parser, or its magnet is. A definition that needs an account or settings is
 // skipped and listed. A challenge page is reported as one: Cloudflare marks its own with
@@ -183,7 +183,9 @@ export async function verifyDefinition(
 
   const keywords = def.test.keywords
   await run('test', { keywords }, keywords ? `The test search for “${keywords}”` : 'The latest')
-  if (keywords) await run('latest', { keywords: '' }, 'The latest')
+  // a site that can't list its newest releases says so (`latest: false`, engine 1.1): RSS passes it
+  // by, so there's nothing to check (HT-127)
+  if (keywords && def.latest) await run('latest', { keywords: '' }, 'The latest')
   const word = first ? probeWord((first as IndexerRelease).title) : null
   // a title search needs a site that takes words: not an RSS feed (its words aren't a title), nor
   // one that takes only an id or nothing (EZTV, SubsPlease; engine 1.2). Torznab's caps decide.

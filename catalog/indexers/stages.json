@@ -4,6 +4,76 @@
     "internet-archive"
   ],
   "definitions": {
+    "beta/eztv": {
+      "name": "EZTV",
+      "status": "working",
+      "since": null,
+      "note": null,
+      "version": "1.0.0",
+      "firstSeen": "2026-11-30",
+      "passes": 1,
+      "failures": 0
+    },
+    "beta/limetorrents": {
+      "name": "LimeTorrents",
+      "status": "working",
+      "since": null,
+      "note": null,
+      "version": "1.0.0",
+      "firstSeen": "2026-11-30",
+      "passes": 1,
+      "failures": 0
+    },
+    "beta/nyaa": {
+      "name": "Nyaa",
+      "status": "working",
+      "since": null,
+      "note": null,
+      "version": "1.0.0",
+      "firstSeen": "2026-11-30",
+      "passes": 1,
+      "failures": 0
+    },
+    "beta/showrss": {
+      "name": "showRSS",
+      "status": "working",
+      "since": null,
+      "note": null,
+      "version": "1.0.0",
+      "firstSeen": "2026-11-30",
+      "passes": 1,
+      "failures": 0
+    },
+    "beta/subsplease": {
+      "name": "SubsPlease",
+      "status": "working",
+      "since": null,
+      "note": null,
+      "version": "1.0.0",
+      "firstSeen": "2026-11-30",
+      "passes": 1,
+      "failures": 0
+    },
+    "beta/thepiratebay": {
+      "name": "The Pirate Bay",
+      "status": "working",
+      "since": null,
+      "note": null,
+      "version": "1.0.0",
+      "firstSeen": "2026-11-30",
+      "passes": 1,
+      "failures": 0
+    },
+    "bitsearch": {
+      "name": "BitSearch",
+      "status": "working",
+      "since": null,
+      "note": null,
+      "version": "1.0.0",
+      "firstSeen": "2026-11-30",
+      "passes": 1,
+      "failures": 0
+    },
     "internet-archive": {
       "name": "Internet Archive",
       "status": "working",
@@ -11,6 +81,36 @@
       "note": null,
       "version": "1.0.0",
       "firstSeen": "2026-11-19",
+      "passes": 2,
+      "failures": 0
+    },
+    "knaben": {
+      "name": "Knaben",
+      "status": "working",
+      "since": null,
+      "note": null,
+      "version": "1.0.0",
+      "firstSeen": "2026-11-30",
+      "passes": 1,
+      "failures": 0
+    },
+    "torrents-csv": {
+      "name": "Torrents-CSV",
+      "status": "working",
+      "since": null,
+      "note": null,
+      "version": "1.0.0",
+      "firstSeen": "2026-11-30",
+      "passes": 1,
+      "failures": 0
+    },
+    "yts": {
+      "name": "YTS",
+      "status": "working",
+      "since": null,
+      "note": null,
+      "version": "1.0.0",
+      "firstSeen": "2026-11-30",
       "passes": 1,
       "failures": 0
     }

@@ -2,6 +2,10 @@
 
 Newest first. Each version's notes appear in the server's What changed dialog.
 
+## 2026.11.30.2
+
+- The Pirate Bay and LimeTorrents are on the Beta channel for films and TV. The Pirate Bay finds a film by its IMDb id or title and lists its newest video; LimeTorrents is searched only. Each lists only its films and TV.
+
 ## 2026.11.30
 
 - highsea 0.4.13 is out. System › Updates has its notes.

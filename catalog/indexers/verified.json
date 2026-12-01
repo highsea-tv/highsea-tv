@@ -7,13 +7,43 @@
       "channel": "beta",
       "result": "working",
       "reason": null,
-      "checked": "2026-11-19",
-      "verified": "2026-11-19",
+      "checked": "2026-11-30",
+      "verified": "2026-11-30",
       "counts": {
         "probes": 1,
         "working": 1,
         "releases": 100,
         "withSize": 100
+      }
+    },
+    "beta/limetorrents": {
+      "name": "LimeTorrents",
+      "version": "1.0.0",
+      "channel": "beta",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-11-30",
+      "verified": "2026-11-30",
+      "counts": {
+        "probes": 2,
+        "working": 2,
+        "releases": 21,
+        "withSize": 21
+      }
+    },
+    "beta/nyaa": {
+      "name": "Nyaa",
+      "version": "1.0.0",
+      "channel": "beta",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-11-30",
+      "verified": "2026-11-30",
+      "counts": {
+        "probes": 1,
+        "working": 1,
+        "releases": 75,
+        "withSize": 75
       }
     },
     "beta/showrss": {
@@ -22,8 +52,8 @@
       "channel": "beta",
       "result": "working",
       "reason": null,
-      "checked": "2026-11-19",
-      "verified": "2026-11-19",
+      "checked": "2026-11-30",
+      "verified": "2026-11-30",
       "counts": {
         "probes": 1,
         "working": 1,
@@ -37,13 +67,43 @@
       "channel": "beta",
       "result": "working",
       "reason": null,
-      "checked": "2026-11-19",
-      "verified": "2026-11-19",
+      "checked": "2026-11-30",
+      "verified": "2026-11-30",
       "counts": {
         "probes": 1,
         "working": 1,
         "releases": 50,
         "withSize": 50
+      }
+    },
+    "beta/thepiratebay": {
+      "name": "The Pirate Bay",
+      "version": "1.0.0",
+      "channel": "beta",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-11-30",
+      "verified": "2026-11-30",
+      "counts": {
+        "probes": 2,
+        "working": 2,
+        "releases": 110,
+        "withSize": 110
+      }
+    },
+    "bitsearch": {
+      "name": "BitSearch",
+      "version": "1.0.0",
+      "channel": "stable",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-11-30",
+      "verified": "2026-11-30",
+      "counts": {
+        "probes": 2,
+        "working": 2,
+        "releases": 64,
+        "withSize": 64
       }
     },
     "generic-rss": {
@@ -52,7 +112,7 @@
       "channel": "stable",
       "result": "skipped",
       "reason": "It’s private: it needs an account.",
-      "checked": "2026-11-19",
+      "checked": "2026-11-30",
       "verified": null,
       "counts": {
         "probes": 0,
@@ -63,11 +123,11 @@
     },
     "generic-torznab": {
       "name": "Torznab",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "channel": "stable",
       "result": "skipped",
       "reason": "It’s private: it needs an account.",
-      "checked": "2026-11-19",
+      "checked": "2026-11-30",
       "verified": null,
       "counts": {
         "probes": 0,
@@ -82,13 +142,58 @@
       "channel": "stable",
       "result": "working",
       "reason": null,
-      "checked": "2026-11-19",
-      "verified": "2026-11-19",
+      "checked": "2026-11-30",
+      "verified": "2026-11-30",
       "counts": {
         "probes": 2,
         "working": 2,
         "releases": 200,
         "withSize": 200
+      }
+    },
+    "knaben": {
+      "name": "Knaben",
+      "version": "1.0.0",
+      "channel": "stable",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-11-30",
+      "verified": "2026-11-30",
+      "counts": {
+        "probes": 2,
+        "working": 2,
+        "releases": 200,
+        "withSize": 200
+      }
+    },
+    "torrents-csv": {
+      "name": "Torrents-CSV",
+      "version": "1.0.0",
+      "channel": "stable",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-11-30",
+      "verified": "2026-11-30",
+      "counts": {
+        "probes": 2,
+        "working": 2,
+        "releases": 6,
+        "withSize": 6
+      }
+    },
+    "yts": {
+      "name": "YTS",
+      "version": "1.0.0",
+      "channel": "stable",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-11-30",
+      "verified": "2026-11-30",
+      "counts": {
+        "probes": 2,
+        "working": 2,
+        "releases": 111,
+        "withSize": 111
       }
     }
   }
