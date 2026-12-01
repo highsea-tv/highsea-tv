@@ -654,6 +654,85 @@ describe('LimeTorrents', () => {
   })
 })
 
+// TorrentDownload (HT-144), against pages written by hand in the shape torrentdownload.info served
+// on 2026-12-01. Not Torrent Downloads (torrentdownloads.pro), which has its own definition.
+describe('TorrentDownload', () => {
+  const td = catalogDefinition('torrentdownload') as Extract<Definition, { kind: 'html' }>
+  const route = (url: URL) => {
+    if (url.hostname !== 'www.torrentdownload.info' || url.pathname !== '/search') return null
+    const q = url.searchParams.get('q') ?? ''
+    return q.startsWith('Harbour Lights')
+      ? saved('torrentdownload-tv.html')
+      : saved('torrentdownload-search.html')
+  }
+
+  test('searches by words and keeps films, each with the hash its row links', async () => {
+    const { ctx, requests } = context(td, route)
+    const result = await runSearch(ctx, sintel)
+    expect(result.by).toBe('title')
+    expect(requests.map((u) => u.href)).toEqual([
+      'https://www.torrentdownload.info/search?q=Sintel+2010',
+    ])
+    // the sponsored row, Other (where adult is filed), the game and the soundtrack are dropped
+    expect(result.releases.map((r) => [r.title, r.categories])).toEqual([
+      ['Sintel 2010 1080p WEB H264-GRP', [2000]],
+      ['Sintel (2010) 2160p DMRip x265-GRP', [2000]],
+    ])
+    expect(result.releases[0]).toMatchObject({
+      guid: 'torrentdownload:c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7',
+      infohash: 'c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7',
+      magnet:
+        'magnet:?xt=urn:btih:C4D5E6F708192A3B4C5D6E7F8091A2B3C4D5E6F7&dn=Sintel%202010%201080p%20WEB%20H264-GRP',
+      download: null,
+      details:
+        'https://www.torrentdownload.info/C4D5E6F708192A3B4C5D6E7F8091A2B3C4D5E6F7/Sintel-2010-1080p-WEB-H264-GRP',
+      size: Math.round(556.65 * 1024 * 1024),
+      seeders: 1204,
+      leechers: 5,
+      published: new Date(FAKE_NOW - 3 * 24 * 60 * 60 * 1000).toISOString(),
+    })
+  })
+
+  test('finds a show’s episode by its words', async () => {
+    const { ctx, requests } = context(td, route)
+    const result = await runSearch(ctx, harbourLightsS1)
+    expect(requests.map((u) => u.searchParams.get('q'))).toEqual(['Harbour Lights S01E02'])
+    expect(result.releases).toEqual([
+      expect.objectContaining({
+        title: 'Harbour Lights S01E02 1080p WEB H264-GRP',
+        categories: [5000],
+      }),
+    ])
+  })
+
+  test('maps Movies, TV shows and Music by the name each row gives, and nothing else', () => {
+    const releases = scrapeHtml(
+      {
+        definition: td,
+        config: {},
+        pageUrl: 'https://www.torrentdownload.info/search?q=sintel',
+        mapCategory: (text) =>
+          td.categories.find((c) => c.id.toLowerCase() === text.toLowerCase())?.standard ?? null,
+        now: FAKE_NOW,
+      },
+      loadHtml(saved('torrentdownload-search.html')),
+    )
+    expect(releases.map((r) => [r.title, r.categories])).toEqual([
+      ['Sintel 2010 1080p WEB H264-GRP', [2000]],
+      ['Sintel (2010) 2160p DMRip x265-GRP', [2000]],
+      ['Sintel Original Soundtrack 2010 FLAC', [3000]],
+    ])
+  })
+
+  test('its newest list isn’t read, so it tests with keywords and RSS passes it by', () => {
+    expect(td.latest).toBe(false)
+    expect(td.test.keywords).toBe('Sintel')
+    expect(td.minEngineVersion).toBe('1.4.0')
+    expect(td.rateLimit?.minGapMs).toBeGreaterThanOrEqual(1000)
+    expect(servesFilms(td)).toBe(true)
+  })
+})
+
 // The anime sites of HT-131: nekoBT, Bangumi Moe and Shana Project, each against answers written
 // by hand in the shape it served on 2026-11-30, for the made-up anime Kumo no Michi and the made-up
 // anime film Hoshi no Kaze.

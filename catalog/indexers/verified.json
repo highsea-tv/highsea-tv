@@ -211,6 +211,21 @@
         "withSize": 103
       }
     },
+    "beta/torrentdownload": {
+      "name": "TorrentDownload",
+      "version": "1.0.0",
+      "channel": "beta",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-12-01",
+      "verified": "2026-12-01",
+      "counts": {
+        "probes": 2,
+        "working": 2,
+        "releases": 70,
+        "withSize": 70
+      }
+    },
     "beta/torrentdownloads": {
       "name": "Torrent Downloads",
       "version": "1.0.0",
