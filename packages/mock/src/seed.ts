@@ -1670,7 +1670,7 @@ function seedBySlug(kind: 'populated' | 'empty', now: number): ServerState {
         'Kickass Torrents (the torrentbay mirror)',
         'public',
         'failing',
-        0,
+        3100,
         22,
         0,
       ),
@@ -1678,7 +1678,7 @@ function seedBySlug(kind: 'populated' | 'empty', now: number): ServerState {
       browserCheck: 'captcha',
     },
     {
-      ...idx('etree', 'BT.etree', 'public', 'failing', 0, 9, 0),
+      ...idx('etree', 'BT.etree', 'public', 'failing', 2800, 9, 0),
       lastError:
         'The site showed a Cloudflare challenge page, which highsea can’t pass with browser checks turned off in Settings › Indexers.',
       browserCheck: 'off',

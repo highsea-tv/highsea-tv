@@ -5,7 +5,8 @@
 import './dom.ts'
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createMock } from '@highsea-tv/mock/client'
-import { act, cleanup, render, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { memoryLocation } from 'wouter/memory-location'
 import { defaultState } from '../src/proto/state.ts'
 import { violations } from './check.ts'
@@ -30,6 +31,18 @@ async function open(path: string) {
     render(<ScreenApp mock={createMock()} state={state} hook={location.hook} latency={0} />)
   })
   await settle()
+  return userEvent.setup()
+}
+
+/** Ends the native Modal's fade, which happy-dom never runs (packages/admin/test/modal.ts). */
+function shown() {
+  for (const content of document.querySelectorAll('[aria-modal]'))
+    for (let el = content.parentElement; el && el !== document.body; el = el.parentElement) {
+      const target = el
+      act(() => {
+        fireEvent.animationEnd(target)
+      })
+    }
 }
 
 const row = (name: RegExp) => within(page().getByRole('row', { name }))
@@ -84,6 +97,21 @@ describe('A9 with the drafted marks (recommended)', () => {
     ).toBeTruthy()
     expect(card.getByText(/^Films, Shows, Anime, Music · English/)).toBeTruthy()
     expect(await violations()).toEqual([])
+  })
+
+  test('Edit: Beta and Browser check together, with the check’s line', async () => {
+    const user = await open('/admin/indexers')
+    await user.click(page().getByRole('button', { name: 'More for BT.etree' }))
+    await user.click(await page().findByRole('menuitem', { name: 'Edit' }))
+    await settle()
+    shown()
+    const dialog = within(page().getByRole('dialog'))
+    expect(dialog.getByText('Beta')).toBeTruthy()
+    expect(dialog.getByText('Browser check')).toBeTruthy()
+    expect(
+      dialog.getByText('This site asks browsers to pass a check first. highsea does it for you.'),
+    ).toBeTruthy()
+    expect(await violations(page().getByRole('dialog'))).toEqual([])
   })
 })
 
