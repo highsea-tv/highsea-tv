@@ -25,7 +25,7 @@ import {
   type QualitySize,
   sizeLimits,
 } from '@highsea-tv/quality'
-import { type Definition, isMovieCategory, isTvCategory } from '@highsea-tv/schemas/indexers'
+import { type Definition, isMovieCategory } from '@highsea-tv/schemas/indexers'
 import { and, asc, eq, gt, inArray, lte } from 'drizzle-orm'
 import type { RunResult, SearchQuery } from './engine.ts'
 import type { IndexerRelease } from './release.ts'
@@ -169,22 +169,8 @@ export const servesFilms = (d: Definition) =>
  */
 export const searchable = (d: Definition) => isFeed(d) || d.search.supports.length > 0
 
-/** TV/Anime, the standard category of anime (Newznab API, "Predefined categories"). */
-const ANIME = 5070
-
-/**
- * Whether a site lists only anime: its one TV category is TV/Anime, and none is a film's. Anime's
- * own numbering (absolute episodes, a cour as a season) waits for anime's part of shows, so the
- * automatic search passes such a site by: a release numbered `- 13` can't yet be placed, and one
- * numbered `S2 - 01` may count seasons differently from TMDB. Interactive search still lists what
- * it finds, each release with its reasons.
- */
-export const onlyAnime = (d: Definition) =>
-  !isFeed(d) &&
-  d.categories.some((c) => c.standard === ANIME) &&
-  d.categories.every(
-    (c) => c.standard === ANIME || !(isTvCategory(c.standard) || isMovieCategory(c.standard)),
-  )
+// whether a site's shows are only anime; it lives with the engine, which reads it too (engine 1.3)
+export { onlyAnime } from './engine.ts'
 
 /**
  * Indexer flags from Torznab's volume factors: what share of the download counts against the

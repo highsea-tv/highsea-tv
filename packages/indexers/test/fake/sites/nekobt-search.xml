@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="1.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <title>nekoBT Torrents</title>
+    <description>Torrents on nekoBT matching your search</description>
+    <item>
+      <title>[Fansub] Kumo no Michi S02E07 1080p WEB-DL {Tags:OTL;L2;V6;C1;A=ja;F=en;}</title>
+      <guid>https://nekobt.to/torrents/100000000001</guid>
+      <link>magnet:?xt=urn:btih:1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d&amp;dn=Kumo%20no%20Michi%20S02E07</link>
+      <size>1503238553</size>
+      <category>1</category>
+      <comments>https://nekobt.to/torrents/100000000001</comments>
+      <pubDate>Sun, 18 Oct 2026 17:31:00 +0000</pubDate>
+      <torznab:attr name="category" value="5070"/>
+      <torznab:attr name="size" value="1503238553"/>
+      <torznab:attr name="seeders" value="42"/>
+      <torznab:attr name="leechers" value="3"/>
+      <torznab:attr name="grabs" value="310"/>
+      <torznab:attr name="infohash" value="1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"/>
+      <torznab:attr name="magneturl" value="magnet:?xt=urn:btih:1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d&amp;dn=Kumo%20no%20Michi%20S02E07"/>
+    </item>
+    <item>
+      <title>[Group] Hoshi no Kaze (2024) (BD 1080p HEVC Opus) {Tags:L3;V9;C2;A=ja;S=en;}</title>
+      <guid>https://nekobt.to/torrents/100000000002</guid>
+      <link>magnet:?xt=urn:btih:2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e&amp;dn=Hoshi%20no%20Kaze%20(2024)</link>
+      <size>8589934592</size>
+      <category>1</category>
+      <comments>https://nekobt.to/torrents/100000000002</comments>
+      <pubDate>Fri, 16 Oct 2026 09:00:00 +0000</pubDate>
+      <torznab:attr name="category" value="2000"/>
+      <torznab:attr name="size" value="8589934592"/>
+      <torznab:attr name="seeders" value="12"/>
+      <torznab:attr name="leechers" value="1"/>
+      <torznab:attr name="grabs" value="95"/>
+      <torznab:attr name="infohash" value="2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e"/>
+      <torznab:attr name="tmdbid" value="9000001"/>
+    </item>
+  </channel>
+</rss>

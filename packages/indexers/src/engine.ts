@@ -170,6 +170,27 @@ function tvTiers(
   return out
 }
 
+/** TV/Anime, the standard category of anime (Newznab API, "Predefined categories"). */
+const ANIME = 5070
+
+/**
+ * Whether a site's shows are only anime: its one TV category is TV/Anime. Anime's own numbering
+ * (absolute episodes, a cour as a season) waits for anime's part of shows, so the automatic show
+ * search passes such a site by: a release numbered `- 13` can't yet be placed, and one numbered
+ * `S2 - 01` may count seasons differently from TMDB. Interactive search still lists what it finds,
+ * each release with its reasons. A test or a read of the newest releases keeps every kind on such a
+ * site, as on one with no film category, since its films are few.
+ *
+ * Engine 1.3 (HT-131): a film category doesn't change that, as an anime site's films (nekoBT's,
+ * Bangumi Moe's) are found like any film's. A Torznab or Newznab feed says what it serves in its
+ * caps, not its definition, so it is never counted.
+ */
+export const onlyAnime = (d: Definition) =>
+  d.kind !== 'torznab' &&
+  d.kind !== 'newznab' &&
+  d.categories.some((c) => c.standard === ANIME) &&
+  d.categories.every((c) => c.standard === ANIME || !isTvCategory(c.standard))
+
 /**
  * Drops repeats, and what the categories say is neither the kind searched nor unknown. `both` keeps
  * films and TV alike (RSS read once for both). `all` keeps every kind: a test or a read of the
@@ -402,7 +423,7 @@ async function siteSearch(
   const everyKind =
     tv === null &&
     query.keywords !== undefined &&
-    !def.categories.some((c) => isMovieCategory(c.standard))
+    (!def.categories.some((c) => isMovieCategory(c.standard)) || onlyAnime(def))
   // keywords go only to a site that takes them; an empty search asks for the newest releases
   const takesKeywords = def.search.supports.includes('q')
   for (const tier of list) {

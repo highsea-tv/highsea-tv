@@ -1,6 +1,21 @@
 {
   "about": "Written by bun run catalog:verify: each definition checked against its real site, with the date. Don’t edit by hand.",
   "definitions": {
+    "beta/bangumi-moe": {
+      "name": "Bangumi Moe",
+      "version": "1.0.0",
+      "channel": "beta",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-12-01",
+      "verified": "2026-12-01",
+      "counts": {
+        "probes": 2,
+        "working": 2,
+        "releases": 60,
+        "withSize": 60
+      }
+    },
     "beta/eztv": {
       "name": "EZTV",
       "version": "1.0.0",
@@ -31,6 +46,21 @@
         "withSize": 21
       }
     },
+    "beta/nekobt": {
+      "name": "nekoBT",
+      "version": "1.0.0",
+      "channel": "beta",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-12-01",
+      "verified": "2026-12-01",
+      "counts": {
+        "probes": 1,
+        "working": 1,
+        "releases": 50,
+        "withSize": 50
+      }
+    },
     "beta/nyaa": {
       "name": "Nyaa",
       "version": "1.0.0",
@@ -44,6 +74,21 @@
         "working": 1,
         "releases": 75,
         "withSize": 75
+      }
+    },
+    "beta/shanaproject": {
+      "name": "Shana Project",
+      "version": "1.0.0",
+      "channel": "beta",
+      "result": "working",
+      "reason": null,
+      "checked": "2026-12-01",
+      "verified": "2026-12-01",
+      "counts": {
+        "probes": 2,
+        "working": 2,
+        "releases": 100,
+        "withSize": 100
       }
     },
     "beta/showrss": {

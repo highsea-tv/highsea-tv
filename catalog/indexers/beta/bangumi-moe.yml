@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: CC0-1.0
+# Written for highsea from Bangumi Moe's own pages, which document no API: the script every page
+# loads (https://static.bangumi.moe/scripts/rin.pr.min.js) reads JSON from /api/; no definition was
+# copied.
+id: bangumi-moe
+version: 1.0.0
+# its anime films are mapped as films, and the site still counts as anime-only (engine 1.3)
+minEngineVersion: 1.3.0
+name: Bangumi Moe
+description: Anime from Bangumi Moe, through the JSON its own pages read. It finds a release by its words, which are mostly Chinese titles with the romaji beside them, and lists its newest episodes.
+kind: json
+privacy: public
+language: zh-CN
+links: [https://bangumi.moe/]
+# Each torrent's category is one of the "misc" tags (/api/tag/misc). Episodes ("Donga", 動畫),
+# collections and anime films are mapped. Music, comics, games, live-action drama ("Dorama") and
+# Other are not, and the `category` field drops their rows. The site has no adult category; what
+# isn't one of these is filed under Other.
+categories:
+  - { id: 549ef207fe682f7549f1ea90, standard: 5070, name: Anime }
+  - { id: 54967e14ff43b99e284d0bf7, standard: 5070, name: Collection }
+  - { id: 549cc9369310bc7d04cddf9f, standard: 2000, name: Movie }
+search:
+  request:
+    # rin.pr.min.js: a title search posts {query} to /api/v2/torrent/search; a tag's page posts
+    # {type: "tag", tag_id} to /api/torrent/search, newest first. With no words, the Anime tag's.
+    method: POST
+    path: '/api/{{ if .Query.Keywords }}v2/{{ end }}torrent/search'
+    form:
+      query: '{{ .Query.Keywords }}'
+      type: '{{ if .Query.Keywords }}{{ else }}tag{{ end }}'
+      tag_id: '{{ if .Query.Keywords }}{{ else }}549ef207fe682f7549f1ea90{{ end }}'
+  # {torrents: [], count, page_count}; a search that finds nothing answers {}
+  rows: { path: torrents, optional: true }
+  fields:
+    # required: a row in an unmapped category (music, comics, games, drama, other) is dropped
+    category: { path: category_tag_id, filters: [{ filter: match, pattern: '^(549ef207fe682f7549f1ea90|54967e14ff43b99e284d0bf7|549cc9369310bc7d04cddf9f)$', group: 0 }] }
+    title: { path: title }
+    _id: { path: _id }
+    guid: { text: 'bangumi-moe:{{ .Result._id }}' }
+    # the torrent's page on the site, as its own links write it: /torrent/<_id>
+    details: { text: 'https://bangumi.moe/torrent/{{ .Result._id }}' }
+    infohash: { path: infoHash, filters: [{ filter: match, pattern: '^[0-9A-Fa-f]{40}$', group: 0 }] }
+    # the answer's magnet has the hash alone; the name is added so a client shows it at once
+    magnet: { text: 'magnet:?xt=urn:btih:{{ .Result.infohash }}&dn={{ .Result.title | urlencode }}' }
+    # "52.02 GB"
+    size: { path: size, optional: true, filters: [{ filter: size }] }
+    seeders: { path: seeders, optional: true }
+    leechers: { path: leechers, optional: true }
+    grabs: { path: downloads, optional: true }
+    published: { path: publish_time, optional: true, filters: [{ filter: date }] }
+  supports: [q]
+# The site names no limit.
+rateLimit: { requests: 10, seconds: 60, minGapMs: 2000 }
+test: { keywords: '' }
+source:
+  author: highsea
+  documentation: https://static.bangumi.moe/scripts/rin.pr.min.js
+license: CC0-1.0

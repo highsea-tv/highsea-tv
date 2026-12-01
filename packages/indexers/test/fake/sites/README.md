@@ -14,8 +14,13 @@ Small answers in each API's documented shape, trimmed by hand from neutral queri
 | `showrss-all.xml` | showRSS's feed for all shows, `/other/all.rss` | https://showrss.info/help |
 | `thepiratebay-imdb.json`, `thepiratebay-none.json`, `thepiratebay-video.json` | The Pirate Bay's `q.php` at apibay.org | https://thepiratebay.org/static/main.js |
 | `limetorrents-movies.html`, `limetorrents-tv.html` | LimeTorrents' search pages, `/search/movies/…/`, `/search/tv/…/` | https://www.limetorrents.fun/search/movies/sintel/ |
+| `nekobt-search.xml`, `nekobt-film.xml` | nekoBT's Torznab API, `/api/torznab/api?t=search` | https://wiki.nekobt.to/technical-details/torznab/ |
+| `bangumi-moe-tag.json`, `bangumi-moe-search.json`, `bangumi-moe-none.json` | Bangumi Moe's `/api/torrent/search` (a tag's page) and `/api/v2/torrent/search` (a title search) | https://static.bangumi.moe/scripts/rin.pr.min.js |
+| `shanaproject-search.html` | Shana Project's search page, `/search/?title=` | https://www.shanaproject.com/search/?title=frieren |
 
 The general film and show sites' answers (HT-127) were written by hand in the shape each site served on 2026-11-30, trimmed to a few rows: Sintel, the made-up show Harbour Lights, and one row of each kind a definition must drop (a clip, an adult film with a neutral made-up name, a music video, a row filed under Other, a sponsored row). Every hash, id, size and count is made up.
+
+The anime sites' answers (HT-131) were written by hand in the shape each site served on 2026-11-30, for the made-up anime Kumo no Michi and the made-up anime film Hoshi no Kaze, with one row of each kind a definition must drop (a soundtrack under Bangumi Moe's Music tag); every hash, id, size and count is made up.
 
 The TV and anime sites' answers (HT-110) were written by hand in the shape each site served on 2026-11-19, for a made-up show (Harbour Lights) and a made-up anime (Kumo no Michi); every hash, id, size and count is made up.
 

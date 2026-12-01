@@ -345,4 +345,7 @@ test('a title search uses a word worth finding', () => {
   expect(probeWord('Night of the Living Dead 1968')).toBe('Living')
   expect(probeWord('Movie.2160p.WEB-DL')).toBe('Movie')
   expect(probeWord('M 1931')).toBeNull()
+  // a fansub's CRC32 isn't a word a title search finds (HT-131)
+  expect(probeWord('[Commie] Ace of the Diamond - 21 [FC641D07].mkv')).toBe('Diamond')
+  expect(probeWord('[Group] Show - 01 [ABCDEFAB]')).toBe('ABCDEFAB')
 })

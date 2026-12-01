@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: CC0-1.0
+# Written for highsea from nekoBT's own wiki (https://wiki.nekobt.to/technical-details/torznab/,
+# source https://github.com/nekobt/wiki): its Torznab API, read as the feed it answers with; no
+# definition was copied.
+id: nekobt
+version: 1.0.0
+# its anime films are mapped as films, and the site still counts as anime-only (engine 1.3)
+minEngineVersion: 1.3.0
+name: nekoBT
+description: Anime from nekoBT's Torznab API, open without an account. It finds a film by its TMDB id and an episode by its words, so an episode is found where the release names its season.
+kind: rss
+privacy: public
+language: en
+links: [https://nekobt.to/]
+# Its caps (t=caps) list these two, and each item names one in torznab:attr "category". The site's
+# rules allow anime only, and no pornography or hentai ("No pornography, hentai or other NSFW
+# content", https://wiki.nekobt.to/rules/), so there is no adult category to leave out.
+categories:
+  - { id: '5070', standard: 5070, name: TV/Anime }
+  - { id: '2000', standard: 2000, name: Movies }
+search:
+  request:
+    # "The base URL for the Torznab API is https://nekobt.to/api/torznab", searched at /api. The
+    # wiki names its functions search, tv-search and movie-search, and the server turns down
+    # Torznab's own t=movie, so this is read as a feed: t=search takes q and tmdbid alike, and
+    # "If [q] is an empty string or null, it will return the latest torrents added".
+    path: /api/torznab/api
+    query:
+      t: search
+      q: '{{ .Query.Keywords }}'
+      # "Comma-separated TMDB IDs to filter for"
+      tmdbid: '{{ .Query.TMDBID }}'
+      # no apikey: "Search requests are rate limited per user, or per IP address when no apikey is
+      # supplied", and without one each item's link is a magnet, as it is by default
+  supports: [q, tmdbid]
+# "the exact limits are not publicly shared" and are "set well above what normal automation needs";
+# an answer over the limit is a 429 with Retry-After
+rateLimit: { requests: 10, seconds: 60, minGapMs: 2000 }
+test: { keywords: '' }
+source:
+  author: highsea
+  documentation: https://wiki.nekobt.to/technical-details/torznab/
+license: CC0-1.0
