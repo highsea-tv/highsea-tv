@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: CC0-1.0
+# Written for highsea from Shana Project's own pages, which document no API: its search form
+# (/search/?title=) and the release list it and the home page draw; no definition was copied.
+id: shanaproject
+version: 1.0.0
+minEngineVersion: 1.1.0
+name: Shana Project
+description: Anime episodes from Shana Project, the fansub releases it tracks. It finds a release by its show's title and lists the newest releases from its home page.
+kind: html
+privacy: public
+language: en
+links: [https://www.shanaproject.com/]
+# Every release belongs to an anime series it tracks (each row links /series/<id>/), so there is no
+# category to read: everything is anime, and nothing else is listed.
+categories:
+  - { id: anime, standard: 5070, name: Anime }
+search:
+  request:
+    # the search form: GET /search/ with "title" and "subber"; the home page lists the newest
+    path: '{{ if .Query.Keywords }}/search/{{ else }}/{{ end }}'
+    query:
+      title: '{{ .Query.Keywords }}'
+  # one block per release; the list's header is a release_block too
+  rows: { selector: 'div.release_block:not(.release_head)' }
+  fields:
+    # every row is an anime series' release
+    category: { text: anime }
+    # the file name as the subber released it ("[SubsPlease] … - 08v2 (1080p) [93B33EBD].mkv"); the
+    # row's own title is the series' name and quality
+    title: { selector: div.release_original_text }
+    # /download/<id>/ redirects to the .torrent on the same site. The row's "Hash" is the file's
+    # CRC32 ("FC641D07"), not the torrent's, so the info hash comes from the torrent at a grab.
+    download: { selector: a.release_download, attribute: href }
+    guid: { selector: a.release_download, attribute: data-id, filters: [{ filter: prepend, value: 'shanaproject:' }] }
+    # "info": the release's page where Shana Project found it (Tokyo Toshokan, Nyaa and others)
+    details: { selector: a.release_info, attribute: href, optional: true }
+    # "5.29GB"
+    size: { selector: div.release_size, optional: true, filters: [{ filter: size }] }
+    # Django's "N j, Y, P" in UTC, as the site feed's pubDate confirms: "Nov. 30, 2026, 4:21 p.m.",
+    # "Sept. 29, 2026, 1 p.m.", "noon"; made "Nov 30, 2026, 4:21 pm UTC" for the date filter
+    published:
+      selector: '.release_meta div:has(> dt:contains("Released")) dd'
+      optional: true
+      filters:
+        - { filter: replace, pattern: 'noon', with: '12:00 p.m.' }
+        - { filter: replace, pattern: 'midnight', with: '12:00 a.m.' }
+        - { filter: replace, pattern: ', (\d{1,2}) ([ap])\.m\.', with: ', $1:00 $2.m.' }
+        - { filter: replace, pattern: '([ap])\.m\.', with: '$1m' }
+        - { filter: replace, pattern: 'Sept\.', with: 'Sep' }
+        - { filter: replace, pattern: '\.', with: '' }
+        - { filter: append, value: ' UTC' }
+        - { filter: date }
+  supports: [q]
+# The site names no limit; it's a small site.
+rateLimit: { requests: 10, seconds: 60, minGapMs: 2000 }
+test: { keywords: '' }
+source:
+  author: highsea
+  documentation: https://www.shanaproject.com/search/?title=frieren
+license: CC0-1.0

@@ -8,8 +8,8 @@
 //     --dry                        print the table, leave verified.json as it is
 //
 // Each definition gets up to three probes: its own `test` query, the latest releases (when the test
-// asks for something else), and a title search for a word from the first result (a feed can't be
-// searched, so RSS skips it). A probe works only when it finds releases a grab can use, and the
+// asks for something else and the site can list them), and a title search for a word from the
+// first result (a feed can't be searched, so RSS skips it). A probe works only when it finds releases a grab can use, and the
 // first release's torrent is fetched (never downloaded: no peers are contacted) and parsed with the
 // torrent engine's own parser, or its magnet is. A definition that needs an account or settings is
 // skipped and listed. A challenge page is reported as one: Cloudflare marks its own with
@@ -115,11 +115,21 @@ function watching(fetch: Fetch) {
   return { fetch: wrapped, seen }
 }
 
-/** A word from a title that a title search should find again: the longest of four letters or more. */
+/**
+ * A word from a title that a title search should find again: the longest of four letters or more,
+ * leaving out a resolution (`1080p`) and a fansub's CRC32 (`[FC641D07]`, eight hex digits), which a
+ * search by the show's title won't find (HT-131).
+ */
 export function probeWord(title: string): string | null {
   const words = title
     .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length >= 4 && /\p{L}/u.test(w) && !/^\d+p$/i.test(w))
+    .filter(
+      (w) =>
+        w.length >= 4 &&
+        /\p{L}/u.test(w) &&
+        !/^\d+p$/i.test(w) &&
+        !(/^[0-9a-f]{8}$/i.test(w) && /\d/.test(w)),
+    )
   return words.sort((a, b) => b.length - a.length)[0] ?? null
 }
 
@@ -183,14 +193,17 @@ export async function verifyDefinition(
 
   const keywords = def.test.keywords
   await run('test', { keywords }, keywords ? `The test search for “${keywords}”` : 'The latest')
-  if (keywords) await run('latest', { keywords: '' }, 'The latest')
+  // a site that can't list its newest releases says so (`latest: false`, engine 1.1): RSS passes it
+  // by, so there's nothing to check (HT-127)
+  if (keywords && def.latest) await run('latest', { keywords: '' }, 'The latest')
   const word = first ? probeWord((first as IndexerRelease).title) : null
   // a title search needs a site that takes words: not an RSS feed (its words aren't a title), nor
   // one that takes only an id or nothing (EZTV, SubsPlease; engine 1.2). Torznab's caps decide.
   const takesWords =
     def.kind === 'torznab' || def.kind === 'newznab' || def.search.supports.includes('q')
   if (def.kind !== 'rss' && takesWords && word)
-    await run('title', { title: word }, `A title search for “${word}”`)
+    // films and shows alike: the word may be an episode's, as on an anime site (HT-131)
+    await run('title', { title: word, both: true }, `A title search for “${word}”`)
 
   let grab: string | null = null
   if (first) {

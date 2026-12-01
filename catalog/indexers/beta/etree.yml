@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: CC0-1.0
+# Written for highsea from bt.etree.org's own feed (https://bt.etree.org/rss/bt_etree_org.rdf) as
+# it serves it, and etree.org's wiki (https://wiki.etree.org/); no definition was copied.
+id: etree
+version: 1.0.0
+minEngineVersion: 1.4.0
+name: BT.etree
+description: New live concert recordings from etree.org's tracker, lossless and from artists who allow trading, from its public feed. The feed can't be searched, so highsea reads only its newest releases.
+kind: rss
+privacy: public
+language: en
+links: [https://bt.etree.org/]
+# wiki.etree.org: "live concert recordings in a losslessly-compressed, downloadable format", all
+# "free, and 100% legal to download, trade, and burn". The feed carries no category; everything on
+# it is a lossless recording, and the tracker lists nothing else, so nothing adult to leave out.
+categories:
+  - { id: music, standard: 3040, name: Lossless live recordings }
+search:
+  request:
+    # the tracker's feed of its newest 30 torrents; each item's enclosure is the .torrent
+    path: /rss/bt_etree_org.rdf
+  # the tracker's search page answers a Cloudflare challenge; the feed takes no search
+  supports: []
+  # each item's guid is the torrent's page (isPermaLink), and it has no link
+  elements:
+    details: guid
+# The site names no limit. A volunteer's tracker: six an hour, as showRSS's.
+rateLimit: { requests: 6, seconds: 3600 }
+test: { keywords: '' }
+source:
+  author: highsea
+  documentation: https://bt.etree.org/rss/bt_etree_org.rdf
+license: CC0-1.0

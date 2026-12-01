@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" >
+    <channel>
+      <xhtml:meta xmlns:xhtml="http://www.w3.org/1999/xhtml" name="robots" content="noindex, nofollow" />
+<title>All Torrents : PandaCD</title>
+<link>https://pandacd.io</link>
+<description>RSS feed for all new torrent uploads.</description>
+<language>en-gb</language>
+<lastBuildDate>Mon, 30 Nov 2026 18:00:00 +0000</lastBuildDate>
+<docs>https://cyber.harvard.edu/rss/rss.html</docs>
+<generator>PandaCD</generator>
+<item>
+    <title><![CDATA[Harbour Lights Ensemble - Tidal Notes [2024 / FLAC / Lossless / WEB]]]></title>
+    <link>https://pandacd.io/index.php?p=release&amp;action=download&amp;id=90002</link>
+    <guid>https://pandacd.io/index.php?p=release&amp;action=download&amp;id=90002</guid>
+    <description>
+        <![CDATA[A made-up album.<br />]]>
+    </description>
+            <comments>https://pandacd.io/index.php?p=release&amp;id=40001#thread</comments>
+                    <dc:creator>uploader</dc:creator>
+        <pubDate>Sun, 29 Nov 2026 14:46:23 +0000</pubDate>
+</item>
+<item>
+    <title><![CDATA[Harbour Lights Ensemble - Tidal Notes [2024 / MP3 / V0 (VBR) / WEB]]]></title>
+    <link>https://pandacd.io/index.php?p=release&amp;action=download&amp;id=90001</link>
+    <guid>https://pandacd.io/index.php?p=release&amp;action=download&amp;id=90001</guid>
+    <description>
+        <![CDATA[A made-up album.<br />]]>
+    </description>
+            <comments>https://pandacd.io/index.php?p=release&amp;id=40001#thread</comments>
+                    <dc:creator>uploader</dc:creator>
+        <pubDate>Sun, 29 Nov 2026 14:46:20 +0000</pubDate>
+</item>
+    </channel>
+</rss>

@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: CC0-1.0
+# Written for highsea from LimeTorrents' own search page as it serves it
+# (https://www.limetorrents.fun/search/movies/sintel/) and its search form; no definition was copied.
+id: limetorrents
+version: 1.1.0
+minEngineVersion: 1.4.0
+name: LimeTorrents
+description: Films and TV episodes from LimeTorrents' search pages. It finds a release by its words; its list of newest releases carries no hashes, so RSS passes it by.
+kind: html
+privacy: public
+language: en
+links: [https://www.limetorrents.fun/]
+# The search form's "catname" choices, which name the search page (/search/movies/…, /search/tv/…),
+# and the "in Movies", "in TV shows" or "in Music" each result row says. Anime, games, applications
+# and other (where adult is filed) stay unmapped, and the `category` field drops their rows. Music
+# needs engine 1.4's audio group.
+categories:
+  - { id: movies, standard: 2000, name: Movies }
+  - { id: tv, standard: 5000, name: TV shows }
+  - { id: music, standard: 3000, name: Music }
+search:
+  request:
+    # the search form posts to /post/search.php, which redirects to /search/{catname}/{words}/
+    path: '/search/{{ .Query.Categories }}/{{ .Query.Keywords | urlencode }}/'
+  # the results table; its header row has no td, and the sponsored "Download" rows above it have no
+  # torrent link, so the infohash below skips them
+  rows: { selector: 'table.table2 tr:has(td.tdleft)' }
+  fields:
+    title: { selector: 'div.tt-name a:not(.csprite_dl14)' }
+    # the row's .torrent link names the hash: http://itorrents.net/torrent/<HASH>.torrent?title=…
+    infohash: { selector: 'div.tt-name a.csprite_dl14', attribute: href, filters: [{ filter: match, pattern: '/torrent/([0-9A-Fa-f]{40})\.torrent' }] }
+    # "1 Year+ - in Movies": a row in another category is dropped, as the search for one category
+    # still lists some filed under Other
+    category: { selector: 'td.tdnormal', filters: [{ filter: match, pattern: '- in (Movies|TV shows|Music)\s*$' }] }
+    details: { selector: 'div.tt-name a:not(.csprite_dl14)', attribute: href }
+    guid: { text: 'limetorrents:{{ .Result.infohash | lower }}' }
+    # the magnet is built from the hash, with no trackers (DHT); the .torrent is a third party's cache
+    magnet: { text: 'magnet:?xt=urn:btih:{{ .Result.infohash }}&dn={{ .Result.title | urlencode }}' }
+    # "1 Year+ - in Movies" or "4 hours ago - in TV shows"
+    published: { selector: 'td.tdnormal', optional: true, filters: [{ filter: replace, pattern: '\s*-\s*in .*$' }, { filter: date, format: relative }] }
+    size: { selector: 'td.tdnormal:nth-of-type(3)', optional: true, filters: [{ filter: size }] }
+    seeders: { selector: td.tdseed, optional: true, filters: [{ filter: number }] }
+    leechers: { selector: td.tdleech, optional: true, filters: [{ filter: number }] }
+  supports: [q]
+# The site's newest list (/latest100) gives no hash or torrent link, so there is nothing to grab.
+latest: false
+# The site names no limit.
+rateLimit: { requests: 10, seconds: 60, minGapMs: 2000 }
+test: { keywords: Sintel }
+source:
+  author: highsea
+  documentation: https://www.limetorrents.fun/search/movies/sintel/
+license: CC0-1.0

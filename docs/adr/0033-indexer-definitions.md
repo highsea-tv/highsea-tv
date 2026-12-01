@@ -67,3 +67,31 @@ What the engine does from 1.2.0 (`ENGINE_VERSION`, `packages/schemas/src/indexer
 - **The automatic show search passes by a site that lists only anime** (`onlyAnime`: TV/Anime, 5070, and no other TV or film category; `automatic` on the show search, set by the runtime for Search and its retries). Anime's releases count episodes from the show's start (`- 13`) or by cour, which highsea can't place until anime's own part (absolute numbering and its mapping to TMDB's seasons); the parser reads only those that name their season (`S2 - 07`, `2nd Season - 07`). Interactive search still asks such a site and shows each release with its reasons.
 
 A server on engine 1.1 doesn't load these definitions: the new fields don't validate there, which it logs, and the catalog's notes say they need 1.2.
+
+## 2026-11-30: engine 1.3, anime sites that list films too (HT-131)
+
+Two of the second batch of anime sites list anime films beside their episodes: nekoBT's caps name TV/Anime (5070) and Movies (2000) ([nekoBT Torznab](https://wiki.nekobt.to/technical-details/torznab/)), and Bangumi Moe files each torrent under one of its own tags, of which Movie is one. Under 1.2, a film category made such a site count as a general one: the automatic show search asked it for shows it can't number yet, and its test and newest-releases read kept only film kinds, so they found nothing on a site whose releases are mostly episodes.
+
+What the engine does from 1.3.0:
+
+- **`onlyAnime` ignores film categories.** A site whose one TV category is TV/Anime counts as anime-only whatever films it lists, so the automatic show search passes it by as it does Nyaa. Its films are still searched like any film's (`servesFilms`). A Torznab or Newznab feed is never counted, as its caps, not its definition, say what it serves.
+- **A bare test or newest-releases read on an anime-only site keeps every kind**, as it already did on a site with no film category.
+
+The engine reads the definition as before; nothing in the format changed. The two definitions say `minEngineVersion: 1.3.0`, so a 1.2 server leaves them out rather than putting them in the automatic show search.
+
+nekoBT is read as an `rss` definition, not through `generic-torznab`: its server turns down Torznab's `t=movie` (HTTP 400, "unsupported torznab function"; its wiki names the function `movie-search`), which the Torznab kind sends for a film, and answers `t=search` with `q` or `tmdbid`, which the RSS kind's request can send.
+
+## 2026-11-30: engine 1.4, the audio group (HT-132)
+
+The third batch from the owner's list is music, and highsea's standard categories had no audio group: a definition could map only films and TV, and `validateDefinition` turned down any other standard id. The [Newznab API](https://torznab.github.io/spec-1.3-draft/external/newznab/api.html), which the [Torznab 1.3 specification](https://torznab.github.io/spec-1.3-draft/torznab/Specification-v1.3.html) takes its categories from, gives the range 3000–3999 to Audio and lists 3000 Audio, 3010 Audio/MP3, 3020 Audio/Video, 3030 Audio/Audiobook and 3040 Audio/Lossless.
+
+What the engine does from 1.4.0:
+
+- **The audio group is standard:** 3000, 3010, 3020 and 3040 (`AUDIO_CATEGORIES`, `isAudioCategory`). Audio/Audiobook is left out, as books stay unmapped, so a definition can't map one.
+- **A site that lists only music** (every category it maps is audio, `onlyMusic`) is passed by in a show's search, as a film's search and RSS sync already pass by a site with no film category (`servesFilms`). Nothing searches for music yet; without this, a music site that takes words would be asked about every episode and answer only music, which the TV filter then drops. A Torznab or Newznab feed is never counted.
+- **A film's or show's search is unchanged:** it asks a site for its film or TV ids and keeps only film or TV rows, so a general site's music never reaches a film or a show.
+
+Music search itself isn't decided here: downloading music is a phase of its own after Phase 5 ([phase-5-real-use.md](../plans/phase-5-real-use.md)), and it will choose how an album is searched (Newznab's `t=music` with `artist` and `album`, or words) and judged. The group only lets the catalog say which releases are music, so its definitions are ready for it. Nothing in the database, the API's shape or the admin changed: the catalog's list of an indexer's categories (`GET /api/v1/indexers/catalog`) names them in English from the same table, and no admin screen draws it.
+
+A definition that maps the group says `minEngineVersion: 1.4.0`. An older server doesn't validate it (the standard id is unknown there), logs that, and leaves it out: PandaCD and BT.etree are new, and The Pirate Bay and LimeTorrents (1.1.0) leave a 1.3 server's Beta channel until it updates. Engine 1.3 and 1.4 being taken, the challenge field planned for X2 ([indexer-challenges.md](../plans/indexer-challenges.md)) becomes 1.5.
+

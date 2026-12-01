@@ -42,6 +42,7 @@ import {
   DEFAULT_MINIMUM_SEEDERS,
   flagsOf,
   onlyAnime,
+  onlyMusic,
   RELEASES_TTL_MS,
   type ReleaseView,
   type SearchResult,
@@ -508,6 +509,7 @@ export function createEpisodeSearch<R extends IndexerRow>(deps: {
           (c) =>
             servesMovie(c.row, input.tags) &&
             searchable(c.definition) &&
+            !onlyMusic(c.definition) &&
             !(input.automatic && onlyAnime(c.definition)),
         )
       const query: SearchQuery = {
