@@ -105,12 +105,9 @@ async function navigate(target: string): Promise<void> {
     emit('Page.loadEventFired', { timestamp: Date.now() / 1000 })
     const refresh = /<meta http-equiv="refresh" content="(\d+);url=([^"]+)"/i.exec(answer.body)
     if (refresh)
-      setTimeout(
-        () => {
-          if (mine === navigation) void navigate(decode(refresh[2] as string))
-        },
-        Number(refresh[1]) * 200,
-      )
+      setTimeout(() => {
+        if (mine === navigation) void navigate(decode(refresh[2] as string))
+      }, Number(refresh[1]) * 200)
     return
   }
 }
@@ -134,7 +131,9 @@ function answer(msg: Message): unknown {
       void navigate(p.url as string)
       return { frameId: 'F1' }
     case 'Target.getTargetInfo':
-      return { targetInfo: { targetId: 'T1', type: 'page', title: current.title, url: current.url } }
+      return {
+        targetInfo: { targetId: 'T1', type: 'page', title: current.title, url: current.url },
+      }
     case 'Storage.getCookies':
       return {
         cookies: [...cookies].map(([name, c]) => ({ name, ...c, expires: -1 })),

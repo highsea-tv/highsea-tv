@@ -70,13 +70,11 @@ export function createEntryCatalog<T extends { id: string }>(
 ) {
   const log = deps.logger.child('catalog')
   let installed: Installed<T> | null = null
-  const cacheDir = (channel: Channel) =>
-    join(deps.configDir, 'catalog', spec.kind, channel)
+  const cacheDir = (channel: Channel) => join(deps.configDir, 'catalog', spec.kind, channel)
 
   function verify(envelope: unknown, bytes: Uint8Array, keys: readonly TrustedKey[]) {
     const manifest = manifestSchema.parse(JSON.parse(verifyEnvelope(envelope, keys)))
-    if (manifest.kind !== spec.kind)
-      throw new SignatureError(`That catalog isn’t ${spec.label}.`)
+    if (manifest.kind !== spec.kind) throw new SignatureError(`That catalog isn’t ${spec.label}.`)
     if (bytes.byteLength !== manifest.bundle.size || sha256(bytes) !== manifest.bundle.sha256)
       throw new SignatureError('The catalog bundle doesn’t match its signed manifest.')
     const bundle = bundleSchema.parse(JSON.parse(Buffer.from(bytes).toString('utf8')))

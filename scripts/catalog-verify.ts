@@ -24,8 +24,8 @@ import { loadDefinitionFiles } from '@highsea-tv/catalog'
 import { loadChallengeFiles } from '@highsea-tv/catalog/build'
 import type { Clock, Fetch } from '@highsea-tv/core'
 import {
-  challengeOf as engineChallengeOf,
   createRateLimiter,
+  challengeOf as engineChallengeOf,
   fetchable,
   fetchRelease,
   IndexerError,

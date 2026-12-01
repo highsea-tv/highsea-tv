@@ -62,9 +62,9 @@ export function challengeOf(
       return { kind: 'block', service: m.name }
   }
   if (status >= 400 || byHeader || options.anyPage)
+    // a challenge page loads the service's own widget; that's the page, not a site's captcha
     for (const m of markers)
       for (const c of m.captchas)
-        // a challenge page loads the service's own widget; that's the page, not a site's captcha
         if (has(head, c.pattern) && !(byHeader === m && m.click && has(c.pattern, m.click.frame)))
           return { kind: 'captcha', name: c.name }
   if (byHeader) return { kind: 'page', service: byHeader.name, markers: byHeader }

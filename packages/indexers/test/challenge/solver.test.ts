@@ -15,11 +15,14 @@ import type { ChallengeMarkers } from '@highsea-tv/schemas/challenges'
 import { passingFetch } from '../../src/challenge/fetch.ts'
 import type { Egress } from '../../src/challenge/proxy.ts'
 import { createSolver } from '../../src/challenge/solver.ts'
-import { IndexerError } from '../../src/http.ts'
+import type { IndexerError } from '../../src/http.ts'
 import {
   FAKE_BROWSER_UA,
   FAKE_CLEARANCE,
-  fakeLauncher, startChallengeSite, testMarkers } from '../fake/challenge/index.ts'
+  fakeLauncher,
+  startChallengeSite,
+  testMarkers,
+} from '../fake/challenge/index.ts'
 
 const cleanup: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -82,7 +85,8 @@ async function setup(
     setEgress(e: Egress | null) {
       egress = e
     },
-    search: (q = 'sintel') => fetch(`${site.origin}/search?q=${q}`, { headers: { 'user-agent': 'highsea' } }),
+    search: (q = 'sintel') =>
+      fetch(`${site.origin}/search?q=${q}`, { headers: { 'user-agent': 'highsea' } }),
   }
 }
 

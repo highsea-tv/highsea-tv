@@ -32,7 +32,6 @@ export function guardConfigDir(dir: string, logger: Logger): string[] {
   }
   tighten(dir, 0o700, '.')
   for (const f of PRIVATE_FILES) tighten(join(dir, f), 0o600, f)
-  if (repaired.length)
-    logger.info('closed the config folder to other users', { files: repaired })
+  if (repaired.length) logger.info('closed the config folder to other users', { files: repaired })
   return repaired
 }

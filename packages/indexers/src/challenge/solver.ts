@@ -16,7 +16,7 @@ import type { Launcher, Started } from './browser.ts'
 import { Cdp } from './cdp.ts'
 import { challengeCopy } from './copy.ts'
 import type { Cookie } from './detect.ts'
-import { type Egress, startProxy, type BrowserProxy } from './proxy.ts'
+import { type BrowserProxy, type Egress, startProxy } from './proxy.ts'
 import { type Browsed, browse, openPage, type Page, solve } from './solve.ts'
 
 const { indexerClearances } = schema
@@ -169,7 +169,10 @@ export function createSolver(deps: SolverDeps) {
     if (!r) return
     try {
       if (!r.cdp.isClosed)
-        await Promise.race([r.cdp.send('Browser.close'), new Promise((res) => setTimeout(res, 3000))])
+        await Promise.race([
+          r.cdp.send('Browser.close'),
+          new Promise((res) => setTimeout(res, 3000)),
+        ])
     } catch {}
     await r.started.stop()
     await r.proxy.close()
@@ -233,7 +236,8 @@ export function createSolver(deps: SolverDeps) {
   async function reason(): Promise<string | null> {
     if (unavailable === undefined) {
       unavailable = await deps.launcher.unavailable()
-      if (unavailable) log.info('browser checks can’t be passed on this server', { why: unavailable })
+      if (unavailable)
+        log.info('browser checks can’t be passed on this server', { why: unavailable })
     }
     return unavailable
   }
@@ -314,7 +318,8 @@ export function createSolver(deps: SolverDeps) {
         .delete(indexerClearances)
         .where(and(eq(indexerClearances.origin, origin), ne(indexerClearances.egress, egress.id)))
         .run()
-      for (const k of cache.keys()) if (k.endsWith(` ${origin}`) && !k.startsWith(`${egress.id} `)) cache.delete(k)
+      for (const k of cache.keys())
+        if (k.endsWith(` ${origin}`) && !k.startsWith(`${egress.id} `)) cache.delete(k)
       const c = read(origin, egress.id)
       if (c?.expiresAt && c.expiresAt <= now()) {
         drop(origin, egress.id)
@@ -333,7 +338,13 @@ export function createSolver(deps: SolverDeps) {
       const running = inFlight.get(origin)
       if (running) return running
       const why = await reason()
-      if (why) throw new IndexerError('challenge', challengeCopy.unavailable(markers.name, why), null, 'page')
+      if (why)
+        throw new IndexerError(
+          'challenge',
+          challengeCopy.unavailable(markers.name, why),
+          null,
+          'page',
+        )
       const egress = deps.egress()
       if (!egress) throw new IndexerError('unavailable', challengeCopy.noWayOut)
       const last = lastTry.get(origin)
@@ -370,7 +381,13 @@ export function createSolver(deps: SolverDeps) {
     /** The second way: the browser fetches `url` itself, with what its earlier solve earned. */
     async browse(url: string, markers: ChallengeMarkers): Promise<Browsed> {
       const why = await reason()
-      if (why) throw new IndexerError('challenge', challengeCopy.unavailable(markers.name, why), null, 'page')
+      if (why)
+        throw new IndexerError(
+          'challenge',
+          challengeCopy.unavailable(markers.name, why),
+          null,
+          'page',
+        )
       return exclusive(async () => {
         const r = await browser(markers.name)
         allowed = new Set([new URL(url).hostname.toLowerCase(), ...markers.hosts])
@@ -378,7 +395,12 @@ export function createSolver(deps: SolverDeps) {
           return await browse(r.cdp, r.page, url, limitMs)
         } catch {
           await stopBrowser('failed')
-          throw new IndexerError('challenge', challengeCopy.browserFailed(markers.name), null, 'page')
+          throw new IndexerError(
+            'challenge',
+            challengeCopy.browserFailed(markers.name),
+            null,
+            'page',
+          )
         } finally {
           allowed = new Set()
           if (running) armIdle()

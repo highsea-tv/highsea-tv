@@ -36,7 +36,10 @@ const pattern = z.string().min(3).max(120)
 const host = z
   .string()
   .max(253)
-  .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, 'A host name, like example.com.')
+  .regex(
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/,
+    'A host name, like example.com.',
+  )
 
 export const challengeMarkersSchema = z
   .object({
@@ -78,7 +81,12 @@ export const challengeMarkersSchema = z
       .optional(),
     /** The cookies passing sets; the clearance is held only when the first of them is there. */
     clearance: z
-      .object({ cookies: z.array(z.string().regex(/^[\w.-]{1,60}$/)).min(1).max(5) })
+      .object({
+        cookies: z
+          .array(z.string().regex(/^[\w.-]{1,60}$/))
+          .min(1)
+          .max(5),
+      })
       .strict(),
     /** Hosts the challenge page loads from, which the browser's proxy allows beside the site's. */
     hosts: z.array(host).max(10).default([]),

@@ -714,28 +714,32 @@ try {
     },
   )
 
-  await step('12. An indexer behind a browser check, passed by the browser in the image', async () => {
-    // adding tests it first: a search that meets the fixtures' challenge (:4100, fixtures.ts)
-    const added = await api<{ test: { ok: boolean; message: string } }>(
-      'POST',
-      '/indexers',
-      { definitionId: 'e2e-challenged' },
-      token,
-    )
-    if (!added.test.ok) throw new Error(`The checked indexer's test failed: ${added.test.message}`)
-    const log = docker([...COMPOSE, 'logs', 'highsea'], true)
-    const check = log.split('\n').find((l) => l.includes('"a browser check"'))
-    if (!check?.includes('"passed":true'))
-      throw new Error(`No passed browser check in the server's log: ${check ?? 'none'}`)
-    // the solver's browser ran as its own user, never the server's
-    const users = inServer("ps -eo user=,comm= | awk '$2 ~ /chromium|Xvfb/ {print $1}' | sort -u")
-    if (users && users !== 'highsea-browser')
-      throw new Error(`The browser ran as ${users}, not highsea-browser`)
-    // and /config is the server's alone
-    const mode = inServer('stat -c %a /config')
-    if (mode !== '700') throw new Error(`/config is ${mode}, not 700`)
-    console.log(`   ${check.match(/"ms":\d+/)?.[0] ?? ''}, browser as ${users || '(stopped)'}`)
-  })
+  await step(
+    '12. An indexer behind a browser check, passed by the browser in the image',
+    async () => {
+      // adding tests it first: a search that meets the fixtures' challenge (:4100, fixtures.ts)
+      const added = await api<{ test: { ok: boolean; message: string } }>(
+        'POST',
+        '/indexers',
+        { definitionId: 'e2e-challenged' },
+        token,
+      )
+      if (!added.test.ok)
+        throw new Error(`The checked indexer's test failed: ${added.test.message}`)
+      const log = docker([...COMPOSE, 'logs', 'highsea'], true)
+      const check = log.split('\n').find((l) => l.includes('"a browser check"'))
+      if (!check?.includes('"passed":true'))
+        throw new Error(`No passed browser check in the server's log: ${check ?? 'none'}`)
+      // the solver's browser ran as its own user, never the server's
+      const users = inServer("ps -eo user=,comm= | awk '$2 ~ /chromium|Xvfb/ {print $1}' | sort -u")
+      if (users && users !== 'highsea-browser')
+        throw new Error(`The browser ran as ${users}, not highsea-browser`)
+      // and /config is the server's alone
+      const mode = inServer('stat -c %a /config')
+      if (mode !== '700') throw new Error(`/config is ${mode}, not 700`)
+      console.log(`   ${check.match(/"ms":\d+/)?.[0] ?? ''}, browser as ${users || '(stopped)'}`)
+    },
+  )
 
   // the server's network has no way out (scripts/e2e/compose.yaml): everything above came from the fixtures
   const offline = inServer(

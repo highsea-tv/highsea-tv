@@ -130,7 +130,8 @@ export type BrowserProxy = {
 export async function startProxy(options: ProxyOptions): Promise<BrowserProxy> {
   const log = options.logger.child('browser-proxy')
   const permit =
-    options.permit ?? ((address: string, port: number) => PORTS.has(port) && isPublicAddress(address))
+    options.permit ??
+    ((address: string, port: number) => PORTS.has(port) && isPublicAddress(address))
   const refusedHosts = new Set<string>()
   const refuse = (host: string, why: string) => {
     if (!refusedHosts.has(host)) log.info('refused a connection from the browser', { host, why })

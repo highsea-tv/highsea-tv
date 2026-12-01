@@ -2,10 +2,10 @@
 // What the indexers service is built from: the platform the runtime gives every domain package,
 // and the definitions, which come from the catalog without this package depending on it.
 import type { Clock, EventBus, Fetch, Logger, Sealer } from '@highsea-tv/core'
-import type { Solver } from './challenge/solver.ts'
 import type { Db } from '@highsea-tv/db'
 import type { JobQueue } from '@highsea-tv/jobs'
 import type { Definition } from '@highsea-tv/schemas/indexers'
+import type { Solver } from './challenge/solver.ts'
 
 /**
  * What a definition's catalog says of its upkeep (ADR 0069): @highsea-tv/catalog's

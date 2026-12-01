@@ -173,7 +173,7 @@ describe('readDetails', () => {
     }))
     const err = await readDetails(ctx, found).catch((e) => e)
     expect(err).toBeInstanceOf(IndexerError)
-    expect(err.kind).toBe('unavailable')
+    expect(err.kind).toBe('challenge')
     expect(err.message).toContain('Cloudflare challenge')
   })
 

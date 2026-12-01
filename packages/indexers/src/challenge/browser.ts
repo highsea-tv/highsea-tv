@@ -133,7 +133,8 @@ export function chromiumLauncher(
   const xvfb = paths.xvfb ?? XVFB
   const helper = paths.helper ?? HELPER
   const user = paths.user ?? BROWSER_USER
-  const as = (program: string, args: string[]) => [helper, [...asBrowserUser(user), program, ...args]] as const
+  const as = (program: string, args: string[]) =>
+    [helper, [...asBrowserUser(user), program, ...args]] as const
 
   /** Ends every process of the browser's user, and removes a profile. */
   async function sweep(profile: string | null): Promise<void> {

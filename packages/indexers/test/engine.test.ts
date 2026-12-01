@@ -411,7 +411,7 @@ describe('a public HTML site', () => {
         headers: { 'content-type': 'text/html', 'cf-mitigated': 'challenge' },
       })
     const err = (await runSearch(ctx, { keywords: '' }).catch((e) => e)) as IndexerError
-    expect(err.kind).toBe('unavailable')
+    expect(err.kind).toBe('challenge')
     expect(err.message).toBe(
       'The site showed a Cloudflare challenge page (HTTP 403), which highsea can’t pass.',
     )

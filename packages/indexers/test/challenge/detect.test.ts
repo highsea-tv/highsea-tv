@@ -14,7 +14,10 @@ import {
 
 // the markers exactly as the catalog ships them
 const raw = Bun.YAML.parse(
-  readFileSync(join(import.meta.dir, '../../../../catalog/challenges/definitions/cloudflare.yaml'), 'utf8'),
+  readFileSync(
+    join(import.meta.dir, '../../../../catalog/challenges/definitions/cloudflare.yaml'),
+    'utf8',
+  ),
 )
 const parsed = validateChallengeMarkers(raw)
 if (!parsed.ok) throw new Error('cloudflare.yaml doesn’t validate')
@@ -49,7 +52,8 @@ describe('challengeOf', () => {
   })
 
   test('a site’s own page may carry a widget beside its results; verify asks for any page', () => {
-    const body = '<table></table><script src="https://challenges.cloudflare.com/turnstile/v0/api.js">'
+    const body =
+      '<table></table><script src="https://challenges.cloudflare.com/turnstile/v0/api.js">'
     expect(challengeOf(200, html(), body, markers)).toBeNull()
     expect(challengeOf(200, html(), body, markers, { anyPage: true })).toEqual({
       kind: 'captcha',
@@ -66,7 +70,12 @@ describe('challengeOf', () => {
 
   test('error 1020 is a refusal', () => {
     expect(
-      challengeOf(403, html(), '<h1>Error 1020</h1> example.com used Cloudflare to restrict access', markers),
+      challengeOf(
+        403,
+        html(),
+        '<h1>Error 1020</h1> example.com used Cloudflare to restrict access',
+        markers,
+      ),
     ).toEqual({ kind: 'block', service: 'Cloudflare' })
   })
 

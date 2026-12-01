@@ -12,6 +12,7 @@ import {
 } from '@highsea-tv/schemas/indexers'
 import { and, asc, eq, gt } from 'drizzle-orm'
 import { z } from 'zod'
+import { passingFetch } from './challenge/fetch.ts'
 import {
   type DefinitionSource,
   HEALTH_TOPIC,
@@ -36,7 +37,6 @@ import {
   type ShowRssTarget,
   type ShowSearchInput,
 } from './episode-search.ts'
-import { passingFetch } from './challenge/fetch.ts'
 import type { Caps } from './feed.ts'
 import { type Fetched, fetchRelease } from './grab.ts'
 import {

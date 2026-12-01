@@ -124,7 +124,10 @@ function captchaIn(root: DomNode, markers: ChallengeMarkers): string | null {
     const hit = find(root, (n) => {
       if (n.nodeName !== 'IFRAME' && n.nodeName !== 'SCRIPT' && n.nodeName !== 'DIV') return false
       const attrs = (n.attributes ?? []).join(' ').toLowerCase()
-      return attrs.includes(pattern) || (pattern.startsWith('class="') && attrs.includes(pattern.slice(7, -1)))
+      return (
+        attrs.includes(pattern) ||
+        (pattern.startsWith('class="') && attrs.includes(pattern.slice(7, -1)))
+      )
     })
     if (hit) return c.name
   }
@@ -223,7 +226,8 @@ export async function solve(
             cookies,
             userAgent,
             headers: replayHeaders(docHeaders),
-            expiresAt: clearance && clearance.expires > 0 ? Math.round(clearance.expires * 1000) : null,
+            expiresAt:
+              clearance && clearance.expires > 0 ? Math.round(clearance.expires * 1000) : null,
           },
         }
       }
@@ -264,7 +268,11 @@ export async function browse(cdp: Cdp, page: Page, url: string, limitMs: number)
   const off = cdp.on((e) => {
     if (e.sessionId !== page.session) return
     if (e.method === 'Network.responseReceived' && e.params.type === 'Document') {
-      const r = e.params.response as { status: number; headers: Record<string, string>; url: string }
+      const r = e.params.response as {
+        status: number
+        headers: Record<string, string>
+        url: string
+      }
       status = r.status
       headers = r.headers
       finalUrl = r.url
