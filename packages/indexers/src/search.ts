@@ -336,7 +336,12 @@ export function createSearch<R extends IndexerRow>(deps: {
     return {
       view,
       rank,
-      download: { download: r.download, magnet: r.magnet, infohash: r.infohash },
+      download: {
+        download: r.download,
+        magnet: r.magnet,
+        infohash: r.infohash,
+        details: r.details,
+      },
     }
   }
 

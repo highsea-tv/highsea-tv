@@ -45,15 +45,17 @@ export type ScrapeContext = {
 }
 
 /**
- * Reads one row's fields in the definition's order. Returns null when a required field is
- * missing, which skips the row.
+ * Reads one row's fields in the definition's order, each template seeing the fields before it
+ * (and `initial`'s). Returns null when a required field is missing, which skips the row.
  */
-function readRow(
+function readFields(
   ctx: ScrapeContext,
+  mappings: Record<string, FieldMapping>,
   read: (mapping: FieldMapping) => string | null,
+  initial: Record<string, string | null> = {},
 ): Record<string, string | null> | null {
-  const fields: Record<string, string | null> = {}
-  for (const [name, mapping] of Object.entries(ctx.definition.search.fields)) {
+  const fields: Record<string, string | null> = { ...initial }
+  for (const [name, mapping] of Object.entries(mappings)) {
     let value =
       mapping.text !== undefined
         ? renderTemplate(mapping.text, { Config: ctx.config, Result: fields })
@@ -72,9 +74,21 @@ function readRow(
   return fields
 }
 
+const readRow = (ctx: ScrapeContext, read: (mapping: FieldMapping) => string | null) =>
+  readFields(ctx, ctx.definition.search.fields, read)
+
+/** Whether the definition reads each release's own page at a grab (engine 1.5). */
+export const readsDetails = (definition: Definition): boolean =>
+  definition.kind === 'html' && definition.search.details !== undefined
+
 function finish(ctx: ScrapeContext, fields: Record<string, string | null>): IndexerRelease | null {
   const category = fields.category ? ctx.mapCategory(fields.category.trim()) : null
-  return toRelease(fields, category === null ? [] : [category], ctx.now)
+  return toRelease(
+    fields,
+    category === null ? [] : [category],
+    ctx.now,
+    readsDetails(ctx.definition),
+  )
 }
 
 const layoutChanged = (what: string) =>
@@ -147,15 +161,7 @@ export function loadHtml(body: string): HtmlPage {
 }
 
 export function scrapeHtml(ctx: ScrapeContext, $: HtmlPage): IndexerRelease[] {
-  for (const rule of ctx.definition.errors) {
-    if (!rule.selector) continue
-    const el = $(rule.selector).first()
-    if (el.length)
-      throw new IndexerError(
-        rule.auth ? 'auth' : 'unavailable',
-        `The site answered with an error: ${el.text().replace(/\s+/g, ' ').trim() || 'no message'}`,
-      )
-  }
+  checkErrors(ctx, $)
   const rowsRule = ctx.definition.search.rows
   if (!('selector' in rowsRule)) throw layoutChanged('results table')
   const rows = $(rowsRule.selector).slice(rowsRule.skip)
@@ -171,4 +177,46 @@ export function scrapeHtml(ctx: ScrapeContext, $: HtmlPage): IndexerRelease[] {
     if (release) out.push(release)
   })
   return out
+}
+
+/** The definition's error rules on a page: an element that means an error throws its text. */
+function checkErrors(ctx: ScrapeContext, $: HtmlPage) {
+  for (const rule of ctx.definition.errors) {
+    if (!rule.selector) continue
+    const el = $(rule.selector).first()
+    if (el.length)
+      throw new IndexerError(
+        rule.auth ? 'auth' : 'unavailable',
+        `The site answered with an error: ${el.text().replace(/\s+/g, ' ').trim() || 'no message'}`,
+      )
+  }
+}
+
+/**
+ * Reads a release's own page (engine 1.5): the definition's `search.details` fields by selector
+ * over the whole page, its templates seeing the release's `title` and `details` and the page's
+ * fields before them. A required field the page lacks means its layout changed. Returns the text
+ * fields, for `withPage`.
+ */
+export function scrapeDetails(
+  ctx: ScrapeContext,
+  $: HtmlPage,
+  release: Pick<IndexerRelease, 'title' | 'details'>,
+): Record<string, string | null> {
+  const details = ctx.definition.kind === 'html' ? ctx.definition.search.details : undefined
+  if (!details) return {}
+  checkErrors(ctx, $)
+  const fields = readFields(
+    ctx,
+    details.fields,
+    (m) => {
+      if (!m.selector) return null
+      const el = $(m.selector).first()
+      if (!el.length) return null
+      return m.attribute ? (el.attr(m.attribute) ?? null) : el.text().replace(/\s+/g, ' ').trim()
+    },
+    { title: release.title, details: release.details },
+  )
+  if (!fields) throw layoutChanged('torrent or magnet on the release’s page')
+  return fields
 }

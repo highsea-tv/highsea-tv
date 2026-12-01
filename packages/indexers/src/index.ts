@@ -3,7 +3,9 @@ export * from './context.ts'
 export {
   baseUrlOf,
   episodeTag,
+  type RunContext,
   type RunResult,
+  readDetails,
   runSearch,
   type SearchQuery,
   type SettingValue,
@@ -36,7 +38,8 @@ export {
 } from './health.ts'
 export { type FailureKind, IndexerError, joinUrl, redact } from './http.ts'
 export { createRateLimiter, type RateLimiter, type RateRule } from './rate-limit.ts'
-export type { IndexerRelease } from './release.ts'
+export { fetchable, type IndexerRelease } from './release.ts'
+export { readsDetails } from './scrape.ts'
 export {
   DEFAULT_MINIMUM_SEEDERS,
   flagsOf,

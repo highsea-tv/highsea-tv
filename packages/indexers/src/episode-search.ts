@@ -421,7 +421,12 @@ export function createEpisodeSearch<R extends IndexerRow>(deps: {
     return {
       view,
       rank,
-      download: { download: r.download, magnet: r.magnet, infohash: r.infohash },
+      download: {
+        download: r.download,
+        magnet: r.magnet,
+        infohash: r.infohash,
+        details: r.details,
+      },
     }
   }
 
@@ -616,6 +621,8 @@ export function createEpisodeSearch<R extends IndexerRow>(deps: {
           download: string | null
           magnet: string | null
           infohash: string | null
+          /** The release's own page, read at a grab when nothing else fetches it (engine 1.5). */
+          details?: string | null
         },
       }
     },

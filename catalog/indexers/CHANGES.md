@@ -2,6 +2,10 @@
 
 Newest first. Each version's notes appear in the server's What changed dialog.
 
+## 2026.12.01
+
+- Three indexers are on the Beta channel for films and TV: Torlock and TheRARBG, through their own Torznab feeds, and Torrent Downloads, whose release pages give the magnet when one is grabbed. Torrent Downloads needs indexer engine 1.5.
+
 ## 2026.11.30.4
 
 - Two music indexers are on the Beta channel: PandaCD and BT.etree, feeds of their newest releases. highsea doesn't search for music yet. The Pirate Bay and LimeTorrents now know their music too. All four need indexer engine 1.4.
