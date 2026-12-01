@@ -77,6 +77,7 @@ import { buildStatus, initialRuntime, leaking, type VpnRuntime } from './status.
 import { connectWithToken, createTokenApi, type TokenApi, TokenError } from './token.ts'
 import { createTunnel, TunnelError, type TunnelSpec, tunnelAddresses } from './tunnel.ts'
 import type {
+  IndexerEgress,
   VpnBinding,
   VpnCheck,
   VpnInstall,
@@ -1065,6 +1066,27 @@ export function createVpn(deps: VpnDeps) {
     return bound(b.address, { dns: b.dns })(input, init)
   }
 
+  /**
+   * The way indexer searches leave now, for the solver's browser (ADR 0071), which leaves the same
+   * way and keeps a clearance per way out: `direct`; `vpn:container` in the container mode, whose
+   * only route is the tunnel; or `vpn:{address}` with the tunnel's resolvers. Null while indexers
+   * are meant to go through the tunnel and it isn't up: the browser waits as searches do.
+   */
+  function indexerEgress(): IndexerEgress | null {
+    const s = stored
+    if (!s.indexersThroughVpn || workingMode(s) === 'off') return { id: 'direct' }
+    if (s.mode === 'container') return { id: 'vpn:container' }
+    const b = binding
+    if (!b?.address) return null
+    const address = b.address
+    const dns = b.dns
+    return {
+      id: `vpn:${address}`,
+      localAddress: address,
+      ...(dns.length ? { resolve: (host: string) => resolveName(address, dns, host) } : {}),
+    }
+  }
+
   return {
     /** Reads the settings and starts the mode they name. */
     start() {
@@ -1119,6 +1141,7 @@ export function createVpn(deps: VpnDeps) {
     /** The binding last handed to the engine; undefined before `start`. */
     binding: () => binding,
     indexerFetch,
+    indexerEgress,
     settings(): VpnSettings {
       return toPublic(stored)
     },

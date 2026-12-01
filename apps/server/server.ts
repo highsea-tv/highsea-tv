@@ -21,6 +21,7 @@ const runtime = await boot({
   version: pkg.version,
   discovery: true,
   fetch: await outsideFetch(),
+  challenges: await fixturesChallenges(),
   // HIGHSEA_TORRENT_OFFLINE=1: the engine opens no socket, for the browser sweeps (no network)
   torrent: process.env.HIGHSEA_TORRENT_OFFLINE === '1' ? { offline: true } : undefined,
   // HIGHSEA_HARDWARE_NONE=1: no graphics chip is looked for, so the sweeps and the guides'
@@ -135,6 +136,29 @@ async function outsideFetch(): Promise<Fetch | undefined> {
   return (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input.toString())
     return replayed.has(url.hostname) ? replay(input, init) : fetch(input, init)
+  }
+}
+
+/**
+ * The end-to-end run's fake challenge is served by the fixtures service, on the run's private
+ * network, which the solver's browser proxy refuses like any local address. With
+ * `HIGHSEA_FIXTURES_URL` set, and only then, the fixtures service's own addresses are let through
+ * as well (ADR 0071).
+ */
+async function fixturesChallenges() {
+  const fixtures = process.env.HIGHSEA_FIXTURES_URL
+  if (!fixtures) return undefined
+  const { lookup } = await import('node:dns/promises')
+  const { isPublicAddress } = await import('@highsea-tv/indexers')
+  const url = new URL(fixtures)
+  const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80))
+  // the fixtures' search and, 100 above it, the same search behind its fake browser check
+  // (scripts/e2e/fixtures.ts: 4000 and 4100)
+  const ports = new Set([port, port + 100])
+  const own = new Set((await lookup(url.hostname, { all: true })).map((a) => a.address))
+  return {
+    permit: (address: string, p: number) =>
+      own.has(address) ? ports.has(p) : (p === 80 || p === 443) && isPublicAddress(address),
   }
 }
 

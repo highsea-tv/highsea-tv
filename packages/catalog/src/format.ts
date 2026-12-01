@@ -13,10 +13,11 @@ export const CATALOG_FORMAT = 1
 export const CHANNELS = ['stable', 'beta'] as const
 export type Channel = (typeof CHANNELS)[number]
 /**
- * Indexers, and since checkpoint 6b the VPN providers the built-in VPN to (ADR 0042); presets and
- * sound packs can ride the same format later (owner's answer 8).
+ * Indexers, since checkpoint 6b the VPN providers the built-in VPN connects to (ADR 0042), and since
+ * HT-135 the browser checks' markers (ADR 0071); presets and sound packs can ride the same format
+ * later (owner's answer 8).
  */
-export const CATALOG_KINDS = ['indexers', 'vpn-providers'] as const
+export const CATALOG_KINDS = ['indexers', 'vpn-providers', 'challenges'] as const
 export type CatalogKind = (typeof CATALOG_KINDS)[number]
 
 /** `2026.10.21`, or `2026.10.21.2` for a second release that day. */

@@ -26,6 +26,7 @@ import {
 import {
   BuildError,
   buildCatalog,
+  buildChallengeCatalog,
   buildVpnProviderCatalog,
   parseChanges,
   writeCatalog,
@@ -92,10 +93,12 @@ if (import.meta.main) {
     try {
       const built = buildCatalog({ root: join(root, 'catalog/indexers') }, key)
       const providers = buildVpnProviderCatalog({ root: join(root, 'catalog/vpn-providers') }, key)
+      const challenges = buildChallengeCatalog({ root: join(root, 'catalog/challenges') }, key)
       const out = join(root, 'dist/catalog')
       rmSync(out, { recursive: true, force: true })
       writeCatalog(built, out)
       writeCatalog(providers, join(out, 'vpn-providers'))
+      writeCatalog(challenges, join(out, 'challenges'))
       for (const b of built)
         console.log(
           `${b.channel}: ${b.manifest.version}, ${b.definitions.length} definitions, signed with ${key.keyId}`,
@@ -104,12 +107,17 @@ if (import.meta.main) {
         console.log(
           `vpn-providers ${b.channel}: ${b.manifest.version}, ${b.definitions.length} providers, signed with ${key.keyId}`,
         )
+      for (const b of challenges)
+        console.log(
+          `challenges ${b.channel}: ${b.manifest.version}, ${b.definitions.length} services, signed with ${key.keyId}`,
+        )
       if (args.includes('--seed')) {
         if (key.keyId !== 'development' && !process.env.HIGHSEA_CATALOG_SEED_RELEASE)
           throw new Error('The seed is signed with the development key until publishing begins.')
         rmSync(SEED_DIR, { recursive: true, force: true })
         writeCatalog(built, SEED_DIR)
         writeCatalog(providers, join(SEED_DIR, 'vpn-providers'))
+        writeCatalog(challenges, join(SEED_DIR, 'challenges'))
         console.log(`seed: ${SEED_DIR}`)
       }
     } catch (e) {

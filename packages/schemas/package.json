@@ -5,6 +5,7 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
+    "./challenges": "./src/challenges/index.ts",
     "./indexers": "./src/indexers/index.ts",
     "./vpn": "./src/vpn/index.ts"
   },

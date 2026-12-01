@@ -108,6 +108,16 @@ export type VpnStatus = {
  * to bind every socket to (null for any), and DNS servers (empty for the system's). `null` in its
  * place means the tunnel is down and nothing may leave.
  */
+/**
+ * The way indexer searches leave, for the solver's browser (the indexers' `Egress`, ADR 0071):
+ * an id a clearance is kept under, and the tunnel's address and resolvers when they go through it.
+ */
+export type IndexerEgress = {
+  id: string
+  localAddress?: string
+  resolve?: (host: string) => Promise<string[]>
+}
+
 export type VpnBinding = {
   address: string | null
   dns: string[]

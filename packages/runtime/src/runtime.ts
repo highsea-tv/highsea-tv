@@ -9,6 +9,7 @@ import {
   CATALOG_SETTINGS_KEY,
   type Catalog,
   createCatalog,
+  createChallengeCatalog,
   createVpnProviderCatalog,
   defaultCatalogSettings,
   SEED_DIR,
@@ -63,7 +64,13 @@ import {
 } from '@highsea-tv/importers/qbittorrent'
 import { createRadarrImporter, type RadarrImporter } from '@highsea-tv/importers/radarr'
 import { createSonarrImporter, type SonarrImporter } from '@highsea-tv/importers/sonarr'
-import { createIndexers, type Indexers } from '@highsea-tv/indexers'
+import {
+  chromiumLauncher,
+  createIndexers,
+  createSolver,
+  type Indexers,
+  type Launcher,
+} from '@highsea-tv/indexers'
 import { createJobQueue, type JobQueue } from '@highsea-tv/jobs'
 import { createLists, type Lists } from '@highsea-tv/lists/service'
 import { createTrakt } from '@highsea-tv/lists/trakt'
@@ -130,6 +137,7 @@ import {
 import { type BrowseListing, browse, browseFolders, type FolderListing } from './browse.ts'
 import { createCollectionLibrary } from './collection-library.ts'
 import { type Config, workDir } from './config.ts'
+import { guardConfigDir } from './config-guard.ts'
 import { type ContainerNetwork, detectContainerNetwork } from './container-network.ts'
 import { createCurationLibrary } from './curation-library.ts'
 import { scheduleFileFacts } from './file-facts.ts'
@@ -445,6 +453,12 @@ export type BootOptions = {
   /** Each indexer's time to answer; tests shorten it. */
   indexerTimeoutMs?: number
   /**
+   * The browser check solver (ADR 0071). By default the image's Chromium, which stays off and
+   * says why wherever it can't run (outside the Linux image, a host refusing the user switch).
+   * `permit` widens what its browser may reach: only the end-to-end run's fixtures.
+   */
+  challenges?: { launcher?: Launcher; permit?: (address: string, port: number) => boolean }
+  /**
    * The container's network (`detectContainerNetwork`), read once at boot: it changes only when
    * the container is recreated. Tests pass one to play host networking or a bridge.
    */
@@ -555,6 +569,8 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
   const sealer = createSealer(loadSecretKey(join(config.configDir, 'secret.key')))
 
   const database = openDatabase(options.memory ? ':memory:' : join(config.configDir, 'highsea.db'))
+  // the folder and its secrets for the server's user only: the browser's user reads none (ADR 0071)
+  guardConfigDir(config.configDir, log)
   // before an update: the database as it was, zipped as a backup of that kind (8b)
   const previous = {
     migrations: appliedMigrations(database.raw),
@@ -753,6 +769,40 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
   const indexerFetch: Fetch = (input, init) =>
     vpnRef ? vpnRef.indexerFetch(input, init) : outside(input, init)
 
+  // the browser checks' markers, the catalog's `challenges` kind (ADR 0071), on its channel
+  const challengeMarkers = createChallengeCatalog({
+    logger,
+    clock,
+    jobs,
+    fetch: outside,
+    configDir: config.configDir,
+    trustedKeys: options.catalog?.trustedKeys ?? trustedKeys(config.catalogDevKey ?? false),
+    seedDir: join(SEED_DIR, 'challenges'),
+    mainUrl:
+      options.catalog?.mainUrl === undefined
+        ? (config.catalogUrl ?? null)
+        : options.catalog.mainUrl,
+    settings: () => {
+      const s = readSetting(db, CATALOG_SETTINGS_KEY, defaultCatalogSettings)
+      return { channel: s.channel, autoUpdate: s.autoUpdate }
+    },
+  })
+  challengeMarkers.defineJobs()
+  challengeMarkers.start()
+  challengeMarkers.schedule(clock.now())
+
+  // the solver's browser leaves the way searches do: direct, or the VPN's tunnel (ADR 0042)
+  const solver = createSolver({
+    db,
+    sealer,
+    logger,
+    clock,
+    launcher: options.challenges?.launcher ?? chromiumLauncher(),
+    markers: () => challengeMarkers.markers(),
+    egress: () => (vpnRef ? vpnRef.indexerEgress() : { id: 'direct' }),
+    ...(options.challenges?.permit ? { permit: options.challenges.permit } : {}),
+  })
+
   const indexers = createIndexers({
     db,
     jobs,
@@ -761,6 +811,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
     events,
     sealer,
     fetch: indexerFetch,
+    solver,
     definitions: catalog,
     timeoutMs: options.indexerTimeoutMs,
   })
@@ -2026,6 +2077,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
       // what the hardware check runs is stopped, and waited for, before the data folder can go
       hardware.stop()
       await lookingAtHardware
+      await solver.stop()
       await vpn.stop()
       stopWatching()
       stopWatchSync()

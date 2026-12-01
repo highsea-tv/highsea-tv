@@ -103,11 +103,13 @@ export function createHealth(db: Db, random: () => number) {
       kind: FailureKind,
       message: string,
       retryAfter: number | null,
+      /** Retrying won't help: a refused credential, or a captcha that waits for a person. */
+      atOnce: boolean = kind === 'auth',
     ) {
       count(id, now, false, 0)
       const row = get(id)
       const failures = (row?.failures ?? 0) + 1
-      const auth = kind === 'auth'
+      const auth = atOnce
       const values = {
         failures,
         failingSince: row?.failingSince ?? now,
@@ -118,7 +120,7 @@ export function createHealth(db: Db, random: () => number) {
         lastFailureAt: now,
         updatedAt: now,
         // a sign-in that stopped working is thrown away
-        ...(auth ? { session: null } : {}),
+        ...(kind === 'auth' ? { session: null } : {}),
       }
       db.insert(indexerStatus)
         .values({ indexerId: id, ...values })

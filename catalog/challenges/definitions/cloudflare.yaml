@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: CC0-1.0
+# Written for highsea from Cloudflare's own documentation and the challenge page as 1337x.to served
+# it on 2026-12-01 (X0, docs/plans/indexer-challenges.md). FlareSolverr (MIT) and
+# CloudflareBypassForScraping (MIT) were read for where to look; their lists are facts about the
+# page, and nothing was copied.
+id: cloudflare
+version: 1.0.0
+minEngineVersion: 1.0.0
+name: Cloudflare
+detect:
+  # every kind of challenge page answers with it (Detect a Challenge Page response)
+  headers:
+    - name: cf-mitigated
+      value: challenge
+  # the page's title while it waits, in English: the browser is started with --lang=en-US, and a
+  # title alone is never enough (the header, the script or an element must agree)
+  titles:
+    - Just a moment...
+    - Just a moment…
+    - Attention Required! | Cloudflare
+  scripts:
+    - /cdn-cgi/challenge-platform/
+  elementIds:
+    - challenge-running
+    - challenge-stage
+    - challenge-spinner
+    - challenge-form
+    - cf-challenge-running
+    - cf-please-wait
+    - turnstile-wrapper
+    - trk_jschal_js
+# a managed challenge may wait for a click on its widget: about 30 px in from the frame's left
+# edge, centred, as X0's five headed solves did, after 6 s and then every 5 s
+click:
+  frame: challenges.cloudflare.com
+  offsetX: 30
+  afterMs: 6000
+  everyMs: 5000
+clearance:
+  cookies:
+    - cf_clearance
+hosts:
+  - challenges.cloudflare.com
+captchas:
+  - name: an hCaptcha
+    pattern: hcaptcha.com/1/api.js
+  - name: an hCaptcha
+    pattern: class="h-captcha"
+  - name: a reCAPTCHA
+    pattern: google.com/recaptcha/
+  - name: a reCAPTCHA
+    pattern: class="g-recaptcha"
+  - name: a Cloudflare Turnstile captcha
+    pattern: challenges.cloudflare.com/turnstile
+blocks:
+  # error 1020's page: "Access denied | {site} used Cloudflare to restrict access"
+  texts:
+    - used Cloudflare to restrict access
+    - Error 1020
+sources:
+  - https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/
+  - https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/
+  - https://developers.cloudflare.com/cloudflare-challenges/concepts/clearance/
+  - https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1020/
+  - https://github.com/FlareSolverr/FlareSolverr/blob/master/src/flaresolverr_service.py

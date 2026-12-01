@@ -31,7 +31,12 @@ import {
   splitKey,
   stagesFileSchema,
 } from '@highsea-tv/catalog'
-import { buildCatalog, buildVpnProviderCatalog, writeCatalog } from '@highsea-tv/catalog/build'
+import {
+  buildCatalog,
+  buildChallengeCatalog,
+  buildVpnProviderCatalog,
+  writeCatalog,
+} from '@highsea-tv/catalog/build'
 import {
   CATALOG_DIR,
   catalogDefinitions,
@@ -304,9 +309,11 @@ function refreshSeed(): void {
   }
   const built = buildCatalog({ root: CATALOG_DIR }, key)
   const providers = buildVpnProviderCatalog({ root: join(root, 'catalog/vpn-providers') }, key)
+  const challenges = buildChallengeCatalog({ root: join(root, 'catalog/challenges') }, key)
   rmSync(SEED_DIR, { recursive: true, force: true })
   writeCatalog(built, SEED_DIR)
   writeCatalog(providers, join(SEED_DIR, 'vpn-providers'))
+  writeCatalog(challenges, join(SEED_DIR, 'challenges'))
 }
 
 // ------------------------------------------------------------------ launchd

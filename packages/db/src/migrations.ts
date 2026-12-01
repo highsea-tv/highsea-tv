@@ -130,5 +130,9 @@ export const migrations: Migration[] = [
   {
     "tag": "0031_music_loudness",
     "sql": "CREATE TABLE `music_loudness` (\n\t`track_id` text PRIMARY KEY NOT NULL,\n\t`file` text NOT NULL,\n\t`source` text NOT NULL,\n\t`track_lufs` real NOT NULL,\n\t`track_peak` real NOT NULL,\n\t`album_lufs` real,\n\t`album_peak` real,\n\t`envelope` text DEFAULT '[]' NOT NULL,\n\t`measured_at` integer NOT NULL,\n\tFOREIGN KEY (`track_id`) REFERENCES `music_tracks`(`id`) ON UPDATE no action ON DELETE cascade\n);\n"
+  },
+  {
+    "tag": "0032_indexer_clearances",
+    "sql": "CREATE TABLE `indexer_clearances` (\n\t`origin` text NOT NULL,\n\t`egress` text NOT NULL,\n\t`data` text NOT NULL,\n\t`earned_at` integer NOT NULL,\n\t`expires_at` integer,\n\tPRIMARY KEY(`origin`, `egress`)\n);\n"
   }
 ]

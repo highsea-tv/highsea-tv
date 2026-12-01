@@ -12,6 +12,7 @@ import {
 } from '@highsea-tv/schemas/indexers'
 import { and, asc, eq, gt } from 'drizzle-orm'
 import { z } from 'zod'
+import { passingFetch } from './challenge/fetch.ts'
 import {
   type DefinitionSource,
   HEALTH_TOPIC,
@@ -196,6 +197,9 @@ export function createIndexers(deps: IndexersDeps) {
   const health = createHealth(db, random)
   const limiter = createRateLimiter(clock, sleep)
   const capsCache = new Map<string, { caps: Caps; version: string; at: number }>()
+  /** An indexer's fetch: through the solver where the server has one, a solve counting as a request. */
+  const fetchFor = (beforeSolve: () => Promise<void>) =>
+    deps.solver ? passingFetch({ fetch: deps.fetch, solver: deps.solver, beforeSolve }) : deps.fetch
 
   const rows = () =>
     db.select().from(indexers).orderBy(asc(indexers.priority), asc(indexers.name)).all()
@@ -274,7 +278,7 @@ export function createIndexers(deps: IndexersDeps) {
             settings: opened,
             session: record?.session ?? null,
             caps,
-            fetch: deps.fetch,
+            fetch: fetchFor(() => limiter.acquire(key, def.rateLimit)),
             timeoutMs,
             now: clock.now,
             beforeRequest: () => limiter.acquire(key, def.rateLimit),
@@ -320,7 +324,7 @@ export function createIndexers(deps: IndexersDeps) {
             )
       const message = redact(err.message, secrets)
       if (record) {
-        health.failure(record.id, clock.now(), err.kind, message, err.retryAfterMs)
+        health.failure(record.id, clock.now(), err.kind, message, err.retryAfterMs, err.atOnce)
         const after = health.get(record.id)
         emit(
           [record.id],
@@ -481,12 +485,13 @@ export function createIndexers(deps: IndexersDeps) {
     const stored = r.settings as StoredSettings
     const opened = openSettings(def, stored, sealer)
     const secrets = secretsOf(def, opened)
+    const grabFetch = fetchFor(() => limiter.acquire(r.id, def.rateLimit))
     const runCtx = {
       definition: def,
       settings: opened,
       session: openSession(r.id),
       caps: null,
-      fetch: deps.fetch,
+      fetch: grabFetch,
       timeoutMs,
       now: clock.now,
       beforeRequest: () => limiter.acquire(r.id, def.rateLimit),
@@ -495,7 +500,7 @@ export function createIndexers(deps: IndexersDeps) {
     const attempt = (target: string, cookie: string | null) =>
       fetchRelease(
         {
-          fetch: deps.fetch,
+          fetch: grabFetch,
           timeoutMs,
           now: clock.now,
           beforeRequest: runCtx.beforeRequest,
@@ -537,7 +542,7 @@ export function createIndexers(deps: IndexersDeps) {
     } catch (e) {
       const err = e instanceof IndexerError ? e : new IndexerError('parse', (e as Error).message)
       const message = redact(err.message, secrets)
-      health.failure(r.id, clock.now(), err.kind, message, err.retryAfterMs)
+      health.failure(r.id, clock.now(), err.kind, message, err.retryAfterMs, err.atOnce)
       emit(
         [r.id],
         healthOf(before, true, clock.now()) !== healthOf(health.get(r.id), true, clock.now()),

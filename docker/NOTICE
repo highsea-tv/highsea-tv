@@ -11,7 +11,13 @@ Debian's own archive, with apt. highsea runs them as separate programs; it doesn
   wireguard-go     MIT            WireGuard in user space, where the kernel has none
   avahi-utils      LGPL-2.1+      `avahi-publish`: publishes highsea through the host's avahi over D-Bus
   libcap2-bin      BSD-3-Clause   `setcap`, run once as the image is built, so highsea's own user can make
-                   or GPL-2.0     the built-in VPN's interface without root, through a copy of setpriv
+                   or GPL-2.0     the built-in VPN's interface without root, through a copy of setpriv,
+                                  and start the browser check solver's browser as its own user,
+                                  through as-browser (highsea's own, docker/as-browser.c)
+  chromium         BSD-3-Clause   the browser that passes a site's browser check, started only when
+                   and others     a site shows one (Debian's debian/copyright lists every licence)
+  xvfb             MIT/X11        the virtual display Chromium is shown on
+  procps           GPL-2.0+       `kill`: stops the browser and everything it started
 
 On amd64 only, for hardware acceleration:
 

@@ -5,6 +5,7 @@ import type { Clock, EventBus, Fetch, Logger, Sealer } from '@highsea-tv/core'
 import type { Db } from '@highsea-tv/db'
 import type { JobQueue } from '@highsea-tv/jobs'
 import type { Definition } from '@highsea-tv/schemas/indexers'
+import type { Solver } from './challenge/solver.ts'
 
 /**
  * What a definition's catalog says of its upkeep (ADR 0069): @highsea-tv/catalog's
@@ -56,6 +57,11 @@ export type IndexersDeps = {
   sealer: Sealer
   /** Every request to an indexer goes through it (ADR 0029); tests pass the fake indexer. */
   fetch: Fetch
+  /**
+   * Passes browser checks (ADR 0071): an indexer's requests go through it when it's given. Absent
+   * in tests that don't need it, and wherever the server has none.
+   */
+  solver?: Solver
   definitions: DefinitionSource
   /** Waits for a rate limit; tests pass one that moves a fake clock. */
   sleep?: (ms: number) => Promise<void>
