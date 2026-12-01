@@ -5,7 +5,7 @@
 //
 //   node scripts/challenge-proof/proof.ts solve   --mode headed|headless|headless-ua [--searches 3]
 //   node scripts/challenge-proof/proof.ts sandbox  (offline: chrome://sandbox, as root and not)
-//   node scripts/challenge-proof/proof.ts headers  (offline: Chromium's header order and send()'s)
+//   node scripts/challenge-proof/proof.ts headers  (offline: header orders, navigator.webdriver)
 //   node scripts/challenge-proof/proof.ts watch   --hours 6 --every 30  (spaced checks over hours)
 //
 // Every line it prints is JSON with no cookie value, clearance or address: only names, lengths,
@@ -100,7 +100,7 @@ type Browser = {
 
 async function launch(
   mode: Mode,
-  opts: { asRoot?: boolean; sandbox?: boolean; shm?: 'tmp' | 'dev' } = {},
+  opts: { asRoot?: boolean; sandbox?: boolean; shm?: 'tmp' | 'dev'; automationFlag?: boolean } = {},
 ): Promise<Browser> {
   const started = Date.now()
   const user = opts.asRoot ? { uid: 0, gid: 0 } : browserUser()
@@ -118,7 +118,7 @@ async function launch(
     // `--remote-debugging-pipe` turns on Blink's AutomationControlled feature, which sets
     // navigator.webdriver (content/child/runtime_features.cc); FlareSolverr's undetected-chromedriver
     // turns it off the same way
-    '--disable-blink-features=AutomationControlled',
+    ...(opts.automationFlag === false ? [] : ['--disable-blink-features=AutomationControlled']),
     // no UDP around a proxy, no QUIC (the plan's Its network)
     '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
     '--disable-quic',
@@ -705,6 +705,25 @@ async function headersCommand(): Promise<void> {
   })
   log({ step: 'headers', who: 'send() given them in that order', order: seen[1] })
   server.close()
+  // navigator.webdriver in a page of our own (a data: URL, no site), with and without the flag
+  for (const automationFlag of [true, false]) {
+    await withDisplay('headed', async () => {
+      const b = await launch('headed', { automationFlag })
+      try {
+        const page = await openPage(b)
+        const html = '<script>document.title = String(navigator.webdriver)</script>'
+        await b.cdp.send('Page.navigate', { url: `data:text/html,${html}` }, page.session)
+        await sleep(1000)
+        log({
+          step: 'webdriver',
+          disableAutomationControlled: automationFlag,
+          navigatorWebdriver: await title(b, page),
+        })
+      } finally {
+        await b.close()
+      }
+    })
+  }
 }
 
 async function sandboxCommand(): Promise<void> {

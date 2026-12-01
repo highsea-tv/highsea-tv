@@ -76,7 +76,39 @@ About 7 to 10 days of work in all, plus the week of use and the badge's review. 
 
 ## Progress
 
-Nothing yet.
+### 2026-11-30: X0, the proof on one site (HT-129)
+
+**It holds.** A headed Chromium that highsea starts passed 1337x.to's managed challenge, and the engine's own `send()` then searched 1337x with that clearance from the same address and read its results, with the browser closed. Both ways of searching work on 1337x; the first (the engine's `fetch`) is enough. The stop rule isn't met.
+
+Where it ran: Docker Desktop 29.8.2 on this Mac (arm64, a home connection), in a throwaway image of `node:26.11.1-trixie-slim` with Debian's `chromium` 156.0.8078.114-1~deb13u1 and `xvfb` 2:21.1.16-1.3+deb13u4. The proof is `scripts/challenge-proof/` ([its README](../../scripts/challenge-proof/README.md)): a few DevTools commands over `--remote-debugging-pipe`, no dependency, no script run in the page, no Runtime or Console domain. Nothing is wired into the server, the image or the catalog; **X1 replaces it.**
+
+| Run | Solve | Clicks | The engine's `send()` with the clearance | The browser fetching |
+| --- | --- | --- | --- | --- |
+| Headed under Xvfb, 1st | passed, 8.4 s | 1 | 3 of 3 searches 200, 8, 0 and 11 rows | 2 of 2 200, 4 and 9 rows, about 1 s each |
+| Headed under Xvfb, 2nd | passed, 8.3 s | 1 | 3 of 3 searches 200, 8, 6 and 11 rows, 0.7 to 0.8 s each | 2 of 2 200, 4 and 9 rows |
+| Headed, the watch's first solve | passed, 8.3 s | 1 | WATCH | — |
+| Headless (new headless, as it ships) | **failed**, 60 s | 7 | — | — |
+| Headless, `HeadlessChrome` replaced, client hints kept | **failed**, 60 s | 8 | — | — |
+
+- **Controls, each once after the browser closed:** the same search through `send()` without the cookie, and with the cookie but highsea's own user agent, both got the challenge (403, `cf-mitigated: challenge`, "Just a moment..."). With **only the cookie and the browser's user agent**, no other header, it got 200 and 8 rows. So on 1337x today the clearance is bound to the user agent, and neither Chrome's header order nor its client hints are checked; Node's `fetch` speaks HTTP/1.1 with its own TLS, against Chrome's HTTP/2, and passes. The first run's 0 rows for "big buck bunny" came from sending the challenge form's own headers (`content-type`, `origin`, `cache-control`) again with a GET; the second run leaves them out and got 6.
+- **Headed or headless (answer 2):** headed passed 3 of 3 with one click each; headless failed 2 of 2, looping through the Turnstile until the 60-second limit, with or without the user agent fixed. **Headed under Xvfb it is**, as FlareSolverr does.
+- **The clearance:** one cookie, `cf_clearance`, whose `Expires` is a year away; the real lifetime is the site's Challenge Passage, which the watch below measures.
+- **Header order:** read offline (`proof.ts headers`) from a server on loopback, since the protocol's `Network.Headers` is an object Chromium sorts: Chromium sends `sec-ch-ua`, `sec-ch-ua-mobile`, `sec-ch-ua-platform`, `upgrade-insecure-requests`, `user-agent`, `accept`, `sec-fetch-site`, `sec-fetch-mode`, `sec-fetch-user`, `sec-fetch-dest`, `accept-encoding`, `accept-language`. Node's `fetch` keeps the order it's given, except that `send()` puts `user-agent` first (its `new Headers({ 'user-agent': 'highsea', ... })`) and `accept-encoding` goes last. Not needed for 1337x; X1 keeps Chrome's order anyway, for sites that check it.
+- **Times:** the browser answers on its pipe 110 to 160 ms after it's started (spawn to `Browser.getVersion`); a solve takes 8.3 to 8.4 s from the navigation, one click included; a search through `send()` 0.4 to 1.6 s; through the browser about 1 s.
+- **Memory,** from the container's cgroup (`memory.current` and `memory.peak`; summed resident sets overstate, about 1.4 GB, since they count shared pages once per process): Node alone 41 to 44 MB; Node, Xvfb and the browser idle on `about:blank` 248 to 250 MB; the peak while solving 566 to 581 MB (headless, looping, 686 MB); after two search pages 317 to 323 MB. So **about 200 MB idle and 540 MB at a solve's peak** for the browser and Xvfb.
+- **`/dev/shm`:** SHM
+- **The sandbox, under Docker Desktop's defaults:** Chromium's namespace sandbox doesn't start ("No usable sandbox!") as `highsea-browser`, and Chromium refuses to run as root with it. With `--security-opt seccomp=unconfined`, run only to confirm the documented cause, the same launch starts with the namespace and seccomp-BPF sandboxes on (`chrome://sandbox`): it's Docker's default seccomp profile, as [Docker › Seccomp](https://docs.docker.com/engine/security/seccomp/) says. Debian's `chromium-sandbox` (the setuid helper) fails too. So under a default install the browser runs with `--no-sandbox`, and X1's containment (its own user, the proxy, a short life) is what stands in front of the owner's data, as answer 6 expects.
+- **What the challenge tried:** WebRTC to `stun.cloudflare.com` and `stun1.l.google.com`, refused by `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` with no proxy set; the headed solves passed anyway. X1's proxy will refuse them the same way.
+- **Running as its own user:** every launch ran Chromium as `highsea-browser` (Node's `spawn` with `uid` and `gid`, which drops supplementary groups) from a root process, with a fresh profile in `/tmp` removed after. The capability helper for a container that starts as a non-root user is X1's.
+- **`navigator.webdriver`:** read offline in a page of the proof's own (a `data:` URL): over `--remote-debugging-pipe` it's `true`, and `false` with `--disable-blink-features=AutomationControlled`, the flag FlareSolverr's undetected-chromedriver passes. Every solve above had the flag; a solve without it wasn't tried, to keep the requests few.
+- **Requests to 1337x:** WATCHREQ
+- **Not done here: the NAS.** The brief allowed it only in a throwaway container touching nothing of the installed highsea and without any credential printed or copied; reaching Docker on the DS1520+ needs a sign-in this task doesn't hold, so it's left to X3, which measures memory, solve times and failures there anyway.
+
+**Saved as a fixture:** nothing from 1337x. The proof's offline tests (`detect.test.ts`) use a page written for them in the shape of 1337x's.
+
+**Disk:** WATCHDISK
+
+**For X1:** headed under Xvfb; the engine's `fetch` with the clearance's cookie and the browser's exact user agent (plus Chrome's headers in its order, harmless here); `--no-sandbox` expected under Docker's defaults; `--disable-dev-shm-usage` SHMX1; about 450 MB in the image and about 540 MB at a solve's peak; a solve about 8 s with one click at the Turnstile's frame. F3's details-page step comes first (answer 12): 1337x's search rows carry no magnet.
 
 ## What "our own solver" can honestly be
 
@@ -162,10 +194,10 @@ So: **a few breakages a year**, each needing a change to markers, clicks or the 
 | --- | --- | --- |
 | `chromium` (installed) | 324 MB | 302 MB |
 | `chromium-common` (installed) | 67 MB | 86 MB |
-| `xvfb` and the X libraries it pulls in | to measure in X0 | to measure in X0 |
+| `xvfb`, once `chromium` is in (measured in X0) | 3 MB | 4 MB |
 | `chromium-headless-shell` instead (installed, with `chromium-common`) | about 297 MB | about 300 MB |
 
-Installed sizes from [packages.debian.org](https://packages.debian.org/trixie/chromium) ([common](https://packages.debian.org/trixie/chromium-common), [headless-shell](https://packages.debian.org/trixie/chromium-headless-shell)); the last row is a sum, not a published figure. So about **390 MB more** on either architecture before Xvfb, against today's 2,796 MB (arm64): about 14%. X0 measures the real difference on both, since shared libraries (NSS, X, fonts) partly overlap with ffmpeg's. The headless shell barely saves space, because it still needs `chromium-common` and X's libraries, and it's the "old headless", the least authentic.
+Installed sizes from [packages.debian.org](https://packages.debian.org/trixie/chromium) ([common](https://packages.debian.org/trixie/chromium-common), [headless-shell](https://packages.debian.org/trixie/chromium-headless-shell)); the last row is a sum, not a published figure. They suggested about 390 MB more on either architecture. **Measured in X0** (2026-11-30, `du` of a throwaway container holding the runtime stage's packages, before and after each install; amd64's non-free Intel drivers left out): `chromium` adds **444 MB on amd64 and 448 MB on arm64**, and `xvfb` 3 to 4 MB more, since Chromium already brings X's libraries. So about **450 MB** against today's 2,796 MB (arm64): about 16%. The headless shell barely saves space, because it still needs `chromium-common` and X's libraries, and it's the "old headless", the least authentic.
 
 ### Bundled, fetched or started on demand ([answer 4](#the-owners-answers), [answer 5](#the-owners-answers))
 

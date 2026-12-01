@@ -15,7 +15,8 @@ From the repository's root, with Docker Desktop running:
 
 ```sh
 docker build -t highsea-x0-proof scripts/challenge-proof
-# offline: Chromium's sandbox under Docker's defaults, and its header order against send()'s
+# offline: Chromium's sandbox under Docker's defaults; its header order against send()'s, and
+# navigator.webdriver with and without --disable-blink-features=AutomationControlled
 docker run --rm -v "$PWD":/repo:ro highsea-x0-proof sandbox
 docker run --rm -v "$PWD":/repo:ro highsea-x0-proof headers
 # one solve on 1337x, then 2 searches in the browser and 3 through send(), 8 s apart, and 3 controls
