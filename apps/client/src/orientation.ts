@@ -8,7 +8,9 @@
 // declares (`UISupportedInterfaceOrientations`; "the system intersects the view controller's
 // supported orientations with the app's supported orientations",
 // https://developer.apple.com/documentation/uikit/uiviewcontroller/supportedinterfaceorientations),
-// so app.config.ts declares them all and these narrow them. The TV and the web ignore them.
+// so app.config.ts declares them all and these narrow them. The web and tvOS ignore them; Android
+// TV doesn't, and letterboxes an app that asks for portrait on its landscape screen
+// (https://developer.android.com/guide/practices/enhanced-letterboxing), so the TV sets none.
 
 /** Every screen but the player: upright only (Android's `portrait`, iOS's portrait mask). */
 export const APP_ORIENTATION = 'portrait_up' as const

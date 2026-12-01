@@ -1,6 +1,6 @@
 # Plan: the Android TV client
 
-- **Status:** scoped on 2026-11-30 (HT-125), docs only. Nothing is built: no native project, no dependency, no prebuild. Three of the questions were answered before review, by the owner and the coordinator on 2026-11-30, and are recorded as answered ([below](#answered-before-review)); the rest are [open](#open-questions-for-the-owner).
+- **Status:** scoped on 2026-11-30 (HT-125); **approved** on 2026-11-30 with [the owner's answers](#the-owners-answers) (every recommendation). T0 is built (HT-126) and waits at its gate.
 - **Asked for by the owner on 2026-11-30:** "the next thing i'd like to start working on is the android tv client".
 - **Gate:** each part below is reviewed by the owner before the next starts. Part T0 is the ground: nothing else starts until the app can be built, installed and driven on a local Android TV emulator on this Mac, with a repo command for each step. Part T1 then puts the app on the owner's TV before anything else is polished.
 - **Parent plans:** [phase-4-checkpoint-5.md](phase-4-checkpoint-5.md) › [Android and Android TV (4.5c)](phase-4-checkpoint-5.md#android-and-android-tv-45c), which this plan replaces for the TV, and [phase-5-real-use.md](phase-5-real-use.md), whose answer 13 held 4.5c "until the owner has an Android device to use it on". The owner has one now and moved it forward. [phase-3-server.md](phase-3-server.md)'s standing rules apply.
@@ -85,7 +85,15 @@ From T1 on, each part is reviewed on the TV.
 
 ## Progress
 
-Nothing yet.
+- **2026-11-30, T0 built (HT-126), waiting at its gate.** The owner's nine answers are recorded ([below](#the-owners-answers)) and the plan approved.
+  - **The commands:** `bun run android:doctor` (`scripts/android-doctor.ts`, reading only, with tests on fixtures), `bun run android:emulator` (`--headless`, `--stop`, `--create`; `scripts/android-emulator.ts`), `bun run --cwd apps/client android:tv` and `prebuild:android-tv`, all setting `ANDROID_HOME`, `JAVA_HOME` and the PATH for themselves (`scripts/android-env.ts`); `bun run clean` removes `apps/client/android`. Written down in `docs/architecture.md` › Commands (Android on the Mac), CLAUDE.md, `scripts/sweeps/README.md` and the `checks` skill.
+  - **Installed on this Mac** with `sdkmanager`: platform 37 (`platforms;android-37.0`: from 37 the SDK names the release with its minor version, and there's no plain `android-37`), build-tools 37.0.0 (192 MB), NDK 27.1.12297006 (2.4 GB), and the Android TV image for API 36 on ARM64 again (8.2 GB unpacked, more than the 2 to 4 GB guessed; `sdkmanager` counted the half-downloaded one as installed, so it was removed with `--uninstall` first). Gradle added CMake 3.22.1 (94 MB) by itself on the first build, the Android Gradle plugin's default for React Native's C++, so the doctor asks for it too. The `highsea_tv` AVD was made again (`--create`); `highsea_phone` and its half-downloaded `google_apis` image are untouched. The Google TV image for API 36 on ARM64 exists (`system-images;android-36;google-tv;arm64-v8a`) but wasn't installed, as answer 7 named the Android TV one.
+  - **Disk:** the SDK went from 1.8 to 13 GB, the AVD's data 3.5 GB after a few boots, Gradle's cache 3.9 GB, and `apps/client/android` 1.2 to 1.5 GB (removed by `bun run clean`): about 19 GB in all, against the 10 to 25 GB expected.
+  - **Times:** the emulator boots in 37 seconds (headless). The first `android:tv` took 5 min 15 s to the app opening (Gradle 5 min 6 s, 309 tasks run); a rebuild with nothing native changed 11 s (Gradle 4 s); after `bun run clean`, the prebuild and build again with Gradle's cache warm 44 s (Gradle 39 s).
+  - **Two app changes beyond the config, both needed to see the first screen:** discovery's guard (`requireOptionalNativeModule`, so browsing fails at once on Android as on the web, instead of the app stopping on "Cannot find native module 'HighseaDiscovery'"), which the plan had in T1; and no screen orientation on a TV, since Android TV letterboxed the phone's portrait lock into a 9:16 column (`requestedOrientation=SCREEN_ORIENTATION_PORTRAIT`, `letterboxReason=FIXED_ORIENTATION`); tvOS ignored it, so the Apple TV doesn't change. The TV config gained `android.package` `tv.highsea.tv` (answer 6), the least a prebuild needs; its iOS side is unchanged (`expo config --type prebuild` before and after differ in `android` alone).
+  - **The emulator's decoders** (`adb shell dumpsys media.player`): `c2.goldfish.*` for H.264, HEVC, VP8 and VP9, marked vendor and hardware-accelerated (they hand the work to the Mac); `c2.android.*` software decoders for those and AV1, MPEG-2, MPEG-4, H.263, APV, AAC, MP3, Opus, Vorbis, FLAC, AMR, G.711, IAMF and raw PCM. No AC-3, E-AC-3 or DTS. So T3's report would claim hardware decoding on the emulator that says nothing of a TV.
+  - **Driving it:** `apps/client/.maestro/androidtv/first-screen.yaml` passes on the emulator in 17 seconds: Choose a server with Look again focused, the arrows keeping focus there, OK, and Back leaving for the launcher. Seen on the way: the debug build shows React Native's LogBox warning banner (require cycles, a Reanimated warning), which a release build doesn't; the generated manifest asks for CAMERA and RECORD_AUDIO on the TV, from autolinked modules' defaults, for T1 to look at.
+  - **Not proven:** the Sony (T1), a release build, playback, any screen past the first, adb over the network (written down, not tried).
 
 ## Android on this Mac (T0)
 
@@ -179,7 +187,7 @@ These sit beside the iOS ones:
 
 ### Driving it
 
-- **The D-pad.** A Maestro flow (`apps/client/maestro/androidtv/`) opens highsea on the emulator, moves with the remote's keys and presses Back. Maestro's `pressKey` takes "Remote Dpad Up/Down/Left/Right/Center" and "Remote Back" ([Maestro › pressKey](https://docs.maestro.dev/reference/commands-available/presskey)). It takes a screenshot at each stop. `adb shell input keyevent` (`KEYCODE_DPAD_*`, `KEYCODE_BACK`) is the fallback by hand.
+- **The D-pad.** A Maestro flow (`apps/client/.maestro/androidtv/`, beside the phone's flow) opens highsea on the emulator, moves with the remote's keys and presses Back. Maestro's `pressKey` takes "Remote Dpad Up/Down/Left/Right/Center" ([Maestro › pressKey](https://docs.maestro.dev/reference/commands-available/presskey)); it has no remote Back key (Maestro 2.11's key list, read at T0), so Back is its `back` command. It takes a screenshot at each stop. `adb shell input keyevent` (`KEYCODE_DPAD_*`, `KEYCODE_BACK`) is the fallback by hand.
 - **Screenshots:** `adb exec-out screencap -p`.
 - **UI tests:** the screen walk and the layout comparison grow from this flow in T2 (`scripts/sweeps/tv.ts --android`, `layout.ts`), as the XCUITest walk does on tvOS.
 
@@ -328,7 +336,7 @@ Continue watching on Google TV's own home screen comes through the Engage SDK ([
 ## Checking it (T0 to T5)
 
 - **The emulator on this Mac** is T0's: an ARM64 TV image on Hypervisor.Framework, booted by `bun run android:emulator`, with the host GPU drawing and software decoders playing. It proves the flow on every part; it doesn't prove the Sony's decoders, HDR or passthrough ([T0](#android-on-this-mac-t0)). Memory: the AVD's 2 GB, as a TV has, which this Mac has many times over.
-- **The D-pad walk:** Maestro, already installed, presses the Android TV remote's keys (`pressKey` with the remote's D-pad keys, [Maestro › pressKey](https://docs.maestro.dev/reference/commands-available/presskey)), as 4.5c planned. `scripts/sweeps/tv.ts` gains `--android`, walking the same screens as the XCUITest; `layout.ts` gains Android TV beside the web, iPhone and Apple TV. Both run on the emulator.
+- **The D-pad walk:** Maestro, already installed, presses the Android TV remote's keys (`pressKey` with the remote's D-pad keys, [Maestro › pressKey](https://docs.maestro.dev/reference/commands-available/presskey), and `back` for Back), as 4.5c planned. `scripts/sweeps/tv.ts` gains `--android`, walking the same screens as the XCUITest; `layout.ts` gains Android TV beside the web, iPhone and Apple TV. Both run on the emulator.
 - **CI on Linux, not macOS:** an Android build needs no Mac, which matters while GitHub's macOS arm64 runners are short (ADR 0062's section of 2026-11-30). `native.yml` gains an `androidtv` job on `ubuntu-24.04` from T1: the prebuild, `assembleRelease` signed with a debug key, and the bundle's check for the web renderer, in the heavy tier as the iOS and tvOS jobs are. GitHub's Linux runners give the emulator hardware acceleration ([GitHub changelog, 2024-04-02](https://github.blog/changelog/2024-04-02-github-actions-hardware-accelerated-android-virtualization-now-available/)), so the Maestro walk on an x86_64 TV image can run in CI too; that's [question 8](#open-questions-for-the-owner).
 - **The licence audit** reads the pods today. The Android build adds Maven libraries (Media3, AndroidX, OkHttp, Glide), each with a licence in its POM; `scripts/license-audit.ts` gains a reader of the resolved Gradle dependencies' POMs, as it reads each pod's spec. Done at T1 so every later part is audited.
 - **Only the real TV proves:** the Sony's decoders, HDR and Dolby Vision on its panel, passthrough to a receiver, its focus feel, its memory, discovery on the home network, and how fast it starts. Every part's proof includes the Sony.
@@ -414,4 +422,14 @@ None yet.
 
 ## The owner's answers
 
-None yet. The three answered before review are [above](#answered-before-review).
+On 2026-11-30 the owner answered the nine [open questions](#open-questions-for-the-owner) with "go with all your defaults", so each takes its recommendation, with question 1 taking its second option since the model and version aren't given yet. The plan is approved; T0 starts. The four answered before review are [above](#answered-before-review).
+
+1. **The Sony's model and Android TV OS version:** not given yet. T1 reads them over adb (`getprop`) once developer options are on, and the owner confirms. It stays open as T1's first step.
+2. **How builds reach the TV:** adb from this Mac until T5, then the app's own update check against GitHub releases.
+3. **Google Play:** later, its own decision.
+4. **Fire TV:** a later item, not in these parts.
+5. **The order:** the parts as written, T1 to T5.
+6. **The app's identifier:** `tv.highsea.tv`.
+7. **Installing the Android pieces on this Mac:** approved. The command-line tools only, no Android Studio; `sdkmanager` adds platform 37, build-tools 37.0.0, NDK 27.1.12297006 and the Android TV image for API 36 on ARM64 again; the `highsea_tv` AVD is made again; Homebrew's OpenJDK 17 that `JAVA_HOME` names stays.
+8. **The D-pad walk in CI:** the Android TV build in CI from T1; the Maestro walk on the emulator locally at each report; the walk joins CI at T5 if it proves steady.
+9. **Changing the sound:** a new session, as on Apple's platforms.

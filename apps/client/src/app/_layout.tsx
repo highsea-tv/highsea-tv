@@ -237,8 +237,9 @@ function Nav({ phase }: { phase: Phase }) {
       screenOptions={{
         headerShown: false,
         animation: tv ? 'fade' : undefined,
-        // upright everywhere but the player (../orientation.ts)
-        orientation: APP_ORIENTATION,
+        // upright everywhere but the player (../orientation.ts); a TV sets none, since Android TV
+        // would letterbox a portrait app on its landscape screen
+        ...(tv ? {} : { orientation: APP_ORIENTATION }),
         contentStyle: { backgroundColor: theme.colors.bg },
       }}
     >

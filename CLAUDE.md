@@ -49,6 +49,7 @@ bun run prototypes      # the prototypes, http://localhost:4500
 bun run docs            # the guides (apps/docs), http://localhost:3100
 bun run --cwd apps/desktop dev   # the desktop app; checks add --config '{"identifier":"tv.highsea.desktop.test"}' (its own data and keychain service)
 bun run --cwd apps/client ios    # the client on the iPhone simulator (`tv` for the Apple TV)
+bun run android:doctor           # then bun run android:emulator and bun run --cwd apps/client android:tv: the client on the Android TV emulator
 
 bun run pin hono zod    # versions old enough to pin
 bun run licenses        # the licence audit
