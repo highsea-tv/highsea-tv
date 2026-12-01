@@ -47,6 +47,18 @@ declare module 'bittorrent-protocol' {
     peerPieces: BitField
     peerExtensions: { dht?: boolean; extended?: boolean; fast?: boolean }
     peerExtendedHandshake: Record<string, unknown>
+    /** Ours, sent in our BEP 10 handshake: id → name. `m` is built from it. */
+    extendedMapping: Record<number, string>
+    extendedHandshake: Record<string, unknown>
+    /**
+     * The peer's BEP 10 `m` so far, name → id: each later handshake adds to it, and an id of 0
+     * turns that extension off (index.js, _onExtended).
+     */
+    peerExtendedMapping: Record<string, number>
+    /** Throws `Unrecognized extension` for a name the peer's `m` doesn't give (index.js). */
+    extended(ext: number | string, obj: unknown): void
+    /** Internal: reads one extension message (id 0 is the handshake). PeerWire wraps it (wire.ts). */
+    _onExtended(ext: number, buf: Uint8Array): void
     hasFast: boolean
     requests: unknown[]
     ut_metadata?: {
@@ -58,6 +70,7 @@ declare module 'bittorrent-protocol' {
     }
     ut_pex?: {
       start(): void
+      stop(): void
       reset(): void
       addPeer(peer: string, flags?: { supportsUtp?: boolean }): void
       dropPeer(peer: string): void

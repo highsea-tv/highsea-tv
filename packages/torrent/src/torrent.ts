@@ -5,7 +5,7 @@
 // limits and persistence; a session only uses what it's handed in its context.
 import { unref } from '@highsea-tv/core/timers'
 import bencode from 'bencode'
-import Wire from 'bittorrent-protocol'
+import type Wire from 'bittorrent-protocol'
 import utMetadata from 'ut_metadata'
 import utPex from 'ut_pex'
 import { Bitfield } from './bitfield.ts'
@@ -25,6 +25,7 @@ import type { AnnounceEvent, TrackerStatus } from './trackers.ts'
 import { announce, createTrackerSet } from './trackers.ts'
 import type { WebSeedStatus } from './webseed.ts'
 import { createWebSeeds, WEB_KEY } from './webseed.ts'
+import { ExtensionMessageError, PeerWire } from './wire.ts'
 
 /** The engine's states, as the prototype's `TorrentState` less what belongs to `downloads`. */
 export type EngineState =
@@ -508,7 +509,20 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
     socket.once('close', close)
     socket.on('error', () => {})
     wire.once('close', close)
-    wire.on('error', () => wire.destroy())
+    wire.on('error', (e: Error) => {
+      if (e instanceof ExtensionMessageError)
+        ctx.log(
+          'debug',
+          'A peer sent an extension message highsea couldn’t read; it was dropped.',
+          {
+            infoHash,
+            peer: host,
+            extension: e.extension,
+            error: String(e.cause),
+          },
+        )
+      wire.destroy()
+    })
     wire.on('timeout', () => wire.destroy())
 
     const onPeerPieces = () => {
@@ -538,10 +552,8 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
         else wire.bitfield(have.buffer)
       } else if (wire.hasFast) wire.haveNone()
       if (!metainfo) wire.ut_metadata?.fetch()
-      if (wire.ut_pex) {
-        wire.ut_pex.start()
-        for (const p of peers.values()) if (p.outgoing && p !== peer) pexAdd(wire, p)
-      }
+      // queued now, sent once the peer's BEP 10 handshake offers ut_pex (the 'extended' below)
+      if (wire.ut_pex) for (const p of peers.values()) if (p.outgoing && p !== peer) pexAdd(wire, p)
       if (outgoing) for (const p of peers.values()) if (p !== peer) pexAdd(p.wire, peer)
     })
     wire.on('bitfield', onPeerPieces)
@@ -567,6 +579,15 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
     )
     wire.ut_metadata?.on('metadata', (torrent: Uint8Array) => void onMetadata(torrent))
     wire.ut_metadata?.on('warning', () => {})
+    // BEP 11 sends PEX over BEP 10, so it starts only once the peer's handshake gives ut_pex an id,
+    // and stops when a later one sets it to 0 (BEP 10: "the extension is not supported/disabled").
+    // It used to start on the plain handshake, and 65 s later ut_pex 5.0.2's timer threw for every
+    // peer without it (HT-143). WebTorrent itself never starts it: it only listens.
+    wire.on('extended', (ext: string | number) => {
+      if (ext !== 'handshake' || !wire.ut_pex || !peer.handshaked || wire.destroyed) return
+      if (wire.peerExtendedMapping.ut_pex) wire.ut_pex.start()
+      else wire.ut_pex.stop()
+    })
     // ut_pex 5.0.2 hands both families to 'peer', an IPv6 one as `[address]:port`
     wire.ut_pex?.on('peer', (p: string) => addPeers([p], true))
 
@@ -655,7 +676,7 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
               conn.destroy()
               return
             }
-            const wire = new Wire()
+            const wire = new PeerWire()
             stream.pipe(wire).pipe(stream)
             wire.once('handshake', () => {
               shook = true
