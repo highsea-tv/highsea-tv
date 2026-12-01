@@ -265,7 +265,8 @@ jobs:
       # when it doesn't resolve its line comes off the list and apt goes straight to the others.
       # Since 2026-11-19 that and the rest go through .github/scripts/apt.sh, which every
       # workflow's apt steps share: each download is tried up to three times under its own time
-      # limit, and a slow or failed try takes Azure off the list for the next.
+      # limit, and a slow or failed try moves the mirror apt tried first to the end of the list
+      # for the next, whatever its name (since 2026-12-01, when the list led with an AWS mirror).
       #
       # Only Bun's tests probe and extract; Jest's render the client's screens.
       - name: The apt index
