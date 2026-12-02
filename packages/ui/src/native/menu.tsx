@@ -242,7 +242,7 @@ function TouchMenu({ title, items, open, onClose: told }: MenuProps) {
                 {x.label}
               </ControlText>
               {x.detail ? (
-                <Text variant="caption" color="text-3">
+                <Text numeric variant="caption" color="text-3">
                   {x.detail}
                 </Text>
               ) : null}
@@ -330,7 +330,7 @@ function PointerMenu({
                 </ControlText>
                 {/* the prototype's MenuItem's second line, text-caption text-text-3 */}
                 {x.detail ? (
-                  <Text variant="caption" color="text-3">
+                  <Text numeric variant="caption" color="text-3">
                     {x.detail}
                   </Text>
                 ) : null}

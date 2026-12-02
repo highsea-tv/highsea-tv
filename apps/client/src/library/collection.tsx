@@ -214,7 +214,7 @@ function TouchLoaded({ data, back: backButton }: { data: Loaded; back: ReactNode
             size={PHONE_TITLE}
             aria-level={1}
           />
-          <Text variant="callout" color="text-3">
+          <Text numeric variant="callout" color="text-3">
             {words.here}
           </Text>
           {c.smart?.words ? (
@@ -331,7 +331,7 @@ function PointerLoaded({ data }: { data: Loaded }) {
             {words.kind}
           </Text>
           <TitleLogo title={c.name} logo={media(c.art.logo)} variant="display" aria-level={1} />
-          <Text variant="body" color="text-2">
+          <Text numeric variant="body" color="text-2">
             {words.here}
           </Text>
           {c.smart?.words ? (
@@ -479,7 +479,7 @@ function TvLoaded({ data }: { data: Loaded }) {
             size={TV_LIBRARY.collectionTitle}
             aria-level={1}
           />
-          <Text variant="meta" color="text-2">
+          <Text numeric variant="meta" color="text-2">
             {words.here}
           </Text>
           {c.smart?.words ? (

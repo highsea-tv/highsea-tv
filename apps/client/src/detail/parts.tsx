@@ -122,7 +122,7 @@ export function MetaLine({
       }}
     >
       {lead ? (
-        <Text variant={variant} color="text-2">
+        <Text numeric variant={variant} color="text-2">
           {lead}
         </Text>
       ) : null}

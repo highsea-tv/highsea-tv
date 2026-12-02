@@ -255,7 +255,7 @@ function PointerFeatured({
               }}
             >
               {meta ? (
-                <Text variant="body" color="text-2">
+                <Text numeric variant="body" color="text-2">
                   {meta}
                 </Text>
               ) : null}
@@ -354,7 +354,7 @@ function TvFeatured({
             // the prototype's items-center gap-[1cqw] line
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: u }}>
               {meta ? (
-                <Text variant="meta" color="text-2">
+                <Text numeric variant="meta" color="text-2">
                   {meta}
                 </Text>
               ) : null}

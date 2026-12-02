@@ -215,6 +215,7 @@ function PagePerson({ p }: { p: ClientPerson }) {
         </Text>
         {h.life ? (
           <Text
+            numeric
             variant={touch ? 'caption' : 'body'}
             color="text-3"
             align={touch ? 'center' : 'left'}
@@ -395,7 +396,7 @@ function TvPerson({ p }: { p: ClientPerson }) {
                 {h.known}
               </Text>
               {h.life ? (
-                <Text variant="pill" color="text-3">
+                <Text numeric variant="pill" color="text-3">
                   {h.life}
                 </Text>
               ) : null}

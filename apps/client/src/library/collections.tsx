@@ -84,7 +84,7 @@ export function TouchCollections({
       header={
         <View style={{ gap: space['4'], paddingBottom: space['4'] }}>
           {header}
-          <Text variant="caption" color="text-3">
+          <Text numeric variant="caption" color="text-3">
             {list.status === 'success' ? f.collections(list.data.length) : ''}
           </Text>
         </View>
@@ -122,7 +122,7 @@ export function PointerCollections() {
               {t('collections')}
             </Text>
             {list.status === 'success' ? (
-              <Text variant="caption" color="text-3">
+              <Text numeric variant="caption" color="text-3">
                 {f.collections(list.data.length)}
               </Text>
             ) : null}

@@ -155,7 +155,7 @@ function TouchFilm({ d, refresh }: FilmProps) {
               <View style={{ flex: 1 }}>
                 <ProgressBar value={(m.progress ?? 0) * 100} label={t('watched')} />
               </View>
-              <Text variant="caption" color="text-2">
+              <Text numeric variant="caption" color="text-2">
                 {f.left(m) ?? ''}
               </Text>
             </View>
@@ -182,7 +182,7 @@ function TouchFilm({ d, refresh }: FilmProps) {
           ) : null}
           <Credits d={d} />
           {line ? (
-            <Text variant="caption" color="text-3">
+            <Text numeric variant="caption" color="text-3">
               {line}
             </Text>
           ) : null}
@@ -272,7 +272,7 @@ function PointerFilm({ d, refresh }: FilmProps) {
           ) : null}
           <Credits d={d} />
           {line ? (
-            <Text variant="caption" color="text-3">
+            <Text numeric variant="caption" color="text-3">
               {line}
             </Text>
           ) : null}
@@ -283,7 +283,7 @@ function PointerFilm({ d, refresh }: FilmProps) {
               <View style={{ width: space['10'] * 4 }}>
                 <ProgressBar value={(m.progress ?? 0) * 100} label={t('watched')} />
               </View>
-              <Text variant="caption" color="text-2">
+              <Text numeric variant="caption" color="text-2">
                 {f.left(m) ?? ''}
               </Text>
             </View>

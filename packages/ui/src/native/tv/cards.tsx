@@ -74,7 +74,7 @@ export function TvMenu({
             {title}
           </Text>
           {detail ? (
-            <Text variant="meta" color="text-2">
+            <Text numeric variant="meta" color="text-2">
               {detail}
             </Text>
           ) : null}

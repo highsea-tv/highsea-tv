@@ -163,7 +163,13 @@ export function WidgetFrame({
         {meta ? (
           <View style={{ minWidth: 0, maxWidth: '50%', alignItems: 'flex-end' }}>
             {typeof meta === 'string' ? (
-              <Text size={tokens.adminText.figure.size} leading={1.4} color="text-3" align="right">
+              <Text
+                numeric
+                size={tokens.adminText.figure.size}
+                leading={1.4}
+                color="text-3"
+                align="right"
+              >
                 {meta}
               </Text>
             ) : (

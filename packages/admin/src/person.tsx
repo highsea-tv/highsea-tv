@@ -177,7 +177,7 @@ function Summary({ person: p }: { person: Person }) {
           rows={facts.map(({ term, value }) => ({
             term,
             value: (
-              <Text variant="caption" color="text-2">
+              <Text numeric variant="caption" color="text-2">
                 {value}
               </Text>
             ),

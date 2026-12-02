@@ -40,7 +40,7 @@ export function EpisodeMarks({ episode: e, label }: { episode: SeriesEpisode; la
           .join(' · ')
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: s['1'], minWidth: 0 }}>
-      <Text variant="caption" color="text-3" numberOfLines={1} style={{ flexShrink: 1 }}>
+      <Text numeric variant="caption" color="text-3" numberOfLines={1} style={{ flexShrink: 1 }}>
         {line}
       </Text>
       <Button

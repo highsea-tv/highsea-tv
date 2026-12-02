@@ -164,7 +164,7 @@ function Songs({ songs, gutter }: { songs: SearchSong[]; gutter: number }) {
               {`${x.album.artist.name} · ${x.album.title}`}
             </Text>
           </View>
-          <Text variant="caption" color="text-3" style={{ fontVariant: ['tabular-nums'] }}>
+          <Text variant="caption" color="text-3" numeric>
             {songTime(x.duration)}
           </Text>
         </Press>

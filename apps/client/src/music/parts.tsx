@@ -474,7 +474,7 @@ function PlaylistPicker({
             <Text variant="body" weight={600} numberOfLines={1}>
               {p.name}
             </Text>
-            <Text variant="caption" color="text-3">
+            <Text numeric variant="caption" color="text-3">
               {text.songsCount(p.songs)}
             </Text>
           </View>
@@ -730,7 +730,7 @@ function PointerSongRow(p: SongRowProps) {
                 </Text>
               </View>
             ) : null}
-            <Text variant="caption" color="text-3" style={{ fontVariant: ['tabular-nums'] }}>
+            <Text variant="caption" color="text-3" numeric>
               {songTime(p.song.duration)}
             </Text>
           </>
@@ -762,7 +762,7 @@ function PlayMark({
   const shown = here || hovered
   if (!shown)
     return number === undefined ? null : (
-      <Text variant="caption" color="text-3" style={{ fontVariant: ['tabular-nums'] }}>
+      <Text variant="caption" color="text-3" numeric>
         {String(number)}
       </Text>
     )
@@ -856,7 +856,7 @@ function TouchSongRow(p: SongRowProps) {
           )}
         </View>
         {p.numbered ? (
-          <Text variant="caption" color="text-3" style={{ fontVariant: ['tabular-nums'] }}>
+          <Text variant="caption" color="text-3" numeric>
             {songTime(p.song.duration)}
           </Text>
         ) : null}
@@ -929,7 +929,7 @@ function TvSongRow(p: SongRowProps) {
                   p.here ? (
                     <PlayingBars playing={p.playing} color={focused ? 'bg' : 'accent-text'} />
                   ) : (
-                    <Text variant="button" color={color} style={{ fontVariant: ['tabular-nums'] }}>
+                    <Text variant="button" color={color} numeric>
                       {String(p.song.number)}
                     </Text>
                   )
@@ -970,11 +970,7 @@ function TvSongRow(p: SongRowProps) {
                   </Text>
                 </View>
               ) : null}
-              <Text
-                variant="pill"
-                color={color}
-                style={{ opacity: 0.7, fontVariant: ['tabular-nums'] }}
-              >
+              <Text variant="pill" color={color} numeric style={{ opacity: 0.7 }}>
                 {songTime(p.song.duration)}
               </Text>
             </View>

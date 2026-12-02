@@ -102,7 +102,7 @@ function Timing({ p }: { p: Playback }) {
     else if (e.eventType === 'right') p.nudge(1)
   })
   const note = (text: string) => (
-    <Text variant="pill" color="text-2">
+    <Text numeric variant="pill" color="text-2">
       {text}
     </Text>
   )
@@ -137,7 +137,7 @@ function Timing({ p }: { p: Playback }) {
               }}
             >
               <Icon name="chevron-left" size={tokens.icon.sizeTv.min} />
-              <Text variant="button" style={{ fontFamily: family(400, 'mono') }}>
+              <Text variant="button" mono>
                 {playerText.offsetLabel(p.offsetMs)}
               </Text>
               <Icon name="chevron-right" size={tokens.icon.sizeTv.min} />
@@ -203,11 +203,11 @@ function TvQualityGroup({
         onChange={(c) => q.choose(c as QualityChoice)}
         firstRef={firstRef}
       />
-      <Text variant="pill" color="text-2" accessibilityLiveRegion="polite">
+      <Text numeric variant="pill" color="text-2" accessibilityLiveRegion="polite">
         {q.now}
       </Text>
       {q.ceiling ? (
-        <Text variant="pill" color="text-3">
+        <Text numeric variant="pill" color="text-3">
           {q.ceiling}
         </Text>
       ) : null}
@@ -372,7 +372,7 @@ function TvNextUp({ m }: { m: PlayerModel }) {
           <Text variant="rowTitle" numberOfLines={1}>
             {next.title}
           </Text>
-          <Text variant="pill" color="text-2" numberOfLines={1}>
+          <Text numeric variant="pill" color="text-2" numberOfLines={1}>
             {[next.line, m.counting ? t('startsIn', { seconds: m.left }) : null]
               .filter(Boolean)
               .join(' · ')}
@@ -542,7 +542,7 @@ export function TvPlayer({
                 {titleLines(d).title}
               </Text>
               {v || titleLines(d).line ? (
-                <Text variant="meta" color="text-2" numberOfLines={1}>
+                <Text numeric variant="meta" color="text-2" numberOfLines={1}>
                   {[titleLines(d).line, v?.detail].filter(Boolean).join(' · ')}
                 </Text>
               ) : null}
@@ -683,10 +683,10 @@ export function TvPlayer({
                 importantForAccessibility="no-hide-descendants"
                 style={{ opacity: shown, flexDirection: 'row', justifyContent: 'space-between' }}
               >
-                <Text variant="meta" style={muted}>
+                <Text numeric variant="meta" style={muted}>
                   {clock(position)}
                 </Text>
-                <Text variant="meta" style={muted}>
+                <Text numeric variant="meta" style={muted}>
                   {`−${clock(Math.max(0, duration - position))}`}
                 </Text>
               </View>

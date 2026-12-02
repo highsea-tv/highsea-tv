@@ -304,7 +304,7 @@ function PickerDialog({
                     role="listitem"
                     style={{ paddingHorizontal: s['3'], paddingVertical: s['6'] }}
                   >
-                    <Text variant="caption" color="text-3" align="center">
+                    <Text numeric variant="caption" color="text-3" align="center">
                       {folders.length === 0
                         ? filter.trim()
                           ? t('noMatch')

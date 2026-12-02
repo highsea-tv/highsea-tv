@@ -186,7 +186,7 @@ function CollectionRow({ c, work }: { c: CollectionSummary; work: ItemJob[] | un
               {c.words}
             </Text>
           ) : null}
-          <Text variant="caption" color="text-3">
+          <Text numeric variant="caption" color="text-3">
             {`${holds(c)} · ${audience(c.audience, people.data)}`}
           </Text>
         </View>

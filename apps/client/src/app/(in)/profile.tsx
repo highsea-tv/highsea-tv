@@ -100,7 +100,7 @@ function PointerProfile() {
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: space['2'] }}>
               {facts.map(([label, value]) => (
-                <Text key={label} variant="body">
+                <Text numeric key={label} variant="body">
                   {value}
                 </Text>
               ))}

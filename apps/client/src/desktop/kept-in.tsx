@@ -106,7 +106,7 @@ export function KeptIn({ kept }: KeptInProps) {
               style={{ gap: space['1'] + space['0.5'] }}
             >
               <ProgressBar value={moving.done * 100} label={t('moving')} />
-              <Text variant="caption" color="text-3">
+              <Text numeric variant="caption" color="text-3">
                 {t('movingBody', {
                   count: kept.count,
                   to: moving.to,
@@ -147,7 +147,7 @@ export function KeptIn({ kept }: KeptInProps) {
           </View>
         }
       >
-        <Text variant="body" color="text-2">
+        <Text numeric variant="body" color="text-2">
           {t('askBody', { count: kept.count, total: bytes(kept.bytes), to: asking ?? '' })}
         </Text>
       </Dialog>

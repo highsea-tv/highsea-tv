@@ -226,7 +226,7 @@ function RecentRow({ movie, versions }: { movie: Movie; versions: boolean }) {
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Ui numberOfLines={1}>{movie.title}</Ui>
-        <Text variant="caption" color="text-3" numberOfLines={1}>
+        <Text numeric variant="caption" color="text-3" numberOfLines={1}>
           {facts(movie)}
         </Text>
       </View>
@@ -335,7 +335,7 @@ function RecentFeatured({ movies }: { movies: Movie[] }) {
             </Ui>
             <Versions movie={first} />
           </View>
-          <Text variant="caption" color="text-2" numberOfLines={1}>
+          <Text numeric variant="caption" color="text-2" numberOfLines={1}>
             {facts(first, 2)}
           </Text>
           <Text variant="caption" color="text-3" numberOfLines={1}>

@@ -526,7 +526,7 @@ function PreviewSeason({
                       <Text size={tokens.adminText.ui.size}>{e.title}</Text>
                     </TableCell>
                     <TableCell>
-                      <Text size={tokens.adminText.ui.size} color="text-2">
+                      <Text numeric size={tokens.adminText.ui.size} color="text-2">
                         {e.aired ? airDate(e.aired, locale) : t('none')}
                       </Text>
                     </TableCell>
@@ -614,7 +614,7 @@ function Summary({
         ]}
       </Line>
       {sh.nextAiring && (
-        <Text variant="caption" color="text-2">
+        <Text numeric variant="caption" color="text-2">
           {t('next', {
             code: sh.nextAiring.code,
             title: sh.nextAiring.title,
@@ -884,7 +884,7 @@ function EpisodeRow({
         </Text>
       </TableCell>
       <TableCell>
-        <Text size={tokens.adminText.ui.size} color={e.monitored ? 'text-2' : 'text-3'}>
+        <Text numeric size={tokens.adminText.ui.size} color={e.monitored ? 'text-2' : 'text-3'}>
           {airDate(e.aired, locale)}
         </Text>
       </TableCell>

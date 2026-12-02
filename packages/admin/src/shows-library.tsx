@@ -531,7 +531,7 @@ function Shows() {
                               <TableCell tall>
                                 {s.nextAiring ? (
                                   <View>
-                                    <Text size={tokens.adminText.ui.size}>
+                                    <Text numeric size={tokens.adminText.ui.size}>
                                       {airDate(s.nextAiring.aired, locale)}
                                     </Text>
                                     <Text
@@ -621,7 +621,7 @@ function GridTile({ show: s, work }: { show: Series; work: ItemJob[] | undefined
             minWidth: 0,
           }}
         >
-          <Text variant="caption" color="text-3">
+          <Text numeric variant="caption" color="text-3">
             {String(s.year)}
           </Text>
           <Text variant="caption" color="text-3" aria-hidden>

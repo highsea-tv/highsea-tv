@@ -463,7 +463,7 @@ function StatusGroup({ status: v }: { status: VpnStatus }) {
           <Text size={ui.size} leading={ui.leading} weight={600}>
             {head.title}
           </Text>
-          <Text variant="caption" color="text-2">
+          <Text numeric variant="caption" color="text-2">
             {head.line}
           </Text>
         </View>
@@ -510,7 +510,7 @@ function StatusGroup({ status: v }: { status: VpnStatus }) {
             {t('reconnect')}
           </Button>
           {v.checkedAt && v.state === 'connected' && (
-            <Text variant="caption" color="text-3">
+            <Text numeric variant="caption" color="text-3">
               {checkedJustNow ? t('checkedNow') : t('checkedAgo', { ago: relative(v.checkedAt) })}
             </Text>
           )}
@@ -708,7 +708,7 @@ function Steps({ provider }: { provider: VpnProvider }) {
     <View role="list" style={{ gap: s['1'] }}>
       {provider.steps.map((step, i) => (
         <View key={step} role="listitem" style={{ flexDirection: 'row', gap: s['2'] }}>
-          <Text variant="caption" color="text-3" aria-hidden style={{ minWidth: s['3'] }}>
+          <Text numeric variant="caption" color="text-3" aria-hidden style={{ minWidth: s['3'] }}>
             {`${i + 1}.`}
           </Text>
           <Text
@@ -1131,6 +1131,7 @@ export function VpnSummary({ action }: { action: ReactNode }) {
     >
       <Badge tone={toneOf[status.data.state]}>{head.title}</Badge>
       <Text
+        numeric
         variant="caption"
         color="text-3"
         style={{ minWidth: 0, flexGrow: 1, flexBasis: wrapBasis }}

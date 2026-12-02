@@ -826,7 +826,7 @@ function PickedRow({
         <Text size={ui.size} leading={ui.leading} numberOfLines={1} style={{ flexShrink: 1 }}>
           {title}
           {m?.year ? (
-            <Text size={ui.size} leading={ui.leading} color="text-3">
+            <Text numeric size={ui.size} leading={ui.leading} color="text-3">
               {` ${m.year}`}
             </Text>
           ) : null}

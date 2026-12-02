@@ -261,7 +261,7 @@ function SessionRow({ s, onStop }: { s: StreamSession; onStop: () => void }) {
                   {song}
                 </Text>
               ) : s.item.year ? (
-                <Text size={ui.size} leading={ui.leading} color="text-3">
+                <Text numeric size={ui.size} leading={ui.leading} color="text-3">
                   {String(s.item.year)}
                 </Text>
               ) : null}
@@ -348,7 +348,7 @@ function SessionRow({ s, onStop }: { s: StreamSession; onStop: () => void }) {
                     {
                       term: t('transcodedBy'),
                       value: (
-                        <Text variant="caption" color={late ? 'badge-danger' : 'text-2'}>
+                        <Text numeric variant="caption" color={late ? 'badge-danger' : 'text-2'}>
                           {s.speed === null
                             ? t('starting', { by })
                             : t('speed', { by, speed: s.speed.toFixed(1) })}
@@ -485,7 +485,7 @@ function History() {
         ) : (
           <TableFrame>
             <TableToolbar>
-              <Text variant="caption" color="text-3" style={{ marginEnd: 'auto' }}>
+              <Text numeric variant="caption" color="text-3" style={{ marginEnd: 'auto' }}>
                 {/* with songs among them (HT-68) the count and the column say what they hold */}
                 {xs.some((w) => w.item.song)
                   ? t('history.countPlayed', { count: xs.length })

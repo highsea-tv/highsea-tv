@@ -296,7 +296,7 @@ export function PointerPlayer({
               {titleLines(d).title}
             </Text>
             {v?.detail || titleLines(d).line ? (
-              <Text variant="caption" color="text-2" numberOfLines={1}>
+              <Text numeric variant="caption" color="text-2" numberOfLines={1}>
                 {[titleLines(d).line, v?.detail].filter(Boolean).join(' · ')}
               </Text>
             ) : null}

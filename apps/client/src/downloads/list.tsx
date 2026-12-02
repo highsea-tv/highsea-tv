@@ -80,7 +80,7 @@ export function OfflineList({
     <View style={{ gap: space['5'] }}>
       <View style={{ gap: space['1'] + space['0.5'] }}>
         <ProgressBar value={space_.fraction * 100} label={t('spaceUsed')} />
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {space_.line}
         </Text>
       </View>
@@ -251,7 +251,7 @@ function Row({ x, d }: { x: Offline; d: Downloads }) {
           <StateBadge x={x} />
         </View>
         {isMoving(x) ? <Bar x={x} /> : null}
-        <Text variant="caption" color={x.state === 'failed' ? 'badge-danger' : 'text-3'}>
+        <Text numeric variant="caption" color={x.state === 'failed' ? 'badge-danger' : 'text-3'}>
           {stateLine(x, server, t)}
         </Text>
         <View
@@ -303,7 +303,7 @@ function Group({ group: g, items, d }: { group: OfflineGroup; items: Offline[]; 
           <Text variant="caption" color="text-2" numberOfLines={1}>
             {g.kind === 'season' ? g.title : g.artist}
           </Text>
-          <Text variant="caption" color="text-3">
+          <Text numeric variant="caption" color="text-3">
             {groupLine(g, items, t)}
           </Text>
           <View style={{ flexDirection: 'row', marginStart: -space['2'] }}>
@@ -381,7 +381,7 @@ function GroupRow({ x, d }: { x: Offline; d: Downloads }) {
           <StateBadge x={x} />
         </View>
         {isMoving(x) ? <Bar x={x} /> : null}
-        <Text variant="caption" color={x.state === 'failed' ? 'badge-danger' : 'text-3'}>
+        <Text numeric variant="caption" color={x.state === 'failed' ? 'badge-danger' : 'text-3'}>
           {x.state === 'done' ? sizeLine(x, t) : stateLine(x, server, t)}
         </Text>
       </View>

@@ -133,7 +133,9 @@ export function AboutUpdate() {
         }}
       >
         <View style={{ flex: 1, minWidth: space['16'] * 3 }}>
-          <Text variant="body">{t('ready', { version: update.ready })}</Text>
+          <Text numeric variant="body">
+            {t('ready', { version: update.ready })}
+          </Text>
         </View>
         <Button variant="primary" icon="refresh" onPress={restart}>
           {t('restart')}
@@ -141,7 +143,7 @@ export function AboutUpdate() {
       </View>
     )
   return (
-    <Text variant="caption" color="text-3">
+    <Text numeric variant="caption" color="text-3">
       {update.checkedAt === null
         ? t('notChecked')
         : t('upToDate', {

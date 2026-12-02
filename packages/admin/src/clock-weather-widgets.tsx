@@ -256,7 +256,7 @@ function WeatherBody({ weather, settings }: { weather: Weather; settings: Weathe
             </Text>
           ) : null}
           {wide ? (
-            <Text variant="caption" color="text-3">
+            <Text numeric variant="caption" color="text-3">
               {more.join(' · ')}
             </Text>
           ) : null}

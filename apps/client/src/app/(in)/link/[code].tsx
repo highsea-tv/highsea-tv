@@ -132,7 +132,7 @@ export default function LinkConfirm() {
             r.address,
           )}
         </LinkText>
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {withMono(t('expires', { code: showCode(code), minutes }), showCode(code), 'caption')}
         </Text>
         {error ? (

@@ -45,7 +45,7 @@ export function TvProgressLine({
           }}
         />
       </View>
-      <Text variant="pill" color="text-2">
+      <Text numeric variant="pill" color="text-2">
         {label}
       </Text>
     </View>

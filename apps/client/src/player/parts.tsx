@@ -925,7 +925,7 @@ export function NextUpCard({
           <Text variant="body" weight={600} numberOfLines={1}>
             {next.title}
           </Text>
-          <Text variant="caption" color="text-2" numberOfLines={1}>
+          <Text numeric variant="caption" color="text-2" numberOfLines={1}>
             {[next.line || null, m.counting ? t('startsIn', { seconds: m.left }) : null]
               .filter(Boolean)
               .join(' · ')}
@@ -1036,7 +1036,7 @@ function Choice({
         {label}
       </Text>
       {detail ? (
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {detail}
         </Text>
       ) : null}
@@ -1076,11 +1076,11 @@ export function QualityList({ q, own = false }: { q: QualityMenu; own?: boolean 
           />
         ))}
       </Group>
-      <Text variant="caption" color="text-2" accessibilityLiveRegion="polite">
+      <Text numeric variant="caption" color="text-2" accessibilityLiveRegion="polite">
         {q.now}
       </Text>
       {q.ceiling ? (
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {q.ceiling}
         </Text>
       ) : null}
@@ -1217,7 +1217,7 @@ export function TrackLists({
                 </View>
               </View>
               <NudgePreview offsetMs={p.offsetMs} />
-              <Text variant="caption" color="text-3">
+              <Text numeric variant="caption" color="text-3">
                 {`${playerText.offsetHint(p.offsetMs)} ${t('saved')}`}
               </Text>
             </>

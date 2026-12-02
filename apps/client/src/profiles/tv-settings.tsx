@@ -190,7 +190,7 @@ function PeopleSection() {
           </Button>
         </View>
       ) : (
-        <Text variant="meta" color="text-3">
+        <Text numeric variant="meta" color="text-3">
           {t('full', { max: p.max })}
         </Text>
       )}

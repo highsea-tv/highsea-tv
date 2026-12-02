@@ -7,7 +7,7 @@
 // the prototypes' 200% text, as Dynamic Type would draw it). Colour is a role, never a hex.
 import type { ColorRole } from '@highsea-tv/tokens'
 import { PixelRatio, Platform, Text as RNText, type TextProps as RNTextProps } from 'react-native'
-import { family, smoothing } from './fonts.ts'
+import { FIGURES, family, smoothing } from './fonts.ts'
 import { fontScaleFor, MAX_FONT_MULTIPLIER, type Theme, tokens, useTheme } from './theme.tsx'
 
 type Scale = 'mobile' | 'tv' | 'web'
@@ -59,6 +59,12 @@ export type TextProps = RNTextProps & {
   color?: ColorRole
   weight?: 400 | 500 | 600
   mono?: boolean
+  /**
+   * Figures (typography.md › Figures): tabular digits with a slashed zero, for a runtime, a year,
+   * a clock, a count, a size, a date or an episode's code, alone or in a line with words, since
+   * it changes only the digits. Mono text has it without asking.
+   */
+  numeric?: boolean
   /** Points on the phone and with a pointer, units on the TV: overrides the variant's size. */
   size?: number
   /**
@@ -114,6 +120,7 @@ export function textStyle(
     // off (Core Text's kCTKernAttributeName), where the web's `letter-spacing: 0` keeps it
     letterSpacing: spec.tracking ? spec.tracking * px : undefined,
     textTransform: spec.uppercase ? ('uppercase' as const) : undefined,
+    ...(spec.family === 'mono' ? FIGURES : null),
     ...smoothing(),
   }
 }
@@ -135,6 +142,7 @@ export function Text({
   color = 'text',
   weight,
   mono,
+  numeric,
   size,
   leading,
   align,
@@ -151,6 +159,7 @@ export function Text({
         base,
         IOS_TEXT_PIXEL ? { marginBottom: IOS_TEXT_PIXEL } : null,
         mono && { fontFamily: family(weight ?? 400, 'mono') },
+        numeric || mono ? FIGURES : null,
         { color: theme.colors[color], textAlign: align },
         style,
       ]}

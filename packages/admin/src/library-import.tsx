@@ -373,7 +373,7 @@ export function LibraryImport({ root: initialRoot = '' }: { root?: string }) {
                       </TableCell>
                       <TableCell>
                         <View style={{ width: MOVIE_WIDTH }}>
-                          <Text size={ui.size} leading={ui.leading} numberOfLines={1}>
+                          <Text numeric size={ui.size} leading={ui.leading} numberOfLines={1}>
                             {r.match
                               ? r.match.year
                                 ? t('movieLabel', { title: r.match.title, year: r.match.year })
@@ -392,7 +392,13 @@ export function LibraryImport({ root: initialRoot = '' }: { root?: string }) {
                         </View>
                       </TableCell>
                       <TableCell>
-                        <Text size={ui.size} leading={ui.leading} color="text-2" numberOfLines={1}>
+                        <Text
+                          numeric
+                          size={ui.size}
+                          leading={ui.leading}
+                          color="text-2"
+                          numberOfLines={1}
+                        >
                           {r.quality ?? '—'}
                         </Text>
                       </TableCell>

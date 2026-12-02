@@ -718,7 +718,7 @@ function ProfileCard({
             style={{ flexDirection: 'row', flexWrap: 'wrap', gap: sp['1'] + sp['0.5'] }}
           >
             {p.languages.map((l, i) => (
-              <Text key={l.code} role="listitem" variant="caption" color="text-2">
+              <Text numeric key={l.code} role="listitem" variant="caption" color="text-2">
                 {i + 1}. {name(l.code)}
                 {l.forced !== 'no' &&
                   t(l.forced === 'only' ? 'profile.forcedOnly' : 'profile.forcedToo')}

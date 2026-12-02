@@ -407,7 +407,7 @@ function Source({
       <GroupError>{error}</GroupError>
       {s.kind === 'rule' && (
         <Well live>
-          <Text variant="caption" color="text-2">
+          <Text numeric variant="caption" color="text-2">
             {resolved.status === 'error'
               ? resolved.error.message
               : picks
@@ -444,7 +444,7 @@ function TitleYear({ title, year }: { title: string; year: number | null }) {
   return (
     <Text size={ui.size} leading={ui.leading} numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
       {title}{' '}
-      <Text size={ui.size} leading={ui.leading} color="text-3">
+      <Text numeric size={ui.size} leading={ui.leading} color="text-3">
         {year ?? ''}
       </Text>
     </Text>

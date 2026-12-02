@@ -365,7 +365,7 @@ function VpnBanner({ limits: l }: { limits: TorrentLimits }) {
       <Text size={ui.size} leading={ui.leading} weight={500}>
         {title}
       </Text>
-      <Text size={ui.size} leading={ui.leading} color="text-2">
+      <Text numeric size={ui.size} leading={ui.leading} color="text-2">
         {detail}
       </Text>
       {v.state === 'off' && (
@@ -945,7 +945,7 @@ function Trackers({ torrent: x }: { torrent: Torrent }) {
             </View>
             <Badge tone={trackerTone(tr.status)}>{t(`tracker.${tr.status}`)}</Badge>
           </View>
-          <Text variant="caption" color="text-3">
+          <Text numeric variant="caption" color="text-3">
             {[
               tr.kind === 'web-seed'
                 ? t('tracker.webSeed', { host: webSeedHost(tr.url) })
@@ -976,7 +976,7 @@ function SeedingRule({ torrent: x }: { torrent: Torrent }) {
   const parts = t('seeding.rule', { ratio: '', time: '' }).split(/([])/)
   return (
     <View style={{ gap: sp['3'] }}>
-      <Text size={ui.size} leading={ui.leading} color="text-2">
+      <Text numeric size={ui.size} leading={ui.leading} color="text-2">
         {parts.map((p, i) =>
           values[p] ? (
             // biome-ignore lint/suspicious/noArrayIndexKey: the sentence's parts never reorder

@@ -235,7 +235,7 @@ function Queue() {
                             />
                           </TableCell>
                           <TableCell>
-                            <Text size={ui.size} leading={ui.leading} color="text-2">
+                            <Text numeric size={ui.size} leading={ui.leading} color="text-2">
                               {q.quality ?? '—'}
                             </Text>
                           </TableCell>

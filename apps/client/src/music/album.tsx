@@ -261,6 +261,7 @@ function PageAlbum({ x }: { x: ClientAlbumDetail }) {
               </Text>
               <ArtistLink a={a} />
               <Text
+                numeric
                 variant={touch ? 'caption' : 'body'}
                 size={touch ? MUSIC.phoneMeta : undefined}
                 color={touch ? 'text-3' : 'text-2'}
@@ -380,6 +381,7 @@ function PageAlbum({ x }: { x: ClientAlbumDetail }) {
               .filter((line): line is string => line !== null)
               .map((line) => (
                 <Text
+                  numeric
                   key={line}
                   variant="caption"
                   size={touch ? MUSIC.phoneMeta : undefined}
@@ -521,7 +523,7 @@ function TvAlbum({ x }: { x: ClientAlbumDetail }) {
               </Text>
             )}
           </TvQuiet>
-          <Text variant="pill" color="text-2">
+          <Text numeric variant="pill" color="text-2">
             {[a.genres[0], a.year, text.albumSummary(songs.length, duration)]
               .filter(Boolean)
               .join(' · ')}

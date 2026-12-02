@@ -362,7 +362,7 @@ export function TouchGrid<T extends { id: number }>({
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space['2'] }}>
               <View style={{ flex: 1 }}>
                 {library.status === 'success' ? (
-                  <Text variant="caption" color="text-3">
+                  <Text numeric variant="caption" color="text-3">
                     {t(kind.words.shown, { shown: shown.length, total: all.length })}
                   </Text>
                 ) : library.status === 'loading' ? (
@@ -550,7 +550,7 @@ export function PointerGrid<T extends { id: number }>({ kind }: { kind: GridKind
                 {t(kind.name)}
               </Text>
               {library.status === 'success' ? (
-                <Text variant="caption" color="text-3">
+                <Text numeric variant="caption" color="text-3">
                   {text.count(all.length)}
                 </Text>
               ) : null}

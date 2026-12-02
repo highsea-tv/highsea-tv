@@ -526,7 +526,7 @@ export function MusicView({ header }: { header: ReactElement }) {
                 {v.query.status === 'loading' ? (
                   <Skeleton height={space['3']} width={space['16'] + space['8']} />
                 ) : loaded ? (
-                  <Text variant="caption" color="text-3">
+                  <Text numeric variant="caption" color="text-3">
                     {count}
                   </Text>
                 ) : null}
@@ -676,7 +676,7 @@ function TouchArtistRow({ artist: a }: { artist: ClientArtist }) {
         <Text variant="callout" weight={600} numberOfLines={1}>
           {a.name}
         </Text>
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {text.albumsCount(a.albums)}
         </Text>
       </View>
@@ -706,7 +706,7 @@ function TouchPlaylistRow({ playlist: p }: { playlist: ClientPlaylist }) {
         <Text variant="callout" weight={600} numberOfLines={1}>
           {p.name}
         </Text>
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {text.songsCount(p.songs)}
         </Text>
       </View>
@@ -822,7 +822,7 @@ export function PointerMusic({ view }: { view: Which }) {
               {v.query.status === 'loading' ? (
                 <Skeleton height={space['3']} width={space['16'] + space['12']} />
               ) : v.query.status === 'success' ? (
-                <Text variant="caption" color="text-3">
+                <Text numeric variant="caption" color="text-3">
                   {count}
                 </Text>
               ) : null}

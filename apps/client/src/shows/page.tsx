@@ -195,7 +195,7 @@ function NextLine({ p, wide }: { p: Page; wide?: boolean }) {
   if (!next) return null
   return (
     <View style={{ gap: space['2'] }}>
-      <Text variant="caption" color="text-2" numberOfLines={1}>
+      <Text numeric variant="caption" color="text-2" numberOfLines={1}>
         <Text variant="caption" color="text-3">
           {`${text.nextLine(next)} · `}
         </Text>
@@ -206,7 +206,7 @@ function NextLine({ p, wide }: { p: Page; wide?: boolean }) {
           <View style={wide ? { flex: 1 } : { width: space['10'] * 4 }}>
             <ProgressBar value={next.episode.progress * 100} label={t('watched')} />
           </View>
-          <Text variant="caption" color="text-2">
+          <Text numeric variant="caption" color="text-2">
             {text.episodeTime(next.episode)}
           </Text>
         </View>
@@ -261,7 +261,7 @@ function SeasonHead({ p }: { p: Page }) {
         rowGap: space['2'],
       }}
     >
-      <Text variant="caption" color="text-3" style={{ flex: 1 }}>
+      <Text numeric variant="caption" color="text-3" style={{ flex: 1 }}>
         {p.seasonLine}
       </Text>
       <Button
@@ -681,7 +681,7 @@ function TvShow(props: ShowProps) {
                     label={`${text.nextLine(next)} · ${text.episodeCode(next.episode)} · ${next.episode.title} · ${text.episodeTime(next.episode)}`}
                   />
                 ) : (
-                  <Text variant="pill" color="text-2" numberOfLines={1}>
+                  <Text numeric variant="pill" color="text-2" numberOfLines={1}>
                     {`${text.nextLine(next)} · ${text.episodeCode(next.episode)} · ${next.episode.title}`}
                   </Text>
                 )
