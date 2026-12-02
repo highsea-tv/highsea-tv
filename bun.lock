@@ -625,6 +625,7 @@
         "expo-file-system": "*",
         "expo-image": "*",
         "expo-modules-core": "*",
+        "expo-network": "*",
         "expo-secure-store": "*",
         "expo-video": "*",
         "react": "^19.3.0",

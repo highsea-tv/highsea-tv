@@ -540,6 +540,8 @@ export const admin = {
     narrow: 640,
     searchWidth: 256,
     stateWidth: 176,
+    /** The tasks' Run now. */
+    runColumn: 136,
   },
   twoFactor: { qr: 176 },
   users: { toolbarField: 224 },
