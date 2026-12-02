@@ -140,4 +140,15 @@ export const indexers = defineMessages({
   'form.added': '{name} added',
   'form.addedDetail': 'Tested and working.',
   'form.saved': '{name} saved',
+
+  // drafted for the owner's review (indexer-catalog-upkeep.md, part D; HT-164): choosing the
+  // address of a site whose definition lists several, in Edit; the mock only, until then
+  'form.address': 'Address',
+  'form.addressAutomatic': 'Automatic',
+  'form.addressAutomaticHint':
+    'Starts at {first} and moves to the next address when one can’t be reached.',
+  'form.addressAnswered': 'Last answered at {address}.',
+  'form.addressOnly':
+    'Only {address} is used. When it can’t be reached, highsea doesn’t try the others.',
+  answeringAt: 'Answering at {address}.',
 })

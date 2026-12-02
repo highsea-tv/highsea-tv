@@ -354,15 +354,32 @@ const catalog: CatalogDefinition[] = [
     true,
     [...FILMS, ...SHOWS],
   ),
-  def('anchorage', 'Anchorage', 'public', 'Movies only, with good 4K coverage.', true, FILMS),
-  def(
-    'driftnet',
-    'Driftnet',
-    'public',
-    'A broad general index. Slower, but finds older films.',
-    true,
-    [...FILMS, ...SHOWS, ...MUSIC],
-  ),
+  // part D's choice of address (HT-164, drafted): three addresses, all answering
+  {
+    ...def('anchorage', 'Anchorage', 'public', 'Movies only, with good 4K coverage.', true, FILMS),
+    links: [
+      'https://anchorage.example',
+      'https://anchorage-mirror.example',
+      'https://anchorage2.example',
+    ],
+  },
+  // three addresses, the first gone: the engine answers at the second
+  {
+    ...def(
+      'driftnet',
+      'Driftnet',
+      'public',
+      'A broad general index. Slower, but finds older films.',
+      true,
+      [...FILMS, ...SHOWS, ...MUSIC],
+    ),
+    links: [
+      'https://driftnet.example',
+      'https://driftnet-new.example',
+      'https://driftnet-mirror.example',
+    ],
+    unreachable: ['https://driftnet.example'],
+  },
   def('keel', 'Keel', 'public', 'Classic and public-domain cinema.', true, FILMS),
   def('beacon', 'Beacon', 'public', 'Animation and short films.', false, [...FILMS, ...ANIME]),
   def(
@@ -382,14 +399,18 @@ const catalog: CatalogDefinition[] = [
     false,
     [...FILMS, ...SHOWS],
   ),
-  def(
-    'fathom',
-    'Fathom',
-    'private',
-    'An invite-only movie tracker with strict seeding rules.',
-    false,
-    FILMS,
-  ),
+  // two addresses, the owner's choice the second
+  {
+    ...def(
+      'fathom',
+      'Fathom',
+      'private',
+      'An invite-only movie tracker with strict seeding rules.',
+      false,
+      FILMS,
+    ),
+    links: ['https://fathom.example', 'https://fathom-tracker.example'],
+  },
   def('quarterdeck', 'Quarterdeck', 'private', 'An invite-only general tracker.', false, [
     ...FILMS,
     ...SHOWS,
@@ -471,6 +492,12 @@ const catalog: CatalogDefinition[] = [
       ['Audio/Lossless'],
     ),
     browserCheck: true,
+  },
+  // part D (HT-164, drafted): two addresses, the owner's choice the first, which can't be reached
+  {
+    ...def('gannet', 'Gannet', 'public', 'Documentaries and nature films.', false, FILMS),
+    links: ['https://gannet.example', 'https://gannet-mirror.example'],
+    unreachable: ['https://gannet.example'],
   },
 ]
 
@@ -1648,14 +1675,29 @@ function seedBySlug(kind: 'populated' | 'empty', now: number): ServerState {
 
   const indexers: Indexer[] = [
     idx('lighthouse', 'Lighthouse', 'public', 'healthy', 212, 412, 9),
-    idx('anchorage', 'Anchorage', 'public', 'healthy', 340, 288, 6),
-    idx('driftnet', 'Driftnet', 'public', 'healthy', 188, 301, 2),
+    // part D's choice of address (HT-164, drafted): Automatic, answering at the first of three;
+    // Automatic, answering at the second as the first can't be reached
+    {
+      ...idx('anchorage', 'Anchorage', 'public', 'healthy', 340, 288, 6),
+      address: null,
+      answeredAt: 'https://anchorage.example',
+    },
+    {
+      ...idx('driftnet', 'Driftnet', 'public', 'healthy', 188, 301, 2),
+      address: null,
+      answeredAt: 'https://driftnet-new.example',
+    },
     {
       ...idx('keel', 'Keel', 'public', 'backoff', 1200, 96, 0),
       backoffUntil: iso(now + 4 * MIN),
       lastError: 'Keel didn’t answer 3 searches in a row (timed out after 30 s).',
     },
-    idx('fathom', 'Fathom', 'private', 'healthy', 260, 140, 3),
+    // the owner chose the second of two addresses, which answers
+    {
+      ...idx('fathom', 'Fathom', 'private', 'healthy', 260, 140, 3),
+      address: 'https://fathom-tracker.example',
+      answeredAt: 'https://fathom-tracker.example',
+    },
     // A9's drafted marks (HT-136): one kind, several, music only
     idx('thepiratebay', 'The Pirate Bay', 'public', 'healthy', 520, 226, 4),
     idx('shanaproject', 'Shana Project', 'public', 'healthy', 310, 64, 1),
@@ -1692,6 +1734,14 @@ function seedBySlug(kind: 'populated' | 'empty', now: number): ServerState {
       lastError:
         'The site showed a Cloudflare challenge page, which highsea can’t pass with browser checks turned off in Settings › General.',
       browserCheck: 'off',
+    },
+    // part D (HT-164, drafted): the owner chose an address that can't be reached, so highsea
+    // doesn't move to the other; the health reason is the server's drafted words for it
+    {
+      ...idx('gannet', 'Gannet', 'public', 'failing', 45, 14, 0),
+      address: 'https://gannet.example',
+      answeredAt: null,
+      lastError: pinnedUnreachable('https://gannet.example', 1),
     },
   ]
 
@@ -1877,6 +1927,17 @@ function seedBySlug(kind: 'populated' | 'empty', now: number): ServerState {
     })),
     pipeline: [{ itemId: 'spring', torrentId: 't-spring', stage: 'importing', until: now + 8000 }],
   }
+}
+
+/**
+ * The health reason for an indexer kept to the one address the owner chose, when it can't be
+ * reached (part D, HT-164): drafted words the server's `addresses` messages would add, beside
+ * `addresses.noneReached`. Its host only, as the engine's errors name an address.
+ */
+export function pinnedUnreachable(address: string, others: number): string {
+  const host = new URL(address).host
+  const rest = others === 1 ? 'its other address' : `its other ${others} addresses`
+  return `${host} couldn’t be reached (ENOTFOUND). It’s set to use only this address, so highsea doesn’t try ${rest}. The site may be down, or it may have moved.`
 }
 
 function idx(

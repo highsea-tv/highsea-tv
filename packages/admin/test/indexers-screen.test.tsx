@@ -581,3 +581,128 @@ describe('the catalog’s upkeep, as the server sends it', () => {
     expect(row.getByText('Its definition is gone from the catalog.')).toBeTruthy()
   })
 })
+
+describe('the choice of address (drafted, HT-164)', () => {
+  const ADDRESSES = ['https://archive.example', 'https://archive-mirror.example']
+  const archive = (extra: Record<string, unknown> = {}) =>
+    indexer({
+      definitionId: 'internet-archive',
+      name: 'Internet Archive',
+      local: false,
+      health: 'healthy',
+      backoffUntil: null,
+      lastError: null,
+      settings: { values: {}, secrets: {} },
+      ...extra,
+    })
+
+  /** The Edit dialog's markup for the first indexer, then the page is cleared for the next. */
+  async function editMarkup() {
+    const { user, page } = await open()
+    await user.click(page.getAllByRole('button', { name: /^More for / })[0] as HTMLElement)
+    await user.click(await page.findByRole('menuitem', { name: 'Edit' }))
+    await settle()
+    shown()
+    // React's generated ids (`_r_3h_`) count up from render to render; nothing else may differ
+    const html = page.getByRole('dialog').outerHTML.replace(/_r_\w+_/g, '_r_')
+    cleanup()
+    return html
+  }
+
+  /** The dialog for `drafted` against today's, for the same definition without the draft fields. */
+  async function same(
+    today: { catalog: typeof state.catalog; indexers: typeof state.indexers },
+    drafted: { catalog: typeof state.catalog; indexers: typeof state.indexers },
+  ) {
+    Object.assign(state, today)
+    const before = await editMarkup()
+    Object.assign(state, drafted)
+    const after = await editMarkup()
+    expect(after).toBe(before)
+    expect(after).not.toContain('Automatic')
+  }
+
+  test('one address: the dialog exactly as today', async () => {
+    await same(
+      { catalog: [ARCHIVE], indexers: [archive()] },
+      {
+        catalog: [{ ...ARCHIVE, links: [ADDRESSES[0]], addresses: [ADDRESSES[0]] } as never],
+        indexers: [archive({ address: null, answeredAt: ADDRESSES[0] })],
+      },
+    )
+  })
+
+  test('a generic definition, whose address is typed: exactly as today', async () => {
+    // the server sends no `addresses` for one: its links are never where it searches
+    await same(
+      { catalog: [TORZNAB], indexers: [indexer({ local: false })] },
+      { catalog: [{ ...TORZNAB, links: ADDRESSES }], indexers: [indexer({ local: false })] },
+    )
+  })
+
+  test('a Local definition, kept to its one address: exactly as today', async () => {
+    const local = indexer({
+      definitionId: 'bosun',
+      name: 'Bosun',
+      settings: { values: {}, secrets: { passkey: true } },
+    })
+    await same(
+      { catalog: [PRIVATE], indexers: [local] },
+      {
+        catalog: [{ ...PRIVATE, links: ADDRESSES, addresses: ADDRESSES } as never],
+        indexers: [{ ...local, address: null, answeredAt: ADDRESSES[1] } as never],
+      },
+    )
+  })
+
+  test('several addresses: Automatic by default, and saved only when changed', async () => {
+    state.catalog = [{ ...ARCHIVE, links: ADDRESSES, addresses: ADDRESSES } as never]
+    state.indexers = [archive({ address: null, answeredAt: ADDRESSES[0] })]
+    const { user, page } = await open()
+    await user.click(page.getByRole('button', { name: 'More for Internet Archive' }))
+    await user.click(await page.findByRole('menuitem', { name: 'Edit' }))
+    await settle()
+    shown()
+    const dialog = within(page.getByRole('dialog'))
+    expect(dialog.getByRole('button', { name: 'Address' }).textContent).toContain('Automatic')
+    await user.click(dialog.getByRole('button', { name: 'Save' }))
+    await settle()
+    expect(requested('PATCH', '/api/v1/indexers/ix_1')[0]?.body).not.toHaveProperty('address')
+
+    await user.click(page.getByRole('button', { name: 'More for Internet Archive' }))
+    await user.click(await page.findByRole('menuitem', { name: 'Edit' }))
+    await settle()
+    shown()
+    const again = within(page.getByRole('dialog'))
+    await user.click(again.getByRole('button', { name: 'Address' }))
+    await settle()
+    await user.click(page.getByRole('menuitemradio', { name: 'archive-mirror.example' }))
+    await settle()
+    await user.click(again.getByRole('button', { name: 'Save' }))
+    await settle()
+    expect(requested('PATCH', '/api/v1/indexers/ix_1')[1]?.body).toMatchObject({
+      address: 'https://archive-mirror.example',
+    })
+  })
+
+  test('Set up has no choice: a new indexer starts on Automatic', async () => {
+    const mooring = definition('mooring', 'Mooring', {
+      privacy: 'semi-private',
+      links: ADDRESSES,
+      addresses: ADDRESSES,
+      settings: [field('apiKey', 'API key', { type: 'password', required: true, secret: true })],
+    })
+    state.catalog = [mooring]
+    state.indexers = []
+    const { user, page } = await open()
+    await user.click(page.getByRole('button', { name: 'Browse the catalog' }))
+    await settle()
+    await user.click(page.getByRole('button', { name: 'Set up Mooring' }))
+    await settle()
+    shown()
+    const dialog = within(page.getByRole('dialog'))
+    expect(dialog.getByLabelText('API key')).toBeTruthy()
+    expect(dialog.queryByRole('button', { name: 'Address' })).toBeNull()
+    expect(dialog.queryByText('Automatic')).toBeNull()
+  })
+})

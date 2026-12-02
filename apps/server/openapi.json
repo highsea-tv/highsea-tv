@@ -1015,6 +1015,12 @@
           },
           "browserCheck": {
             "type": "boolean"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -12432,6 +12438,18 @@
               "captcha",
               "off"
             ]
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answeredAt": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -12667,6 +12685,12 @@
           },
           "tags": {
             "$ref": "#/components/schemas/TagIds"
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
