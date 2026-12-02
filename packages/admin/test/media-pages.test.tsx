@@ -65,7 +65,15 @@ const art = (name: string) => ({
   backdrop: `/api/v1/images/w780/${name}-b.jpg`,
 })
 
-const discover = (id: number, title: string, year: number, inLibrary: boolean) => ({
+const discover = (
+  id: number,
+  title: string,
+  year: number,
+  inLibrary: boolean,
+  libraryState: 'not-added' | 'missing' | 'downloading' | 'in-library' = inLibrary
+    ? 'in-library'
+    : 'not-added',
+) => ({
   id,
   title,
   year,
@@ -77,6 +85,7 @@ const discover = (id: number, title: string, year: number, inLibrary: boolean) =
   releaseDate: `${year}-03-31`,
   art: art(`p${id}`),
   inLibrary,
+  libraryState,
 })
 
 const credit = (
@@ -102,6 +111,8 @@ type State = {
   versions: { id: string; label: string; qualityProfileId: string; fileId: string | null }[]
   /** Parts of the collection that are in the library, besides 603. */
   owned: Set<number>
+  /** The Matrix's library state when it's added without a file (HT-146); in-library otherwise. */
+  matrix?: 'missing' | 'downloading'
   requests: { method: string; path: string; body?: unknown }[]
   push: ((topic: string) => void) | null
   /** Installed indexers: only whether each is enabled matters here. */
@@ -359,7 +370,18 @@ const person = () => ({
     credits(discover(605, 'The Matrix Revolutions', 2003, false), 'k1', 'Director', 'Directing'),
     credits(discover(605, 'The Matrix Revolutions', 2003, false), 'k2', 'Writer', 'Writing'),
     credits(discover(604, 'The Matrix Reloaded', 2003, true), 'k3', 'Director', 'Directing'),
-    credits(discover(603, 'The Matrix', 1999, state.inLibrary), 'k4', 'Screenplay', 'Writing'),
+    credits(
+      discover(
+        603,
+        'The Matrix',
+        1999,
+        state.inLibrary,
+        state.inLibrary ? state.matrix : undefined,
+      ),
+      'k4',
+      'Screenplay',
+      'Writing',
+    ),
   ],
 })
 
@@ -1349,6 +1371,24 @@ describe('a person', () => {
     await user.click(page.getByRole('button', { name: 'Add The Matrix Revolutions' }))
     await settle()
     expect(page.getByRole('dialog', { name: 'Add The Matrix Revolutions (2003)' })).toBeTruthy()
+  })
+
+  test('a film added without a file reads Missing, and isn’t counted in the library (HT-146)', async () => {
+    state.inLibrary = true
+    state.matrix = 'missing'
+    const { page, user } = await open(<PersonPage id="9339" />)
+    const link = page.getByRole('link', { name: 'Missing: The Matrix' })
+    expect(link.getAttribute('href')).toBe('/movies/603')
+    expect(within(link).getByText('Missing')).toBeTruthy()
+    expect(page.getByRole('link', { name: 'In library: The Matrix Reloaded' })).toBeTruthy()
+    const rows = () => within(page.getByRole('table')).getAllByRole('row').slice(1)
+    await user.click(page.getByRole('tab', { name: /^In the library/ }))
+    await settle()
+    expect(rows()).toHaveLength(1)
+    await user.click(page.getByRole('tab', { name: /Not in the library/ }))
+    await settle()
+    // Revolutions (not added) and The Matrix (Missing)
+    expect(rows()).toHaveLength(2)
   })
 
   test('an unknown person says so', async () => {

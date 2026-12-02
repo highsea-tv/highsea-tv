@@ -36,6 +36,9 @@ describe('built-in themes', () => {
     expect(lcOf(t, 'Success badge')).toBe(68)
     expect(lcOf(t, 'Warning badge')).toBe(68)
     expect(lcOf(t, 'Danger badge')).toBe(69)
+    // the owner's purple for Downloading (HT-146), over the policy's 60 here and 75 in high contrast
+    expect(lcOf(t, 'Incoming badge')).toBe(62)
+    expect(lcOf(resolveTheme(builtInThemes['high-contrast']), 'Incoming badge')).toBe(76)
   })
 
   test('high contrast holds secondary and tertiary text at Lc 75', () => {

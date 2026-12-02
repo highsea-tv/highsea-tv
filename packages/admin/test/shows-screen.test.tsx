@@ -129,6 +129,7 @@ const harbour = () => ({
   rating: 3.5,
   art: { poster: '', backdrop: '' },
   inLibrary: false,
+  libraryState: 'not-added',
 })
 /** A title too long for a card's one line. */
 const LONG = 'The Long Quiet of the Northern Harbour Lights After Midnight'
@@ -159,6 +160,8 @@ const UNMATCHED = [
 let unmatched: typeof UNMATCHED = []
 
 let sources: string[] = []
+/** Discover's first page in place of Harbour Lights, when a test sets it. */
+let discovered: unknown[] | null = null
 type Request = { method: string; path: string; body: unknown }
 let requests: Request[] = []
 
@@ -205,7 +208,7 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
         page: 1,
         totalPages: u.searchParams.has('query') ? 1 : 2,
         totalResults: 1,
-        items: [harbour()],
+        items: discovered ?? [harbour()],
       })
     case 'POST /api/v1/series':
       return json({ ...lantern(), id: 'harbour-lights', title: 'Harbour Lights' })
@@ -222,6 +225,7 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
 beforeEach(() => {
   requests = []
   unmatched = []
+  discovered = null
   sources = ['shows', 'music', 'profiles']
   localStorage.setItem('highsea:shows-view', 'table')
 })
@@ -482,6 +486,43 @@ describe('Discover’s shows', () => {
       '/api/v1/discover/shows?page=2',
     ])
     expect(page.queryByRole('button', { name: /Show more/ })).toBeNull()
+  })
+
+  test('each show says not added, Missing, Downloading or In library, in its own tone (HT-146)', async () => {
+    const at = (id: string, title: string, libraryState: string) => ({
+      ...harbour(),
+      id,
+      tmdbId: Number(id),
+      title,
+      inLibrary: libraryState !== 'not-added',
+      libraryState,
+    })
+    discovered = [
+      at('301', 'North Light', 'not-added'),
+      at('302', 'Salt Road', 'missing'),
+      at('303', 'Tide Tables', 'downloading'),
+      at('304', 'Low Water', 'in-library'),
+    ]
+    const { page } = await open(<DiscoverShows />)
+    await settle()
+    expect(page.getByRole('button', { name: 'Add North Light' })).toBeTruthy()
+    for (const [label, title, id] of [
+      ['Missing', 'Salt Road', '302'],
+      ['Downloading', 'Tide Tables', '303'],
+      ['In library', 'Low Water', '304'],
+    ]) {
+      const link = page.getByRole('link', { name: `${label}: ${title}` })
+      expect(link.getAttribute('href')).toBe(`/shows/${id}`)
+      expect(within(link).getByText(label)).toBeTruthy()
+    }
+    expect(page.queryByRole('button', { name: 'Add Salt Road' })).toBeNull()
+    // the owner's colours: green In library, purple Downloading, red Missing
+    const { LIBRARY_MARK } = await import('../src/media-sections.tsx')
+    expect(Object.fromEntries(Object.entries(LIBRARY_MARK).map(([k, v]) => [k, v.tone]))).toEqual({
+      'in-library': 'success',
+      downloading: 'incoming',
+      missing: 'danger',
+    })
   })
 
   test('Add a show sends the dialog’s choices', async () => {
