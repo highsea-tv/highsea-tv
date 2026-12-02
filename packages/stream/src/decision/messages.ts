@@ -36,6 +36,7 @@ export const streamMessages = defineMessages({
   // A film with more than one version, away from home (streaming-quality.md, answer 5)
   'version.asIs': 'Away from home, so the {version} version plays: it’s sent without a transcode',
   'version.lighter': 'Away from home, so the {version} version plays: it’s quicker to transcode',
+  'version.noFile': 'The {wanted} version has no file yet, so the {version} version plays',
   // Sound
   'audio.supported':
     '{client} plays {codec} with {channels, plural, one {# channel} other {# channels}}',

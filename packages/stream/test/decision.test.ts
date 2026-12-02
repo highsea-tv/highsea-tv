@@ -497,6 +497,59 @@ describe('the sound of a transcode (answer 8)', () => {
     expect(codes(made)).not.toContain('audio.stereo')
   })
 
+  // the coordinator's review of 2026-12-02: stereo only where a ceiling holds the stream down
+  const ac3At720 = () => {
+    const file = { ...FILES['mkv-h264-hi10p'] }
+    return {
+      ...file,
+      info: {
+        ...file.info,
+        video: { ...file.info.video, width: 1280, height: 720 },
+        audio: [{ ...file.info.audio[0], codec: 'ac3', channels: 6 }],
+      },
+    } as typeof file
+  }
+
+  test('at home, a 720p AC-3 5.1 film on the Apple TV keeps its sound as it is', () => {
+    const d = decide({ file: ac3At720(), profile: profile('tvos') })
+    expect(d.method).toBe('transcode')
+    expect(d.video).toMatchObject({ height: 720, bitrate: 4_000_000 })
+    expect(d.audio).toEqual({ index: 1, action: 'copy' })
+    expect(codes(d)).not.toContain('audio.stereo')
+  })
+
+  test('at home, an SD transcode keeps 5.1 on every profile that takes it', () => {
+    for (const p of BUILT_IN) {
+      // High 10 H.264, which no built-in profile decodes, so it's always a transcode
+      const hi10p = FILES['mkv-h264-hi10p']
+      const sd = {
+        ...hi10p,
+        info: {
+          ...hi10p.info,
+          video: { ...hi10p.info.video, width: 720, height: 480 },
+          audio: [{ ...hi10p.info.audio[0], codec: 'dts', channels: 6 }],
+        },
+      } as typeof hi10p
+      const d = decide({ file: sd, profile: p })
+      expect(d.method).toBe('transcode')
+      expect(codes(d)).not.toContain('audio.stereo')
+      expect(d.audio?.action === 'copy' || d.audio?.bitrate !== 128_000).toBe(true)
+    }
+  })
+
+  test('a ceiling that doesn’t hold the stream down leaves the sound alone', () => {
+    // 720p at 4 Mbps is what a 720p film is sent at anyway: the ceiling changes nothing
+    const d = decide({ file: ac3At720(), profile: profile('tvos'), ceiling: MOBILE })
+    expect(d.audio).toEqual({ index: 1, action: 'copy' })
+    const held = decide({
+      file: ac3At720(),
+      profile: profile('tvos'),
+      ceiling: { bitrate: 2_000_000, height: 480 },
+    })
+    expect(held.audio).toMatchObject({ action: 'transcode', channels: 2, bitrate: 128_000 })
+    expect(codes(held)).toContain('audio.stereo')
+  })
+
   test('a direct stream’s sound is unchanged', () => {
     const d = decide({ file: FILES['mkv-h264-ac3-srt'], profile: profile('web-chromium') })
     expect(d.audio).toMatchObject({ channels: 6, bitrate: 384_000 })

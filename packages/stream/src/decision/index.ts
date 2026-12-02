@@ -72,8 +72,9 @@ export type AudioPlan =
     }
 
 /**
- * Below this a transcode's sound is stereo at 128 kb/s, so the bits go to the picture (the
- * streaming-quality plan's answer 8); at or above it 5.1 is kept where the client takes it.
+ * A ceiling below this that holds a transcode down sends its sound as stereo at 128 kb/s, so the
+ * bits go to the picture (the streaming-quality plan's answer 8); at or above it, or with no
+ * ceiling holding the stream down, 5.1 is kept where the client takes it.
  */
 export const STEREO_BELOW = 8_000_000
 
@@ -435,9 +436,15 @@ export function decide(input: DecisionInput): PlaybackDecision {
   say('accepted', 'method.transcode', { height })
   if (input.ceilingFrom === 'mobile' && limit === input.ceiling?.bitrate)
     say('rejected', 'ceiling.mobile', { height, bitrate: settingMbps(cap) })
-  // a low transcode's sound is stereo AAC at 128 kb/s, so the bits go to the picture (answer 8):
-  // only a track that's already stereo AAC is copied as it is
-  const low = cap < STEREO_BELOW
+  // Where a ceiling under 8 Mbit/s holds the stream down (the remote one, the mobile one or the
+  // person's cap: bits or height below what the film would be sent at), its sound is stereo AAC at
+  // 128 kb/s, so the bits go to the picture (answer 8); only stereo AAC is copied as it is. A
+  // stream no ceiling holds down keeps its sound as before, at home above all.
+  const ceilingBits = input.ceiling?.bitrate ?? null
+  const held =
+    (ceilingBits !== null && ceilingBits < transcodeBitrate(height)) ||
+    (maxHeight !== null && tierHeight(v) > maxHeight)
+  const low = held && ceilingBits !== null && ceilingBits < STEREO_BELOW
   const keep = audioHls && (!low || (picked?.codec === 'aac' && picked.channels <= 2))
   if (low && picked && !keep && picked.channels > 2)
     say('rejected', 'audio.stereo', { bitrate: settingMbps(cap) })

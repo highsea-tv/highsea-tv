@@ -523,6 +523,183 @@ describe('away from home', () => {
   })
 })
 
+describe('away, the chosen tracks carried across versions', () => {
+  const MBIT = 1_000_000
+  type Sub = { index: number; codec: string; language: string }
+
+  /** Sintel as two 1080p versions at 4 Mbit/s, each with English sound and its own subtitles. */
+  async function twoVersions(first: Sub[], second: Sub[]) {
+    const served = await serve()
+    const { runtime, url, token } = served
+    runtime.network.save({
+      ...defaultNetworkSettings,
+      trustedProxies: '127.0.0.1',
+      proxyHeaders: true,
+    })
+    const now = Date.now()
+    // the fixture's own version, with its English text subtitle, waits for a file: only these two weigh
+    runtime.database.raw.run(
+      'UPDATE versions SET position = 9, file_id = NULL WHERE id = ?',
+      `ver_${SINTEL}`,
+    )
+    const add = (n: number, subtitles: Sub[]) => {
+      runtime.db
+        .insert(schema.mediaFiles)
+        .values({
+          id: `fil_v${n}`,
+          itemId: `itm_${SINTEL}`,
+          path: `/m/Sintel v${n}.mkv`,
+          size: (4 * MBIT * 100) / 8,
+          sceneName: null,
+          mediaInfo: {
+            probe: {
+              duration: 100,
+              container: 'matroska,webm',
+              video: {
+                index: 0,
+                codec: 'h264',
+                codecTag: null,
+                profile: 'High',
+                width: 1920,
+                height: 1080,
+                bitDepth: 8,
+                bitrate: 0,
+                colorPrimaries: null,
+                colorTransfer: null,
+                hdr: 'none',
+                dolbyVision: null,
+              },
+              audio: [
+                {
+                  index: 1,
+                  codec: 'aac',
+                  codecTag: null,
+                  profile: null,
+                  channels: 2,
+                  layout: null,
+                  language: 'eng',
+                  title: null,
+                  default: true,
+                  bitrate: 0,
+                },
+              ],
+              subtitles: subtitles.map((t) => ({
+                ...t,
+                title: null,
+                forced: false,
+                hi: false,
+                default: false,
+              })),
+            },
+          },
+          addedAt: now,
+        } as typeof schema.mediaFiles.$inferInsert)
+        .run()
+      runtime.db
+        .insert(schema.versions)
+        .values({
+          id: `ver_v${n}`,
+          itemId: `itm_${SINTEL}`,
+          label: `Version ${n}`,
+          qualityProfileId: 'qp-hd',
+          fileId: `fil_v${n}`,
+          position: n,
+          createdAt: now,
+        })
+        .run()
+    }
+    add(1, first)
+    add(2, second)
+    const play = async (body: Record<string, unknown>) => {
+      const res = await fetch(`${url}/api/v1/items/movie/${SINTEL}/play`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          'x-forwarded-for': '203.0.113.9',
+        },
+        body: JSON.stringify(body),
+      })
+      expect(res.status).toBe(200)
+      return (await res.json()) as {
+        versionId: string
+        decision: {
+          method: string
+          subtitle: { id: string; delivery: string } | null
+          audio: { id: string } | null
+          reasons: { code: string }[]
+        }
+      }
+    }
+    return { ...served, play }
+  }
+
+  test('a picture subtitle on the first, the same language as text on the second: the second plays with it', async () => {
+    const { play } = await twoVersions(
+      [{ index: 2, codec: 'hdmv_pgs_subtitle', language: 'eng' }],
+      [{ index: 2, codec: 'subrip', language: 'eng' }],
+    )
+    const s = await play({ profile: 'ios', subtitleId: 'fil_v1:2', audioId: 'fil_v1:1' })
+    expect(s.versionId).toBe('ver_v2')
+    // the English subtitle and sound came with it, as text the phone draws, not dropped
+    expect(s.decision.subtitle).toMatchObject({ id: 'fil_v2:2' })
+    expect(s.decision.subtitle?.delivery).not.toBe('burn-in')
+    expect(s.decision.audio).toMatchObject({ id: 'fil_v2:1' })
+    expect(s.decision.reasons[0]?.code).toBe('version.asIs')
+  })
+
+  test('a version with no match for the chosen subtitle doesn’t win over one that has it', async () => {
+    const { play } = await twoVersions(
+      [{ index: 2, codec: 'hdmv_pgs_subtitle', language: 'eng' }],
+      [{ index: 2, codec: 'subrip', language: 'fre' }],
+    )
+    const s = await play({ profile: 'ios', subtitleId: 'fil_v1:2' })
+    // the first, burning its English subtitle in, rather than the second without one
+    expect(s.versionId).toBe('ver_v1')
+    expect(s.decision.subtitle).toMatchObject({ id: 'fil_v1:2', delivery: 'burn-in' })
+    expect(s.decision.reasons.map((r) => r.code)).not.toContain('version.asIs')
+  })
+})
+
+describe('a picked version that has no file yet', () => {
+  test('plays the first version with a file instead, and says which', async () => {
+    const { runtime, api } = await serve()
+    runtime.database.raw.run("UPDATE versions SET label = '1080p' WHERE id = ?", `ver_${SINTEL}`)
+    runtime.db
+      .insert(schema.versions)
+      .values({
+        id: 'ver_waiting',
+        itemId: `itm_${SINTEL}`,
+        label: '4K',
+        qualityProfileId: 'qp-hd',
+        fileId: null,
+        position: 0,
+        createdAt: Date.now(),
+      })
+      .run()
+    // the person picked 4K, which waits for its file; the player names no version
+    await api.playback.setPrefs({ params: item(SINTEL), body: { versionId: 'ver_waiting' } })
+    const s = await api.playback.play({ params: item(SINTEL), body: { profile: 'ios' } })
+    expect(s.versionId).toBe(`ver_${SINTEL}`)
+    expect(s.decision.reasons[0]).toMatchObject({
+      kind: 'warning',
+      code: 'version.noFile',
+      message: 'The 4K version has no file yet, so the 1080p version plays',
+    })
+    // the pick stays the person's: it plays once its file is here
+    expect((await api.playback.prefs({ params: item(SINTEL) })).versionId).toBe('ver_waiting')
+    // named in the request, a version with no file is still refused
+    expect(
+      await code(
+        api.playback.play({
+          params: item(SINTEL),
+          body: { profile: 'ios', versionId: 'ver_waiting' },
+        }),
+      ),
+    ).toBe('conflict')
+  })
+})
+
 describe('watch state', () => {
   test('reports save the place; past 90% it’s watched, once, and Resume starts there', async () => {
     const { api, memberApi } = await serve()

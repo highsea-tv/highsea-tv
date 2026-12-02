@@ -47,9 +47,17 @@ export function useChoices(id: number, session: PlaySession | null, type: TitleT
   const merged: Partial<Picks> = { ...picks.data, ...local }
   // the version the server sent, kept while the next session starts: away from home, a play that
   // names no version may be sent a lighter one (streaming-quality.md, answer 5)
-  const served = useRef<{ versionId: string; audioId: string | null } | null>(null)
+  const served = useRef<{
+    versionId: string
+    audioId: string | null
+    subtitleId: string | null
+  } | null>(null)
   if (session)
-    served.current = { versionId: session.versionId, audioId: session.decision.audio?.id ?? null }
+    served.current = {
+      versionId: session.versionId,
+      audioId: session.decision.audio?.id ?? null,
+      subtitleId: session.decision.subtitle?.id ?? null,
+    }
   const picked = d?.versions.find((v) => v.id === merged.versionId && v.playable)
   // a pick of a version still waiting for its file falls back, as the server's own choice does
   const version =
@@ -66,7 +74,14 @@ export function useChoices(id: number, session: PlaySession | null, type: TitleT
     version?.audio.find((a) => a.default) ??
     version?.audio[0] ??
     null
-  const subtitle = version?.subtitles.find((t) => t.id === merged.subtitleId) ?? null
+  // the subtitle picked, else the server's match for it in the version it sent (another version's
+  // track has another id); a pick of Off stays off
+  const subtitle =
+    version?.subtitles.find((t) => t.id === merged.subtitleId) ??
+    (merged.subtitleId && served.current?.versionId === version?.id
+      ? version?.subtitles.find((t) => t.id === served.current?.subtitleId)
+      : undefined) ??
+    null
   const offsetMs = merged.subtitleOffsetMs ?? 0
   // nudges count from the last one asked for, so presses quicker than a render all add up
   const offsetRef = useRef(offsetMs)

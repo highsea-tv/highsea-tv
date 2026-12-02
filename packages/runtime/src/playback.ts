@@ -54,6 +54,7 @@ import {
   type PlaybackDecision,
   type SubtitlePick,
   type SubtitlePlan,
+  streamT,
 } from '@highsea-tv/stream/decision'
 import { toneMapOn } from '@highsea-tv/stream/hardware'
 import {
@@ -82,6 +83,7 @@ import { toLanguageCode } from '@highsea-tv/subtitles/shared'
 import { and, eq } from 'drizzle-orm'
 import type { Ahead } from './ahead.ts'
 import type { NowPlayingService } from './now-playing.ts'
+import { isCommentary, matchAudio, matchSubtitle, type SubtitleFacts } from './track-match.ts'
 import type { Trickplay } from './trickplay.ts'
 
 const { deviceProfiles, subtitleFiles } = schema
@@ -323,15 +325,6 @@ export function createPlayback(deps: {
       .run()
   }
 
-  /** Whether a subtitle track is this file's: its own stream, or a sidecar of it. */
-  function subtitleOf(fileId: string, id: string): boolean {
-    try {
-      return subtitlePick(fileId, id) !== null
-    } catch {
-      return false
-    }
-  }
-
   /** A subtitle track id as the decision takes it: the file's own stream, or a sidecar of it. */
   function subtitlePick(fileId: string, id: string | null): SubtitlePick | null {
     if (!id) return null
@@ -478,17 +471,13 @@ export function createPlayback(deps: {
     })
 
     /**
-     * The decision's input for a version: the tracks asked for, else the person's picks for the
-     * title, else their languages. The version asked for (or the person's first) must have the
-     * tracks the request names; another the server weighs away (below) drops a track that isn't
-     * its own, as a remembered pick is.
+     * The decision's input for the version that plays: the tracks asked for, which must be its
+     * own, else the person's picks for the title, else their languages. Another version the server
+     * weighs away (below) is judged with the same tracks, found in its file by what they are.
      */
-    const inputFor = (src: PlaySource, strict: boolean) => {
+    const inputFor = (src: PlaySource) => {
       const info = src.file.info as MediaInfo
-      // a pick is the version's only when it names this file's track
-      const asks = (id: string | null | undefined) =>
-        id === undefined || id === null || strict || trackIndex(src.file.id, id) !== null
-      const askedAudio = asks(request.audioId) ? request.audioId : undefined
+      const askedAudio = request.audioId
       const audioId = askedAudio !== undefined ? askedAudio : prefs.audioId
       let audio = audioId ? trackIndex(src.file.id, audioId) : null
       if (askedAudio && audio === null)
@@ -499,12 +488,7 @@ export function createPlayback(deps: {
         const language = mine['playback.audio']
         if (language !== 'original') audio = audioIn(info, language)
       }
-      const askedSubtitle =
-        request.subtitleId === undefined || strict || request.subtitleId === null
-          ? request.subtitleId
-          : subtitleOf(src.file.id, request.subtitleId)
-            ? request.subtitleId
-            : undefined
+      const askedSubtitle = request.subtitleId
       const wanted =
         askedSubtitle !== undefined
           ? askedSubtitle
@@ -535,25 +519,82 @@ export function createPlayback(deps: {
       return { input, subtitleId }
     }
 
+    /** A subtitle as matching sees it: the file's track, and whether its title says commentary. */
+    const subtitleFacts = (o: PlaySource): SubtitleFacts[] => {
+      const info = o.file.info as MediaInfo
+      return deps.subtitles(o.file.id).map((t) => {
+        const index = trackIndex(o.file.id, t.id)
+        const title = index === null ? null : info.subtitles.find((x) => x.index === index)?.title
+        return {
+          id: t.id,
+          language: t.language,
+          forced: t.forced,
+          hi: t.hi,
+          format: t.format,
+          commentary: isCommentary(title),
+        }
+      })
+    }
+
+    /** The first version's input for another of its versions, its tracks matched; null when not. */
+    const carried = (
+      o: PlaySource,
+      from: PlaySource,
+      made: { input: DecisionInput; subtitleId: string | null | undefined },
+    ): { input: DecisionInput; subtitleId: string | null } | null => {
+      const info = o.file.info as MediaInfo
+      const heard =
+        made.input.audio === null
+          ? null
+          : ((from.file.info as MediaInfo).audio.find((a) => a.index === made.input.audio) ?? null)
+      const audio = heard ? matchAudio(heard, info.audio) : null
+      if (heard && audio === null) return null
+      const wanted = made.subtitleId
+        ? (subtitleFacts(from).find((t) => t.id === made.subtitleId) ?? null)
+        : null
+      if (made.subtitleId && !wanted) return null
+      const subtitleId = wanted ? matchSubtitle(wanted, subtitleFacts(o)) : null
+      if (wanted && subtitleId === null) return null
+      return {
+        input: {
+          ...made.input,
+          file: { path: o.file.path, size: o.file.size, info },
+          audio,
+          subtitle: subtitlePick(o.file.id, subtitleId),
+          server: { burnIn: true, toneMapping: toneMaps(info.video?.hdr ?? 'none') },
+        },
+        subtitleId,
+      }
+    }
+
     let src = side.source(tmdbId, viewer, request.versionId)
     if (!src.file.info)
       throw new AppError('conflict', 'That file hasn’t been read yet. Try again in a minute.', {
         reason: 'no-probe',
       })
-    let { input, subtitleId } = inputFor(src, true)
+    let { input, subtitleId } = inputFor(src)
     let chosen: PlaybackDecision | null = null
+    // a pick that waits for its file is no pick for this play: away, the lightest version plays
+    const instead = src.instead
     // away, a play that names no version and has no pick for the title goes to the version that
     // needs the least work (streaming-quality.md, answer 5), and its reasons say so
-    if (away && request.versionId === undefined && !prefs.versionId) {
+    if (away && request.versionId === undefined && (!prefs.versionId || instead)) {
       const others = side
         .sources(tmdbId)
         .filter((o) => o.file.info && o.versionId !== src.versionId)
       if (others.length) {
-        // the tracks asked for are the first version's; another drops those that aren't its own
-        const options = [src, ...others].map((o, n) => {
-          const made = n === 0 ? { input, subtitleId } : inputFor(o, false)
-          return { id: o.versionId, label: o.label, input: made.input, src: o, made }
-        })
+        // each other version is judged with the first's sound and subtitle, matched in its own
+        // file by what they are; one without a match for a chosen track isn't weighed
+        const first = { input, subtitleId }
+        const options = [
+          { id: src.versionId, label: src.label, input, src, made: first },
+          ...others.flatMap((o) => {
+            const made = carried(o, src, first)
+            return made
+              ? [{ id: o.versionId, label: o.label, input: made.input, src: o, made }]
+              : []
+          }),
+        ]
         const best = chooseVersion(options)
         const option = options.find((o) => o.id === best?.option.id)
         if (best && option) {
@@ -566,6 +607,12 @@ export function createPlayback(deps: {
     }
     const info = src.file.info as MediaInfo
     const decision = chosen ?? decide(input)
+    if (instead)
+      decision.reasons.unshift({
+        kind: 'warning',
+        code: 'version.noFile',
+        message: streamT(locale)('version.noFile', { wanted: instead, version: src.label }),
+      })
     const decisionMs = clock.now() - asked
     if (isHls(decision) && !src.duration)
       throw new AppError('conflict', 'That file’s length isn’t known, so it can’t be streamed.', {

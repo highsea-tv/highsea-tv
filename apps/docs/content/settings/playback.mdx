@@ -62,9 +62,9 @@ highsea never uses graphics whose check hasn't passed. If a film's transcode fai
 
 **On mobile data** is a lower limit for a phone away from home on its mobile data: 2 Mbps (480p), 4 Mbps (720p) or 8 Mbps (1080p), or **Same as above**. The default is 4 Mbps. A film starts sooner at a lower bitrate and uses less of the person's data. It never raises the limit above it. The iPhone app says when it's on mobile data; the web app, the desktop app and the Apple TV can't tell, so they get the limit above.
 
-Under 8 Mbps, highsea sends a converted film's sound as stereo, so more of the stream goes to the picture. Above it, 5.1 sound stays 5.1 for devices that play it.
+When one of these limits holds a stream under 8 Mbps, highsea sends its sound as stereo, so more of the stream goes to the picture. At 8 Mbps and above, and whenever no limit holds the stream down, 5.1 sound stays 5.1 for devices that play it.
 
-When a film has more than one version, a play away from home that doesn't name one gets the version that's lightest to send: one that needs no conversion, or else the one that's quickest to convert, such as 1080p rather than 4K HDR. A version the person picked on the film's page always plays as picked. [Now playing](/now-playing/) says when another version was sent.
+When a film has more than one version, a play away from home that doesn't name one gets the version that's lightest to send: one that needs no conversion, or else the one that's quickest to convert, such as 1080p rather than 4K HDR. The sound and subtitles the person chose come with it, and a version without them isn't chosen. A version the person picked on the film's page always plays as picked, and while it waits for its file, the first version that has one plays instead. [Now playing](/now-playing/) says when another version was sent.
 
 ## Cache
 

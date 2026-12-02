@@ -30,6 +30,8 @@ export type PlaySource = {
   file: { id: string; path: string; size: number; info: MediaInfo | null }
   /** Seconds, from the probe; null when it didn't say. */
   duration: number | null
+  /** The label of the person's pick when it has no file yet, so this version plays instead. */
+  instead?: string
 }
 
 /** A version's file as playback reads it. */
@@ -50,6 +52,31 @@ export function sourceOf(
 
 const noFile = () =>
   new AppError('conflict', 'That version has no file to play yet.', { reason: 'no-file' })
+
+type VersionRow = { id: string; label: string; fileId: string | null }
+
+/**
+ * The version a play starts from: the one asked for, as it is (404 when it isn't the title's);
+ * else the person's pick for the title, while it has a file; else the first version with one. A
+ * pick that waits for its file stays the person's, and `instead` names it, so the reasons can say
+ * which plays (the coordinator's review of streaming quality 1a, 2026-12-02).
+ */
+export function pickVersion<V extends VersionRow>(
+  versions: V[],
+  asked: string | null | undefined,
+  saved: string | null | undefined,
+): { version: V; instead?: string } {
+  if (asked) {
+    const version = versions.find((v) => v.id === asked)
+    if (!version) throw new AppError('not-found', 'That version isn’t here.')
+    return { version }
+  }
+  const pick = saved ? versions.find((v) => v.id === saved) : undefined
+  if (pick?.fileId) return { version: pick }
+  const version = versions.find((v) => v.fileId) ?? pick ?? versions[0]
+  if (!version) throw new AppError('not-found', 'That version isn’t here.')
+  return pick && version !== pick ? { version, instead: pick.label } : { version }
+}
 
 export function createPlayback(
   ctx: Ctx,
@@ -75,15 +102,15 @@ export function createPlayback(
   function source(tmdbId: number, who: Watcher, versionId?: string | null): PlaySource {
     const item = rowOf(tmdbId)
     const versions = library.internal.versionsOf([item.id]).get(item.id) ?? []
-    const wanted = versionId ?? watch.prefs(who, item.id).versionId
-    const version =
-      (wanted ? versions.find((v) => v.id === wanted) : undefined) ??
-      (versionId ? undefined : (versions.find((v) => v.fileId) ?? versions[0]))
-    if (!version) throw new AppError('not-found', 'That version isn’t here.')
+    const { version, instead } = pickVersion(
+      versions,
+      versionId,
+      watch.prefs(who, item.id).versionId,
+    )
     if (!version.fileId) throw noFile()
     const file = db.select().from(mediaFiles).where(eq(mediaFiles.id, version.fileId)).get()
     if (!file) throw noFile()
-    return sourceOf(item, version, file)
+    return { ...sourceOf(item, version, file), ...(instead ? { instead } : {}) }
   }
 
   /**

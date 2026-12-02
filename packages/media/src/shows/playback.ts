@@ -8,7 +8,7 @@ import type { ClientItem } from '@highsea-tv/api-contract'
 import { AppError } from '@highsea-tv/core'
 import { schema } from '@highsea-tv/db'
 import { asc, eq } from 'drizzle-orm'
-import { type PlaySource, sourceOf } from '../movies/playback.ts'
+import { type PlaySource, pickVersion, sourceOf } from '../movies/playback.ts'
 import { probeOf } from '../shared/file-facts.ts'
 import type { ItemRow } from '../shared/map.ts'
 import { createWatch, type PlaybackPrefs, type Watcher } from '../shared/watch.ts'
@@ -46,15 +46,15 @@ export function createShowPlayback(ctx: ShowsDeps, { client }: { client: ShowCli
   function source(tmdbId: number, who: Watcher, versionId?: string | null): PlaySource {
     const { episode } = rowsOf(tmdbId)
     const versions = versionsOf(episode.id)
-    const wanted = versionId ?? watch.prefs(who, episode.id).versionId
-    const version =
-      (wanted ? versions.find((v) => v.id === wanted) : undefined) ??
-      (versionId ? undefined : (versions.find((v) => v.fileId) ?? versions[0]))
-    if (!version) throw new AppError('not-found', 'That version isn’t here.')
+    const { version, instead } = pickVersion(
+      versions,
+      versionId,
+      watch.prefs(who, episode.id).versionId,
+    )
     if (!version.fileId) throw noFile()
     const file = db.select().from(mediaFiles).where(eq(mediaFiles.id, version.fileId)).get()
     if (!file) throw noFile()
-    return sourceOf(episode, version, file)
+    return { ...sourceOf(episode, version, file), ...(instead ? { instead } : {}) }
   }
 
   /** Every version of an episode with a file, as a film's (`movies/playback.ts` `sources`). */
