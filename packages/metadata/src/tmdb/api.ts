@@ -16,11 +16,14 @@ import type {
   TmdbConfiguration,
   TmdbEpisode,
   TmdbFind,
+  TmdbGenre,
   TmdbImages,
+  TmdbLanguage,
   TmdbMovie,
   TmdbMovieItem,
   TmdbPage,
   TmdbPerson,
+  TmdbPersonItem,
   TmdbSeason,
   TmdbShow,
   TmdbShowItem,
@@ -69,12 +72,41 @@ export const LIST_PATHS = {
   'top-rated': '/3/movie/top_rated',
 } as const
 
+/** List and search pages are kept in memory for 10 minutes (./client.ts, HT-152). */
+const LISTED = { cache: true }
+
 export function tmdbApi(client: TmdbClient) {
   return {
     /** `GET /3/authentication`: 200 for a good credential, 401 (`status_code` 7) for a bad one. */
     authentication: (c: Credential) =>
       client.json<{ success: boolean; status_code?: number }>(c, '/3/authentication'),
     configuration: (c: Credential) => client.json<TmdbConfiguration>(c, '/3/configuration'),
+    /**
+     * TMDB's genres for films or shows, named in `language`
+     * ([Movie genres](https://developer.themoviedb.org/reference/genre-movie-list),
+     * [TV genres](https://developer.themoviedb.org/reference/genre-tv-list)): Discover's Genre
+     * section (HT-152).
+     */
+    genres: (c: Credential, kind: 'movie' | 'tv', language: string) =>
+      client.json<{ genres: TmdbGenre[] }>(c, `/3/genre/${kind}/list`, { language }),
+    /**
+     * Every language TMDB knows, ISO 639-1 with its English name
+     * ([Languages](https://developer.themoviedb.org/reference/configuration-languages)): Discover's
+     * Language select (HT-152).
+     */
+    languages: (c: Credential) => client.json<TmdbLanguage[]>(c, '/3/configuration/languages'),
+    /**
+     * TMDB's person search, adults left out: each person's department and up to three titles
+     * they're known for ([Search › Person](https://developer.themoviedb.org/reference/search-person)),
+     * for Discover's Cast and crew (HT-152).
+     */
+    searchPeople: (c: Credential, query: string, language: string) =>
+      client.json<TmdbPage<TmdbPersonItem>>(
+        c,
+        '/3/search/person',
+        { query, page: 1, language, include_adult: false },
+        LISTED,
+      ),
     /** Every country's film certifications, in order (smart collections' rating rule, 8d). */
     certifications: (c: Credential) =>
       client.json<TmdbCertifications>(c, '/3/certification/movie/list'),
@@ -109,19 +141,19 @@ export function tmdbApi(client: TmdbClient) {
     /** Every image TMDB has for a show, unfiltered, as `movieImages` (the artwork picker). */
     showImages: (c: Credential, id: number) => client.json<TmdbImages>(c, `/3/tv/${id}/images`),
     searchShows: (c: Credential, query: string, page: number, language: string) =>
-      client.json<TmdbPage<TmdbShowItem>>(c, '/3/search/tv', {
-        query,
-        page,
-        language,
-        include_adult: false,
-      }),
+      client.json<TmdbPage<TmdbShowItem>>(
+        c,
+        '/3/search/tv',
+        { query, page, language, include_adult: false },
+        LISTED,
+      ),
     /**
      * `GET /3/trending/tv/week`: the shows trending this week, 20 a page, for Discover's shows with
      * no search, as `/3/trending/movie/week` is for films
      * ([Trending TV](https://developer.themoviedb.org/reference/trending-tv)). It takes no region.
      */
     trendingShows: (c: Credential, page: number, language: string) =>
-      client.json<TmdbPage<TmdbShowItem>>(c, '/3/trending/tv/week', { language, page }),
+      client.json<TmdbPage<TmdbShowItem>>(c, '/3/trending/tv/week', { language, page }, LISTED),
     /**
      * `GET /3/find/{id}?external_source=tvdb_id`: the show, season or episode a TheTVDB id is
      * ([Find by ID](https://developer.themoviedb.org/reference/find-by-id)).
@@ -141,12 +173,12 @@ export function tmdbApi(client: TmdbClient) {
         language,
       }),
     search: (c: Credential, query: string, page: number, language: string) =>
-      client.json<TmdbPage<TmdbMovieItem>>(c, '/3/search/movie', {
-        query,
-        page,
-        language,
-        include_adult: false,
-      }),
+      client.json<TmdbPage<TmdbMovieItem>>(
+        c,
+        '/3/search/movie',
+        { query, page, language, include_adult: false },
+        LISTED,
+      ),
     /**
      * `GET /3/find/{external_id}?external_source=imdb_id`: the TMDB titles an IMDb id belongs to
      * ([Find by ID](https://developer.themoviedb.org/reference/find-by-id)).
@@ -163,28 +195,31 @@ export function tmdbApi(client: TmdbClient) {
       language: string,
       region: string,
     ) =>
-      client.json<TmdbPage<TmdbMovieItem>>(c, LIST_PATHS[list], {
-        language,
-        page,
-        region: list === 'trending' ? undefined : region,
-      }),
+      client.json<TmdbPage<TmdbMovieItem>>(
+        c,
+        LIST_PATHS[list],
+        { language, page, region: list === 'trending' ? undefined : region },
+        LISTED,
+      ),
     /**
      * `GET /3/discover/movie`: films by filters and a sort, 20 a page (HT-148; ./discover.ts has
      * each parameter with its documentation).
      */
     discoverMovies: (c: Credential, query: MovieDiscover, page: number, language: string) =>
-      client.json<TmdbPage<TmdbMovieItem>>(c, '/3/discover/movie', {
-        ...movieDiscoverQuery(query),
-        language,
-        page,
-      }),
+      client.json<TmdbPage<TmdbMovieItem>>(
+        c,
+        '/3/discover/movie',
+        { ...movieDiscoverQuery(query), language, page },
+        LISTED,
+      ),
     /** `GET /3/discover/tv`: shows by filters and a sort, 20 a page, as `discoverMovies`. */
     discoverShows: (c: Credential, query: ShowDiscover, page: number, language: string) =>
-      client.json<TmdbPage<TmdbShowItem>>(c, '/3/discover/tv', {
-        ...showDiscoverQuery(query),
-        language,
-        page,
-      }),
+      client.json<TmdbPage<TmdbShowItem>>(
+        c,
+        '/3/discover/tv',
+        { ...showDiscoverQuery(query), language, page },
+        LISTED,
+      ),
     /**
      * `GET /3/list/{list_id}`: a public list's movies, 20 a page (import lists, checkpoint 8a;
      * [List details](https://developer.themoviedb.org/reference/list-details)).

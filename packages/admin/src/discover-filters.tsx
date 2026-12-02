@@ -1,36 +1,46 @@
 'use client'
 // SPDX-License-Identifier: AGPL-3.0-only
 // Discover with Sort apart from its filters (HT-150): a prototype for the owner's review, drawn only
-// by the prototypes (`#/admin/discover-filters` and `/shows`); the server's Discover stays as it is
-// until the owner says yes. Discover's tabs mixed an order (Trending, Popular) with a filter (Now
-// playing, Upcoming, Available are release windows); here Sort only orders, by the search, and a
-// Filters panel on the right only narrows: availability (the library's state and the release
-// window), release year, rating, genre, cast and crew, then runtime, language and age rating (films)
-// or status and network (shows). The filters in force stand over the grid as chips that each
-// remove one, with Clear all, and the panel's heading counts them.
+// by the prototypes (`#/admin/discover-filters` and `/shows`); the server's Discover keeps its tabs
+// until F2 redraws it (docs/plans/discover-filters.md). Sort only orders, and a Filters panel on the
+// right only narrows: availability (the library's state and the release window), release year,
+// rating, genre, cast and crew, then runtime and language (films) or status, network and language
+// (shows). The filters in force stand over the grid as chips that each remove one, with Clear all,
+// and the panel's heading counts them.
 //
-// How the prototype does it (each call is in the PR's body):
-// - every page of TMDB's list is read and the filters and Sort apply on the client, from the
-//   result's drafted facets (api-contract's DISCOVER_FACETS, served only by the mock); the built
-//   feature would ask TMDB's Discover with them as parameters instead;
+// How the prototype does it (each call is in HT-150's and HT-152's PR bodies):
+// - since HT-152 Sort and the filters go to Discover's routes, which answer them as TMDB's Discover
+//   does (the mock answers the same way, packages/mock/src/admin/discover.ts): the page draws what
+//   comes, reading on with `nextPage`; the panel's genres and languages are the options route's,
+//   Cast and crew is TMDB's person search, and Network the network search, with a quiet line while
+//   the server hasn't fetched TMDB's list yet (the toolbar's Networks);
 // - Sort and every filter live in the address beside `q`, so Back returns to them (./address.ts);
+//   genres, people and the network by TMDB's ids;
 // - while a search is typed, Sort and the filters step back: TMDB's search takes neither
 //   (https://developer.themoviedb.org/reference/search-movie), so the results come in its order
 //   and the panel says the filters are kept for after;
 // - Trending can't be narrowed (TMDB's trending takes no filters,
-//   https://developer.themoviedb.org/reference/trending-movies): while a filter is on and Trending is
-//   the choice, the titles are by Popular, and a quiet line under the chips says so; the address
-//   keeps only the person's own choice (`sort` absent is Trending), so clearing the filters brings
-//   Trending back by itself (the owner's answer of 2026-12-01);
+//   https://developer.themoviedb.org/reference/trending-movies): while a filter is on the answer is
+//   by Popular (`sortInForce`) and a quiet line under the chips says so; the address keeps only the
+//   person's own choice (`sort` absent is Trending), so clearing the filters brings Trending back by
+//   itself (the owner's answer of 2026-12-01);
+// - films' release window and runtime are one at a time, as the route takes them (a second choice
+//   replaces the first); F2 draws them as such;
 // - a compact window has no room beside the grid: a Filters button with the count opens the panel
 //   in a sheet; a wider one shows it as a right column beside the grid's, a line between them, and
 //   Hide filters folds it away, remembered in this browser;
 // - films only have Cast and crew: TMDB's Discover for shows can't ask for people (the owner's
-//   answer of 2026-12-01).
-import type { DiscoverMovie, DiscoverPerson, DiscoverSeries } from '@highsea-tv/api-contract'
-import { LIBRARY_STATES, type LibraryState } from '@highsea-tv/api-contract'
+//   answer of 2026-12-01). No Age rating (the owner's answer of 2026-12-02).
+import type {
+  DiscoverMovie,
+  DiscoverOptions,
+  DiscoverPerson,
+  DiscoverSeries,
+} from '@highsea-tv/api-contract'
+import { LIBRARY_STATES } from '@highsea-tv/api-contract'
 import { useT } from '@highsea-tv/i18n/react'
 import type { HighseaClient } from '@highsea-tv/sdk'
+import { useQuery } from '@highsea-tv/sdk/react'
 import { admin, line } from '@highsea-tv/tokens'
 import {
   ActiveFilters,
@@ -53,14 +63,7 @@ import {
   useFormFactor,
   useTheme,
 } from '@highsea-tv/ui/native'
-import {
-  type ReactNode,
-  useDeferredValue,
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+import { type ReactNode, useDeferredValue, useEffect, useState, useSyncExternalStore } from 'react'
 import { useWindowDimensions, View, type ViewStyle } from 'react-native'
 import { AddMovieDialog } from './add-dialog.tsx'
 import { AddShowDialog } from './add-show-dialog.tsx'
@@ -79,12 +82,12 @@ import { shows as showMessages } from './shows-messages.ts'
 
 const s = tokens.space
 
-/** This page's own place in the prototypes: its films, and its shows at `/shows`. */
+/** The page's path; `/shows` beside it for shows. */
 export const DISCOVER_FILTERS = '/discover-filters'
 
 export type Kind = 'movies' | 'shows'
 
-/** Orders only: nothing here narrows what's shown. */
+/** Sort's choices, as the routes take them (api-contract's DISCOVER_SORTS). */
 export const SORTS = ['trending', 'popular', 'rating', 'newest', 'oldest', 'title'] as const
 export type Sort = (typeof SORTS)[number]
 
@@ -93,72 +96,6 @@ const SHOW_WINDOWS = ['aired', 'unaired'] as const
 export const RUNTIMES = ['short', 'feature', 'long'] as const
 const STATUSES = ['returning', 'ended'] as const
 const RATINGS = ['3', '3.5', '4', '4.5'] as const
-/** The US boards' order, for the age ratings the results have. */
-const AGE_ORDER = ['G', 'PG', 'PG-13', 'R', 'NC-17', 'NR']
-
-/** Days after release a film is out to watch at home, the mock's stand-in for TMDB's digital date. */
-const HOME_AFTER_DAYS = 45
-const DAY_MS = 86_400_000
-
-/** One result, as the filters and Sort read it, whichever kind. */
-export type Title<T = unknown> = {
-  key: string
-  title: string
-  year: number | null
-  /** The release's or first air's time; null when TMDB has none. */
-  date: number | null
-  rating: number
-  votes: number
-  genres: string[]
-  state: LibraryState
-  language: string | null
-  certification: string | null
-  people: DiscoverPerson[]
-  runtime: number | null
-  status: 'returning' | 'ended' | null
-  network: string | null
-  /** Where TMDB's list put it: Trending's order. */
-  order: number
-  item: T
-}
-
-const ofMovie = (m: DiscoverMovie, order: number): Title<DiscoverMovie> => ({
-  key: String(m.id),
-  title: m.title,
-  year: m.year,
-  date: m.releaseDate ? Date.parse(m.releaseDate) : null,
-  rating: m.rating,
-  votes: m.voteCount,
-  genres: m.genres,
-  state: m.libraryState,
-  language: m.originalLanguage ?? null,
-  certification: m.certification ?? null,
-  people: m.people ?? [],
-  runtime: m.runtimeMinutes,
-  status: null,
-  network: null,
-  order,
-  item: m,
-})
-
-const ofShow = (x: DiscoverSeries, order: number): Title<DiscoverSeries> => ({
-  key: x.id,
-  title: x.title,
-  year: x.year,
-  date: Date.UTC(x.year, 0, 1),
-  rating: x.rating,
-  votes: x.voteCount ?? 0,
-  genres: x.genres,
-  state: x.libraryState,
-  language: x.originalLanguage ?? null,
-  certification: null,
-  people: [],
-  runtime: null,
-  status: x.status ?? null,
-  network: x.network,
-  order,
-  item: x,
-})
 
 /** The filters, as the address keeps them: a list is its values joined by commas. */
 export type Filters = {
@@ -171,82 +108,53 @@ export type Filters = {
   people: string[]
   runtime: string[]
   language: string
-  age: string[]
   status: string[]
   network: string
 }
 
-const genreKey = (g: string) => g.toLowerCase()
-
-const releaseOf = (t: Title, kind: Kind, now: number) => {
-  if (kind === 'shows')
-    return t.year !== null && t.year <= new Date(now).getUTCFullYear() ? 'aired' : 'unaired'
-  if (t.date === null || t.date > now) return 'upcoming'
-  return now - t.date < HOME_AFTER_DAYS * DAY_MS ? 'cinemas' : 'home'
-}
-
-const runtimeOf = (minutes: number | null) =>
-  minutes === null ? null : minutes < 40 ? 'short' : minutes <= 120 ? 'feature' : 'long'
-
 const yearOf = (v: string) => (/^\d{4}$/.test(v) ? Number(v) : null)
+const isId = (v: string) => /^\d{1,9}$/.test(v)
+const among =
+  <T extends string>(values: readonly T[]) =>
+  (v: string): v is T =>
+    values.includes(v as T)
 
 /**
- * Whether a title passes every filter: one value of a section's list, and every section. A filter
- * the kind hasn't (people, runtime and age for shows; status and network for films) is left out, as
- * its chip is, so one carried in the address can't narrow unseen.
+ * What the route is asked, from the address's filters: only what the kind has and the route takes,
+ * so a filter carried in the address that the kind hasn't (people for shows, status for films)
+ * never narrows unseen, and a value the route wouldn't take is left out.
  */
-export function passes(t: Title, f: Filters, kind: Kind, now: number): boolean {
-  const films = kind === 'movies'
-  const from = yearOf(f.from)
-  const to = yearOf(f.to)
-  const ids = new Set(t.people.map((p) => String(p.id)))
-  const genres = new Set(t.genres.map(genreKey))
-  return (
-    (f.library.length === 0 || f.library.includes(t.state)) &&
-    (f.release.length === 0 || f.release.includes(releaseOf(t, kind, now))) &&
-    (from === null || (t.year !== null && t.year >= from)) &&
-    (to === null || (t.year !== null && t.year <= to)) &&
-    (!f.rating || t.rating >= Number(f.rating)) &&
-    (f.genres.length === 0 || f.genres.some((g) => genres.has(g))) &&
-    // several people: the titles with all of them (TMDB's `with_people` joined by commas)
-    (!films || f.people.every((id) => ids.has(id))) &&
-    (!films || f.runtime.length === 0 || f.runtime.includes(runtimeOf(t.runtime) ?? '')) &&
-    (!f.language || t.language === f.language) &&
-    (!films || f.age.length === 0 || f.age.includes(t.certification ?? '')) &&
-    (films || f.status.length === 0 || f.status.includes(t.status ?? '')) &&
-    (films || !f.network || t.network === f.network)
+export function paramsOf(kind: Kind, sort: Sort, f: Filters): Record<string, string | number> {
+  const q: Record<string, string | number> = {}
+  const put = (k: string, v: string | number | null | undefined) => {
+    if (v !== null && v !== undefined && v !== '') q[k] = v
+  }
+  if (sort !== 'trending') put('sort', sort)
+  put('have', f.library.filter(among(LIBRARY_STATES)).join(','))
+  put('from', yearOf(f.from))
+  put('to', yearOf(f.to))
+  put(
+    'rating',
+    RATINGS.find((r) => r === f.rating),
   )
-}
-
-const by =
-  <K extends number | string>(key: (t: Title) => K | null, descending: boolean) =>
-  (a: Title, b: Title) => {
-    const x = key(a)
-    const y = key(b)
-    if (x === y) return a.order - b.order
-    if (x === null) return 1
-    if (y === null) return -1
-    const d = typeof x === 'string' ? x.localeCompare(y as string) : (x as number) - (y as number)
-    return descending ? -d : d
+  put('genre', f.genres.filter(isId).slice(0, 20).join(','))
+  put('lang', /^[a-z]{2}$/.test(f.language) ? f.language : null)
+  if (kind === 'movies') {
+    put('release', f.release.find(among(FILM_WINDOWS)))
+    put('people', f.people.filter(isId).slice(0, 20).join(','))
+    put('runtime', f.runtime.find(among(RUNTIMES)))
+  } else {
+    put('release', f.release.filter(among(SHOW_WINDOWS)).join(','))
+    put('status', f.status.filter(among(STATUSES)).join(','))
+    put('network', isId(f.network) ? Number(f.network) : null)
   }
-
-/** The titles in Sort's order; Trending keeps TMDB's. */
-export function sorted<T extends Title>(titles: T[], sort: Sort): T[] {
-  const order: Record<Sort, (a: Title, b: Title) => number> = {
-    trending: (a, b) => a.order - b.order,
-    popular: by((t) => t.votes, true),
-    rating: by((t) => t.rating, true),
-    newest: by((t) => t.date, true),
-    oldest: by((t) => t.date, false),
-    title: by((t) => t.title, false),
-  }
-  return [...titles].sort(order[sort])
+  return q
 }
 
 /**
  * The order the titles come in: the choice, but Popular for Trending while a filter is on, since
  * TMDB's trending list takes no filters. Never written to the address: clearing the filters brings
- * Trending back.
+ * Trending back. The answer says it too (`sortInForce`); this draws Sort before it comes.
  */
 export const sortInForce = (sort: Sort, filtering: boolean): Sort =>
   filtering && sort === 'trending' ? 'popular' : sort
@@ -302,7 +210,6 @@ function useFilters() {
   const [people, setPeople] = useAddressParam<string>('people', '')
   const [runtime, setRuntime] = useAddressParam<string>('runtime', '')
   const [language, setLanguage] = useAddressParam<string>('lang', '')
-  const [age, setAge] = useAddressParam<string>('age', '')
   const [status, setStatus] = useAddressParam<string>('status', '')
   const [network, setNetwork] = useAddressParam<string>('network', '')
   const filters: Filters = {
@@ -315,7 +222,6 @@ function useFilters() {
     people: list(people),
     runtime: list(runtime),
     language,
-    age: list(age),
     status: list(status),
     network,
   }
@@ -331,7 +237,6 @@ function useFilters() {
     people: (v: string[]) => setPeople(join(v)),
     runtime: (v: string[]) => setRuntime(join(v)),
     language: setLanguage,
-    age: (v: string[]) => setAge(join(v)),
     status: (v: string[]) => setStatus(join(v)),
     network: setNetwork,
   }
@@ -346,7 +251,6 @@ function useFilters() {
       setPeople,
       setRuntime,
       setLanguage,
-      setAge,
       setStatus,
       setNetwork,
     ])
@@ -357,6 +261,8 @@ function useFilters() {
 
 const toggle = (values: string[], v: string) =>
   values.includes(v) ? values.filter((x) => x !== v) : [...values, v]
+/** One at a time: a second choice replaces the first, the same again clears it. */
+const one = (values: string[], v: string) => (values.includes(v) ? [] : [v])
 
 /** `/discover-filters`: films. */
 export function DiscoverFilters() {
@@ -372,64 +278,92 @@ export function DiscoverFiltersShows() {
   )
 }
 
-const fetchMovies = (query: string) => (c: HighseaClient, page: number) =>
-  c.movies.discover({ query: query ? { query, page } : { list: 'trending', page } })
-const fetchShows = (query: string) => (c: HighseaClient, page: number) =>
-  c.series.discover({ query: query ? { query, page } : { list: 'trending', page } })
+type Params = Record<string, string | number>
 
-/** The most of TMDB's pages read for the filters: the trending week's list is about this long. */
-const PAGES_READ = 25
+const fetchMovies = (query: string, params: Params) => (c: HighseaClient, page: number) =>
+  c.movies.discover({ query: query ? { query, page } : { ...params, page } })
+const fetchShows = (query: string, params: Params) => (c: HighseaClient, page: number) =>
+  c.series.discover({ query: query ? { query, page } : { ...params, page } })
 
-/** The next page is asked for once one comes: the filters read every page, not just those drawn. */
-function useEveryPage<T>(pages: DiscoverPages<T>) {
-  const read = pages.query.status === 'success' ? pages.query.data.length : -1
+/**
+ * An answer the library's state filtered to nothing, with more to read, asks for the next: F2 draws
+ * Keep looking instead (docs/plans/discover-filters.md).
+ */
+function useReadOnWhileEmpty<T>(pages: DiscoverPages<T>) {
+  const none = pages.query.status === 'success' && pages.query.data.length === 0
   useEffect(() => {
-    if (read < 0 || pages.done || pages.loading || pages.error || read >= PAGES_READ * 20) return
-    pages.more()
-  }, [read, pages])
+    if (none && !pages.done && !pages.loading && !pages.error) pages.more()
+  }, [none, pages])
   return pages
 }
 
-type Page = { query: string; setQuery: (q: string) => void; deferred: string }
+type Search = { query: string; setQuery: (q: string) => void; deferred: string }
 
-function useQuery(): Page {
+function useSearch(): Search {
   const [query, setQuery] = useAddressParam<string>('q', '')
   return { query, setQuery, deferred: useDeferredValue(query.trim()) }
 }
 
+type Chosen = ReturnType<typeof useFilters>
+
+/**
+ * The route's parameters and the pages' key, for the search or the filters. The page reads its
+ * address once, here, and hands it down: each `useAddressParam` keeps its own state.
+ */
+function asked(kind: Kind, deferred: string, { sort, filters }: Chosen) {
+  const params = paramsOf(kind, sort, filters)
+  const query = new URLSearchParams(
+    Object.entries(params).map(([k, v]) => [k, String(v)]),
+  ).toString()
+  return { params, key: `discover-filters:${kind}:${deferred ? `q:${deferred}` : query}` }
+}
+
 function MoviesPage() {
-  const q = useQuery()
-  const pages = useEveryPage(
-    useDiscoverPages<DiscoverMovie>(
-      `discover-filters:movies:${q.deferred ? `q:${q.deferred}` : 'all'}`,
-      fetchMovies(q.deferred),
-      (m) => String(m.id),
-      ['movies.updated'],
-    ),
+  const q = useSearch()
+  const chosen = useFilters()
+  const { params, key } = asked('movies', q.deferred, chosen)
+  const pages = useReadOnWhileEmpty(
+    useDiscoverPages<DiscoverMovie>(key, fetchMovies(q.deferred, params), (m) => String(m.id), [
+      'movies.updated',
+    ]),
   )
-  return <FiltersPage kind="movies" page={q} pages={pages} />
+  return <FiltersPage kind="movies" page={q} chosen={chosen} pages={pages} />
 }
 
 function ShowsPage() {
-  const q = useQuery()
-  const pages = useEveryPage(
+  const q = useSearch()
+  const chosen = useFilters()
+  const { params, key } = asked('shows', q.deferred, chosen)
+  const pages = useReadOnWhileEmpty(
     useDiscoverPages<DiscoverSeries>(
-      `discover-filters:shows:${q.deferred ? `q:${q.deferred}` : 'all'}`,
-      fetchShows(q.deferred),
+      key,
+      fetchShows(q.deferred, params),
       (x) => x.id,
       SHOWS_TOPICS,
     ),
   )
-  return <FiltersPage kind="shows" page={q} pages={pages} />
+  return <FiltersPage kind="shows" page={q} chosen={chosen} pages={pages} />
 }
+
+/** The kind's genres and languages, from the options route. */
+function useOptions(kind: Kind) {
+  return useQuery<DiscoverOptions>(`discover-options:${kind}`, (c) =>
+    kind === 'movies' ? c.movies.discoverOptions() : c.series.discoverOptions(),
+  )
+}
+
+/** People picked this visit, by id, so a chip names them (the address keeps only the id). */
+const knownPeople = new Map<string, DiscoverPerson>()
 
 function FiltersPage({
   kind,
   page: { query, setQuery, deferred },
+  chosen: { sort, setSort, filters, set, clear },
   pages: typed,
 }: {
   kind: Kind
-  page: Page
+  page: Search
+  chosen: Chosen
   pages: DiscoverPages<DiscoverMovie> | DiscoverPages<DiscoverSeries>
 }) {
   const pages = typed as DiscoverPages<DiscoverMovie | DiscoverSeries>
@@ -438,33 +372,20 @@ function FiltersPage({
   const sh = useT(showMessages)
   const compact = useFormFactor().widthClass === 'compact'
   const searching = deferred !== ''
-  const { sort, setSort, filters, set, clear } = useFilters()
   const [panelShown, showPanel] = useStoredPanel()
   const [sheet, openSheet] = useState(false)
   const [addingMovie, setAddingMovie] = useState<DiscoverMovie[]>([])
   const [addingShow, setAddingShow] = useState<DiscoverSeries | null>(null)
+  const options = useOptions(kind)
 
-  const now = Date.now()
-  const all = useMemo(
-    () =>
-      (pages.query.data ?? []).map((x, i) =>
-        kind === 'movies' ? ofMovie(x as DiscoverMovie, i) : ofShow(x as DiscoverSeries, i),
-      ),
-    [pages.query.data, kind],
-  )
-  const chips = useChips(kind, filters, set, all)
+  const chips = useChips(kind, filters, set, options.data ?? null)
   const count = chips.length
   const order = sortInForce(sort, count > 0)
-  const shown = searching
-    ? all
-    : sorted(
-        all.filter((x) => passes(x, filters, kind, now)),
-        order,
-      )
+  const shown = pages.query.data ?? []
   const panel = (
     <Panel
       kind={kind}
-      all={all}
+      options={options.data ?? null}
       filters={filters}
       set={set}
       searching={searching}
@@ -497,8 +418,8 @@ function FiltersPage({
       what={kind === 'movies' ? m('what') : sh('discover.what')}
       skeleton={<PosterSkeletons />}
     >
-      {() =>
-        shown.length === 0 ? (
+      {(items) =>
+        items.length === 0 ? (
           searching ? (
             <EmptyState
               icon="search"
@@ -523,9 +444,9 @@ function FiltersPage({
           )
         ) : (
           <DiscoverGrid
-            items={shown}
-            pages={{ ...pages, more: () => {} } as unknown as DiscoverPages<Title>}
-            keyOf={(x) => x.key}
+            items={items}
+            pages={pages}
+            keyOf={(x) => String(x.id)}
             label={
               searching
                 ? kind === 'movies'
@@ -535,9 +456,9 @@ function FiltersPage({
             }
             render={(x) =>
               kind === 'movies' ? (
-                <MovieResult movie={x.item as DiscoverMovie} onAdd={(mv) => setAddingMovie([mv])} />
+                <MovieResult movie={x as DiscoverMovie} onAdd={(mv) => setAddingMovie([mv])} />
               ) : (
-                <ShowResult show={x.item as DiscoverSeries} onAdd={setAddingShow} />
+                <ShowResult show={x as DiscoverSeries} onAdd={setAddingShow} />
               )
             }
           />
@@ -679,63 +600,78 @@ function SidePanel({ children }: { children: ReactNode }) {
 
 type Setters = ReturnType<typeof useFilters>['set']
 
+/** The network the address names, by the network search's `id`. */
+function useNetworkName(kind: Kind, id: string) {
+  const asked = kind === 'shows' && isId(id)
+  const found = useQuery(`discover-network:${asked ? id : ''}`, (c) =>
+    asked
+      ? c.series.discoverNetworks({ query: { id: Number(id) } })
+      : Promise.resolve({ items: [], source: 'tmdb' as const }),
+  )
+  return found.data?.items[0]?.name ?? null
+}
+
 /** The filters in force as chips, each removing its own value, in the panel's order. */
-function useChips(kind: Kind, f: Filters, set: Setters, all: Title[]) {
+function useChips(kind: Kind, f: Filters, set: Setters, options: DiscoverOptions | null) {
   const t = useT(messages)
-  const names = languageNames()
-  const peopleById = new Map(all.flatMap((x) => x.people).map((p) => [String(p.id), p]))
-  const genreNames = new Map(all.flatMap((x) => x.genres).map((g) => [genreKey(g), g]))
+  const names = languageNames(options)
+  const genreNames = new Map((options?.genres ?? []).map((g) => [String(g.id), g.name]))
+  const network = useNetworkName(kind, f.network)
   const chip = (key: string, text: string, onRemove: () => void) => ({
     key,
     text,
     removeLabel: t('remove', { name: text }),
     onRemove,
   })
+  const params = paramsOf(kind, 'trending', f)
   const years = yearText(t, f.from, f.to)
+  const films = kind === 'movies'
   return [
-    ...f.library.map((v) =>
-      chip(`have:${v}`, t(`library.${v}` as 'library.missing'), () =>
-        set.library(toggle(f.library, v)),
+    ...f.library
+      .filter(among(LIBRARY_STATES))
+      .map((v) => chip(`have:${v}`, t(`library.${v}`), () => set.library(toggle(f.library, v)))),
+    ...String(params.release ?? '')
+      .split(',')
+      .filter(Boolean)
+      .map((v) =>
+        chip(`release:${v}`, t(`release.${v}` as 'release.home'), () =>
+          set.release(toggle(f.release, v)),
+        ),
       ),
-    ),
-    ...f.release.map((v) =>
-      chip(`release:${v}`, t(`release.${v}` as 'release.home'), () =>
-        set.release(toggle(f.release, v)),
-      ),
-    ),
     ...(years ? [chip('years', years, () => set.years('', ''))] : []),
-    ...(f.rating
+    ...(params.rating
       ? [chip('rating', t('rating.chip', { stars: f.rating }), () => set.rating(''))]
       : []),
-    ...f.genres.map((g) =>
-      chip(`genre:${g}`, genreNames.get(g) ?? g, () => set.genres(toggle(f.genres, g))),
-    ),
-    ...(kind === 'movies'
-      ? f.people.map((id) =>
-          chip(`person:${id}`, peopleById.get(id)?.name ?? id, () =>
-            set.people(toggle(f.people, id)),
+    ...f.genres
+      .filter(isId)
+      .map((g) =>
+        chip(`genre:${g}`, genreNames.get(g) ?? g, () => set.genres(toggle(f.genres, g))),
+      ),
+    ...(films
+      ? f.people
+          .filter(isId)
+          .map((id) =>
+            chip(`person:${id}`, knownPeople.get(id)?.name ?? id, () =>
+              set.people(toggle(f.people, id)),
+            ),
+          )
+      : []),
+    ...(films && params.runtime
+      ? [
+          chip(`runtime:${params.runtime}`, t(`runtime.${params.runtime}` as 'runtime.long'), () =>
+            set.runtime([]),
           ),
-        )
+        ]
       : []),
-    ...(kind === 'movies'
-      ? f.runtime.map((v) =>
-          chip(`runtime:${v}`, t(`runtime.${v}` as 'runtime.long'), () =>
-            set.runtime(toggle(f.runtime, v)),
-          ),
-        )
+    ...(params.lang ? [chip('lang', names(f.language), () => set.language(''))] : []),
+    ...(!films
+      ? f.status
+          .filter(among(STATUSES))
+          .map((v) => chip(`status:${v}`, t(`status.${v}`), () => set.status(toggle(f.status, v))))
       : []),
-    ...(f.language ? [chip('lang', names(f.language), () => set.language(''))] : []),
-    ...(kind === 'movies'
-      ? f.age.map((v) => chip(`age:${v}`, v, () => set.age(toggle(f.age, v))))
+    ...(!films && params.network
+      ? [chip('network', network ?? f.network, () => set.network(''))]
       : []),
-    ...(kind === 'shows'
-      ? f.status.map((v) =>
-          chip(`status:${v}`, t(`status.${v}` as 'status.ended'), () =>
-            set.status(toggle(f.status, v)),
-          ),
-        )
-      : []),
-    ...(kind === 'shows' && f.network ? [chip('network', f.network, () => set.network(''))] : []),
   ]
 }
 
@@ -748,28 +684,116 @@ function yearText(t: ReturnType<typeof useT<typeof messages>>, from: string, to:
   return null
 }
 
-/** A language's name in English, by its ISO 639-1 code ("fr": French); the code if it has none. */
-function languageNames() {
+/** A language's name: TMDB's, from the options, else English's by its ISO 639-1 code. */
+function languageNames(options: DiscoverOptions | null) {
+  const tmdb = new Map((options?.languages ?? []).map((l) => [l.code, l.name]))
   const names = new Intl.DisplayNames(['en'], { type: 'language' })
   return (code: string) => {
+    const known = tmdb.get(code)
+    if (known) return known
     try {
-      return code === 'zxx' ? 'No language' : (names.of(code) ?? code)
+      return names.of(code) ?? code
     } catch {
       return code
     }
   }
 }
 
-/** Each value once, by how many results have it, then by name. */
-const valuesOf = (values: (string | null)[]) => {
-  const n = new Map<string, number>()
-  for (const v of values) if (v) n.set(v, (n.get(v) ?? 0) + 1)
-  return [...n.keys()].sort((a, b) => a.localeCompare(b))
+/** Cast and crew: TMDB's person search, each with their department and titles. */
+function PeopleSection({ f, set }: { f: Filters; set: Setters }) {
+  const t = useT(messages)
+  const [who, setWho] = useState('')
+  const asked = useDeferredValue(who.trim())
+  const found = useQuery(`discover-people:${asked}`, (c) =>
+    asked.length >= 2
+      ? c.movies.discoverPeople({ query: { query: asked } })
+      : Promise.resolve({ items: [] as DiscoverPerson[] }),
+  )
+  const asPicked = (p: DiscoverPerson): PickedPerson => ({
+    id: String(p.id),
+    name: p.name,
+    photo: p.photo,
+    detail: p.knownFor.length
+      ? t('peopleDetail', { department: p.department, titles: p.knownFor.join(', ') })
+      : p.department,
+  })
+  const matches = (found.data?.items ?? [])
+    .filter((p) => !f.people.includes(String(p.id)))
+    .slice(0, 8)
+    .map(asPicked)
+  const picked = f.people.filter(isId).map((id) => {
+    const p = knownPeople.get(id)
+    return p ? asPicked(p) : { id, name: id, photo: null, detail: '' }
+  })
+  return (
+    <FilterSection
+      title={t('people')}
+      detail={f.people.length ? String(f.people.length) : undefined}
+    >
+      <PeoplePicker
+        label={t('peopleSearch')}
+        placeholder={t('peoplePlaceholder')}
+        query={who}
+        onQueryChange={setWho}
+        matches={matches}
+        picked={picked}
+        onPick={(p) => {
+          const person = found.data?.items.find((x) => String(x.id) === p.id)
+          if (person) knownPeople.set(p.id, person)
+          set.people([...f.people, p.id])
+          setWho('')
+        }}
+        onRemove={(p) => set.people(toggle(f.people, p.id))}
+        matchesLabel={t('peopleMatches', { query: who.trim() })}
+        noMatches={t('peopleNone')}
+        removeLabel={(p) => t('remove', { name: p.name })}
+        pickLabel={(p) => t('peoplePick', { name: p.name, detail: p.detail })}
+      />
+      {f.people.length > 1 ? (
+        <Text variant="caption" color="text-3">
+          {t('peopleAll')}
+        </Text>
+      ) : null}
+    </FilterSection>
+  )
+}
+
+/**
+ * Network: the network search's first 20 (the library's shows' first), and the one the address
+ * names; a quiet line while the server hasn't fetched TMDB's list yet.
+ */
+function NetworkSelect({ f, set }: { f: Filters; set: Setters }) {
+  const t = useT(messages)
+  const found = useQuery('discover-networks:', (c) => c.series.discoverNetworks({ query: {} }))
+  const current = useNetworkName('shows', f.network)
+  const items = found.data?.items ?? []
+  const options = [
+    ...items.map((n) => ({ value: String(n.id), label: n.name })),
+    ...(current && !items.some((n) => String(n.id) === f.network)
+      ? [{ value: f.network, label: current }]
+      : []),
+  ]
+  return (
+    <View style={{ gap: s['2'] }}>
+      <OneSelect
+        label={t('network')}
+        any={t('network.any')}
+        value={isId(f.network) ? f.network : ''}
+        onChange={set.network}
+        options={options}
+      />
+      {found.data?.source === 'library' ? (
+        <Text variant="caption" color="text-3">
+          {t('networksLater')}
+        </Text>
+      ) : null}
+    </View>
+  )
 }
 
 function Panel({
   kind,
-  all,
+  options,
   filters: f,
   set,
   searching,
@@ -778,7 +802,7 @@ function Panel({
   inSheet,
 }: {
   kind: Kind
-  all: Title[]
+  options: DiscoverOptions | null
   filters: Filters
   set: Setters
   searching: boolean
@@ -787,8 +811,6 @@ function Panel({
   inSheet: boolean
 }) {
   const t = useT(messages)
-  const [who, setWho] = useState('')
-  const names = languageNames()
   const thisYear = new Date().getUTCFullYear()
 
   if (searching)
@@ -814,44 +836,11 @@ function Panel({
       </FilterPanel>
     )
 
-  // the people in these titles, each once, with how many titles they're in
-  const people = new Map<string, { p: DiscoverPerson; titles: number }>()
-  for (const x of all)
-    for (const p of x.people) {
-      const k = String(p.id)
-      const had = people.get(k)
-      people.set(k, { p, titles: (had?.titles ?? 0) + 1 })
-    }
-  const asPicked = ({ p, titles }: { p: DiscoverPerson; titles: number }): PickedPerson => ({
-    id: String(p.id),
-    name: p.name,
-    photo: p.photo,
-    detail: t('peopleDetail', { department: p.department, count: titles }),
-  })
-  const fold = (v: string) => v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-  const q = fold(who.trim())
-  const matches = q
-    ? [...people.values()]
-        .filter(({ p }) => !f.people.includes(String(p.id)) && fold(p.name).includes(q))
-        .sort((a, b) => b.titles - a.titles || a.p.name.localeCompare(b.p.name))
-        .slice(0, 8)
-        .map(asPicked)
-    : []
-  const picked = f.people.flatMap((id) => {
-    const x = people.get(id)
-    return x ? [asPicked(x)] : []
-  })
-
-  const genres = new Map<string, string>()
-  for (const x of all)
-    for (const g of x.genres) if (!genres.has(genreKey(g))) genres.set(genreKey(g), g)
-  const genreList = [...genres].sort((a, b) => a[1].localeCompare(b[1]))
-  const languages = valuesOf(all.map((x) => x.language))
-  const ages = valuesOf(all.map((x) => x.certification)).sort(
-    (a, b) => AGE_ORDER.indexOf(a) - AGE_ORDER.indexOf(b),
-  )
-  const networks = valuesOf(all.map((x) => x.network))
-  const windows = kind === 'movies' ? FILM_WINDOWS : SHOW_WINDOWS
+  const films = kind === 'movies'
+  const genres = options?.genres ?? []
+  const languages = (options?.languages ?? []).map((l) => ({ value: l.code, label: l.name }))
+  const windows = films ? FILM_WINDOWS : SHOW_WINDOWS
+  const pickWindow = (v: string) => set.release(films ? one(f.release, v) : toggle(f.release, v))
 
   const decades = [2020, 2010, 2000, 1990]
   const quick: { key: string; label: string; from: string; to: string }[] = [
@@ -866,6 +855,15 @@ function Panel({
   ]
   const years = yearText(t, f.from, f.to)
   const n = (v: string[]) => (v.length ? String(v.length) : undefined)
+  const language = (
+    <OneSelect
+      label={t('language')}
+      any={t('language.any')}
+      value={f.language}
+      onChange={set.language}
+      options={languages}
+    />
+  )
 
   return (
     <FilterPanel
@@ -893,7 +891,7 @@ function Panel({
               key={v}
               label={t(`release.${v}`)}
               checked={f.release.includes(v)}
-              onCheckedChange={() => set.release(toggle(f.release, v))}
+              onCheckedChange={() => pickWindow(v)}
             />
           ))}
         </FilterGroup>
@@ -958,50 +956,25 @@ function Panel({
 
       <FilterSection title={t('genre')} detail={n(f.genres)}>
         <FilterGroup>
-          {genreList.map(([k, name]) => (
+          {genres.map((g) => (
             <Chip
-              key={k}
+              key={g.id}
               size="sm"
-              selected={f.genres.includes(k)}
-              onPress={() => set.genres(toggle(f.genres, k))}
+              selected={f.genres.includes(String(g.id))}
+              onPress={() => set.genres(toggle(f.genres, String(g.id)))}
             >
-              {name}
+              {g.name}
             </Chip>
           ))}
         </FilterGroup>
       </FilterSection>
 
-      {kind === 'movies' ? (
-        <FilterSection title={t('people')} detail={n(f.people)}>
-          <PeoplePicker
-            label={t('peopleSearch')}
-            placeholder={t('peoplePlaceholder')}
-            query={who}
-            onQueryChange={setWho}
-            matches={matches}
-            picked={picked}
-            onPick={(p) => {
-              set.people([...f.people, p.id])
-              setWho('')
-            }}
-            onRemove={(p) => set.people(toggle(f.people, p.id))}
-            matchesLabel={t('peopleMatches', { query: who.trim() })}
-            noMatches={t('peopleNone')}
-            removeLabel={(p) => t('remove', { name: p.name })}
-            pickLabel={(p) => t('peoplePick', { name: p.name, detail: p.detail })}
-          />
-          {f.people.length > 1 ? (
-            <Text variant="caption" color="text-3">
-              {t('peopleAll')}
-            </Text>
-          ) : null}
-        </FilterSection>
-      ) : null}
+      {films ? <PeopleSection f={f} set={set} /> : null}
 
-      {kind === 'movies' ? (
+      {films ? (
         <FilterSection
           title={t('more')}
-          detail={n([...f.runtime, ...f.age, ...(f.language ? [f.language] : [])])}
+          detail={n([...f.runtime, ...(f.language ? [f.language] : [])])}
           defaultOpen={false}
         >
           <FilterGroup label={t('runtime')}>
@@ -1010,31 +983,13 @@ function Panel({
                 key={v}
                 size="sm"
                 selected={f.runtime.includes(v)}
-                onPress={() => set.runtime(toggle(f.runtime, v))}
+                onPress={() => set.runtime(one(f.runtime, v))}
               >
                 {t(`runtime.${v}`)}
               </Chip>
             ))}
           </FilterGroup>
-          <OneSelect
-            label={t('language')}
-            any={t('language.any')}
-            value={f.language}
-            onChange={set.language}
-            options={languages.map((c) => ({ value: c, label: names(c) }))}
-          />
-          <FilterGroup label={t('age')}>
-            {ages.map((v) => (
-              <Chip
-                key={v}
-                size="sm"
-                selected={f.age.includes(v)}
-                onPress={() => set.age(toggle(f.age, v))}
-              >
-                {v}
-              </Chip>
-            ))}
-          </FilterGroup>
+          {language}
         </FilterSection>
       ) : (
         <FilterSection
@@ -1058,20 +1013,8 @@ function Panel({
               </Chip>
             ))}
           </FilterGroup>
-          <OneSelect
-            label={t('network')}
-            any={t('network.any')}
-            value={f.network}
-            onChange={set.network}
-            options={networks.map((v) => ({ value: v, label: v }))}
-          />
-          <OneSelect
-            label={t('language')}
-            any={t('language.any')}
-            value={f.language}
-            onChange={set.language}
-            options={languages.map((c) => ({ value: c, label: names(c) }))}
-          />
+          <NetworkSelect f={f} set={set} />
+          {language}
         </FilterSection>
       )}
     </FilterPanel>

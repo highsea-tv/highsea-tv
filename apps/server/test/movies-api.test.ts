@@ -202,8 +202,10 @@ describe('discover and media pages', () => {
       expect(m.rating).toBeGreaterThanOrEqual(0)
       expect(m.rating).toBeLessThanOrEqual(5)
     }
-    const popular = await ownerApi.movies.discover({ query: { list: 'popular' } })
+    expect(trending).toMatchObject({ sortInForce: 'trending', more: trending.nextPage !== null })
+    const popular = await ownerApi.movies.discover({ query: { sort: 'popular' } })
     expect(popular.items.length).toBeGreaterThan(0)
+    expect(popular).toMatchObject({ sortInForce: 'popular', nextPage: 2, more: true })
     const found = await ownerApi.movies.discover({ query: { query: 'sintel' } })
     expect(found.items.map((m) => m.id)).toContain(SINTEL)
   })
@@ -233,16 +235,62 @@ describe('discover and media pages', () => {
       },
     })
     replay.requests.length = 0
-    const first = await api.movies.discover({ query: { list: 'available' } })
-    expect(first).toMatchObject({ page: 1, totalPages: 1 })
+    // the tab's equivalent since HT-152: At home, by Popular in Trending's place
+    const first = await api.movies.discover({ query: { release: 'home' } })
+    expect(first).toMatchObject({ page: 1, totalPages: 1, sortInForce: 'popular' })
     expect(first.items[0]).toMatchObject({ id: 597, title: 'Titanic', inLibrary: false })
     expect(first.items.find((m) => m.id === BUNNY)?.inLibrary).toBe(true)
     const sent = replay.requests.find((r) => r.startsWith('GET /3/discover/movie?')) as string
     expect(sent).toContain('region=US')
     expect(sent).toContain('with_release_type=4%7C5')
-    const second = await api.movies.discover({ query: { list: 'available', page: 2 } })
-    expect(second).toEqual({ page: 2, totalPages: 2, totalResults: 13, items: [] })
+    const second = await api.movies.discover({ query: { release: 'home', page: 2 } })
+    expect(second).toEqual({
+      page: 2,
+      totalPages: 2,
+      totalResults: 13,
+      items: [],
+      nextPage: null,
+      more: false,
+      sortInForce: 'popular',
+    })
     expect(replay.requests.at(-1)).toContain('page=2')
+  })
+
+  test('Sort and the filters (HT-152): the library’s state, the refusals, the panel’s routes', async () => {
+    const { ownerApi, memberApi, add } = await library()
+    await add(BUNNY)
+    // with Not added picked, TMDB's pages are filtered on our side and read on
+    const unadded = await ownerApi.movies.discover({ query: { have: 'not-added' } })
+    expect(unadded.sortInForce).toBe('popular')
+    expect(unadded.items.length).toBeGreaterThan(0)
+    expect(unadded.items.every((m) => m.libraryState === 'not-added')).toBe(true)
+    expect(unadded.items.some((m) => m.id === BUNNY)).toBe(false)
+    // only added states: the library's own films, every match at once
+    const missing = await ownerApi.movies.discover({ query: { have: 'missing', sort: 'title' } })
+    expect(missing).toMatchObject({ nextPage: null, more: false, sortInForce: 'title' })
+    expect(missing.items.map((m) => m.id)).toEqual([BUNNY])
+    // two people, both in each film
+    const keaton = await ownerApi.movies.discover({ query: { people: '8635,10530' } })
+    expect(keaton.items.map((m) => m.title)).toEqual(['The General', 'Sherlock Jr.'])
+    // shows' filters aren't films': 400, never narrowing unseen
+    const refused = await failure(
+      ownerApi.movies.discover({ query: { status: 'ended' } as unknown as { page: number } }),
+    )
+    expect(refused).toMatchObject({ code: 'invalid' })
+    expect((await failure(ownerApi.movies.discover({ query: { rating: '5' as '4' } }))).code).toBe(
+      'invalid',
+    )
+
+    const options = await ownerApi.movies.discoverOptions()
+    expect(options.genres).toContainEqual({ id: 35, name: 'Comedy' })
+    expect(options.languages).toContainEqual({ code: 'de', name: 'German' })
+    const people = await ownerApi.movies.discoverPeople({ query: { query: 'keaton' } })
+    expect(people.items[0]).toMatchObject({ id: 8635, name: 'Buster Keaton' })
+    for (const call of [
+      memberApi.movies.discoverOptions(),
+      memberApi.movies.discoverPeople({ query: { query: 'keaton' } }),
+    ])
+      expect((await failure(call)).code).toBe('forbidden')
   })
 
   test('Discover needs Manage the library; media pages need a sign-in', async () => {

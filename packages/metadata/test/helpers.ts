@@ -15,6 +15,7 @@ import { createJobQueue } from '@highsea-tv/jobs'
 import type { MetadataDeps } from '../src/context.ts'
 import { createMetadata } from '../src/index.ts'
 import { createReplayFetch, type ReplayOptions } from '../src/replay.ts'
+import { localDay } from '../src/tmdb/discover.ts'
 
 /** Not a real key: the replay accepts anything that doesn't start with `invalid`. */
 export const TEST_KEY = 'test-key-for-replay-0001'
@@ -57,7 +58,7 @@ export async function setup({
   const seen: ServerEvent[] = []
   events.subscribe((e) => seen.push(e))
   const jobs = createJobQueue({ db, clock, events })
-  const fetch = createReplayFetch({ onRequest })
+  const fetch = createReplayFetch({ onRequest, today: () => localDay(clock.now()) })
   const waits: number[] = []
   const imagesDir = mkdtempSync(join(tmpdir(), 'highsea-images-'))
   const metadata = createMetadata({

@@ -8,7 +8,7 @@
 // - credits get keys, unique within their list, since TMDB's credit ids aren't kept.
 import type * as Api from '@highsea-tv/api-contract'
 import { iso } from '@highsea-tv/core'
-import { stars } from '@highsea-tv/media/shared'
+import { pagingOf, stars } from '@highsea-tv/media/shared'
 import type * as Md from '@highsea-tv/metadata'
 
 /** A `YYYY-MM-DD` day as the contract's date-time, at midnight UTC. */
@@ -54,15 +54,10 @@ export const discoverMovies = (list: Md.DiscoverMovie[], inLibrary: InLibrary) =
 }
 
 export function discoverPage(
-  page: Md.Page<Md.DiscoverMovie>,
+  page: Md.Browse<Md.DiscoverMovie>,
   inLibrary: InLibrary,
 ): Api.DiscoverPage {
-  return {
-    items: discoverMovies(page.results, inLibrary),
-    page: page.page,
-    totalPages: page.totalPages,
-    totalResults: page.totalResults,
-  }
+  return { items: discoverMovies(page.results, inLibrary), ...pagingOf(page) }
 }
 
 const credits = (list: Md.Credit[], prefix: string): Api.Credit[] =>

@@ -57,6 +57,17 @@ export type Media = ReturnType<typeof createMedia>
 
 export { invalid, type MediaDeps, noIndexers } from './context.ts'
 export {
+  type DiscoverParams,
+  type DiscoverSource,
+  discoverWith,
+  haveOf,
+  type LibrarySide,
+  movieFilters,
+  pagingOf,
+  refuseOthers,
+  showFilters,
+} from './discover.ts'
+export {
   archivesIn,
   createExtractor,
   EXTRACT_MESSAGES,

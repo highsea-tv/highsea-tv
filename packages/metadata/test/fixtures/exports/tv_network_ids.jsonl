@@ -1,0 +1,30 @@
+{"id":1,"name":"Fuji TV"}
+{"id":2,"name":"ABC"}
+{"id":3,"name":"BBC Three"}
+{"id":4,"name":"BBC One"}
+{"id":6,"name":"NBC"}
+{"id":9,"name":"ITV1"}
+{"id":16,"name":"CBS"}
+{"id":19,"name":"FOX"}
+{"id":49,"name":"HBO"}
+{"id":54,"name":"Disney Channel"}
+{"id":56,"name":"Cartoon Network"}
+{"id":64,"name":"Discovery"}
+{"id":67,"name":"Showtime"}
+{"id":71,"name":"The CW"}
+{"id":88,"name":"FX"}
+{"id":174,"name":"AMC"}
+{"id":213,"name":"Netflix"}
+{"id":318,"name":"STARZ"}
+{"id":332,"name":"BBC Two"}
+{"id":453,"name":"Hulu"}
+{"id":1024,"name":"Prime Video"}
+{"id":1112,"name":"Crunchyroll"}
+{"id":1590,"name":"HBO"}
+{"id":2087,"name":"Discovery Channel"}
+{"id":2552,"name":"Apple TV"}
+{"id":2739,"name":"Disney+"}
+{"id":3186,"name":"HBO Max"}
+{"id":3353,"name":"Peacock"}
+{"id":4330,"name":"Paramount+"}
+{"id":"not-a-number","name":"A malformed line"}

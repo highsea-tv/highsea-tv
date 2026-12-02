@@ -16,14 +16,27 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 /** The most pages TMDB answers, as the contract's `page` takes them. */
 export const TMDB_PAGES = 500
 
-type Answer<T> = { items: T[]; totalPages: number }
+/**
+ * One answer: its items and TMDB's next page to read (HT-152). An answer filtered by the library's
+ * state may span several of TMDB's pages, so the next is the server's word, not `page + 1`.
+ */
+type Answer<T> = { items: T[]; totalPages: number; nextPage?: number | null }
 
 type State<T> = {
   key: string
   first: { status: 'loading' } | { status: 'error'; error: Error } | { status: 'success' }
   pages: T[][]
-  totalPages: number
+  /** The page each answer was asked for, so the live topics ask for the same again. */
+  starts: number[]
+  /** The next page to ask for; null at the end. */
+  next: number | null
   more: { status: 'idle' } | { status: 'loading' } | { status: 'error'; error: Error }
+}
+
+/** The answer's next page, or the one after when it doesn't say; null past TMDB's last. */
+const nextOf = (a: Answer<unknown>, page: number) => {
+  const next = a.nextPage !== undefined ? a.nextPage : page < a.totalPages ? page + 1 : null
+  return next !== null && next <= TMDB_PAGES ? next : null
 }
 
 export type DiscoverPages<T> = {
@@ -44,7 +57,8 @@ const fresh = <T>(key: string): State<T> => ({
   key,
   first: { status: 'loading' },
   pages: [],
-  totalPages: 0,
+  starts: [],
+  next: null,
   more: { status: 'idle' },
 })
 
@@ -73,7 +87,8 @@ export function useDiscoverPages<T>(
           ...fresh<T>(at),
           first: { status: 'success' },
           pages: [a.items],
-          totalPages: a.totalPages,
+          starts: [1],
+          next: nextOf(a, 1),
         }),
       (error: Error) =>
         current.current === at && setState({ ...fresh<T>(at), first: { status: 'error', error } }),
@@ -82,21 +97,22 @@ export function useDiscoverPages<T>(
 
   useEffect(loadFirst, [loadFirst])
 
-  const read = Math.min(shown.totalPages, TMDB_PAGES)
-  const done = shown.first.status === 'success' && shown.pages.length >= read
+  const done = shown.first.status === 'success' && shown.next === null
   const more = () => {
     if (shown.first.status !== 'success' || shown.more.status !== 'idle' || done) return
     const at = key
-    const page = shown.pages.length + 1
+    const page = shown.next as number
+    const count = shown.pages.length
     setState((s) => (s.key === at ? { ...s, more: { status: 'loading' } } : s))
     fetchRef.current(client, page).then(
       (a) =>
         setState((s) =>
-          s.key === at && s.pages.length === page - 1
+          s.key === at && s.pages.length === count
             ? {
                 ...s,
                 pages: [...s.pages, a.items],
-                totalPages: a.totalPages,
+                starts: [...s.starts, page],
+                next: nextOf(a, page),
                 more: { status: 'idle' },
               }
             : s,
@@ -112,6 +128,7 @@ export function useDiscoverPages<T>(
 
   // a library change fetches the pages shown again, quietly
   const count = shown.pages.length
+  const startsKey = shown.starts.join(',')
   const liveKey = live.join(',')
   useEffect(() => {
     if (!liveKey || count === 0) return
@@ -123,7 +140,8 @@ export function useDiscoverPages<T>(
       queueMicrotask(() => {
         queued = false
         const at = current.current
-        Promise.all(Array.from({ length: count }, (_, i) => fetchRef.current(client, i + 1))).then(
+        const starts = startsKey.split(',').map(Number)
+        Promise.all(starts.map((page) => fetchRef.current(client, page))).then(
           (answers) =>
             setState((s) =>
               s.key === at && s.pages.length === count
@@ -134,7 +152,7 @@ export function useDiscoverPages<T>(
         )
       })
     })
-  }, [client, liveKey, count])
+  }, [client, liveKey, count, startsKey])
 
   // every page read so far, each result once
   const seen = new Set<string>()

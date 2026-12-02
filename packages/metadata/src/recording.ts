@@ -3,13 +3,22 @@
 // URL with its query sorted and the credential stripped. The replaying `fetch` and the record script
 // share these rules, so a request has one key and one file name.
 import { createHash } from 'node:crypto'
-import { DATED_PARAMS } from './tmdb/discover.ts'
+import { DATED_PARAMS, daysBetween, RELATIVE_DAYS } from './tmdb/discover.ts'
 
 /** Whether the request carried a credential TMDB accepts: a bad key is recorded as `invalid`. */
 export type RecordedCredential = 'valid' | 'invalid'
 
 export type Recording = {
-  request: { method: string; url: string; credential: RecordedCredential }
+  request: {
+    method: string
+    url: string
+    credential: RecordedCredential
+    /**
+     * The server's day the request was made, `YYYY-MM-DD`, when it has a dated parameter
+     * (`DATED_PARAMS`): its relative days key against it.
+     */
+    recordedOn?: string
+  }
   response: { status: number; headers: Record<string, string>; body: unknown }
 }
 
@@ -29,28 +38,52 @@ export function canonicalUrl(input: string | URL): string {
   return `${url.origin}${url.pathname}${query ? `?${query}` : ''}`
 }
 
-/** What a dated parameter's value stands as in a key: any day (Discover's Available, HT-148). */
-export const ANY_DAY = 'today'
+/** What a dated parameter's day stands as in a key, by its distance from the request's day. */
+export const relativeDay = (offset: number) =>
+  offset === 0 ? 'today' : offset > 0 ? `today+${offset}` : `today${offset}`
 
 /**
- * The canonical URL with each dated parameter's day (`release_date.lte`) as `today`: a request
- * bounded by the day it's made has one recording, which answers it on any day. The recording
- * itself keeps the day it was made, and `record:tmdb` asks again with the day it runs.
+ * The canonical URL with each dated parameter's day (`release_date.lte`) as how far it is from
+ * `today` (`today`, `today+1`, `today-45`), when it's one of the days Discover asks relative to now
+ * (`RELATIVE_DAYS`): a request bounded by the day it's made has one recording, which answers it on
+ * any day. A year's bound (`first_air_date.lte=2010-12-31`) keeps its own day, as does any day
+ * without a `today` to measure from. The recording itself keeps the day it was made
+ * (`recordedOn`), and `record:tmdb` asks again with the day it runs.
  */
-export function keyUrl(input: string | URL): string {
+export function keyUrl(input: string | URL, today?: string): string {
   const url = new URL(input)
-  for (const p of DATED_PARAMS) if (url.searchParams.has(p)) url.searchParams.set(p, ANY_DAY)
+  if (today)
+    for (const p of DATED_PARAMS) {
+      const v = url.searchParams.get(p)
+      if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) continue
+      const offset = daysBetween(today, v)
+      if ((RELATIVE_DAYS as readonly number[]).includes(offset))
+        url.searchParams.set(p, relativeDay(offset))
+    }
   return canonicalUrl(url)
 }
 
-export const recordingKey = (method: string, url: string, credential: RecordedCredential) =>
-  `${method.toUpperCase()} ${keyUrl(url)} ${credential}`
+/** Whether a URL has a dated parameter, so its recording keeps the day it was made. */
+export const isDated = (input: string | URL) =>
+  DATED_PARAMS.some((p) => new URL(input).searchParams.has(p))
+
+export const recordingKey = (
+  method: string,
+  url: string,
+  credential: RecordedCredential,
+  today?: string,
+) => `${method.toUpperCase()} ${keyUrl(url, today)} ${credential}`
 
 /** `get_3_movie_19.b46c0820.json`: the path to read, and a hash to keep queries apart. */
-export function recordingName(method: string, url: string, credential: RecordedCredential) {
+export function recordingName(
+  method: string,
+  url: string,
+  credential: RecordedCredential,
+  today?: string,
+) {
   const canonical = canonicalUrl(url)
   const hash = createHash('sha256')
-    .update(`${method.toUpperCase()} ${keyUrl(url)} ${credential}`)
+    .update(recordingKey(method, url, credential, today))
     .digest('hex')
     .slice(0, 8)
   return `${method.toLowerCase()}${new URL(canonical).pathname.replaceAll('/', '_')}.${hash}.json`

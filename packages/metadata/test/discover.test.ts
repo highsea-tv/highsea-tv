@@ -136,16 +136,33 @@ describe('the Available list', () => {
     for (const s of page.results) expect(s.year ?? 0).toBeLessThanOrEqual(2026)
   })
 
-  test('a recording answers on any day: the dated parameter isn’t part of its key', async () => {
+  test('a recording answers on any day: its dates key relative to the day it was made', async () => {
     const t = await open()
     await t.metadata.settings.update({ region: 'US' })
     t.clock.advance(40 * DAY)
     const page = await t.metadata.discover.list('available')
     expect(queryOf(t.fetch.requests.at(-1) as string)['release_date.lte']).toBe('2027-01-10')
     expect(page.results.length).toBeGreaterThan(5)
-    expect(keyUrl('https://api.themoviedb.org/3/discover/tv?first_air_date.lte=2027-01-10')).toBe(
+    const dated = 'https://api.themoviedb.org/3/discover/tv?first_air_date.lte=2027-01-10'
+    expect(keyUrl(dated, '2027-01-10')).toBe(
       'https://api.themoviedb.org/3/discover/tv?first_air_date.lte=today',
     )
+    // HT-152: tomorrow and 45 days back are relative too; any other day is a fixed date
+    expect(
+      keyUrl(
+        'https://api.themoviedb.org/3/discover/movie?release_date.gte=2026-11-26&release_date.lte=2027-01-11',
+        '2027-01-10',
+      ),
+    ).toBe(
+      'https://api.themoviedb.org/3/discover/movie?release_date.gte=today-45&release_date.lte=today%2B1',
+    )
+    expect(
+      keyUrl(
+        'https://api.themoviedb.org/3/discover/tv?first_air_date.lte=2010-12-31',
+        '2027-01-10',
+      ),
+    ).toBe('https://api.themoviedb.org/3/discover/tv?first_air_date.lte=2010-12-31')
+    expect(keyUrl(dated)).toBe(dated)
     // a request with no dated parameter keys as it always did
     const plain = 'https://api.themoviedb.org/3/movie/popular?language=en-US&page=1&region=US'
     expect(keyUrl(plain)).toBe(plain)

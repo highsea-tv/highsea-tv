@@ -1,5 +1,5 @@
 'use client'
-import { DISCOVER_SHOW_LISTS, type DiscoverSeries } from '@highsea-tv/api-contract'
+import type { DiscoverSeries } from '@highsea-tv/api-contract'
 import { useT } from '@highsea-tv/i18n/react'
 import type { HighseaClient } from '@highsea-tv/sdk'
 // SPDX-License-Identifier: AGPL-3.0-only
@@ -89,10 +89,13 @@ export function DiscoverShows() {
   )
 }
 
-type List = (typeof DISCOVER_SHOW_LISTS)[number]
+/** The tabs, each the route's filters (HT-152): Available is Aired; Trending is the default. */
+const TABS = { trending: {}, available: { release: 'aired' } } as const
+const LISTS = Object.keys(TABS) as (keyof typeof TABS)[]
+type List = keyof typeof TABS
 
 const fetchPage = (list: List, query: string) => (c: HighseaClient, page: number) =>
-  c.series.discover({ query: query ? { query, page } : { list, page } })
+  c.series.discover({ query: query ? { query, page } : { ...TABS[list], page } })
 
 const idOf = (s: DiscoverSeries) => s.id
 
@@ -100,7 +103,7 @@ function Page() {
   const t = useT(messages)
   const [query, setQuery] = useAddressParam<string>('q', '')
   // the tab, in the address as films' is (`?list=`), so Back returns to it (HT-148)
-  const [list, setList] = useAddressParam<List>('list', 'trending', DISCOVER_SHOW_LISTS)
+  const [list, setList] = useAddressParam<List>('list', 'trending', LISTS)
   const deferred = useDeferredValue(query.trim())
   const pages = useDiscoverPages(
     `discover-shows:${deferred ? `q:${deferred}` : list}`,
@@ -169,7 +172,7 @@ function Page() {
             aria-label={t('discover.lists')}
             value={list}
             onValueChange={(v) => setList(v as List)}
-            options={DISCOVER_SHOW_LISTS.map((l) => ({ value: l, label: t(`discover.list.${l}`) }))}
+            options={LISTS.map((l) => ({ value: l, label: t(`discover.list.${l}`) }))}
           />
           {results}
         </View>

@@ -1,0 +1,158 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.themoviedb.org/3/search/person?include_adult=false&language=en-US&page=1&query=keaton",
+    "credential": "valid"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json;charset=utf-8"
+    },
+    "body": {
+      "page": 1,
+      "results": [
+        {
+          "adult": false,
+          "gender": 2,
+          "id": 8635,
+          "known_for_department": "Directing",
+          "name": "Buster Keaton",
+          "original_name": "Buster Keaton",
+          "popularity": 1.5539,
+          "profile_path": "/ejJz8YWn1Dr1PFn6E70NZ0oZ6o6.jpg",
+          "known_for": [
+            {
+              "adult": false,
+              "backdrop_path": "/mzox4HbcV9W42MH2dB1QsdDVGo3.jpg",
+              "genre_ids": [35, 10752, 10749],
+              "id": 961,
+              "original_language": "en",
+              "original_title": "The General",
+              "overview": "During America’s Civil War, Union spies steal engineer Johnnie Gray's beloved locomotive, 'The General'—with Johnnie's lady love aboard an attached boxcar—and he single-handedly must do all in his power to both get The General back and to rescue Annabelle.",
+              "popularity": 5.5227,
+              "poster_path": "/4NmV1Wei4LxT2lpjViCAScgCZLq.jpg",
+              "release_date": "1926-12-25",
+              "title": "The General",
+              "video": false,
+              "vote_average": 7.914,
+              "vote_count": 1486,
+              "media_type": "movie"
+            },
+            {
+              "adult": false,
+              "backdrop_path": "/tSipsYTp565LkopntX1lZNLPYHP.jpg",
+              "genre_ids": [28, 35, 9648],
+              "id": 992,
+              "original_language": "en",
+              "original_title": "Sherlock Jr.",
+              "overview": "A film projectionist longs to be a detective, and puts his meager skills to work when he is framed by a rival for stealing his girlfriend's father's pocketwatch.",
+              "popularity": 4.3376,
+              "poster_path": "/1G9r3rqtbFAQuyWKOZm4Y5J5s7Q.jpg",
+              "release_date": "1924-04-17",
+              "title": "Sherlock Jr.",
+              "video": false,
+              "vote_average": 8.04,
+              "vote_count": 1232,
+              "media_type": "movie"
+            },
+            {
+              "adult": false,
+              "backdrop_path": "/kmZjw9hbo8ErovofQvPB21HRyRf.jpg",
+              "genre_ids": [35, 10749],
+              "id": 25768,
+              "original_language": "en",
+              "original_title": "Steamboat Bill, Jr.",
+              "overview": "The just-out-of-college, effete son of a no-nonsense steamboat captain comes to visit his father whom he's not seen since he was a child.",
+              "popularity": 2.3758,
+              "poster_path": "/zygJMsmXxeyDc1N67OCZc8xtq4I.jpg",
+              "release_date": "1928-05-09",
+              "title": "Steamboat Bill, Jr.",
+              "video": false,
+              "vote_average": 7.61,
+              "vote_count": 415,
+              "media_type": "movie"
+            }
+          ]
+        },
+        {
+          "adult": false,
+          "gender": 1,
+          "id": 122982,
+          "known_for_department": "Acting",
+          "name": "Louise Keaton",
+          "original_name": "Louise Keaton",
+          "popularity": 0.9815,
+          "profile_path": null,
+          "known_for": [
+            {
+              "adult": false,
+              "backdrop_path": "/kmZjw9hbo8ErovofQvPB21HRyRf.jpg",
+              "genre_ids": [35, 10749],
+              "id": 25768,
+              "original_language": "en",
+              "original_title": "Steamboat Bill, Jr.",
+              "overview": "The just-out-of-college, effete son of a no-nonsense steamboat captain comes to visit his father whom he's not seen since he was a child.",
+              "popularity": 2.3758,
+              "poster_path": "/zygJMsmXxeyDc1N67OCZc8xtq4I.jpg",
+              "release_date": "1928-05-09",
+              "title": "Steamboat Bill, Jr.",
+              "video": false,
+              "vote_average": 7.61,
+              "vote_count": 415,
+              "media_type": "movie"
+            }
+          ]
+        },
+        {
+          "adult": false,
+          "gender": 2,
+          "id": 10530,
+          "known_for_department": "Acting",
+          "name": "Joe Keaton",
+          "original_name": "Joe Keaton",
+          "popularity": 0.7,
+          "profile_path": "/jCPa5FUv7izUmOekWPPd5bQJ8kh.jpg",
+          "known_for": [
+            {
+              "adult": false,
+              "backdrop_path": "/mzox4HbcV9W42MH2dB1QsdDVGo3.jpg",
+              "genre_ids": [35, 10752, 10749],
+              "id": 961,
+              "original_language": "en",
+              "original_title": "The General",
+              "overview": "During America’s Civil War, Union spies steal engineer Johnnie Gray's beloved locomotive, 'The General'—with Johnnie's lady love aboard an attached boxcar—and he single-handedly must do all in his power to both get The General back and to rescue Annabelle.",
+              "popularity": 5.5227,
+              "poster_path": "/4NmV1Wei4LxT2lpjViCAScgCZLq.jpg",
+              "release_date": "1926-12-25",
+              "title": "The General",
+              "video": false,
+              "vote_average": 7.914,
+              "vote_count": 1486,
+              "media_type": "movie"
+            },
+            {
+              "adult": false,
+              "backdrop_path": "/tSipsYTp565LkopntX1lZNLPYHP.jpg",
+              "genre_ids": [28, 35, 9648],
+              "id": 992,
+              "original_language": "en",
+              "original_title": "Sherlock Jr.",
+              "overview": "A film projectionist longs to be a detective, and puts his meager skills to work when he is framed by a rival for stealing his girlfriend's father's pocketwatch.",
+              "popularity": 4.3376,
+              "poster_path": "/1G9r3rqtbFAQuyWKOZm4Y5J5s7Q.jpg",
+              "release_date": "1924-04-17",
+              "title": "Sherlock Jr.",
+              "video": false,
+              "vote_average": 8.04,
+              "vote_count": 1232,
+              "media_type": "movie"
+            }
+          ]
+        }
+      ],
+      "total_pages": 1,
+      "total_results": 3
+    }
+  }
+}

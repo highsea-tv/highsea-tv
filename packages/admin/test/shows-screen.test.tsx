@@ -255,16 +255,16 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
     case 'GET /api/v1/languageprofiles':
       return json([{ id: 'lp-en', name: 'English', languages: [], cutoff: 'en', minScore: 80 }])
     case 'GET /api/v1/discover/movies':
-      // films' Discover: one film a list, named for it, so a tab's grid shows whose it is
+      // films' Discover: one film a tab, named for what it asked (HT-152: a sort or a window)
       return json({
         page: 1,
         totalPages: 1,
         totalResults: 1,
-        items: [film(u.searchParams.get('list') ?? 'trending')],
+        items: [film(u.searchParams.get('release') ?? u.searchParams.get('sort') ?? 'trending')],
       })
     case 'GET /api/v1/discover/shows':
       // Available (HT-148): one show of its own
-      if (u.searchParams.get('list') === 'available')
+      if (u.searchParams.get('release') === 'aired')
         return json({
           page: 1,
           totalPages: 1,
@@ -573,13 +573,13 @@ describe('Discover’s shows', () => {
     expect(page.getByRole('button', { name: 'Add Harbour Lights' })).toBeTruthy()
     expect(page.getByRole('button', { name: `Add ${LONG}` })).toBeTruthy()
     expect(sent('GET', '/api/v1/discover/shows').map((r) => r.path)).toEqual([
-      '/api/v1/discover/shows?list=trending&page=1',
-      '/api/v1/discover/shows?list=trending&page=2',
+      '/api/v1/discover/shows?page=1',
+      '/api/v1/discover/shows?page=2',
     ])
     expect(page.queryByRole('button', { name: /Show more/ })).toBeNull()
   })
 
-  test('Trending and Available are tabs; Available asks for its own list (HT-148)', async () => {
+  test('Trending and Available are tabs; Available asks for Aired (HT-148, HT-152)', async () => {
     const { user, page } = await open(<DiscoverShows />)
     const tabs = page.getByRole('tablist', { name: 'Lists' })
     expect(
@@ -591,7 +591,7 @@ describe('Discover’s shows', () => {
     await settle()
     expect(page.getByRole('tab', { name: 'Available', selected: true })).toBeTruthy()
     expect(sent('GET', '/api/v1/discover/shows').at(-1)?.path).toBe(
-      '/api/v1/discover/shows?list=available&page=1',
+      '/api/v1/discover/shows?release=aired&page=1',
     )
     expect(page.getByRole('button', { name: 'Add Already Aired' })).toBeTruthy()
     expect(page.queryByRole('button', { name: 'Add Harbour Lights' })).toBeNull()
@@ -612,9 +612,21 @@ describe('Discover’s shows', () => {
     await user.click(within(tabs).getByRole('tab', { name: 'Available' }))
     await settle()
     expect(sent('GET', '/api/v1/discover/movies').at(-1)?.path).toBe(
-      '/api/v1/discover/movies?list=available&page=1',
+      '/api/v1/discover/movies?release=home&page=1',
     )
-    expect(page.getByText('A film from available')).toBeTruthy()
+    expect(page.getByText('A film from home')).toBeTruthy()
+    // each tab asks for its sort or window (HT-152)
+    for (const [tab, asked] of [
+      ['Popular', 'sort=popular'],
+      ['Now playing', 'release=cinemas'],
+      ['Upcoming', 'release=upcoming'],
+    ]) {
+      await user.click(within(tabs).getByRole('tab', { name: tab }))
+      await settle()
+      expect(sent('GET', '/api/v1/discover/movies').at(-1)?.path).toBe(
+        `/api/v1/discover/movies?${asked}&page=1`,
+      )
+    }
   })
 
   test('each show says not added, Missing, Downloading or In library, in its own tone (HT-146)', async () => {

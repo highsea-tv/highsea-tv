@@ -16,6 +16,8 @@ import {
   LANS,
   type LocalNetwork,
   type MusicState,
+  NETWORK_LISTS,
+  type NetworkList,
   type PhoneDownloads,
   PLATFORMS,
   type Platform,
@@ -120,6 +122,11 @@ export const musicStates: { id: MusicState; label: string }[] = [
   { id: 'playing', label: 'A song playing' },
 ]
 
+export const networkLists: { id: NetworkList; label: string }[] = labelled(NETWORK_LISTS, {
+  fetched: 'Fetched',
+  before: 'Before the first download',
+})
+
 export const phoneDownloads: { id: PhoneDownloads; label: string }[] = [
   { id: 'built', label: 'Built (4.6)' },
   { id: 'later', label: 'Not yet' },
@@ -215,6 +222,7 @@ export function stateFromParams(params: URLSearchParams, base: ProtoState): Prot
         'airplay',
         airplays.map((x) => x.id),
       ) ?? base.airplay,
+    networks: pick('networks', NETWORK_LISTS) ?? base.networks,
     downloads:
       pick(
         'downloads',

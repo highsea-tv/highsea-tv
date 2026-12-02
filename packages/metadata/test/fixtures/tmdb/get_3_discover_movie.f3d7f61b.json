@@ -2,7 +2,8 @@
   "request": {
     "method": "GET",
     "url": "https://api.themoviedb.org/3/discover/movie?include_adult=false&include_video=false&language=en-US&page=1&region=US&release_date.lte=2026-12-01&sort_by=popularity.desc&with_release_type=4%7C5",
-    "credential": "valid"
+    "credential": "valid",
+    "recordedOn": "2026-12-01"
   },
   "response": {
     "status": 200,

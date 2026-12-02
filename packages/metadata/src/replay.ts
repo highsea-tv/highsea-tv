@@ -6,12 +6,15 @@
 // (HT-74) is answered from hand-written files in its documented shape (test/fixtures/fanart), as
 // highsea has no fanart.tv key to record with yet. MusicBrainz and the Cover Art Archive (ADR 0065)
 // are replayed from their own recordings (test/fixtures/musicbrainz), made by
-// `bun run record:musicbrainz`; their images come back as placeholders too.
+// `bun run record:musicbrainz`; their images come back as placeholders too. TMDB's network export
+// (HT-152) is a few of its real lines, gzipped for any day's file (test/fixtures/exports).
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
 import type { Fetch } from '@highsea-tv/core'
 import { type RecordedCredential, type Recording, recordingKey } from './recording.ts'
+import { localDay } from './tmdb/discover.ts'
 
 /** The recordings in this package: `test/fixtures/tmdb`. */
 export const RECORDINGS_DIR = fileURLToPath(new URL('../test/fixtures/tmdb/', import.meta.url))
@@ -19,6 +22,14 @@ export const RECORDINGS_DIR = fileURLToPath(new URL('../test/fixtures/tmdb/', im
 /** fanart.tv's answers, written by hand in its documented shape (that folder's README). */
 export const FANART_FIXTURES_DIR = fileURLToPath(
   new URL('../test/fixtures/fanart/', import.meta.url),
+)
+
+/**
+ * A few lines of TMDB's daily network export (HT-152), served gzipped for any day's file
+ * (`test/fixtures/exports`, its README).
+ */
+export const EXPORTS_FIXTURES_DIR = fileURLToPath(
+  new URL('../test/fixtures/exports/', import.meta.url),
 )
 
 /** MusicBrainz's and the Cover Art Archive's recordings: `test/fixtures/musicbrainz`. */
@@ -94,7 +105,10 @@ export function loadRecordings(dir = RECORDINGS_DIR): Map<string, Recording> {
     .filter((n) => n.endsWith('.json'))
     .sort()) {
     const r = JSON.parse(readFileSync(join(dir, name), 'utf8')) as Recording
-    recordings.set(recordingKey(r.request.method, r.request.url, r.request.credential), r)
+    recordings.set(
+      recordingKey(r.request.method, r.request.url, r.request.credential, r.request.recordedOn),
+      r,
+    )
   }
   return recordings
 }
@@ -107,6 +121,12 @@ export type ReplayOptions = {
   musicBrainzDir?: string
   /** Seen before a request is answered: tests count calls or fail one on purpose. */
   onRequest?: (url: URL, init?: RequestInit) => Response | undefined
+  /**
+   * The server's day, `YYYY-MM-DD`, that a request's relative days are measured from (Discover's
+   * windows, ../recording.ts › keyUrl): a test on a fake clock passes its own. The real day if left
+   * out, as the dev server's clock is.
+   */
+  today?: () => string
 }
 
 export type ReplayFetch = Fetch & { requests: string[] }
@@ -127,11 +147,23 @@ function fanartAnswer(dir: string, url: URL, headers: Headers): Response {
   return Response.json({ status: 'error', 'error message': 'Not found' }, { status: 404 })
 }
 
+/** TMDB's network export for any day, gzipped from the fixture; any other file is missing (403, as S3 answers). */
+function exportAnswer(url: URL): Response {
+  if (!/^\/p\/exports\/tv_network_ids_\d{2}_\d{2}_\d{4}\.json\.gz$/.test(url.pathname))
+    return new Response('AccessDenied', { status: 403 })
+  const lines = readFileSync(join(EXPORTS_FIXTURES_DIR, 'tv_network_ids.jsonl'))
+  return new Response(gzipSync(lines), {
+    status: 200,
+    headers: { 'content-type': 'application/octet-stream' },
+  })
+}
+
 export function createReplayFetch({
   dir,
   fanartDir = FANART_FIXTURES_DIR,
   musicBrainzDir = MUSICBRAINZ_RECORDINGS_DIR,
   onRequest,
+  today = () => localDay(Date.now()),
 }: ReplayOptions = {}): ReplayFetch {
   const recordings = loadRecordings(dir)
   const musicBrainz = loadRecordings(musicBrainzDir)
@@ -147,6 +179,7 @@ export function createReplayFetch({
     const forced = onRequest?.(url, init)
     if (forced) return forced
 
+    if (url.hostname === 'files.tmdb.org') return exportAnswer(url)
     if (url.hostname === 'webservice.fanart.tv')
       return fanartAnswer(fanartDir, url, new Headers(init?.headers ?? request?.headers))
     if (MUSICBRAINZ_HOSTS.has(url.hostname)) {
@@ -177,7 +210,7 @@ export function createReplayFetch({
     const credential = url.searchParams.get('api_key') ?? bearer ?? null
     const kind: RecordedCredential =
       credential && !credential.startsWith(INVALID_CREDENTIAL_PREFIX) ? 'valid' : 'invalid'
-    const key = recordingKey(method, url.toString(), kind)
+    const key = recordingKey(method, url.toString(), kind, today())
     const found = recordings.get(key)
     if (!found && kind === 'invalid')
       return Response.json(INVALID_KEY, {

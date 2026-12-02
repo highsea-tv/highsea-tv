@@ -20,9 +20,10 @@ import type {
 } from '@highsea-tv/api-contract'
 import { AppError } from '@highsea-tv/core'
 import { schema } from '@highsea-tv/db'
-import type { DiscoverShowList, ShowMetadata } from '@highsea-tv/metadata'
+import type { ShowListing, ShowMetadata } from '@highsea-tv/metadata'
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { invalid } from '../shared/context.ts'
+import { type DiscoverParams, discoverWith, pagingOf, showFilters } from '../shared/discover.ts'
 import { probeOf } from '../shared/file-facts.ts'
 import type { Media } from '../shared/index.ts'
 import { artOf, type ItemRow, isoOf, stars } from '../shared/map.ts'
@@ -30,8 +31,16 @@ import { dayOf } from '../shared/names.ts'
 import { chunks } from '../shared/sql.ts'
 import { versionQuality } from '../shared/tracks.ts'
 import { announce, type ShowsDeps } from './context.ts'
+
 import { keepStatus, type ShowTree, statusOf } from './library.ts'
 import { adminMarks, type ShowMarkers } from './markers.ts'
+
+/** A cached show's card facts, as `showListing` gives them; none when it was never fetched. */
+const listingOf = (cached: ShowMetadata | null): ShowListing => ({
+  endYear: cached?.endYear ?? null,
+  seasons: cached?.seasons.filter((s) => s.number !== 0).length ?? 0,
+  network: cached?.network ?? null,
+})
 
 const {
   mediaItems,
@@ -488,35 +497,44 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
     return (tmdbId) => found.get(tmdbId) ?? 'not-added'
   }
 
+  /** Every library show's TMDB id, for Discover's added states (HT-152). */
+  const libraryIds = () =>
+    db
+      .select({ id: mediaItems.tmdbId })
+      .from(mediaItems)
+      .where(eq(mediaItems.type, 'show'))
+      .all()
+      .map((r) => r.id)
+
   /**
-   * A page of TMDB's shows, those here marked: its search for a query, and with none a list, the
-   * shows trending this week as Discover's films show TMDB's trending films (HT-115: an empty
-   * search used to answer nothing, so Discover's shows stayed empty on a real server), or those
-   * with an episode aired (`available`, HT-148).
+   * Discover's shows (HT-152, ../shared/discover.ts): TMDB's search for a query; with none, its
+   * shows in Sort's order narrowed by the filters (trending while nothing narrows, HT-115's
+   * default), read on while the library's state filters TMDB's pages, or the library's own shows
+   * when only added states are picked. Those here are marked.
    */
-  async function discover(
-    query = '',
-    pageNumber = 1,
-    list: DiscoverShowList = 'trending',
-  ): Promise<DiscoverSeriesPage> {
-    const q = query.trim()
-    const page = q
-      ? await metadata.discover.searchShows(q, pageNumber)
-      : list === 'available'
-        ? await metadata.discover.availableShows(pageNumber)
-        : await metadata.discover.trendingShows(pageNumber)
+  async function discover(p: DiscoverParams = {}): Promise<DiscoverSeriesPage> {
+    const page = await discoverWith(
+      p,
+      showFilters(p),
+      {
+        browse: (sort, filters, options) => metadata.discover.browseShows(sort, filters, options),
+        cached: (ids, sort, filters) => metadata.discover.cachedShows(ids, sort, filters),
+      },
+      { ids: libraryIds, states: libraryStates },
+    )
     const stateOf = libraryStates(page.results.map((r) => r.id))
     const items = page.results.map((r): DiscoverSeries => {
-      const cached = metadata.cachedShow(r.id)
+      // an added-only answer carries the card's facts from the cache; TMDB's pages don't
+      const listing = r.listing ?? listingOf(metadata.cachedShow(r.id))
       const art = artOf(r.art)
       return {
         id: String(r.id),
         tmdbId: r.id,
         title: r.title,
         year: r.year ?? 0,
-        endYear: cached?.endYear ?? null,
-        seasons: cached?.seasons.filter((s) => s.number !== 0).length ?? 0,
-        network: cached?.network ?? '',
+        endYear: listing.endYear,
+        seasons: listing.seasons,
+        network: listing.network ?? '',
         genres: r.genres,
         synopsis: r.synopsis,
         rating: stars(r.rating),
@@ -525,12 +543,7 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
         libraryState: stateOf(r.id),
       }
     })
-    return {
-      items,
-      page: page.page,
-      totalPages: page.totalPages,
-      totalResults: page.totalResults,
-    }
+    return { items, ...pagingOf(page) }
   }
 
   /**

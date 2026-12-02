@@ -35,7 +35,7 @@ import type {
 } from '@highsea-tv/api-contract'
 import type { AdminEpisode, AdminSeason, AdminShow, AdminShowDetail } from '../types.ts'
 import { chosenShowArt } from './artwork.ts'
-import { showFacets } from './discover-facets.ts'
+import { browse, networksOf, optionsOf, showFacts } from './discover.ts'
 import { type AdminKit, type Answers, type Ctx, refuse } from './kit.ts'
 import { t } from './movies-shared.ts'
 
@@ -43,7 +43,6 @@ const DAY = 86_400_000
 const TOPIC = 'shows.updated'
 const GB = 1024 ** 3
 /** TMDB's page size, for Discover's shows as for its films. */
-const DISCOVER_PAGE = 20
 /** How long a search's releases stay grabbable (the indexers' service's 30 minutes). */
 const FRESH_MS = 30 * 60_000
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -305,26 +304,22 @@ export function showsAnswers(kit: AdminKit): Answers {
       cutoffEpisodes: ({ query }, ctx) => wanted.cutoff(ctx, query ?? {}),
     },
     series: {
-      discover: ({ query }, ctx) => {
-        // a page at a time, 20 a page, as TMDB answers the server; Available: aired by this year,
-        // the most popular (best rated, the mock's stand-in) first
-        const found = ctx.api.shows.discover(query?.query ?? '')
-        const year = new Date(ctx.srv.clock.now()).getUTCFullYear()
-        const all =
-          !query?.query?.trim() && query?.list === 'available'
-            ? found.filter((s) => s.year <= year).sort((a, b) => b.rating - a.rating)
-            : found
-        const page = query?.page ?? 1
-        return {
-          // with Discover's drafted facets, for the prototype of its filters (HT-150)
-          items: all
-            .slice((page - 1) * DISCOVER_PAGE, page * DISCOVER_PAGE)
-            .map((s) => ({ ...s, ...showFacets(s) })),
-          page,
-          totalPages: Math.max(1, Math.ceil(all.length / DISCOVER_PAGE)),
-          totalResults: all.length,
-        }
-      },
+      discover: ({ query }, ctx) =>
+        browse(
+          showFacts(ctx.api.shows.discover('')),
+          (q) => showFacts(ctx.api.shows.discover(q)),
+          query,
+          'show',
+          (x) => x.item.libraryState,
+          ctx.srv.clock.now(),
+        ),
+      discoverOptions: (_, ctx) => optionsOf(showFacts(ctx.api.shows.discover('')), 'show'),
+      discoverNetworks: ({ query }, ctx) =>
+        networksOf(
+          ctx.api.shows.list().map((s) => s.network),
+          query,
+          ctx.networks === 'fetched',
+        ),
       rootFolders: (_, ctx) => ctx.api.shows.rootFolders(),
       unmatched: ({ query }, ctx) =>
         unmatched(ctx.api.shows.list().map(showOf)).filter(

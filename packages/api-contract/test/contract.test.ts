@@ -8,7 +8,10 @@ import {
   ClientDetail,
   CustomFormat,
   DEPARTMENTS,
+  DiscoverNetworks,
+  DiscoverOptions,
   DiscoverPage,
+  DiscoverPeople,
   ErrorBody,
   errors,
   MetadataSettings,
@@ -159,7 +162,44 @@ describe('contract', () => {
   test('the media shapes take what the server sends', () => {
     const ok = (schema: { safeParse(v: unknown): { success: boolean } }, value: unknown) =>
       expect(schema.safeParse(value).success).toBe(true)
-    ok(DiscoverPage, { items: [discover], page: 1, totalPages: 3, totalResults: 41 })
+    const paging = { nextPage: 2, more: true, sortInForce: 'popular' }
+    ok(DiscoverPage, { items: [discover], page: 1, totalPages: 3, totalResults: 41, ...paging })
+    // HT-152: an answer the library's state filtered may be empty with more to read
+    ok(DiscoverPage, { items: [], page: 1, totalPages: 3, totalResults: 41, ...paging })
+    expect(
+      DiscoverPage.safeParse({ items: [], page: 1, totalPages: 3, totalResults: 41 }).success,
+    ).toBe(false)
+    ok(DiscoverOptions, {
+      genres: [{ id: 35, name: 'Comedy' }],
+      languages: [{ code: 'de', name: 'German' }],
+    })
+    ok(DiscoverPeople, {
+      items: [
+        {
+          id: 8635,
+          name: 'Buster Keaton',
+          photo: null,
+          department: 'Directing',
+          knownFor: ['The General'],
+        },
+      ],
+    })
+    ok(DiscoverNetworks, { items: [{ id: 49, name: 'HBO' }], source: 'library' })
+    // the routes' parameters: lists joined by commas, of their own values
+    const films = routes.movies.discover.request.query
+    expect(
+      films.safeParse({ have: 'not-added,missing', genre: '35,18', people: '8635' }).success,
+    ).toBe(true)
+    expect(films.safeParse({ have: 'nope' }).success).toBe(false)
+    expect(films.safeParse({ release: 'aired' }).success).toBe(false)
+    expect(films.safeParse({ genre: 'comedy' }).success).toBe(false)
+    expect(
+      routes.series.discover.request.query.safeParse({
+        release: 'aired,unaired',
+        status: 'ended',
+        network: '49',
+      }).success,
+    ).toBe(true)
     ok(MovieMetadata, {
       ...discover,
       runtimeMinutes: 136,

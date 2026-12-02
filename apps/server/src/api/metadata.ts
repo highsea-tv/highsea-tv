@@ -4,6 +4,7 @@
 // @highsea-tv/metadata (ADR 0029, 0030); the library's side (`inLibrary`, `libraryState`) comes from the movie service.
 import { readFile } from 'node:fs/promises'
 import { routes } from '@highsea-tv/api-contract'
+import { discoverWith, movieFilters, refuseOthers } from '@highsea-tv/media/shared'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import type { Context } from 'hono'
 import { actor, type Env, me } from './guard.ts'
@@ -40,12 +41,31 @@ export function registerMetadata(app: OpenAPIHono<Env>) {
 
   // ---------------------------------------------------------------- discover
 
+  // Discover's Sort and Filters (HT-152, @highsea-tv/media/shared › discoverWith): TMDB's pages,
+  // read on while the library's state filters them, or the library's own films for added states
   app.openapi(routes.movies.discover, async (c) => {
-    const { query, list, page } = c.req.valid('query')
-    const result = query?.trim()
-      ? await md(c).discover.search(query, page)
-      : await md(c).discover.list(list ?? 'trending', page)
+    refuseOthers(c.req.query(), ['status', 'network'], 'films')
+    const p = c.req.valid('query')
+    const movies = c.get('runtime').movies
+    const result = await discoverWith(
+      p,
+      movieFilters(p),
+      {
+        browse: (sort, filters, options) => md(c).discover.browseMovies(sort, filters, options),
+        cached: (ids, sort, filters) => md(c).discover.cachedMovies(ids, sort, filters),
+      },
+      { ids: () => movies.libraryIds(), states: (ids) => movies.libraryStates(ids) },
+    )
     return c.json(discoverPage(result, inLibrary(c)), 200)
+  })
+
+  app.openapi(routes.movies.discoverOptions, async (c) =>
+    c.json(await md(c).discover.options('movie'), 200),
+  )
+
+  app.openapi(routes.movies.discoverPeople, async (c) => {
+    const people = await md(c).discover.people(c.req.valid('query').query)
+    return c.json({ items: people }, 200)
   })
 
   // ---------------------------------------------------------------- media pages

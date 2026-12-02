@@ -22,6 +22,23 @@ export type TmdbMovieItem = {
   adult?: boolean
 }
 
+/** `/3/configuration/languages`: one language ([Languages](https://developer.themoviedb.org/reference/configuration-languages)). */
+export type TmdbLanguage = { iso_639_1: string; english_name: string; name?: string }
+
+/**
+ * A person in `/3/search/person`'s results ([Search › Person](https://developer.themoviedb.org/reference/search-person)):
+ * `known_for` holds up to three titles, films with `title` and shows with `name`.
+ */
+export type TmdbPersonItem = {
+  id: number
+  name: string
+  profile_path?: string | null
+  known_for_department?: string | null
+  popularity?: number
+  adult?: boolean
+  known_for?: { id: number; media_type?: string; title?: string; name?: string }[]
+}
+
 export type TmdbPage<T> = {
   page: number
   results: T[]

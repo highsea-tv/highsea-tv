@@ -231,20 +231,56 @@ describe('the admin’s shows', () => {
 
   test('Discover’s shows’ Available tab: TMDB’s Discover, aired by today, the library’s marked (HT-148)', async () => {
     const { api } = await served()
-    const available = await api.series.discover({ query: { list: 'available' } })
-    expect(available).toMatchObject({ page: 1, totalPages: 1 })
+    // the tab's equivalent since HT-152: Aired, by Popular in Trending's place
+    const available = await api.series.discover({ query: { release: 'aired' } })
+    expect(available).toMatchObject({ page: 1, totalPages: 1, sortInForce: 'popular' })
     expect(available.items[0]).toMatchObject({ id: '87108', inLibrary: true })
     expect(available.items.some((s) => s.tmdbId === 2996)).toBe(true)
     // a search wins over the tab, as on films' Discover
-    const found = await api.series.discover({ query: { query: 'Chernobyl', list: 'available' } })
+    const found = await api.series.discover({ query: { query: 'Chernobyl', release: 'aired' } })
     expect(found.totalResults).toBe(18)
     expect(
       (
         await failure(
-          api.series.discover({ query: { list: 'soon' } as unknown as { page: number } }),
+          api.series.discover({ query: { release: 'soon' } as unknown as { page: number } }),
         )
       ).code,
     ).toBe('invalid')
+  })
+
+  test('Discover’s shows’ filters (HT-152): status, network, the refusals, the network search', async () => {
+    const { api, runtime } = await served()
+    const ended = await api.series.discover({ query: { status: 'ended' } })
+    expect(ended.items.map((s) => s.tmdbId)).toEqual([CHERNOBYL, 2996])
+    expect(ended.items[0]).toMatchObject({ libraryState: 'in-library' })
+    expect(
+      (await api.series.discover({ query: { network: 49 } })).items.map((s) => s.title),
+    ).toEqual(['Chernobyl'])
+    // only added states: the library's shows, from their cached facts
+    const here = await api.series.discover({ query: { have: 'in-library' } })
+    expect(here).toMatchObject({ nextPage: null, more: false })
+    expect(here.items.map((s) => s.tmdbId)).toEqual([CHERNOBYL])
+    // films' filters aren't shows'
+    for (const query of [{ people: '8635' }, { runtime: 'short' }])
+      expect(
+        (await failure(api.series.discover({ query: query as unknown as { page: number } }))).code,
+      ).toBe('invalid')
+
+    // before TMDB's network list: the cached shows' networks, and the answer says so
+    expect(await api.series.discoverNetworks({ query: { query: 'hb' } })).toEqual({
+      items: [{ id: 49, name: 'HBO' }],
+      source: 'library',
+    })
+    await runtime.metadata.jobs.runNetworks()
+    const hbo = await api.series.discoverNetworks({ query: { query: 'hbo' } })
+    expect(hbo.source).toBe('tmdb')
+    expect(hbo.items.map((n) => n.id)).toEqual([49, 1590, 3186])
+    expect(await api.series.discoverNetworks({ query: { id: 332 } })).toEqual({
+      items: [{ id: 332, name: 'BBC Two' }],
+      source: 'tmdb',
+    })
+    const options = await api.series.discoverOptions()
+    expect(options.genres).toContainEqual({ id: 10765, name: 'Sci-Fi & Fantasy' })
   })
 
   test('a show in a root folder highsea only reads is never searched for (Phase 5 C1)', async () => {

@@ -154,13 +154,23 @@ export function createLibrary(ctx: Ctx, media: Media) {
     return found
   }
 
+  /** Every library film's TMDB id, for Discover's added states (HT-152). */
+  function libraryIds(): number[] {
+    return db
+      .select({ id: mediaItems.tmdbId })
+      .from(mediaItems)
+      .where(eq(mediaItems.type, 'movie'))
+      .all()
+      .map((r) => r.id)
+  }
+
   /**
    * Where each of `ids` stands (HT-146): the library's titles among them, `in-library` with a file;
    * `downloading` without one while a grab is on its way (the row's own Downloading, or a download
    * still downloading, importing or blocked at import, as Shows reads its queue); else `missing`.
    * An id that isn't there is `not-added`. One read: the movie rows, each with both facts.
    */
-  function libraryStates(ids: number[]): (id: number) => LibraryState {
+  function libraryStates(ids: readonly number[]): (id: number) => LibraryState {
     const found = new Map<number, LibraryState>()
     const wanted = [...new Set(ids.filter((id) => Number.isSafeInteger(id)))]
     for (const part of chunks(wanted))
@@ -903,6 +913,7 @@ export function createLibrary(ctx: Ctx, media: Media) {
     versions: movieVersions,
     inLibrary,
     libraryStates,
+    libraryIds,
     // for the client API, parse and the jobs
     searchInput,
     internal: {

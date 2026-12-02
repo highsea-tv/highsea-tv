@@ -7,12 +7,14 @@
 // What real data changes:
 // - with no query, four tabs (Trending, Popular, Now playing, Upcoming) replace "Trending this
 //   week" (checkpoint 4 plan, decision 7);
-// - the query and the tab live in the address (`?q=`, `?list=`), so Back returns to them;
+// - the query and the tab live in the address (`?q=`, `?list=`), so Back returns to them; since
+//   HT-152 each tab asks the route for its sort and filters (`TABS`), as Discover's Sort and
+//   Filters will (docs/plans/discover-filters.md, F2 redraws this page);
 // - TMDB answers a page at a time: the grid is the libraries' windowed one and reads the next page
 //   as it draws its last row, with no Show more (the owner, 2026-11-19, HT-115; ./discover-grid.tsx);
 // - no TMDB key says so, and links to Settings › General (decision 1).
 // Drawn with the library's native renderer since D2 (one-client-platform-d.md).
-import { DISCOVER_LISTS, type DiscoverMovie } from '@highsea-tv/api-contract'
+import type { DiscoverMovie } from '@highsea-tv/api-contract'
 import { useT } from '@highsea-tv/i18n/react'
 import type { HighseaClient } from '@highsea-tv/sdk'
 import { Button, EmptyState, Poster, SearchField, Tabs, Text, tokens } from '@highsea-tv/ui/native'
@@ -29,7 +31,20 @@ import { moviePath } from './media-links.ts'
 import { PosterCaption, TitleMark } from './media-sections.tsx'
 import { AdminPage } from './shell.tsx'
 
-type List = (typeof DISCOVER_LISTS)[number]
+/**
+ * The tabs, each the route's sort and filters (HT-152): Popular is TMDB's popularity; Now playing,
+ * Upcoming and Available the release windows in the server's region (In cinemas, Coming soon, At
+ * home); Trending is the default.
+ */
+export const TABS = {
+  trending: {},
+  popular: { sort: 'popular' },
+  'now-playing': { release: 'cinemas' },
+  upcoming: { release: 'upcoming' },
+  available: { release: 'home' },
+} as const
+const LISTS = Object.keys(TABS) as (keyof typeof TABS)[]
+type List = keyof typeof TABS
 
 /** Library changes flip a result's In library badge in place. */
 const LIVE = ['movies.updated']
@@ -37,7 +52,7 @@ const LIVE = ['movies.updated']
 const viewKey = (list: List, query: string) => `discover:${query ? `q:${query}` : list}`
 
 const fetchPage = (list: List, query: string) => (c: HighseaClient, page: number) =>
-  c.movies.discover({ query: query ? { query, page } : { list, page } })
+  c.movies.discover({ query: query ? { query, page } : { ...TABS[list], page } })
 
 const idOf = (m: DiscoverMovie) => String(m.id)
 
@@ -79,7 +94,7 @@ export function MovieResult({
 export function Discover() {
   const t = useT(messages)
   const [query, setQuery] = useAddressParam<string>('q', '')
-  const [list, setList] = useAddressParam<List>('list', 'trending', DISCOVER_LISTS)
+  const [list, setList] = useAddressParam<List>('list', 'trending', LISTS)
   const deferred = useDeferredValue(query.trim())
   // TMDB's pages for this search or list; another starts again from its first
   const pages = useDiscoverPages(viewKey(list, deferred), fetchPage(list, deferred), idOf, LIVE)
@@ -151,7 +166,7 @@ export function Discover() {
             aria-label={t('lists')}
             value={list}
             onValueChange={(v) => setList(v as List)}
-            options={DISCOVER_LISTS.map((l) => ({ value: l, label: t(`list.${l}`) }))}
+            options={LISTS.map((l) => ({ value: l, label: t(`list.${l}`) }))}
           />
           {results}
         </View>

@@ -10,8 +10,13 @@
 //   far below it. A 429 or 5xx is retried after `Retry-After` when TMDB sends one (the docs don't
 //   say whether it does), otherwise with exponential backoff.
 import { AppError, type Clock, type Fetch, type Logger, retryAfterMs } from '@highsea-tv/core'
+import { canonicalUrl } from '../recording.ts'
 
 export const TMDB_API = 'https://api.themoviedb.org'
+
+/** How long a list or search page is kept in memory (HT-152), and the most kept. */
+export const PAGE_CACHE_MS = 10 * 60_000
+export const PAGE_CACHE_SIZE = 200
 
 /** TMDB's own error codes ([Errors](https://developer.themoviedb.org/docs/errors)). */
 export const TMDB_STATUS = { invalidKey: 7, notFound: 34, overLimit: 25 } as const
@@ -55,6 +60,10 @@ export type TmdbClientOptions = {
   attempts?: number
   /** Longest wait between tries, whatever `Retry-After` asks. */
   maxWaitMs?: number
+  /** How long a list or search page asked with `{ cache: true }` is kept in memory. */
+  pageCacheMs?: number
+  /** The most such pages kept; the oldest goes first. */
+  pageCacheSize?: number
 }
 
 export type TmdbClient = ReturnType<typeof createTmdbClient>
@@ -69,7 +78,15 @@ export function createTmdbClient({
   concurrency = 4,
   attempts = 4,
   maxWaitMs = 60_000,
+  pageCacheMs = PAGE_CACHE_MS,
+  pageCacheSize = PAGE_CACHE_SIZE,
 }: TmdbClientOptions) {
+  /**
+   * Discover's, trending and search pages (HT-152, ADR 0030's 2026-12-02 section): kept in memory,
+   * never written, keyed by the request's canonical URL without its credential (./recording.ts), so
+   * the live topics re-reading the pages on screen don't ask TMDB again within 10 minutes.
+   */
+  const pages = new Map<string, { at: number; body: unknown }>()
   let active = 0
   const waiting: (() => void)[] = []
 
@@ -117,9 +134,20 @@ export function createTmdbClient({
   /** 1s, 2s, 4s… */
   const backoff = (attempt: number) => Math.min(1000 * 2 ** (attempt - 1), maxWaitMs)
 
-  async function json<T>(credential: Credential, path: string, query: Query = {}): Promise<T> {
+  async function json<T>(
+    credential: Credential,
+    path: string,
+    query: Query = {},
+    { cache = false }: { cache?: boolean } = {},
+  ): Promise<T> {
     const url = new URL(path, TMDB_API)
     for (const [k, v] of Object.entries(query)) if (v !== undefined) url.searchParams.set(k, `${v}`)
+    const key = cache ? canonicalUrl(url) : ''
+    if (cache) {
+      const kept = pages.get(key)
+      if (kept && clock.now() - kept.at < pageCacheMs) return kept.body as T
+      pages.delete(key)
+    }
     const headers: Record<string, string> = { accept: 'application/json' }
     if (credential.kind === 'token') headers.authorization = `Bearer ${credential.value}`
     else url.searchParams.set('api_key', credential.value)
@@ -140,6 +168,11 @@ export function createTmdbClient({
       throw new TmdbHttpError(res.status, code, body?.status_message ?? res.statusText)
     }
     if (body === null) throw new AppError('unavailable', 'TMDB sent something unreadable.')
+    if (cache) {
+      pages.set(key, { at: clock.now(), body })
+      // a Map keeps insertion order: the first key is the oldest
+      while (pages.size > pageCacheSize) pages.delete(pages.keys().next().value as string)
+    }
     return body
   }
 

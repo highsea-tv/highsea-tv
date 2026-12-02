@@ -6,6 +6,7 @@
 // - departments and video kinds are TMDB's lists; trailers have no length; death has no place;
 // - art is a server URL (`/api/v1/images/…`), or null when TMDB has none.
 // Whether a title is in the library isn't the metadata's to say: the movie service adds it.
+import type { DiscoverSort } from './tmdb/discover.ts'
 
 /** TMDB's 12 departments (`/3/configuration/jobs`). Cast is Acting. */
 export const DEPARTMENTS = [
@@ -155,6 +156,32 @@ export type Person = {
 export type Page<T> = { page: number; totalPages: number; totalResults: number; results: T[] }
 
 /**
+ * One answer of Discover's (HT-152): TMDB's pages read from `page`, filtered on highsea's side when
+ * the library's state is asked, so it may hold fewer than 20; `nextPage` is TMDB's next page to
+ * read, null at the end. `sortInForce` is the order the results are in: Popular for Trending while
+ * a filter is on.
+ */
+export type Browse<T> = Page<T> & { nextPage: number | null; sortInForce: DiscoverSort }
+
+/** A person from TMDB's person search, for Discover's Cast and crew (HT-152). */
+export type PersonMatch = {
+  id: number
+  name: string
+  photo: string | null
+  /** TMDB's `known_for_department` ("Acting"). */
+  department: string
+  /** Up to three titles they're known for, TMDB's `known_for`. */
+  knownFor: string[]
+}
+
+/** What Discover's panel offers for a kind (HT-152): TMDB's genres, and its languages. */
+export type DiscoverOptions = {
+  genres: { id: number; name: string }[]
+  /** ISO 639-1 with TMDB's English name, by name. */
+  languages: { code: string; name: string }[]
+}
+
+/**
  * Discover's lists for an empty query (owner's decision 7), and Available: out to watch at home
  * (HT-148).
  */
@@ -208,7 +235,12 @@ export type DiscoverShow = {
   rating: number
   voteCount: number
   art: MovieArt
+  /** Discover's added-only answer: the card's facts from the cache, so they aren't read twice. */
+  listing?: ShowListing
 }
+
+/** What a show's card says beside its title (`showListing` in ./map-shows.ts). */
+export type ShowListing = { endYear: number | null; seasons: number; network: string | null }
 
 /** An episode, from its season's answer. */
 export type EpisodeMetadata = {

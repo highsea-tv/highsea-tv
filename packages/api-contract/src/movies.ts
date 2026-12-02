@@ -21,7 +21,16 @@ import {
   noContent,
   TmdbIdParam,
 } from './common.ts'
-import { Art, DISCOVER_LISTS, DiscoverPage } from './metadata.ts'
+import {
+  Art,
+  DiscoverLists,
+  DiscoverOptions,
+  DiscoverPage,
+  DiscoverPeople,
+  DiscoverQuery,
+  FILM_WINDOWS,
+  RUNTIMES,
+} from './metadata.ts'
 import { TagIds } from './tags.ts'
 
 // ---------------------------------------------------------------- shapes
@@ -301,17 +310,45 @@ export const movies = {
     tags: ['Movies'],
     summary: 'Find movies on TMDB',
     description:
-      'With a query, TMDB’s search; without one, a list for the server’s region: `trending` (this week, the default), `popular`, `now-playing`, `upcoming` or `available` (released digitally or physically in the region by today, the most popular first). Library movies are marked `inLibrary`. Answers 503 with `details.reason` `no-tmdb-key` or `tmdb-unreachable`, or 429 with `tmdb-rate-limited`.',
+      'With `query`, TMDB’s search, every other parameter set aside. Without one, TMDB’s films in `sort`’s order, narrowed by the filters (HT-152): `trending` (this week, the default) while nothing narrows, else `popular` in its place (`sortInForce` says which); `popular`, `rating` (at least 200 votes), `newest` (released by today, unless `release=upcoming`), `oldest`, `title`. Filters: `have` (the library’s state, several, any: `not-added` reads on through TMDB’s pages up to 5 an answer, so an answer may hold fewer than 20; only added states answer from the server’s own rows, every match at once), `release` (one window in the server’s region: `cinemas`, a theatrical release in the last 45 days; `upcoming`, a first release from tomorrow; `home`, out digitally or physically by today), `from` and `to` (years), `rating` (stars, at least, with at least 50 votes), `genre` (TMDB ids, any), `people` (TMDB person ids, all of them), `runtime` (one: `short` under 40 minutes, `feature` 40 to 120, `long` over 120), `lang` (ISO 639-1). Shows’ `status` and `network` answer 400 `invalid`. Library movies are marked `inLibrary`. Answers 503 with `details.reason` `no-tmdb-key` or `tmdb-unreachable`, or 429 with `tmdb-rate-limited`.',
     ...access('staff'),
     request: {
       query: z.object({
-        query: z.string().max(200).optional(),
-        list: z.enum(DISCOVER_LISTS).optional(),
-        page: z.coerce.number<number>().int().min(1).max(500).optional(),
+        ...DiscoverQuery,
+        release: z.enum(FILM_WINDOWS).optional(),
+        people: DiscoverLists.people.optional(),
+        runtime: z.enum(RUNTIMES).optional(),
       }),
     },
     responses: {
       200: json(DiscoverPage, 'A page of results'),
+      ...errors('invalid', 'unauthorized', 'forbidden', 'rate-limited', 'unavailable'),
+    },
+  }),
+  discoverOptions: createRoute({
+    method: 'get',
+    path: `${API_PREFIX}/discover/movies/options`,
+    tags: ['Movies'],
+    summary: 'What Discover’s filters offer for films',
+    description:
+      'TMDB’s film genres in the metadata language and its languages, read weekly (HT-152). Until TMDB has answered once, the genres are highsea’s English names and there are no languages.',
+    ...access('staff'),
+    responses: {
+      200: json(DiscoverOptions, 'The genres and languages'),
+      ...errors('unauthorized', 'forbidden'),
+    },
+  }),
+  discoverPeople: createRoute({
+    method: 'get',
+    path: `${API_PREFIX}/discover/people`,
+    tags: ['Movies'],
+    summary: 'Find people on TMDB, for Discover’s Cast and crew',
+    description:
+      'TMDB’s person search, its first 20, adults left out: each with their department and up to three titles they’re known for (HT-152). A query under two characters answers nobody. Answers 503 with `details.reason` `no-tmdb-key` or `tmdb-unreachable`, or 429 with `tmdb-rate-limited`.',
+    ...access('staff'),
+    request: { query: z.object({ query: z.string().max(200) }) },
+    responses: {
+      200: json(DiscoverPeople, 'People'),
       ...errors('invalid', 'unauthorized', 'forbidden', 'rate-limited', 'unavailable'),
     },
   }),

@@ -306,6 +306,7 @@ describe('0018_profiles', () => {
       '0031_music_loudness',
       '0032_indexer_clearances',
       '0033_indexer_challenge',
+      '0034_tmdb_networks',
     ])
     expect(result.backup).not.toBeNull()
     const once = state(first)
@@ -419,6 +420,7 @@ describe('0020_shows', () => {
       '0031_music_loudness',
       '0032_indexer_clearances',
       '0033_indexer_challenge',
+      '0034_tmdb_networks',
     ])
     expect(films(raw)).toEqual(was)
     expect(raw.all('SELECT count(*) AS n FROM media_items')).toEqual([{ n: 300 }])
@@ -575,6 +577,7 @@ describe('0020_shows', () => {
         '0031_music_loudness',
         '0032_indexer_clearances',
         '0033_indexer_challenge',
+        '0034_tmdb_networks',
       ])
       expect(all(raw)).toEqual(was)
       expect(raw.all('SELECT count(*) AS n FROM unmatched_files')).toEqual([{ n: 0 }])
@@ -646,6 +649,7 @@ describe('0020_shows', () => {
           '0031_music_loudness',
           '0032_indexer_clearances',
           '0033_indexer_challenge',
+          '0034_tmdb_networks',
         ])
         expect(migrate(raw).applied).toEqual([])
         raw.close()
@@ -767,6 +771,7 @@ describe('0020_shows', () => {
           '0031_music_loudness',
           '0032_indexer_clearances',
           '0033_indexer_challenge',
+          '0034_tmdb_networks',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         expect(raw.all('SELECT * FROM music_artists')).toEqual(
@@ -782,6 +787,7 @@ describe('0020_shows', () => {
           'music_plays',
           'music_recent',
           'show_releases',
+          'tmdb_networks',
         ])
         // a play keeps its words when its track goes; a playlist's entry goes with its track
         raw.run(
@@ -823,6 +829,7 @@ describe('0020_shows', () => {
           '0031_music_loudness',
           '0032_indexer_clearances',
           '0033_indexer_challenge',
+          '0034_tmdb_networks',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         // a file's markers, the owner's beside the found, go with the file
@@ -856,6 +863,7 @@ describe('0020_shows', () => {
           '0031_music_loudness',
           '0032_indexer_clearances',
           '0033_indexer_challenge',
+          '0034_tmdb_networks',
         ])
         const downloads = raw.all('SELECT * FROM downloads ORDER BY id') as Record<
           string,
@@ -905,6 +913,7 @@ describe('0020_shows', () => {
           '0031_music_loudness',
           '0032_indexer_clearances',
           '0033_indexer_challenge',
+          '0034_tmdb_networks',
         ])
         expect({ ...everything(raw), tracks: raw.all('SELECT * FROM music_tracks') }).toEqual(was)
         raw.run(
@@ -950,12 +959,34 @@ describe('0020_shows', () => {
         const { raw } = withUnmatched()
         migrate(raw, { all: migrations.filter((m) => m.tag < '0033') })
         const was = everything(raw)
-        expect(migrate(raw).applied).toEqual(['0033_indexer_challenge'])
+        expect(migrate(raw, { all: migrations.filter((m) => m.tag < '0034') }).applied).toEqual([
+          '0033_indexer_challenge',
+        ])
         const columns = raw.all('PRAGMA table_info(indexer_status)') as {
           name: string
           notnull: number
         }[]
         expect(columns.find((c) => c.name === 'challenge')).toMatchObject({ notnull: 0 })
+        expect(everything(raw)).toEqual(was)
+        expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
+        expect(migrate(raw, { all: migrations.filter((m) => m.tag < '0034') }).applied).toEqual([])
+        raw.close()
+      })
+
+      test('0034_tmdb_networks only adds its table, with the search index (HT-152)', () => {
+        const { raw } = withUnmatched()
+        migrate(raw, { all: migrations.filter((m) => m.tag < '0034') })
+        const was = everything(raw)
+        expect(migrate(raw).applied).toEqual(['0034_tmdb_networks'])
+        const columns = (raw.all('PRAGMA table_info(tmdb_networks)') as { name: string }[]).map(
+          (c) => c.name,
+        )
+        expect(columns).toEqual(['id', 'name', 'search_name'])
+        expect(
+          raw.all(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'tmdb_networks'",
+          ),
+        ).toContainEqual({ name: 'tmdb_networks_search' })
         expect(everything(raw)).toEqual(was)
         expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
         expect(migrate(raw).applied).toEqual([])

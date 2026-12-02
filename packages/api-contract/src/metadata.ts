@@ -36,20 +36,30 @@ export const VIDEO_KINDS = [
   'Opening Credits',
 ] as const
 
+// ---------------------------------------------------------------- Discover's Sort and Filters (HT-152)
+
 /**
- * Discover's tabs when there's no query (checkpoint 4, decision 7), each TMDB's list for the region,
- * and `available`: released digitally or physically in the region by today (HT-148).
+ * Discover's Sort (HT-152, ADR 0072): orders only. Trending is TMDB's trending list while nothing
+ * narrows; with a filter on it's Popular, and the answer says so (`sortInForce`).
  */
-export const DISCOVER_LISTS = [
+export const DISCOVER_SORTS = [
   'trending',
   'popular',
-  'now-playing',
-  'upcoming',
-  'available',
+  'rating',
+  'newest',
+  'oldest',
+  'title',
 ] as const
-
-/** Discover's tabs of shows when there's no query: trending this week, or `available`, aired (HT-148). */
-export const DISCOVER_SHOW_LISTS = ['trending', 'available'] as const
+/** Films' release windows, one at a time: in cinemas, coming soon, out to watch at home. */
+export const FILM_WINDOWS = ['cinemas', 'upcoming', 'home'] as const
+/** Shows' release windows, either or both. */
+export const SHOW_WINDOWS = ['aired', 'unaired'] as const
+/** Films' runtimes, one: under 40 minutes, 40 to 120, over 120. */
+export const RUNTIMES = ['short', 'feature', 'long'] as const
+/** Shows' status, either or both. */
+export const SHOW_STATUSES = ['returning', 'ended'] as const
+/** The rating filter's stars, at least. */
+export const STAR_RATINGS = ['3', '3.5', '4', '4.5'] as const
 
 /**
  * Where a title TMDB knows stands with the library (HT-146, with the owner's Downloading of
@@ -141,29 +151,19 @@ const Rating = z.number().min(0).max(5).openapi({
 })
 
 /**
- * Someone who worked on a title, as Discover's Cast and crew filter offers them (HT-150, drafted):
- * TMDB's person id, their name and photo, and the department they're known for.
+ * Someone from TMDB's person search, for Discover's Cast and crew (HT-152): their department and
+ * up to three titles they're known for (TMDB's `known_for_department` and `known_for`).
  */
 export const DiscoverPerson = z
   .object({
     id: z.number().int(),
     name: z.string(),
     photo: ImageUrl.nullable(),
-    department: Department,
+    /** TMDB's `known_for_department` ("Acting"), as TMDB names it. */
+    department: z.string(),
+    knownFor: z.array(z.string()),
   })
   .openapi('DiscoverPerson')
-
-/**
- * Drafted with HT-150 for the prototype of Discover's filters, and served only by the mock: what a
- * result's filters read beyond what Discover's lists carry, so the prototype can filter on the
- * client. The built feature would ask TMDB's Discover with these as parameters instead
- * (`with_original_language`; https://developer.themoviedb.org/reference/discover-movie),
- * and these fields would go.
- */
-export const DISCOVER_FACETS = {
-  /** ISO 639-1. */
-  originalLanguage: z.string().optional(),
-}
 
 /** A movie as a list shows it: Discover, filmographies, collections, recommendations. */
 export const DiscoverMovie = z
@@ -186,14 +186,6 @@ export const DiscoverMovie = z
     /** Added: highsea has a record of it, with a file or not. `libraryState` says which. */
     inLibrary: z.boolean(),
     libraryState: LibraryState,
-    ...DISCOVER_FACETS,
-    /**
-     * Who worked on it, its cast then its crew; drafted with HT-150, as above (TMDB's `with_people`).
-     * Films only: TMDB's Discover for shows can't ask for people.
-     */
-    people: z.array(DiscoverPerson).optional(),
-    /** The rating board's age rating where the server is ("PG-13"); drafted with HT-150, as above. */
-    certification: z.string().nullable().optional(),
   })
   .openapi('DiscoverMovie')
 
@@ -301,15 +293,99 @@ export const Person = z
   })
   .openapi('Person')
 
+/**
+ * What a Discover answer adds to TMDB's page (HT-152): where to read on, and the order in force.
+ * With the library's state among the filters an answer may hold fewer than 20, or none with more to
+ * read; `totalResults` then counts TMDB's titles before that filter. From the server's own rows
+ * (only added states picked) it's every match, in one answer.
+ */
+export const DiscoverPaging = {
+  /** The page read first: TMDB's, 1-based, 20 a page, at most 500. */
+  page: z.number().int(),
+  totalPages: z.number().int(),
+  totalResults: z.number().int(),
+  /** TMDB's next page to read, to ask for as `page`; null at the end. */
+  nextPage: z.number().int().nullable(),
+  /** There's more to read: `nextPage` isn't null. */
+  more: z.boolean(),
+  /** The order the items are in: Popular in Trending's place while a filter is on. */
+  sortInForce: z.enum(DISCOVER_SORTS),
+}
+
 export const DiscoverPage = z
-  .object({
-    items: z.array(DiscoverMovie),
-    /** TMDB's pages: 1-based, 20 a page, at most 500. */
-    page: z.number().int(),
-    totalPages: z.number().int(),
-    totalResults: z.number().int(),
-  })
+  .object({ items: z.array(DiscoverMovie), ...DiscoverPaging })
   .openapi('DiscoverPage')
+
+/** What Discover's panel offers for a kind (HT-152): TMDB's genres and languages. */
+export const DiscoverOptions = z
+  .object({
+    /** TMDB's genres in the metadata language, by name; `genre` takes their ids. */
+    genres: z.array(z.object({ id: z.number().int(), name: z.string() })),
+    /** ISO 639-1 with TMDB's English name, by name; `lang` takes the code. */
+    languages: z.array(z.object({ code: z.string(), name: z.string() })),
+  })
+  .openapi('DiscoverOptions')
+
+export const DiscoverPeople = z.object({ items: z.array(DiscoverPerson) }).openapi('DiscoverPeople')
+
+/** A TV network TMDB has: its daily export names each by id and name, nothing more. */
+export const DiscoverNetwork = z
+  .object({ id: z.number().int(), name: z.string() })
+  .openapi('DiscoverNetwork')
+
+export const DiscoverNetworks = z
+  .object({
+    items: z.array(DiscoverNetwork),
+    /**
+     * `tmdb`: every network, from TMDB's export; `library`: only those the server's cached shows
+     * name, before the export's first download (the panel says more will come).
+     */
+    source: z.enum(['tmdb', 'library']),
+  })
+  .openapi('DiscoverNetworks')
+
+/** A comma-joined list of these values: `have=not-added,missing`. */
+const listOf = (values: readonly string[]) => {
+  const one = `(${values.join('|')})`
+  return z.string().regex(new RegExp(`^${one}(,${one})*$`))
+}
+/** A comma-joined list of TMDB ids, up to 20. */
+const idList = z.string().regex(/^\d{1,9}(,\d{1,9}){0,19}$/)
+const year = z.coerce.number<number>().int().min(1870).max(2200)
+
+/**
+ * The parameters both Discover routes take (HT-152): the names the admin keeps in its address, so
+ * it passes its address through. Within a list any value matches; across parameters, all must.
+ */
+export const DiscoverQuery = {
+  /** TMDB's search; every other parameter is set aside while it's given. */
+  query: z.string().max(200).optional(),
+  sort: z.enum(DISCOVER_SORTS).optional(),
+  /** The library's state, several: `not-added`, `missing`, `downloading`, `in-library`. */
+  have: listOf(LIBRARY_STATES).optional(),
+  /** Released (or first aired) in or after this year. */
+  from: year.optional(),
+  /** In or before this year. */
+  to: year.optional(),
+  /** Stars out of 5, at least. */
+  rating: z.enum(STAR_RATINGS).optional(),
+  /** TMDB genre ids, several, any of them. */
+  genre: idList.optional(),
+  /** The original language, ISO 639-1. */
+  lang: z
+    .string()
+    .regex(/^[a-z]{2}$/)
+    .optional(),
+  /** TMDB's page to read first. */
+  page: z.coerce.number<number>().int().min(1).max(500).optional(),
+}
+
+/** Shows' windows, statuses, and films' people, as their routes take them. */
+export const DiscoverLists = {
+  showWindows: listOf(SHOW_WINDOWS),
+  statuses: listOf(SHOW_STATUSES),
+  people: idList,
+}
 
 // ---------------------------------------------------------------- routes
 
@@ -431,3 +507,8 @@ export type Collection = z.infer<typeof Collection>
 export type PersonCredit = z.infer<typeof PersonCredit>
 export type Person = z.infer<typeof Person>
 export type DiscoverPage = z.infer<typeof DiscoverPage>
+export type DiscoverOptions = z.infer<typeof DiscoverOptions>
+export type DiscoverPeople = z.infer<typeof DiscoverPeople>
+export type DiscoverNetwork = z.infer<typeof DiscoverNetwork>
+export type DiscoverNetworks = z.infer<typeof DiscoverNetworks>
+export type DiscoverSort = (typeof DISCOVER_SORTS)[number]

@@ -8,6 +8,7 @@
 // in the audit log, as the films' do.
 import { routes } from '@highsea-tv/api-contract'
 import { AppError } from '@highsea-tv/core'
+import { refuseOthers } from '@highsea-tv/media/shared'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import type { Context } from 'hono'
 import { actor, type Env, me } from './guard.ts'
@@ -47,8 +48,18 @@ export function registerShows(app: OpenAPIHono<Env>) {
   // static paths before `/series/{id}`, in the contract's order
 
   app.openapi(routes.series.discover, async (c) => {
-    const { query, list, page } = c.req.valid('query')
-    return c.json(await shows(c).admin.discover(query, page, list), 200)
+    refuseOthers(c.req.query(), ['people', 'runtime'], 'shows')
+    return c.json(await shows(c).admin.discover(c.req.valid('query')), 200)
+  })
+
+  app.openapi(routes.series.discoverOptions, async (c) =>
+    c.json(await c.get('runtime').metadata.discover.options('tv'), 200),
+  )
+
+  app.openapi(routes.series.discoverNetworks, (c) => {
+    const { query, id } = c.req.valid('query')
+    const networks = c.get('runtime').metadata.discover.networks
+    return c.json(id !== undefined ? networks.byId(id) : networks.search(query ?? ''), 200)
   })
 
   app.openapi(routes.series.rootFolders, (c) => c.json(shows(c).admin.rootFolders(), 200))
