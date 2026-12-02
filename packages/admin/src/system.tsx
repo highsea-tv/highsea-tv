@@ -47,6 +47,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  type TableColumn,
   TableFrame,
   TableHead,
   TableHeader,
@@ -55,6 +56,7 @@ import {
   Tabs,
   Text,
   TextLink,
+  Tooltip,
   toast,
   tokens,
   useRegularWindow,
@@ -637,8 +639,19 @@ function Muted({ children }: { children: string }) {
   )
 }
 
-/** The state column's width (the web's w-44). */
-const STATE_WIDTH = admin.system.stateWidth
+/**
+ * The tasks' fixed columns (HT-161), so a run starting or ending never moves them: the task takes
+ * the rest, State is the web's w-44, and in a narrow frame the interval hides first, then the last
+ * run.
+ */
+const TASK_COLUMNS: readonly TableColumn[] = [
+  'fill',
+  admin.system.stateWidth,
+  { width: admin.table.column.when, hide: 1 },
+  { width: admin.table.column.when, hide: 2 },
+  admin.table.column.when,
+  admin.system.runColumn,
+]
 
 /** The prototype's Tasks table: every schedule, its state, interval, last and next run, Run now. */
 function Tasks() {
@@ -666,11 +679,11 @@ function Tasks() {
           </EmptyState>
         ) : (
           <TableFrame>
-            <Table label={t('tasks.label')}>
+            <Table label={t('tasks.label')} columns={TASK_COLUMNS}>
               <TableHeader>
                 <TableRow>
                   <TableHead>{t('tasks.task')}</TableHead>
-                  <TableHead width={STATE_WIDTH}>{t('tasks.state')}</TableHead>
+                  <TableHead>{t('tasks.state')}</TableHead>
                   <TableHead>{t('tasks.every')}</TableHead>
                   <TableHead>{t('tasks.lastRun')}</TableHead>
                   <TableHead>{t('tasks.nextRun')}</TableHead>
@@ -682,14 +695,19 @@ function Tasks() {
                   const name = taskName(t, task.id)
                   return (
                     <TableRow key={task.id}>
-                      <TableCell>{name}</TableCell>
-                      <TableCell maxWidth={STATE_WIDTH}>
-                        <View style={{ gap: sp['1'], alignItems: 'flex-start', minWidth: 0 }}>
-                          <Badge tone={taskStates[task.state]}>{t(`state.${task.state}`)}</Badge>
+                      {/* two lines high, so a failure's line under its state has its room */}
+                      <TableCell tall>{name}</TableCell>
+                      <TableCell>
+                        <View style={{ gap: sp['0.5'], minWidth: 0 }}>
+                          <View style={{ flexDirection: 'row' }}>
+                            <Badge tone={taskStates[task.state]}>{t(`state.${task.state}`)}</Badge>
+                          </View>
                           {task.state === 'failed' && task.lastError ? (
-                            <Text variant="caption" color="text-3">
-                              {task.lastError}
-                            </Text>
+                            <Tooltip content={task.lastError} whenTruncated>
+                              <Text variant="caption" color="text-3" numberOfLines={1}>
+                                {task.lastError}
+                              </Text>
+                            </Tooltip>
                           ) : null}
                         </View>
                       </TableCell>

@@ -27,6 +27,7 @@ import {
   Button,
   Checkbox,
   ConfirmDialog,
+  columnFor,
   Details,
   Dialog,
   EmptyState,
@@ -41,6 +42,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  type TableColumn,
   TableFrame,
   TableHead,
   TableHeader,
@@ -79,6 +81,21 @@ const VPN_SETTINGS = '/settings/vpn'
 /** The category filter (the web's w-44), the progress column (w-40) and a file's priority (w-40). */
 const CATEGORY_WIDTH = admin.downloads.categoryWidth
 const PROGRESS_WIDTH = admin.progressWidth
+const col = admin.table.column
+/**
+ * The table's fixed columns (HT-161), so a live update never moves them: the name takes the rest,
+ * and in a narrow frame the upload rate hides first, then the ratio, the source and the size.
+ */
+const COLUMNS: readonly TableColumn[] = [
+  'fill',
+  { width: col.size, hide: 4 },
+  columnFor(PROGRESS_WIDTH),
+  col.rate,
+  { width: col.rate, hide: 1 },
+  { width: col.source, hide: 3 },
+  { width: col.ratio, hide: 2 },
+  col.state,
+]
 const PRIORITY_WIDTH = admin.downloads.priorityWidth
 /** The detail sheet's widest (the web's min(40rem, 100vw - 2rem); the sheet keeps the margin). */
 const SHEET_WIDTH = admin.downloads.sheetWidth
@@ -206,7 +223,7 @@ export function Downloads() {
                   {shown.length === 0 ? (
                     <NoneShown>{t('noMatch')}</NoneShown>
                   ) : (
-                    <Table>
+                    <Table columns={COLUMNS}>
                       <TableHeader>
                         <TableRow>
                           <TableHead>{t('col.name')}</TableHead>

@@ -121,6 +121,7 @@ import { useRouter } from './navigation.tsx'
 import { AdminNotFound } from './not-found.tsx'
 import { Caption, ReleaseList, TableNone, TitleTd, Words } from './release-list.tsx'
 import { AdminPage } from './shell.tsx'
+import { HISTORY_COLUMNS } from './table-parts.tsx'
 import { useTabAddress } from './tabs.ts'
 import { TagBadges, TagPicker, useTags } from './tag-picker.tsx'
 import { tagsMessages } from './tags-messages.ts'
@@ -1341,7 +1342,7 @@ function History({ id }: { id: number }) {
           <View style={{ gap: s['3'], alignItems: 'flex-start' }}>
             <View style={{ alignSelf: 'stretch' }}>
               <TableFrame>
-                <Table>
+                <Table columns={HISTORY_COLUMNS}>
                   <TableHeader>
                     <TableRow>
                       <TableHead>{t('history.event')}</TableHead>
@@ -1359,18 +1360,27 @@ function History({ id }: { id: number }) {
                             size={tokens.icon.size.xs}
                             color="text-3"
                           />
-                          <Text size={UI.size} leading={UI.leading}>
-                            {t(`history.${e.type}`)}
-                          </Text>
+                          <Tooltip content={t(`history.${e.type}`)} whenTruncated>
+                            <Text size={UI.size} leading={UI.leading} numberOfLines={1}>
+                              {t(`history.${e.type}`)}
+                            </Text>
+                          </Tooltip>
                         </TableCell>
                         <TitleTd
                           title={e.message ?? e.sourceTitle ?? t('search.unknown')}
                           detail={e.message ? e.sourceTitle : undefined}
                         />
                         <TableCell>
-                          <Text size={UI.size} leading={UI.leading} color="text-2">
-                            {e.indexer ?? t('search.unknown')}
-                          </Text>
+                          <Tooltip content={e.indexer ?? t('search.unknown')} whenTruncated>
+                            <Text
+                              size={UI.size}
+                              leading={UI.leading}
+                              color="text-2"
+                              numberOfLines={1}
+                            >
+                              {e.indexer ?? t('search.unknown')}
+                            </Text>
+                          </Tooltip>
                         </TableCell>
                         <TableCell numeric>{relative(e.date)}</TableCell>
                       </TableRow>

@@ -1,0 +1,8 @@
+before activity @1440: 3 column layout(s) over 12 updates: 211 123 67 184 89 44 288 167 | 210 123 67 184 89 46 288 167 | 219 123 67 184 82 44 288 167; rows 60 60 60 79 60 60 97 60
+before activity @1024: 3 column layout(s) over 12 updates: 184 123 67 184 89 44 288 167 | 184 123 67 184 89 46 288 167 | 184 123 67 184 82 44 288 167; rows 60 60 60 79 60 60 97 60
+before downloads @1440: 2 column layout(s) over 12 updates: 375 67 184 89 82 184 53 140 | 382 67 184 82 82 184 53 140; rows 60 60 60 60 60 60 60 60
+before downloads @1024: 2 column layout(s) over 12 updates: 184 67 184 89 82 184 53 140 | 184 67 184 82 82 184 53 140; rows 60 60 60 60 60 60 60 60
+after activity @1440: 1 column layout(s) over 12 updates: 198 128 96 184 104 88 208 168; rows 60 60 60 60 60 60 60 60
+after activity @1024: 1 column layout(s) over 12 updates: 198 184 208 168; rows 60 60 60 60 60 60 60 60
+after downloads @1440: 1 column layout(s) over 12 updates: 334 96 184 104 104 144 72 136; rows 60 60 60 60 60 60 60 60
+after downloads @1024: 1 column layout(s) over 12 updates: 238 96 184 104 136; rows 60 60 60 60 60 60 60 60

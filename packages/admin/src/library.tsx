@@ -50,6 +50,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  type TableColumn,
   TableFrame,
   TableHead,
   TableHeader,
@@ -489,10 +490,10 @@ export function MoviesLibrary() {
                     />
                   </View>
                 ) : (
-                  <Table label={t('title')}>
+                  <Table label={t('title')} columns={COLUMNS}>
                     <TableHeader>
                       <TableRow>
-                        <TableHead width={admin.table.checkColumn}>
+                        <TableHead>
                           <Checkbox
                             label={t('col.selectAll')}
                             hideLabel
@@ -552,7 +553,7 @@ export function MoviesLibrary() {
                             </Badge>
                           </TableCell>
                           <TableCell tall>
-                            <Text size={tokens.adminText.ui.size} color="text-2">
+                            <Text size={tokens.adminText.ui.size} color="text-2" numberOfLines={1}>
                               {m.monitored ? t('yes') : t('no')}
                             </Text>
                           </TableCell>
@@ -609,6 +610,22 @@ export function MoviesLibrary() {
     </AdminPage>
   )
 }
+
+const col = admin.table.column
+/**
+ * The table's fixed columns (HT-161), so a film's status changing, or rows drawn as the page
+ * scrolls, never move them: the title takes the rest, and in a narrow frame Monitored hides first,
+ * then the year, the versions and the date added.
+ */
+const COLUMNS: readonly TableColumn[] = [
+  admin.table.checkColumn,
+  'fill',
+  { width: admin.library.yearColumn, hide: 2 },
+  { width: admin.library.versionsColumn, hide: 3 },
+  col.state,
+  { width: admin.library.monitoredColumn, hide: 1 },
+  { width: col.when, hide: 4 },
+]
 
 /** None yet, the same array each time so the letters aren't counted again. */
 const NONE: Movie[] = []

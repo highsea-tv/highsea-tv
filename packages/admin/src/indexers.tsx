@@ -62,6 +62,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  type TableColumn,
   TableFrame,
   TableHead,
   TableHeader,
@@ -69,6 +70,7 @@ import {
   Tabs,
   Text,
   TitleCell,
+  Tooltip,
   toast,
   tokens,
   useRegularWindow,
@@ -479,8 +481,22 @@ function ChangeList({ changes }: { changes: CatalogStatus['changes'] }) {
 
 // ---------------------------------------------------------------- installed
 
-/** The health column's widest (the web's max-w-72). */
-const HEALTH_WIDTH = admin.indexers.healthWidth
+const col = admin.table.column
+/**
+ * The table's fixed columns (HT-161), so a search's figures or a change of health never move them:
+ * the name takes the rest, Health is the web's w-72, and in a narrow frame the response time hides
+ * first, then the queries, the success rate and the grabs.
+ */
+const COLUMNS: readonly TableColumn[] = [
+  'fill',
+  admin.indexers.healthWidth,
+  { width: col.count, hide: 2 },
+  { width: col.count, hide: 4 },
+  { width: col.count, hide: 1 },
+  { width: col.count, hide: 3 },
+  admin.indexers.enabledColumn,
+  admin.indexers.actionsColumn,
+]
 
 function Installed({ onBrowse }: { onBrowse: () => void }) {
   const t = useT(messages)
@@ -529,7 +545,7 @@ function Installed({ onBrowse }: { onBrowse: () => void }) {
         ) : (
           <>
             <TableFrame>
-              <Table>
+              <Table columns={COLUMNS}>
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t('col.indexer')}</TableHead>
@@ -582,31 +598,69 @@ function Installed({ onBrowse }: { onBrowse: () => void }) {
                             <TitleCell title={ix.name} detail={detail} />
                           )}
                         </TableCell>
-                        <TableCell maxWidth={HEALTH_WIDTH}>
-                          <View style={{ alignItems: 'flex-start', gap: sp['1'], minWidth: 0 }}>
-                            <Badge tone={healthTone[health]}>{t(`health.${health}`)}</Badge>
-                            {/* the check's state in words; a failure's own words say refused,
-                                a captcha or turned off once a search has met it */}
-                            {health === 'healthy' &&
-                              (ix.browserCheck === 'solving' ||
-                                ix.browserCheck === 'cleared' ||
-                                ix.browserCheck === 'off') && (
-                                <Note>{t(`browserCheck.${ix.browserCheck}`)}</Note>
-                              )}
-                            {health !== 'healthy' && health !== 'disabled' && (
-                              <Note>
-                                {ix.lastError ?? t('notAnswering')}
-                                {ix.backoffUntil
-                                  ? ` ${t('tryingAgain', { when: relative(ix.backoffUntil) })}`
-                                  : ''}
-                              </Note>
-                            )}
-                            {ix.needsAttention && !retired && (
-                              <Note color="warning">
-                                {ix.missing ? t('definitionGone') : t('needsSetting')}
-                              </Note>
-                            )}
-                            {upkeep && <UpkeepNotes upkeep={upkeep} />}
+                        <TableCell>
+                          <View style={{ gap: sp['0.5'], minWidth: 0 }}>
+                            <View style={{ flexDirection: 'row' }}>
+                              <Badge tone={healthTone[health]}>{t(`health.${health}`)}</Badge>
+                            </View>
+                            {/* the notes on one line under the badge, the most pressing first, so
+                                the row keeps its height as health changes; cut to fit, whole in
+                                its tooltip and to a screen reader (HT-161) */}
+                            {(() => {
+                              const notes: { text: string; color: 'text-3' | 'warning' }[] = [
+                                ...(health !== 'healthy' && health !== 'disabled'
+                                  ? [
+                                      {
+                                        text: `${ix.lastError ?? t('notAnswering')}${
+                                          ix.backoffUntil
+                                            ? ` ${t('tryingAgain', { when: relative(ix.backoffUntil) })}`
+                                            : ''
+                                        }`,
+                                        color: 'text-3' as const,
+                                      },
+                                    ]
+                                  : []),
+                                ...(ix.needsAttention && !retired
+                                  ? [
+                                      {
+                                        text: ix.missing ? t('definitionGone') : t('needsSetting'),
+                                        color: 'warning' as const,
+                                      },
+                                    ]
+                                  : []),
+                                ...(upkeep?.problem
+                                  ? [{ text: upkeep.problem, color: 'warning' as const }]
+                                  : []),
+                                // the check's state in words; a failure's own words say refused,
+                                // a captcha or turned off once a search has met it
+                                ...(health === 'healthy' &&
+                                (ix.browserCheck === 'solving' ||
+                                  ix.browserCheck === 'cleared' ||
+                                  ix.browserCheck === 'off')
+                                  ? [
+                                      {
+                                        text: t(`browserCheck.${ix.browserCheck}`),
+                                        color: 'text-3' as const,
+                                      },
+                                    ]
+                                  : []),
+                                ...(upkeep
+                                  ? [{ text: upkeep.line, color: 'text-3' as const }]
+                                  : []),
+                              ]
+                              const all = notes.map((n) => n.text).join(' ')
+                              return notes.length > 0 ? (
+                                <Tooltip content={all} whenTruncated>
+                                  <Text variant="caption" color="text-3" numberOfLines={1}>
+                                    {notes.map((n, i) => (
+                                      <Text key={n.text} variant="caption" color={n.color}>
+                                        {i > 0 ? ` ${n.text}` : n.text}
+                                      </Text>
+                                    ))}
+                                  </Text>
+                                </Tooltip>
+                              ) : null
+                            })()}
                           </View>
                         </TableCell>
                         <TableCell numeric>{ix.stats.queries24h}</TableCell>
