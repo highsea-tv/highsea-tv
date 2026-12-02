@@ -4,6 +4,7 @@
 // (ADR 0021), so web, mobile, TV and the prototype say the same thing the same way. A collection
 // counts shows beside movies (prototype-gaps.md › 4.3); until the server has shows, only movies
 // reach it.
+import { clock } from '@highsea-tv/core/format'
 import { createT, defineMessages } from '@highsea-tv/i18n'
 
 export const formatMessages = defineMessages({
@@ -34,15 +35,6 @@ export type Timed = {
 
 export function createFormat(locale = 'en') {
   const t = createT(formatMessages, locale)
-
-  /** 1:04:05 or 12:04. */
-  function clock(seconds: number) {
-    const s = Math.max(0, Math.round(seconds))
-    const h = Math.floor(s / 3600)
-    const m = Math.floor((s % 3600) / 60)
-    const ss = String(s % 60).padStart(2, '0')
-    return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
-  }
 
   /** 1h 36m, 2h, or 15m; empty when unknown. */
   function runtime(minutes: number | null) {

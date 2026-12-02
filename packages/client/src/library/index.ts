@@ -4,6 +4,7 @@
 // and a person's page say (client-detail.md), and Continue watching's menu (client-home.md), in
 // i18n catalogs (ADR 0021).
 import type { ClientItem } from '@highsea-tv/api-contract'
+import { clock } from '@highsea-tv/core/format'
 import { type Letter, letterOfSorted } from '@highsea-tv/core/letters'
 import { createT, defineMessages } from '@highsea-tv/i18n'
 import { languageName } from '@highsea-tv/i18n/languages'
@@ -247,7 +248,7 @@ export const peopleOf = <C extends FactCredit>(d: { cast: C[]; directors: C[]; c
 ]
 
 /** "2:04". */
-export const videoLength = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+export const videoLength = clock
 
 export function createLibraryText(locale = 'en') {
   const t = createT(libraryMessages, locale)

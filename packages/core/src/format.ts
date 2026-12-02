@@ -44,6 +44,18 @@ export function duration(seconds: number, locale = 'en'): string {
   return unit(locale, 'day').format(Math.floor(h / 24))
 }
 
+/**
+ * "3:42" or "1:02:03": a length or a position as a player writes it, rounded to the nearest
+ * second (a song's length comes from its file as a fraction), seconds always two digits.
+ */
+export function clock(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const ss = String(s % 60).padStart(2, '0')
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
+}
+
 /** "in 9m" or "4m ago", from `now`. Apps with a message catalog word it themselves. */
 export function relative(iso: string, now: number, locale = 'en'): string {
   const d = (Date.parse(iso) - now) / 1000
