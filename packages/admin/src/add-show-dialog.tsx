@@ -5,7 +5,7 @@
 // the folder, both profiles, which episodes to monitor (Sonarr's Monitor choice), season folders
 // and "Start searching for missing episodes". On the drafted `series` routes, which the mock
 // answers and the server answers 501 until it has shows.
-import type { DiscoverSeries, ShowMonitor } from '@highsea-tv/api-contract'
+import type { DiscoverSeries, SeriesDetail, ShowMonitor } from '@highsea-tv/api-contract'
 import { useT } from '@highsea-tv/i18n/react'
 import { useAction, useQuery } from '@highsea-tv/sdk/react'
 import {
@@ -51,10 +51,16 @@ const INITIAL = {
 export function AddShowDialog({
   show,
   onOpenChange,
+  onAdded,
 }: {
   /** The show to add; null closes the dialog. */
   show: DiscoverSeries | null
   onOpenChange: (open: boolean) => void
+  /**
+   * Added: the show's own page passes it to turn into the library's in place (HT-147), and its
+   * toast then has no Open, being there already.
+   */
+  onAdded?: (show: SeriesDetail) => void
 }) {
   const t = useT(messages)
   const router = useRouter()
@@ -77,13 +83,16 @@ export function AddShowDialog({
     try {
       const added = await add.run(show)
       close(false)
+      onAdded?.(added)
       toast.success(t('added.title', { title: show.title }), {
         description: searching
           ? t('added.searching')
           : form.monitor === 'none'
             ? t('added.none')
             : t('added.monitored'),
-        action: { label: t('added.open'), onClick: () => router.push(showPath(added.id)) },
+        ...(onAdded
+          ? {}
+          : { action: { label: t('added.open'), onClick: () => router.push(showPath(added.id)) } }),
       })
     } catch {
       // the error shows in the dialog

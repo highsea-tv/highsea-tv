@@ -3,12 +3,15 @@ import type {
   EpisodeRelease,
   SeriesDetail,
   SeriesEpisode,
+  SeriesPreview,
+  SeriesPreviewSeason,
   SeriesSeason,
   SeriesUpdate,
 } from '@highsea-tv/api-contract'
 import { bytes } from '@highsea-tv/core/format'
 import { useLocale, useT } from '@highsea-tv/i18n/react'
-import { useAction, useQuery, useQueryDef } from '@highsea-tv/sdk/react'
+import type { ApiError, HighseaClient } from '@highsea-tv/sdk'
+import { type QueryDef, useAction, useQuery, useQueryDef } from '@highsea-tv/sdk/react'
 // SPDX-License-Identifier: AGPL-3.0-only
 // A show's page (docs/product/shows.md#show-page), moved from the prototype with D3 of the one
 // client platform (one-client-platform-d.md, answer 5) and laid out as a movie's is: the summary
@@ -24,6 +27,12 @@ import { useAction, useQuery, useQueryDef } from '@highsea-tv/sdk/react'
 // a show in a root folder highsea only reads (ADR 0063) has no monitoring switches and no Search:
 // nothing is searched for or imported there. Drawn only when the server serves shows (`Served`,
 // serves.tsx).
+//
+// Since HT-147 a show that isn't in the library opens here too, as a film does (ADR 0014): the
+// library answers 404, and the page draws TMDB's show instead (`/series/{id}/metadata`): the hero
+// with "Not in the library", and Seasons with each episode's number, title and air date, with Add
+// show in the header. Monitoring, Search, Releases, More and Files are the library's, so they wait
+// until it's added; Add turns the page into the library's in place.
 import { admin } from '@highsea-tv/tokens'
 import {
   Badge,
@@ -55,7 +64,7 @@ import {
 } from '@highsea-tv/ui/native'
 import { type ComponentRef, type ReactNode, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { useShowOptions } from './add-show-dialog.tsx'
+import { AddShowDialog, useShowOptions } from './add-show-dialog.tsx'
 import { showQuery } from './ahead.ts'
 import { ArtworkDialog } from './artwork-dialog.tsx'
 import { artwork as artworkMessages } from './artwork-messages.ts'
@@ -65,7 +74,9 @@ import { useSearchable } from './indexer-state.ts'
 import { ItemWorkMark, useItemWork } from './item-work.tsx'
 import { Loadable } from './loadable.tsx'
 import { MediaSummary, SummarySkeleton } from './media-sections.tsx'
+import { media } from './media-sections-messages.ts'
 import { useRouter } from './navigation.tsx'
+import { AdminNotFound } from './not-found.tsx'
 import { ReleaseList } from './release-list.tsx'
 import { Served } from './serves.tsx'
 import { AdminPage } from './shell.tsx'
@@ -76,6 +87,7 @@ import {
   episodeCode,
   episodeStatus,
   SHOW_TABS,
+  SHOWS_TOPICS,
   type ShowTab,
   seasonFigures,
   showPath,
@@ -100,7 +112,16 @@ export function ShowDetail({ id, tab = 'seasons' }: { id: string; tab?: ShowTab 
   )
 }
 
+/** The library's page for a show it has, and TMDB's for one it hasn't (HT-147). */
 function Page({ id, tab }: { id: string; tab: ShowTab }) {
+  const show = useQueryDef(showQuery(id))
+  if (show.status === 'error' && (show.error as ApiError).status === 404)
+    // Add's answer is the library's show: fetching it again swaps the page in place
+    return <MetadataShow id={id} tab={tab} onAdded={() => void show.refresh().catch(() => {})} />
+  return <LibraryShow id={id} tab={tab} />
+}
+
+function LibraryShow({ id, tab }: { id: string; tab: ShowTab }) {
   const t = useT(messages)
   const router = useRouter()
   const show = useQueryDef(showQuery(id))
@@ -302,6 +323,220 @@ function Page({ id, tab }: { id: string; tab: ShowTab }) {
         }
       />
     </AdminPage>
+  )
+}
+
+// ---------------------------------------------------------------- not in the library
+
+/** TMDB's show by its id, in the library or not, for the page of one that isn't (HT-147). */
+const previewQuery = (id: string) =>
+  ({
+    key: `admin-show-metadata:${id}`,
+    fetch: (c: HighseaClient) => c.series.metadata({ params: { id } }),
+    topics: SHOWS_TOPICS,
+  }) satisfies QueryDef<SeriesPreview>
+
+/**
+ * A show that isn't in the library, as a film's page is before it's added: the hero with "Not in
+ * the library" and Add show, and Seasons without the library's switches, states and files.
+ */
+function MetadataShow({ id, tab, onAdded }: { id: string; tab: ShowTab; onAdded: () => void }) {
+  const t = useT(messages)
+  const show = useQueryDef(previewQuery(id))
+  const setTab = useTabAddress<ShowTab>(showPath(id), 'seasons')
+  const [adding, setAdding] = useState<SeriesPreview | null>(null)
+  const sh = show.data
+  // a show that isn't in the library has no files: Seasons is its one tab
+  if (tab !== 'seasons') return <AdminNotFound />
+  return (
+    <AdminPage
+      title={sh?.title ?? t('show')}
+      actions={
+        sh ? (
+          <Button variant="primary" icon="add" hasPopup="dialog" onPress={() => setAdding(sh)}>
+            {t('add')}
+          </Button>
+        ) : undefined
+      }
+      backdrop={sh?.art.backdrop || null}
+      hero={sh ? <PreviewSummary show={sh} /> : undefined}
+    >
+      {show.status === 'error' ? (
+        <EmptyState
+          tone="error"
+          icon="tv"
+          title={show.error.message}
+          action={<Button href="/shows">{t('missing.go')}</Button>}
+        >
+          {t('missing.body')}
+        </EmptyState>
+      ) : !sh ? (
+        <SummarySkeleton />
+      ) : (
+        <View>
+          <Tabs<ShowTab>
+            variant="line"
+            aria-label={t('sections')}
+            value="seasons"
+            onValueChange={setTab}
+            options={[{ value: 'seasons', label: t('tab.seasons') }]}
+          />
+          <View
+            role="tabpanel"
+            aria-label={t('tab.seasons')}
+            style={{ paddingTop: s['5'], gap: s['4'], minWidth: 0 }}
+          >
+            <PreviewSeasons show={sh} />
+          </View>
+        </View>
+      )}
+      <AddShowDialog
+        show={adding}
+        onOpenChange={(o) => !o && setAdding(null)}
+        // the page itself turns into the library's, at the same address
+        onAdded={onAdded}
+      />
+    </AdminPage>
+  )
+}
+
+function PreviewSummary({ show: sh }: { show: SeriesPreview }) {
+  const t = useT(messages)
+  const tm = useT(media)
+  const state = showState(sh)
+  const episodes = sh.seasonList
+    .filter((x) => x.number !== 0)
+    .reduce((n, x) => n + x.episodes.length, 0)
+  return (
+    <MediaSummary
+      item={sh}
+      badges={
+        <>
+          <Badge tone={state.tone}>{t(state.label)}</Badge>
+          <Badge tone="neutral">{tm('notInLibrary')}</Badge>
+        </>
+      }
+    >
+      <Line>
+        {[
+          sh.endYear ? (
+            <Text key="years" variant="caption" color="text-2" mono>
+              {t('years', { from: sh.year, to: sh.endYear })}
+            </Text>
+          ) : null,
+          sh.network ? (
+            <Text key="network" variant="caption" color="text-2">
+              {sh.network}
+            </Text>
+          ) : null,
+          <Text key="seasons" variant="caption" color="text-2">
+            {t('seasons', { count: sh.seasons })}
+          </Text>,
+          <Text key="episodes" variant="caption" color="text-2">
+            {t('episodes.count', { count: episodes })}
+          </Text>,
+        ]}
+      </Line>
+    </MediaSummary>
+  )
+}
+
+function PreviewSeasons({ show: sh }: { show: SeriesPreview }) {
+  const t = useT(messages)
+  // the latest season starts open, as the library's page has it
+  const latest = Math.max(0, ...sh.seasonList.map((x) => x.number))
+  const [open, setOpen] = useState<Set<number>>(() => new Set([latest]))
+  const toggle = (n: number) => {
+    const next = new Set(open)
+    if (next.has(n)) next.delete(n)
+    else next.add(n)
+    setOpen(next)
+  }
+  if (sh.seasonList.length === 0)
+    return (
+      <EmptyState icon="tv" title={t('noSeasons.title')}>
+        {t('noSeasons.body')}
+      </EmptyState>
+    )
+  return sh.seasonList.map((season) => (
+    <PreviewSeason
+      key={season.number}
+      season={season}
+      open={open.has(season.number)}
+      onToggle={() => toggle(season.number)}
+    />
+  ))
+}
+
+/** A season's region as the library's page draws it, its episodes' number, title and air date. */
+function PreviewSeason({
+  season,
+  open,
+  onToggle,
+}: {
+  season: SeriesPreviewSeason
+  open: boolean
+  onToggle: () => void
+}) {
+  const t = useT(messages)
+  const locale = useLocale()
+  const episodes = [...season.episodes].sort((a, b) => a.number - b.number)
+  return (
+    <View role="region" aria-label={season.title}>
+      <TableFrame>
+        <TableToolbar>
+          <View role="heading" aria-level={3} style={{ minWidth: 0, flexShrink: 1 }}>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={open ? 'chevron-down' : 'chevron-right'}
+              accessibilityState={{ expanded: open }}
+              onPress={onToggle}
+            >
+              {season.title}
+            </Button>
+          </View>
+          <Text size={FIGURE.size} leading={FIGURE.leading} mono color="text-3">
+            {t('episodes.count', { count: episodes.length })}
+          </Text>
+        </TableToolbar>
+        {open &&
+          (episodes.length === 0 ? (
+            <View style={{ paddingHorizontal: CELL_X, paddingVertical: s['8'] }}>
+              <Text variant="caption" color="text-3" align="center">
+                {t('noEpisodes')}
+              </Text>
+            </View>
+          ) : (
+            <Table label={t('episodes.table', { season: season.title })}>
+              <TableHeader>
+                <TableRow>
+                  <TableHead numeric width={admin.showDetail.numberColumn}>
+                    {t('col.number')}
+                  </TableHead>
+                  <TableHead>{t('col.title')}</TableHead>
+                  <TableHead>{t('col.aired')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {episodes.map((e) => (
+                  <TableRow key={e.id}>
+                    <TableCell numeric>{String(e.number)}</TableCell>
+                    <TableCell>
+                      <Text size={tokens.adminText.ui.size}>{e.title}</Text>
+                    </TableCell>
+                    <TableCell>
+                      <Text size={tokens.adminText.ui.size} color="text-2">
+                        {e.aired ? airDate(e.aired, locale) : t('none')}
+                      </Text>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ))}
+      </TableFrame>
+    </View>
   )
 }
 

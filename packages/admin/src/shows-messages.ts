@@ -113,6 +113,8 @@ export const shows = defineMessages({
   years: '{from}–{to}',
   seasons: '{count, plural, one {# season} other {# seasons}}',
   'episodes.word': 'episodes',
+  // HT-147: a show that isn't in the library, its hero and each season's line
+  'episodes.count': '{count, plural, one {# episode} other {# episodes}}',
   next: 'Next: {code} “{title}”, {date}',
   monitored: 'Monitored',
   'season.search': 'Search {season}',
