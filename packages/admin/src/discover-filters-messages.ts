@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Discover with Sort apart from its filters (HT-150, the prototype for the owner's review): the
-// Sort choice, the Filters panel's sections and choices, the filters in force and their empty state.
+// Discover's Sort and Filters (HT-150's prototype, built in HT-153): the Sort choice, the Filters
+// panel's sections and choices, the filters in force, their empty state and Keep looking.
 import { defineMessages } from '@highsea-tv/i18n'
 
 export const discoverFilters = defineMessages({
@@ -40,6 +40,8 @@ export const discoverFilters = defineMessages({
   'library.downloading': 'Downloading',
   'library.in-library': 'In library',
   release: 'Release',
+  /** Films' release window is one choice (the owner's answer 2 of 2026-12-02). */
+  'release.any': 'Any time',
   'release.cinemas': 'In cinemas',
   'release.upcoming': 'Coming soon',
   'release.home': 'At home',
@@ -69,6 +71,10 @@ export const discoverFilters = defineMessages({
   peoplePlaceholder: 'Name',
   peopleMatches: 'People matching “{query}”',
   peopleNone: 'No one by that name on TMDB.',
+  /** A chip's name while the person or network it names is looked up. */
+  nameLoading: 'Loading name',
+  /** A person the address names whom TMDB can't name. */
+  personUnknown: 'Someone on TMDB',
   peoplePick: 'Pick {name}, {detail}',
   /** A person's department and up to three titles they're known for. */
   peopleDetail: '{department} · {titles}',
@@ -77,6 +83,7 @@ export const discoverFilters = defineMessages({
 
   more: 'More',
   runtime: 'Runtime',
+  'runtime.any': 'Any',
   'runtime.short': 'Under 40 min',
   'runtime.feature': '40 min to 2 hours',
   'runtime.long': 'Over 2 hours',
@@ -86,13 +93,27 @@ export const discoverFilters = defineMessages({
   'status.returning': 'Returning',
   'status.ended': 'Ended',
   network: 'Network',
-  'network.any': 'Any network',
+  networkSearch: 'Search for a network',
+  networkPlaceholder: 'Name',
+  networkMatches: 'Networks matching “{query}”',
+  networkNone: 'No network by that name.',
+  /** A network the address names that the server can't name. */
+  networkUnknown: 'A network',
+  networkPick: 'Pick {name}',
   /** Before the server's first download of TMDB's network list (the owner's answer 13). */
   networksLater: 'More networks appear once highsea has fetched TMDB’s list.',
 
   'empty.title': 'No titles match these filters',
   'empty.body': 'Remove a filter above, or clear them all.',
   'empty.clear': 'Clear all filters',
+  /**
+   * The library's state narrowed every answer read so far to nothing, with more to read: how many
+   * of TMDB's titles were looked through (docs/plans/discover-filters.md › The library's state).
+   */
+  looked:
+    '{count, plural, one {Looked through # title, none matched yet} other {Looked through # titles, none matched yet}}',
+  lookedBody: 'TMDB has more to look through. Keep looking, or change the filters.',
+  keepLooking: 'Keep looking',
   /** The grid's name: what it shows, in what order. */
   gridLabel: '{kind} by {sort}',
   'kind.movies': 'Movies',

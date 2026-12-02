@@ -411,7 +411,7 @@ export function Toolbar({
         </Group>
       )}
 
-      {platform === 'admin' && /\/discover-filters\/shows/.test(path) && (
+      {platform === 'admin' && /\/discover\/shows/.test(path) && (
         <Group label="Networks" ignored={ignored}>
           {(id) => (
             <select
