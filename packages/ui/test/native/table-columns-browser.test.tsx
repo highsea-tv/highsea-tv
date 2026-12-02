@@ -142,15 +142,21 @@ async function measure(html: string) {
   if (!browser) throw new Error('no browser')
   const tab = await browser.newPage({ viewport: { width: WIDTH, height: 600 } })
   await tab.setContent(html)
-  const m = await tab.evaluate(() => ({
-    columns: [...document.querySelectorAll('[role=columnheader]')].map(
-      (h) => h.getBoundingClientRect().width,
-    ),
-    rows: [...document.querySelectorAll('[role=rowgroup]:last-child > [role=row]')].map(
-      (r) => r.getBoundingClientRect().height,
-    ),
-    table: document.querySelector('[role=table]')?.getBoundingClientRect().width ?? 0,
-  }))
+  // the page's own DOM, which this package's types (React Native's) don't name
+  type Box = { getBoundingClientRect(): { width: number; height: number } }
+  type Doc = { querySelectorAll(q: string): Iterable<Box>; querySelector(q: string): Box | null }
+  const m = await tab.evaluate(() => {
+    const doc = (globalThis as unknown as { document: Doc }).document
+    return {
+      columns: [...doc.querySelectorAll('[role=columnheader]')].map(
+        (h) => h.getBoundingClientRect().width,
+      ),
+      rows: [...doc.querySelectorAll('[role=rowgroup]:last-child > [role=row]')].map(
+        (r) => r.getBoundingClientRect().height,
+      ),
+      table: doc.querySelector('[role=table]')?.getBoundingClientRect().width ?? 0,
+    }
+  })
   await tab.close()
   return m
 }
