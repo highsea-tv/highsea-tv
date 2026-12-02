@@ -41,6 +41,49 @@ describe('built-in themes', () => {
     expect(lcOf(resolveTheme(builtInThemes['high-contrast']), 'Incoming badge')).toBe(76)
   })
 
+  test('the strong badge fills each status, under its dark label, past the badges’ minimum (HT-149)', () => {
+    const fills = (id: keyof typeof builtInThemes) => {
+      const t = resolveTheme(builtInThemes[id])
+      return {
+        label: t.colors['on-badge'],
+        success: t.colors['badge-success-fill'],
+        incoming: t.colors['badge-incoming-fill'],
+        danger: t.colors['badge-danger-fill'],
+      }
+    }
+    // a status colour that already passes keeps its value; the rest are lightened only as far as
+    // Lc 61 (75 + 1 in high contrast)
+    expect(fills('default')).toEqual({
+      label: '#0b0b0c',
+      success: '#7cc4a0',
+      incoming: '#bca5e7',
+      danger: '#f79494',
+    })
+    expect(fills('oled')).toEqual({
+      label: '#000000',
+      success: '#7cc4a0',
+      incoming: '#bca5e7',
+      danger: '#f79494',
+    })
+    expect(fills('high-contrast')).toEqual({
+      label: '#0b0b0c',
+      success: '#92dbb6',
+      incoming: '#d9c1ff',
+      danger: '#ffbab9',
+    })
+    for (const [id, min] of [
+      ['default', 60],
+      ['oled', 60],
+      ['high-contrast', 75],
+    ] as const) {
+      const t = resolveTheme(builtInThemes[id])
+      for (const s of ['Success', 'Incoming', 'Danger', 'Warning', 'Info'])
+        expect(lcOf(t, `${s} badge, strong`)).toBeGreaterThanOrEqual(min)
+    }
+    expect(lcOf(resolveTheme(defaultTheme), 'Incoming badge, strong')).toBe(61)
+    expect(lcOf(resolveTheme(defaultTheme), 'Success badge, strong')).toBe(64)
+  })
+
   test('high contrast holds secondary and tertiary text at Lc 75', () => {
     const results = auditTheme(resolveTheme(builtInThemes['high-contrast'])).results
     for (const label of ['Secondary text', 'Tertiary text'])

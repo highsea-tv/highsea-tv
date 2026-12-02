@@ -40,6 +40,19 @@ export function resolveTheme(spec: ThemeSpec): ResolvedTheme {
     colors[`badge-${s}`] = formatHex(mix(c(s), c('text'), share))
     colors[`badge-${s}-bg`] = formatCss(withAlpha(c(s), 0.14))
   }
+  // The strong badge (color.md › Badge recipe, strong): its label is the page's `bg`, as
+  // `on-accent` is, on the status colour lightened only as far as that label reaches the badges'
+  // minimum (Lc 60, or the theme's own, 75 in high contrast) with one Lc to spare, the way
+  // deriveAccent aims; a status colour that already passes keeps its value.
+  const onBadge = c('bg')
+  colors['on-badge'] = formatHex(onBadge)
+  const badgeMin = Math.max(BADGE_MIN, spec.minimums?.badge ?? 0) + 1
+  for (const s of STATUSES) {
+    const passes = (x: Rgba) => apcaLc(onBadge, x) >= badgeMin
+    colors[`badge-${s}-fill`] = formatHex(
+      seek(c(s), 0.0025, passes) ?? seek(c(s), -0.0025, passes) ?? c('text'),
+    )
+  }
   // A field's edge starts from the theme's own strong line, a chosen segment from its highest
   // surface; each is lightened only as far as 3:1 on every surface a control sits on, so a theme
   // that already passes keeps its colours (controls.md › Theming).
@@ -57,6 +70,9 @@ export function resolveTheme(spec: ThemeSpec): ResolvedTheme {
   colors['control-overlay-hover'] = formatCss(withAlpha(c('text'), 0.18))
   return { ...spec, colors }
 }
+
+/** The badges' APCA minimum (color.md › Contrast policy). */
+const BADGE_MIN = 60
 
 /** WCAG 2.2 1.4.11: what identifies a control, and its state, reaches 3:1 on what's beside it. */
 export const NON_TEXT_RATIO = 3
@@ -108,7 +124,18 @@ export const CONTRAST_POLICY: readonly Check[] = [
       fg: `badge-${s}`,
       fill: `badge-${s}-bg`,
       on: ['s1'],
-      min: 60,
+      min: BADGE_MIN,
+    }),
+  ),
+  // the strong badge: its dark label on the solid status fill (HT-149)
+  ...STATUSES.map(
+    (s): Check => ({
+      id: 'badge',
+      label: `${s[0]?.toUpperCase()}${s.slice(1)} badge, strong`,
+      fg: 'on-badge',
+      fill: `badge-${s}-fill`,
+      on: ['s1'],
+      min: BADGE_MIN,
     }),
   ),
   // non-text contrast (controls.md › Theming): an APCA minimum of 0 and WCAG's 3:1
