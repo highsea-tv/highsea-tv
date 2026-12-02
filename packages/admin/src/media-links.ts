@@ -41,7 +41,7 @@ export const movieStatus: Record<
   // the prototype's tones: wanted is its "Missing", not released its "Not released"
   available: { tone: 'success', label: 'status.available' },
   wanted: { tone: 'danger', label: 'status.wanted' },
-  downloading: { tone: 'accent', label: 'status.downloading' },
+  downloading: { tone: 'incoming', label: 'status.downloading' },
   'not-released': { tone: 'info', label: 'status.not-released' },
   unmonitored: { tone: 'neutral', label: 'status.unmonitored' },
 }

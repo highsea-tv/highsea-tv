@@ -34,7 +34,7 @@ Bone is a warm off-white. It marks:
 - the **active destination** (nav item, tab);
 - **selection** (chosen row, chip, toggle on);
 - the **primary action** (one per view, as `accent-fill`);
-- **in-progress state** (the downloading bar and badge).
+- **in-progress state** (the downloading bar; the Downloading badge is `incoming`, the owner's purple, since HT-149).
 
 It does **not** mark headings, decoration or icons at rest.
 
@@ -48,8 +48,8 @@ Because Bone is close to white, the accent never carries focus on its own. Focus
 | `warning` | Needs attention but isn't broken | Stalled, cutoff unmet, backing off, low disk |
 | `danger` | Failed, or destructive | Download failed, indexer down, delete |
 | `info` | Neutral process or information | Importing, renaming, scheduled |
-| `incoming` | On its way to the library, not here yet (purple; the owner's word of 2026-12-01, HT-146) | A title's Downloading badge: grabbed or downloading |
-| `accent` | Actively progressing | Downloading |
+| `incoming` | On its way to the library, not here yet (purple; the owner's word of 2026-12-01, HT-146) | Every Downloading badge: a title's, a film's, an episode's and a download's, and a release's Grabbed (HT-149) |
+| `accent` | Actively progressing | A download's progress bar |
 | *(none)* | Waiting, inactive | Queued: a plain `s3` badge with `text-2` |
 
 **Status is never color alone.** Badges always pair a dot with a text label, and progress bars sit beside a percentage. See [accessibility](accessibility.md).
@@ -60,6 +60,19 @@ Because Bone is close to white, the accent never carries focus on its own. Focus
 - a label in the status color mixed into `text`, at 72% (52% for danger).
 
 The mix keeps hues recognizable while holding Lc ≥ 60. Measured on the reference board: Lc 68–69.
+
+**Strong badge** (HT-149, the owner's word of 2026-12-01: "make the labels stronger"), for a state that has to read at a glance across a row, such as a title's library mark on Discover's cards and a filmography:
+- a solid fill, `badge-<status>-fill`: the status color, lightened (OKLCH lightness, in 0.0025 steps) only as far as its label reaches the badges' minimum plus one Lc (61, or 76 in high contrast); a status color that already passes keeps its value;
+- the label in `on-badge`, the theme's `bg`, as `on-accent` is; no dot, since the fill carries the tone and the words say the state;
+- not over artwork, where a badge stays glass with a colored dot.
+
+| Theme | `on-badge` | success fill | incoming fill | danger fill | warning fill | info fill | Lc (WCAG ratio) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Default | `#0b0b0c` | `#7cc4a0` | `#bca5e7` | `#f79494` | `#dcb06a` | `#92b3d9` | 63.9 (9.61), 61.1 (9.06), 61.0 (9.01), 64.8 (9.80), 61.0 (9.06) |
+| OLED black | `#000000` | `#7cc4a0` | `#bca5e7` | `#f79494` | `#dcb06a` | `#92b3d9` | 64.2 (10.26), 61.3 (9.67), 61.3 (9.62), 65.1 (10.46), 61.3 (9.67) |
+| High contrast | `#0b0b0c` | `#92dbb6` | `#d9c1ff` | `#ffbab9` | `#f2c57e` | `#adcff6` | 76.2 (12.21), 76.1 (12.20), 75.9 (12.16), 76.3 (12.24), 76.1 (12.21) |
+
+A strong badge with a control `size` takes that button size's height, corner, inset and label, so it can stand in a button's place: on a card, Add and the three library marks share a slot, 30 tall with an 8 corner and 13px text by pointer.
 
 ## Data visualization
 
@@ -85,7 +98,7 @@ Every theme, built-in or custom, must pass these checks against its rendered col
 | Tertiary text (metadata, captions) | 50 | Never used for anything the user must read to act |
 | Accent used as text | 60 | |
 | Button labels (primary, destructive) | 75 | Weight ≥ 600; on-fill color is its own token |
-| Badges | 60 | |
+| Badges (tinted and strong) | 60 | |
 | A chosen segment's label | 45 | WCAG 2 ≥ 4.5:1 |
 | A field's edge, a chosen segment, the focus ring | | WCAG 2 ≥ 3:1, non-text ([controls](controls.md#contrast)) |
 

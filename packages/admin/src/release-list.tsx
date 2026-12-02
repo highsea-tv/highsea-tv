@@ -235,7 +235,7 @@ export function ReleaseList<R extends Release>({
                           </TableCell>
                           <TableCell align="end">
                             {grabbed === r.guid ? (
-                              <Badge tone="accent">{t('search.grabbed')}</Badge>
+                              <Badge tone="incoming">{t('search.grabbed')}</Badge>
                             ) : (
                               <Tooltip
                                 content={t(r.approved ? 'search.grabTip' : 'search.grabAnywayTip')}

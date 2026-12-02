@@ -9,7 +9,7 @@ import type { BadgeTone, ProgressBarTone as ProgressTone } from '@highsea-tv/ui'
 export const torrentTone: Record<TorrentState, { tone: BadgeTone; bar: ProgressTone }> = {
   queued: { tone: 'neutral', bar: 'neutral' },
   checking: { tone: 'info', bar: 'neutral' },
-  downloading: { tone: 'accent', bar: 'accent' },
+  downloading: { tone: 'incoming', bar: 'accent' },
   stalled: { tone: 'warning', bar: 'warning' },
   paused: { tone: 'neutral', bar: 'neutral' },
   importing: { tone: 'info', bar: 'success' },

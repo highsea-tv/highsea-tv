@@ -26,7 +26,6 @@ import { useQuery } from '@highsea-tv/sdk/react'
 import { admin } from '@highsea-tv/tokens'
 import {
   Badge,
-  Button,
   Details,
   Poster,
   Row,
@@ -50,10 +49,10 @@ import { View } from 'react-native'
 import { AddMovieDialog } from './add-dialog.tsx'
 import { moviePath } from './media-links.ts'
 import {
-  LibraryMark,
   MetadataError,
   SummaryCard,
   SummarySkeleton,
+  TitleMark,
   TitlePoster,
   useLongDate,
   useTitleWidth,
@@ -312,18 +311,16 @@ function Filmography({
                     </Text>
                   </TableCell>
                   <TableCell>
-                    {r.libraryState !== 'not-added' ? (
-                      <LibraryMark state={r.libraryState} href={moviePath(r.id)} title={r.title} />
-                    ) : (
-                      <Button
-                        size="sm"
-                        icon="add"
-                        onPress={() => onAdd(movie(r))}
-                        accessibilityLabel={t('add.label', { title: r.title })}
-                      >
-                        {t('add')}
-                      </Button>
-                    )}
+                    <TitleMark
+                      state={r.libraryState}
+                      href={moviePath(r.id)}
+                      title={r.title}
+                      add={{
+                        text: t('add'),
+                        label: t('add.label', { title: r.title }),
+                        onPress: () => onAdd(movie(r)),
+                      }}
+                    />
                   </TableCell>
                 </TableRow>
               ))}

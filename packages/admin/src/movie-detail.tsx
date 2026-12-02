@@ -1231,7 +1231,7 @@ function Files({ movie: m }: { movie: Movie }) {
                       {bytes(f.size)}
                     </Text>
                   ) : (
-                    <Badge tone={m.status === 'downloading' ? 'accent' : 'danger'}>
+                    <Badge tone={m.status === 'downloading' ? 'incoming' : 'danger'}>
                       {m.status === 'downloading' ? t('files.downloading') : t('files.none')}
                     </Badge>
                   )}

@@ -12,10 +12,8 @@ import type { HighseaClient } from '@highsea-tv/sdk'
 // (HT-115, ./discover-grid.tsx).
 import { admin } from '@highsea-tv/tokens'
 import {
-  Button,
   EmptyState,
   Poster,
-  Rating,
   SearchField,
   SegmentedControl,
   Tabs,
@@ -29,7 +27,7 @@ import { useAddressParam } from './address.ts'
 import { DiscoverGrid } from './discover-grid.tsx'
 import { useDiscoverPages } from './discover-pages.ts'
 import { Loadable, PosterSkeletons } from './loadable.tsx'
-import { LibraryMark } from './media-sections.tsx'
+import { PosterCaption, TitleMark } from './media-sections.tsx'
 import { useRouter } from './navigation.tsx'
 import { Served, useServes } from './serves.tsx'
 import { AdminPage } from './shell.tsx'
@@ -188,33 +186,18 @@ function Result({ show: s, onAdd }: { show: DiscoverSeries; onAdd: (s: DiscoverS
           showTitle
           titleSize="ui"
         />
-        {/* the caption: the year and TMDB's rating, which a Poster's string caption can't hold */}
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: tokens.space['2'],
-            marginTop: tokens.space['0.5'],
-          }}
-        >
-          <Text variant="caption" color="text-3">
-            {String(s.year)}
-          </Text>
-          {s.rating > 0 && <Rating value={s.rating} size={tokens.icon.size['2xs']} />}
-        </View>
+        <PosterCaption year={s.year} rating={s.rating} />
       </View>
-      {s.libraryState !== 'not-added' ? (
-        <LibraryMark state={s.libraryState} href={showPath(s.id)} title={s.title} />
-      ) : (
-        <Button
-          size="sm"
-          icon="add"
-          onPress={() => onAdd(s)}
-          accessibilityLabel={t('discover.addLabel', { title: s.title })}
-        >
-          {t('discover.add')}
-        </Button>
-      )}
+      <TitleMark
+        state={s.libraryState}
+        href={showPath(s.id)}
+        title={s.title}
+        add={{
+          text: t('discover.add'),
+          label: t('discover.addLabel', { title: s.title }),
+          onPress: () => onAdd(s),
+        }}
+      />
     </View>
   )
 }
