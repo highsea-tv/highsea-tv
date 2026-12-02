@@ -3,7 +3,8 @@
 // string) and sees its episodes; the apps list it, open it, play an episode through the films' play
 // decision and stream token, keep each profile's place, mark a season, and find it on Home and in
 // Search; someone without the shows library sees none of it; and a shows root folder's scan and
-// Library import are served. TMDB answers from the recordings (Chernobyl, 87108); the episodes'
+// Library import are served; a show is read by its TMDB id whether it's added or not (HT-147). TMDB
+// answers from the recordings (Chernobyl, 87108; The Office, 2996); the episodes'
 // files are rows over a few bytes, as the films' API tests make them, so nothing probes them.
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -196,6 +197,36 @@ describe('the admin’s shows', () => {
     expect(
       (await failure(api.series.discover({ query: { page: 501 } as { page: number } }))).code,
     ).toBe('invalid')
+  })
+
+  test('a show by its TMDB id, in the library or not, for its page (HT-147)', async () => {
+    const { api } = await served()
+    // The Office isn't added: TMDB's facts, its seasons (specials first, then newest first) and
+    // their episodes, and nothing added for asking
+    const office = await api.series.metadata({ params: { id: '2996' } })
+    expect(office).toMatchObject({
+      id: '2996',
+      tmdbId: 2996,
+      title: 'The Office',
+      inLibrary: false,
+    })
+    expect(office.seasonList.map((s) => s.number)).toEqual([0, 2, 1])
+    const first = office.seasonList.find((s) => s.number === 1)
+    expect(first?.episodes.length).toBeGreaterThan(0)
+    expect(first?.episodes[0]).toMatchObject({ season: 1, number: 1 })
+    expect(office.seasons).toBe(2)
+    expect((await api.series.list()).map((s) => s.id)).toEqual(['87108'])
+    // the library still answers 404 for it, as the page expects before Add
+    expect(await failure(api.series.get({ params: { id: '2996' } }))).toMatchObject({
+      code: 'not-found',
+    })
+    // a show that's here says so
+    const chernobyl = await api.series.metadata({ params: { id: '87108' } })
+    expect(chernobyl).toMatchObject({ title: 'Chernobyl', inLibrary: true })
+    // an id that isn't TMDB's
+    expect(await failure(api.series.metadata({ params: { id: 'abc' } }))).toMatchObject({
+      code: 'not-found',
+    })
   })
 
   test('Discover’s shows’ Available tab: TMDB’s Discover, aired by today, the library’s marked (HT-148)', async () => {

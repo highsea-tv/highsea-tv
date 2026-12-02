@@ -7176,6 +7176,127 @@
           "search"
         ]
       },
+      "SeriesPreview": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DiscoverSeries"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "art": {
+                "type": "object",
+                "properties": {
+                  "poster": {
+                    "type": "string"
+                  },
+                  "backdrop": {
+                    "type": "string"
+                  },
+                  "logo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "poster",
+                  "backdrop"
+                ]
+              },
+              "airing": {
+                "type": "boolean"
+              },
+              "certification": {
+                "type": "string"
+              },
+              "runtimeMinutes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "seasonList": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SeriesPreviewSeason"
+                }
+              }
+            },
+            "required": [
+              "airing",
+              "certification",
+              "runtimeMinutes",
+              "seasonList"
+            ]
+          }
+        ]
+      },
+      "SeriesPreviewSeason": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "poster": {
+            "type": "string"
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesPreviewEpisode"
+            }
+          }
+        },
+        "required": [
+          "number",
+          "title",
+          "poster",
+          "episodes"
+        ]
+      },
+      "SeriesPreviewEpisode": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "season": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          },
+          "aired": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "example": "1999-03-30"
+          },
+          "runtimeMinutes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "season",
+          "number",
+          "title",
+          "aired",
+          "runtimeMinutes"
+        ]
+      },
       "SeriesUpdate": {
         "type": "object",
         "properties": {
@@ -29080,6 +29201,96 @@
           },
           "403": {
             "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/series/{id}/metadata": {
+      "get": {
+        "tags": [
+          "Series"
+        ],
+        "summary": "A show TMDB knows, in the library or not",
+        "description": "By TMDB id, for any show on TMDB, as `/movies/{id}/metadata` is for a film: its facts, seasons and episodes, and whether it’s in the library. Nothing is added. Answers 503 with `details.reason` `no-tmdb-key` or `tmdb-unreachable`, or 429 with `tmdb-rate-limited`, when the cache can’t answer and TMDB is needed.",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The show",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not-found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate-limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
             "content": {
               "application/json": {
                 "schema": {

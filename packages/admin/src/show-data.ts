@@ -28,7 +28,9 @@ export type ShowTab = (typeof SHOW_TABS)[number]
 export const missing = (s: Series) => s.episodes.monitored - s.episodes.have
 
 /** Airing or ended, as Sonarr's index shows it. */
-export const showState = (s: Series): { label: 'state.airing' | 'state.ended'; tone: BadgeTone } =>
+export const showState = (
+  s: Pick<Series, 'airing'>,
+): { label: 'state.airing' | 'state.ended'; tone: BadgeTone } =>
   s.airing ? { label: 'state.airing', tone: 'info' } : { label: 'state.ended', tone: 'neutral' }
 
 /** The episode bar's colour: whole, still to get, or not watched for. */

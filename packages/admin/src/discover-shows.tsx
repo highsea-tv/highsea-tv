@@ -6,8 +6,9 @@ import type { HighseaClient } from '@highsea-tv/sdk'
 // Discover's shows (docs/product/shows.md#discover), moved from the prototype with D3 of the one
 // client platform (one-client-platform-d.md, answer 5): a Movies and Shows choice beside the
 // search, and `/discover/shows` with TMDB's trending shows until you type, then results; with HT-148
-// Trending and Available (an episode aired) are tabs, as films' lists are. A show in
-// the library opens its page; Add a show for the rest. Drawn only when the server serves shows
+// Trending and Available (an episode aired) are tabs, as films' lists are. A poster opens the
+// show's page, in the library or not (HT-147, as a film's does); Add a show for the rest. Drawn
+// only when the server serves shows
 // (serves.tsx). TMDB's pages come one at a time into the libraries' windowed grid, as films' do
 // (HT-115, ./discover-grid.tsx).
 import { admin } from '@highsea-tv/tokens'
@@ -181,8 +182,8 @@ function Result({ show: s, onAdd }: { show: DiscoverSeries; onAdd: (s: DiscoverS
         <Poster
           title={s.title}
           src={s.art.poster}
-          // a show not here yet has no page in the admin: Add is its one action
-          href={s.inLibrary ? showPath(s.id) : undefined}
+          // every show opens its page, added or not, as a film does (HT-147, ADR 0014)
+          href={showPath(s.id)}
           showTitle
           titleSize="ui"
         />

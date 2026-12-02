@@ -113,6 +113,11 @@ export function registerShows(app: OpenAPIHono<Env>) {
     return c.json(shows(c).admin.detailOf(show), 200)
   })
 
+  // a show by its TMDB id, in the library or not: the page of one not yet added (HT-147)
+  app.openapi(routes.series.metadata, async (c) =>
+    c.json(await shows(c).admin.preview(c.req.valid('param').id), 200),
+  )
+
   app.openapi(routes.series.get, (c) => c.json(shows(c).admin.get(c.req.valid('param').id), 200))
 
   app.openapi(routes.series.update, (c) => {

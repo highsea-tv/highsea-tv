@@ -159,6 +159,36 @@ describe('the admin’s shows', () => {
     expect((await c.series.list()).some((s) => s.id === added.id)).toBe(false)
   })
 
+  test('opens a show by its id before it’s added, with the seasons Add then keeps (HT-147)', async () => {
+    const c = await setup()
+    const there = (await c.series.discover({ query: {} })).items.find((s) => !s.inLibrary)
+    if (!there) throw new Error('nothing to add')
+    expect((await caught(c.series.get({ params: { id: there.id } }))).status).toBe(404)
+    const before = await c.series.metadata({ params: { id: there.id } })
+    shaped(routes.series.metadata, before)
+    expect(before).toMatchObject({ id: there.id, title: there.title, inLibrary: false })
+    expect(before.seasonList.length).toBe(there.seasons)
+    const [folder] = await c.series.rootFolders()
+    const added = await c.series.add({
+      body: {
+        tmdbId: there.tmdbId,
+        qualityProfileId: 'qp-hd',
+        rootFolder: folder ?? '/data/media/tv',
+        monitor: 'none',
+        seasonFolders: true,
+        search: false,
+      },
+    })
+    expect(added.id).toBe(there.id)
+    const after = await c.series.metadata({ params: { id: there.id } })
+    expect(after.inLibrary).toBe(true)
+    // the page showed what Add then kept: the same episodes by id and air date
+    const episodes = (x: typeof before) =>
+      x.seasonList.flatMap((s) => s.episodes.map((e) => `${e.id} ${e.aired}`)).sort()
+    expect(episodes(after)).toEqual(episodes(before))
+    expect((await caught(c.series.metadata({ params: { id: 'no-such-show' } }))).status).toBe(404)
+  })
+
   test('a user is refused', async () => {
     const c = await setup('ruth')
     const e = await caught(c.series.list())

@@ -12,6 +12,8 @@ import type {
   Series,
   SeriesDetail,
   SeriesEpisode,
+  SeriesPreview,
+  SeriesPreviewSeason,
   SeriesSeason,
   SeriesUpdate,
   UnmatchedShowPath,
@@ -531,6 +533,57 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
     }
   }
 
+  /**
+   * A show by its TMDB id whatever its library state (HT-147): TMDB's facts, seasons and episodes,
+   * as a film's page reads `metadata.movie` (ADR 0014). The page of a show not yet added draws
+   * this; nothing is added or written but TMDB's cache.
+   */
+  async function preview(id: string): Promise<SeriesPreview> {
+    const n = Number(id)
+    if (!/^\d+$/.test(id) || !Number.isSafeInteger(n) || n <= 0)
+      throw new AppError('not-found', 'TMDB has no show with that id.')
+    const meta = await metadata.show(n)
+    const libraryState = libraryStates([n])(n)
+    const art = artOf(meta.art)
+    const seasonList = meta.seasons
+      .map(
+        (s): SeriesPreviewSeason => ({
+          number: s.number,
+          title: s.title || (s.number === 0 ? 'Specials' : `Season ${s.number}`),
+          poster: s.poster ?? art.poster ?? '',
+          episodes: s.episodes.map((e) => ({
+            id: String(e.id),
+            season: s.number,
+            number: e.number,
+            title: e.title,
+            aired: e.aired,
+            runtimeMinutes: e.runtimeMinutes ?? meta.runtimeMinutes ?? 0,
+          })),
+        }),
+      )
+      // specials first, then the seasons newest first, as a library show's page lists them
+      .sort((a, b) => (a.number === 0 ? -1 : b.number === 0 ? 1 : b.number - a.number))
+    return {
+      id: String(n),
+      tmdbId: n,
+      title: meta.title,
+      year: meta.year ?? 0,
+      endYear: meta.endYear,
+      seasons: meta.seasons.filter((s) => s.number !== 0).length,
+      network: meta.network ?? '',
+      genres: meta.genres,
+      synopsis: meta.synopsis,
+      rating: stars(meta.rating),
+      art: { poster: art.poster ?? '', backdrop: art.backdrop ?? '', logo: art.logo },
+      inLibrary: libraryState !== 'not-added',
+      libraryState,
+      airing: meta.airing,
+      certification: meta.certification ?? '',
+      runtimeMinutes: meta.runtimeMinutes ?? 0,
+      seasonList,
+    }
+  }
+
   /** Settings › Media management's folders for shows. */
   const rootFolders = (): string[] => deps.media.rootFolders.list('shows').map((f) => f.path)
 
@@ -578,6 +631,7 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
     setMarkers,
     findMarkers,
     discover,
+    preview,
     libraryStates,
     rootFolders,
   }
