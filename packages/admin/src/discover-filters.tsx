@@ -64,7 +64,7 @@ import {
   useTheme,
 } from '@highsea-tv/ui/native'
 import { type ReactNode, useDeferredValue, useEffect, useState, useSyncExternalStore } from 'react'
-import { useWindowDimensions, View, type ViewStyle } from 'react-native'
+import { View, type ViewStyle } from 'react-native'
 import { useAddressParam } from './address.ts'
 import { discoverFilters as messages } from './discover-filters-messages.ts'
 import { DiscoverGrid } from './discover-grid.tsx'
@@ -668,7 +668,6 @@ const STICKY = { position: 'sticky', top: s['4'] } as unknown as ViewStyle
  * panel held in view as the page scrolls and scrolling on its own.
  */
 function SidePanel({ children }: { children: ReactNode }) {
-  const height = useWindowDimensions().height
   const { colors } = useTheme()
   return (
     <View
@@ -684,7 +683,10 @@ function SidePanel({ children }: { children: ReactNode }) {
     >
       <View style={STICKY}>
         <ScrollView
-          style={{ maxHeight: height - s['16'] }}
+          // the window's height in CSS, not useWindowDimensions(): react-native-web's Dimensions
+          // are 0 in the server render, and React doesn't patch a style that differs at hydration
+          // (https://react.dev/reference/react-dom/client/hydrateRoot#caveats; ./auth-card.tsx)
+          style={{ maxHeight: `calc(100vh - ${s['16']}px)` as never }}
           contentContainerStyle={{ paddingRight: SCROLL_INSET }}
         >
           {children}

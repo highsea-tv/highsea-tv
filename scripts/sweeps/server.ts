@@ -673,7 +673,16 @@ try {
         act: (p) => p.getByLabel('Name', { exact: true }).fill('Lighthouse'),
       },
       { name: 'discover', path: '/discover' },
+      // an old tab's address, rewritten to its sort (HT-153)
       { name: 'discover:popular', path: '/discover?list=popular' },
+      // Sort and Filters (HT-153): filters the replays answer, the empty result, the people search
+      { name: 'discover:filters', path: '/discover?have=not-added&from=1920&to=1929' },
+      { name: 'discover:empty', path: '/discover/shows?have=in-library&status=returning' },
+      {
+        name: 'discover:people',
+        path: '/discover',
+        act: (p) => p.getByLabel('Search for a person').fill('keaton'),
+      },
       { name: 'discover:search', path: '/discover?q=sintel' },
       { name: 'discover:nothing', path: '/discover?q=no-recording-here' },
       {
@@ -698,6 +707,7 @@ try {
             .click(),
       },
       { name: 'discover:shows', path: '/discover/shows' },
+      { name: 'discover:shows:filters', path: '/discover/shows?have=not-added&status=ended' },
       // music (Phase 5 D, HT-101): the artists, the albums, one artist and its album with the
       // album's files, and the folder the tags can't place with its Match dialog
       { name: 'music', path: '/music' },
