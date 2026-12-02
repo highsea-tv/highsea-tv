@@ -460,6 +460,15 @@ export function TvPlayer({
     return () => clearTimeout(timer)
   }, [scrubAt])
 
+  // a stream that didn't start asks what to do, taking the focus: Audio and subtitles gives way to
+  // it, as the Quality menu's own dialog does (quality.ts), since a choice in its Quality group is
+  // what may fail; left open, the panel would keep the scrubber from taking the focus back after
+  const failed = p.state.phase === 'failed'
+  const quality = !!q
+  useEffect(() => {
+    if (failed && quality) setPanel(false)
+  }, [failed, quality, setPanel])
+
   // the scrubber has focus whenever nothing else asks for it: on arrival, and after the panel or
   // a question closes, whose stops unmount with focus on them
   const ready = p.detail.status === 'success'

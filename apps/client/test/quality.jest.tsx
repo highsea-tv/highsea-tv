@@ -249,6 +249,11 @@ describe('the Quality menu on the TV', () => {
     toolbar.__formFactor = 'tv'
   })
 
+  const focus = async (el: unknown) => {
+    await fireEvent(el as never, 'focus')
+    await flush()
+  }
+
   const back = async () => {
     const listener = jest.mocked(BackHandler.addEventListener).mock.calls.at(-1)?.[1] as
       | (() => boolean | null | undefined)
@@ -257,44 +262,74 @@ describe('the Quality menu on the TV', () => {
     await flush()
   }
 
+  /** The label (or role) of the element the screen last sent the focus to. */
+  /**
+   * The label of the element the screen last sent the focus to: focusOn is handed the focus
+   * stop's own instance (ui/tv's Pressable), which carries its accessibility props.
+   */
+  const focusedOn = () => {
+    const h = focused.at(-1) as { props?: { accessibilityLabel?: string } } | undefined
+    return h?.props?.accessibilityLabel ?? null
+  }
+
   test('its own dialog: focus on its first choice, kept on a choice, and Back closes it', async () => {
     await playing({ quality: 'away' })
+    expect(focusedOn()).toBe('Position')
     await openQuality()
     await flush(100)
-    const first = screen.getByRole('radio', { name: 'Automatic' })
-    expect(focused.length).toBeGreaterThan(0)
+    expect(focusedOn()).toBe('Automatic')
     expect(radios()).toEqual([
       'Automatic',
       '8 Mbit/s · 1080p',
       '4 Mbit/s · 720p',
       '2 Mbit/s · 480p',
     ])
+    // a choice is pressed where the focus is, as the remote's OK presses it
+    await focus(screen.getByRole('radio', { name: '2 Mbit/s · 480p' }))
     const asked = focused.length
     await fireEvent.press(screen.getByRole('radio', { name: '2 Mbit/s · 480p' }))
     await flush(2000)
-    // the dialog stays, its choice marked, and nothing moved the focus away from it
+    // the dialog stays, its choice marked, and the screen sent the focus nowhere else
     expect(screen.getByRole('radio', { name: '2 Mbit/s · 480p' }).props.accessibilityState).toEqual(
       { checked: true },
     )
     expect(focused.length).toBe(asked)
-    expect(first).toBeTruthy()
+    // Back closes it, and the scrubber takes the focus again, as after Audio and subtitles
     await back()
     expect(screen.queryByRole('radio', { name: 'Automatic' })).toBeNull()
-    // the player stays, and the scrubber has the focus again
-    expect(screen.getByRole('adjustable', { name: 'Position' })).toBeTruthy()
-    expect(focused.length).toBeGreaterThan(asked)
+    expect(focusedOn()).toBe('Position')
   })
 
-  test('a failure closes the open dialog, so its message has the focus', async () => {
+  test('a failure closes the open dialog, and its message takes the focus', async () => {
     await playing({ quality: 'away' })
     await openQuality()
-    expect(screen.getByRole('radio', { name: 'Automatic' })).toBeTruthy()
+    await flush(100)
+    expect(focusedOn()).toBe('Automatic')
     // every transcode taken: the next session, a choice's, is refused
     server().setState({ quality: 'busy' } as never)
     await fireEvent.press(screen.getByRole('radio', { name: '4 Mbit/s · 720p' }))
     await flush(3000)
     expect(screen.getByText('This film didn’t start')).toBeTruthy()
     expect(screen.queryByRole('radio', { name: 'Automatic' })).toBeNull()
+    expect(focusedOn()).toBe('Play original quality')
+  })
+
+  test('in Audio and subtitles, a failed choice closes the panel; after the original plays, the scrubber has the focus', async () => {
+    await playing({ quality: 'away', qualityEntry: 'panel' })
+    expect(screen.queryByRole('button', { name: 'Quality' })).toBeNull()
+    await fireEvent.press(screen.getByRole('button', { name: 'Audio and subtitles' }))
+    await flush(100)
+    server().setState({ quality: 'busy' } as never)
+    await fireEvent.press(screen.getByRole('radio', { name: '4 Mbit/s · 720p' }))
+    await flush(3000)
+    expect(screen.getByText('This film didn’t start')).toBeTruthy()
+    // the panel gave way: none of its choices are left behind the message
+    expect(screen.queryByRole('radio', { name: 'Automatic' })).toBeNull()
+    expect(focusedOn()).toBe('Play original quality')
+    await fireEvent.press(screen.getByRole('button', { name: 'Play original quality' }))
+    await flush(3000)
+    expect(screen.queryByText('This film didn’t start')).toBeNull()
+    expect(focusedOn()).toBe('Position')
   })
 
   test('the failed state’s Play original quality comes first', async () => {
