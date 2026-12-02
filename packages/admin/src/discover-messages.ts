@@ -19,8 +19,6 @@ export const discover = defineMessages({
   'empty.queryBody': 'Try the original title, or just the year.',
   'empty.list': 'Nothing here right now',
   'empty.listBody': 'TMDB didn’t return anything for this list. Search for a title instead.',
-  inLibrary: 'In library',
-  'inLibrary.label': 'In library: {title}',
   add: 'Add',
   'add.label': 'Add {title}',
   noKey: 'Add a TMDB key to find movies.',

@@ -20,7 +20,13 @@ export const media = defineMessages({
   'releases.label': 'Releases',
   'release.unknown': 'Release date unknown',
   notInLibrary: 'Not in the library',
-  inLibrary: 'In library',
+  // a title's library badge (HT-146): a file is here, on its way, or added with nothing yet
+  'mark.in-library': 'In library',
+  'mark.in-library.label': 'In library: {title}',
+  'mark.downloading': 'Downloading',
+  'mark.downloading.label': 'Downloading: {title}',
+  'mark.missing': 'Missing',
+  'mark.missing.label': 'Missing: {title}',
   // rows
   details: 'the details',
   cast: 'Cast',

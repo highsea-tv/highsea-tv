@@ -179,8 +179,17 @@ describe('the admin’s shows', () => {
     // (an empty search used to answer nothing, so the page stayed empty)
     const trending = await api.series.discover({ query: {} })
     expect(trending).toMatchObject({ page: 1, totalPages: 1, totalResults: 19 })
-    expect(trending.items[0]).toMatchObject({ id: '2996', title: 'The Office', inLibrary: false })
-    expect(trending.items.find((s) => s.tmdbId === CHERNOBYL)?.inLibrary).toBe(true)
+    expect(trending.items[0]).toMatchObject({
+      id: '2996',
+      title: 'The Office',
+      inLibrary: false,
+      libraryState: 'not-added',
+    })
+    // two of its five episodes have files: In library, no partial state (HT-146)
+    expect(trending.items.find((s) => s.tmdbId === CHERNOBYL)).toMatchObject({
+      inLibrary: true,
+      libraryState: 'in-library',
+    })
     // a search, paged as TMDB pages it
     const found = await api.series.discover({ query: { query: 'Chernobyl', page: 1 } })
     expect(found.page).toBe(1)

@@ -107,6 +107,69 @@ describe('adding', () => {
     expect(movies.inLibrary([METROPOLIS, SINTEL])).toEqual(new Set([METROPOLIS]))
   })
 
+  test('each title stands not added, Missing, Downloading or In library (HT-146)', async () => {
+    const { movies, db, add } = await start()
+    await add(SINTEL)
+    await add(METROPOLIS)
+    await add(NOSFERATU)
+    const itemOf = (tmdbId: number) => {
+      const row = db
+        .select()
+        .from(schema.mediaItems)
+        .where(eq(schema.mediaItems.tmdbId, tmdbId))
+        .get()
+      if (!row) throw new Error('not added')
+      return row
+    }
+    // Metropolis: a file is here
+    const metropolis = itemOf(METROPOLIS)
+    db.insert(schema.mediaFiles)
+      .values({ id: 'fil_m', itemId: metropolis.id, path: '/x/m.mkv', size: 1, addedAt: 0 })
+      .run()
+    db.update(schema.versions)
+      .set({ fileId: 'fil_m' })
+      .where(eq(schema.versions.itemId, metropolis.id))
+      .run()
+    // Nosferatu: a release grabbed and still downloading
+    db.insert(schema.downloads)
+      .values({
+        id: 'dl_n',
+        itemId: itemOf(NOSFERATU).id,
+        infoHash: 'b'.repeat(40),
+        releaseTitle: 'Nosferatu.1922.1080p.BluRay',
+        size: 1,
+        release: {},
+        state: 'downloading',
+        progressAt: 0,
+        grabbedAt: 0,
+        updatedAt: 0,
+      })
+      .run()
+    const stateOf = movies.libraryStates([SINTEL, METROPOLIS, NOSFERATU, M])
+    expect([SINTEL, METROPOLIS, NOSFERATU, M].map(stateOf)).toEqual([
+      'missing',
+      'in-library',
+      'downloading',
+      'not-added',
+    ])
+    // importing and blocked at import are still on their way; completed without a file isn't
+    for (const [state, expected] of [
+      ['importing', 'downloading'],
+      ['import-blocked', 'downloading'],
+      ['completed', 'missing'],
+      ['failed', 'missing'],
+    ] as const) {
+      db.update(schema.downloads).set({ state }).run()
+      expect(movies.libraryStates([NOSFERATU])(NOSFERATU)).toBe(expected)
+    }
+    // the row's own Downloading (a grab before its download row) is on its way too
+    db.update(schema.mediaItems)
+      .set({ status: 'downloading' })
+      .where(eq(schema.mediaItems.tmdbId, SINTEL))
+      .run()
+    expect(movies.libraryStates([SINTEL])(SINTEL)).toBe('downloading')
+  })
+
   test('adding twice is one movie, returned unchanged', async () => {
     const { movies, input, db, seen } = await start()
     const first = await movies.add(input(SINTEL))
@@ -379,10 +442,10 @@ describe('collections and people', () => {
     await add(LLAMA_DRAMA)
     const collection = await metadata.collection(339473)
     const parts = movies.decorate(collection.parts)
-    expect(parts.map((p) => [p.id, p.inLibrary])).toEqual([
-      [LLAMA_DRAMA, true],
-      [GRAN_DILLAMA, false],
-      [LLAMIGOS, false],
+    expect(parts.map((p) => [p.id, p.inLibrary, p.libraryState])).toEqual([
+      [LLAMA_DRAMA, true, 'missing'],
+      [GRAN_DILLAMA, false, 'not-added'],
+      [LLAMIGOS, false, 'not-added'],
     ])
     expect(parts.every((p) => p.rating >= 0 && p.rating <= 5)).toBe(true)
 

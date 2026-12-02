@@ -3,7 +3,8 @@
 // - TMDB's `vote_average` (0 to 10) becomes the five-star rating, halved to one decimal
 //   (checkpoint 4 › Fields and how they map: the Rating component draws five stars);
 // - times become ISO 8601, as every API date is;
-// - each title says whether it's in the library, which the metadata doesn't know;
+// - each title says where it stands in the library (not added, missing, in it: HT-146), which the
+//   metadata doesn't know;
 // - credits get keys, unique within their list, since TMDB's credit ids aren't kept.
 import type * as Api from '@highsea-tv/api-contract'
 import { iso } from '@highsea-tv/core'
@@ -23,10 +24,14 @@ const art = (a: {
   logo: a.logo ?? null,
 })
 
-/** Which of a list's TMDB ids are in the library. */
-export type InLibrary = (ids: number[]) => Set<number>
+/** Where each of a list's TMDB ids stands in the library: one read for the list, then a lookup. */
+export type InLibrary = (ids: number[]) => (id: number) => Api.LibraryState
 
-export function discoverMovie(m: Md.DiscoverMovie, here: Set<number>): Api.DiscoverMovie {
+export function discoverMovie(
+  m: Md.DiscoverMovie,
+  stateOf: (id: number) => Api.LibraryState,
+): Api.DiscoverMovie {
+  const state = stateOf(m.id)
   return {
     id: m.id,
     title: m.title,
@@ -38,13 +43,14 @@ export function discoverMovie(m: Md.DiscoverMovie, here: Set<number>): Api.Disco
     voteCount: m.voteCount,
     releaseDate: m.releaseDate,
     art: art(m.art),
-    inLibrary: here.has(m.id),
+    inLibrary: state !== 'not-added',
+    libraryState: state,
   }
 }
 
 export const discoverMovies = (list: Md.DiscoverMovie[], inLibrary: InLibrary) => {
-  const here = inLibrary(list.map((m) => m.id))
-  return list.map((m) => discoverMovie(m, here))
+  const stateOf = inLibrary(list.map((m) => m.id))
+  return list.map((m) => discoverMovie(m, stateOf))
 }
 
 export function discoverPage(
@@ -105,7 +111,7 @@ export function collection(c: Md.Collection, inLibrary: InLibrary): Api.Collecti
 }
 
 export function person(p: Md.Person, inLibrary: InLibrary): Api.Person {
-  const here = inLibrary(p.credits.map((c) => c.id))
+  const stateOf = inLibrary(p.credits.map((c) => c.id))
   return {
     id: p.id,
     name: p.name,
@@ -118,7 +124,7 @@ export function person(p: Md.Person, inLibrary: InLibrary): Api.Person {
     wikidataId: p.wikidataId,
     // one row per title and department (metadata's toPerson), so the pair is a key
     credits: p.credits.map((c) => ({
-      ...discoverMovie(c, here),
+      ...discoverMovie(c, stateOf),
       creditId: `${c.id}:${c.department}`,
       role: c.role,
       department: c.department,

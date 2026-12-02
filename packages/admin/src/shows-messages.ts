@@ -227,8 +227,6 @@ export const shows = defineMessages({
   'discover.nothing': 'Nothing matches “{query}”',
   'discover.add': 'Add',
   'discover.addLabel': 'Add {title}',
-  'discover.inLibrary': 'In library',
-  'discover.inLibraryLabel': 'In library: {title}',
   // the library's sections and Unmatched (Phase 5 B)
   librarySections: 'Shows sections',
   'section.shows': 'Shows',

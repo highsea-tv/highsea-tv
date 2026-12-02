@@ -8,6 +8,7 @@ import type {
   DiscoverSeries,
   DiscoverSeriesPage,
   EpisodeMarkersPatch,
+  LibraryState,
   Series,
   SeriesDetail,
   SeriesEpisode,
@@ -20,7 +21,7 @@ import type {
 import { AppError } from '@highsea-tv/core'
 import { schema } from '@highsea-tv/db'
 import type { ShowMetadata } from '@highsea-tv/metadata'
-import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { invalid } from '../shared/context.ts'
 import { probeOf } from '../shared/file-facts.ts'
 import type { Media } from '../shared/index.ts'
@@ -461,6 +462,33 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
   }
 
   /**
+   * Where each of `tmdbIds` stands (HT-146): a show here is `in-library` once any of its episodes
+   * has a file (a show with some episodes is in the library: no partial state); else `downloading`
+   * while any episode is on its way (an episode's own Downloading, or a download of the show still
+   * downloading, importing or blocked at import, as `downloadingOf` reads the queue); else
+   * `missing`. One that isn't here is `not-added`. One read: the shows, each with those facts, its
+   * episodes by `show_id` (ADR 0064).
+   */
+  function libraryStates(tmdbIds: readonly number[]): (tmdbId: number) => LibraryState {
+    const found = new Map<number, LibraryState>()
+    for (const part of chunks([...new Set(tmdbIds)]))
+      for (const r of db
+        .select({
+          id: mediaItems.tmdbId,
+          // correlated subqueries (https://sqlite.org/lang_expr.html#subq), written out with
+          // their own rows aliased so `media_items.id` is the outer show: drizzle's `sql` drew
+          // `${mediaItems.id}` as a bare "id" here, which bound to the inner table
+          hasFile: sql<number>`EXISTS (SELECT 1 FROM media_items e JOIN versions v ON v.item_id = e.id WHERE e.show_id = media_items.id AND v.file_id IS NOT NULL)`,
+          onItsWay: sql<number>`(EXISTS (SELECT 1 FROM downloads q WHERE q.item_id = media_items.id AND q.state IN ('downloading', 'importing', 'import-blocked')) OR EXISTS (SELECT 1 FROM media_items e WHERE e.show_id = media_items.id AND e.status = 'downloading'))`,
+        })
+        .from(mediaItems)
+        .where(and(eq(mediaItems.type, 'show'), inArray(mediaItems.tmdbId, part)))
+        .all())
+        found.set(r.id, r.hasFile ? 'in-library' : r.onItsWay ? 'downloading' : 'missing')
+    return (tmdbId) => found.get(tmdbId) ?? 'not-added'
+  }
+
+  /**
    * A page of TMDB's shows, those here marked: its search for a query, and with none the shows
    * trending this week, as Discover's films show TMDB's trending films (HT-115: an empty search
    * used to answer nothing, so Discover's shows stayed empty on a real server).
@@ -470,17 +498,7 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
     const page = q
       ? await metadata.discover.searchShows(q, pageNumber)
       : await metadata.discover.trendingShows(pageNumber)
-    const ids = page.results.map((r) => r.id)
-    const here = new Set(
-      ids.length
-        ? db
-            .select({ tmdbId: mediaItems.tmdbId })
-            .from(mediaItems)
-            .where(and(eq(mediaItems.type, 'show'), inArray(mediaItems.tmdbId, ids)))
-            .all()
-            .map((r) => r.tmdbId)
-        : [],
-    )
+    const stateOf = libraryStates(page.results.map((r) => r.id))
     const items = page.results.map((r): DiscoverSeries => {
       const cached = metadata.cachedShow(r.id)
       const art = artOf(r.art)
@@ -496,7 +514,8 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
         synopsis: r.synopsis,
         rating: stars(r.rating),
         art: { poster: art.poster ?? '', backdrop: art.backdrop ?? '' },
-        inLibrary: here.has(r.id),
+        inLibrary: stateOf(r.id) !== 'not-added',
+        libraryState: stateOf(r.id),
       }
     })
     return {
@@ -517,11 +536,7 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
     if (!/^\d+$/.test(id) || !Number.isSafeInteger(n) || n <= 0)
       throw new AppError('not-found', 'TMDB has no show with that id.')
     const meta = await metadata.show(n)
-    const here = db
-      .select({ id: mediaItems.id })
-      .from(mediaItems)
-      .where(and(eq(mediaItems.type, 'show'), eq(mediaItems.tmdbId, n)))
-      .get()
+    const libraryState = libraryStates([n])(n)
     const art = artOf(meta.art)
     const seasonList = meta.seasons
       .map(
@@ -553,7 +568,8 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
       synopsis: meta.synopsis,
       rating: stars(meta.rating),
       art: { poster: art.poster ?? '', backdrop: art.backdrop ?? '', logo: art.logo },
-      inLibrary: here !== undefined,
+      inLibrary: libraryState !== 'not-added',
+      libraryState,
       airing: meta.airing,
       certification: meta.certification ?? '',
       runtimeMinutes: meta.runtimeMinutes ?? 0,
@@ -609,6 +625,7 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
     findMarkers,
     discover,
     preview,
+    libraryStates,
     rootFolders,
   }
 }

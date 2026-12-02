@@ -352,6 +352,8 @@ export type DiscoverShow = {
   rating: number
   art: { poster: string; backdrop: string }
   inLibrary: boolean
+  /** Where it stands with the library (HT-146), as the server's `DiscoverSeries`. */
+  libraryState: 'not-added' | 'missing' | 'downloading' | 'in-library'
 }
 
 export type AddShowInput = {
