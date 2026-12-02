@@ -681,7 +681,12 @@ try {
       {
         name: 'discover:people',
         path: '/discover',
-        act: (p) => p.getByLabel('Search for a person').fill('keaton'),
+        act: async (p) => {
+          // a compact window keeps the panel in a sheet behind its Filters button
+          const sheet = p.getByRole('button', { name: /^Filters/ })
+          if (await sheet.isVisible()) await sheet.click()
+          await p.getByLabel('Search for a person').fill('keaton')
+        },
       },
       { name: 'discover:search', path: '/discover?q=sintel' },
       { name: 'discover:nothing', path: '/discover?q=no-recording-here' },
