@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PreferencePatch } from '@highsea-tv/api-contract'
 import { schema } from '@highsea-tv/db'
+import { defaultNetworkSettings } from '@highsea-tv/network'
 import { ApiError, createClient } from '@highsea-tv/sdk'
 import { createApi } from '../src/api/app.ts'
 import { createHttpServer } from '../src/http.ts'
@@ -74,6 +75,7 @@ async function serve() {
   return {
     runtime,
     url,
+    token,
     owner,
     member,
     api: createClient({ baseUrl: url, token }),
@@ -305,6 +307,396 @@ describe('playing', () => {
     )
     expect(await code(memberApi.library.item({ params: item(SINTEL) }))).toBe('not-found')
     expect(await code(memberApi.playback.prefs({ params: item(SINTEL) }))).toBe('not-found')
+  })
+})
+
+// streaming-quality.md, part 1a: away from home through a proxy, on mobile data, and a film with
+// a lighter version. The address comes through the trusted proxy's X-Forwarded-For, as through
+// DSM's reverse proxy, so the route is decided the way the NAS decides it.
+describe('away from home', () => {
+  const CARRIER = '203.0.113.9'
+  const MBIT = 1_000_000
+
+  async function away() {
+    const served = await serve()
+    const { runtime, url, token } = served
+    // this machine is the proxy, as DSM's is on the NAS
+    runtime.network.save({
+      ...defaultNetworkSettings,
+      trustedProxies: '127.0.0.1',
+      proxyHeaders: true,
+    })
+    // Sintel at 25 Mbit/s: over every ceiling away
+    runtime.database.raw.run(
+      'UPDATE media_files SET size = ? WHERE id = ?',
+      (25 * MBIT * 100) / 8,
+      `fil_${SINTEL}`,
+    )
+    const play = async (body: Record<string, unknown>, from = CARRIER) => {
+      const res = await fetch(`${url}/api/v1/items/movie/${SINTEL}/play`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          'x-forwarded-for': from,
+        },
+        body: JSON.stringify(body),
+      })
+      expect(res.status).toBe(200)
+      return (await res.json()) as {
+        versionId: string
+        decision: {
+          method: string
+          video: { height: number; bitrate: number } | null
+          audio: { channels: number | null } | null
+          reasons: { code: string; message: string }[]
+        }
+      }
+    }
+    const started = () =>
+      runtime.logs
+        .entries()
+        .filter((l) => l.source === 'playback' && l.message === 'play session started')
+        .map((l) => l.fields ?? {})
+    return { ...served, play, started }
+  }
+
+  test('a play through the proxy from a carrier’s address is away, at 1080p and 8 Mbps', async () => {
+    const { play, started } = await away()
+    const s = await play({ profile: 'ios' })
+    expect(s.decision.method).toBe('transcode')
+    expect(s.decision.video).toMatchObject({ height: 1080, bitrate: 8 * MBIT })
+    expect(started().at(-1)).toMatchObject({
+      away: true,
+      address: CARRIER,
+      network: null,
+      ceilingMbps: 8,
+      ceilingHeight: 1080,
+      limitedBy: 'remote',
+      version: `ver_${SINTEL}`,
+      sentAs: '1080p at 8 Mbps',
+    })
+    // a private address behind the proxy is home: no ceiling, and the log says so
+    const home = await play({ profile: 'ios' }, '192.168.1.20')
+    expect(home.decision.method).toBe('direct-play')
+    expect(started().at(-1)).toMatchObject({
+      away: false,
+      address: '192.168.1.20',
+      ceilingMbps: null,
+      limitedBy: null,
+    })
+  })
+
+  test('on mobile data: 720p at 4 Mbps, stereo, and Now playing’s reason', async () => {
+    const { play, started, runtime } = await away()
+    const s = await play({ profile: 'ios', network: 'cellular' })
+    expect(s.decision.video).toMatchObject({ height: 720, bitrate: 4 * MBIT })
+    expect(s.decision.reasons.map((r) => r.message)).toContain(
+      'On mobile data, so it’s sent as 720p at 4 Mbps',
+    )
+    expect(started().at(-1)).toMatchObject({
+      network: 'cellular',
+      ceilingMbps: 4,
+      ceilingHeight: 720,
+      limitedBy: 'mobile',
+    })
+    // Wi-Fi away is the remote ceiling's; at home, mobile data changes nothing
+    expect((await play({ profile: 'ios', network: 'wifi' })).decision.video).toMatchObject({
+      height: 1080,
+    })
+    expect((await play({ profile: 'ios', network: 'cellular' }, '10.0.0.4')).decision.method).toBe(
+      'direct-play',
+    )
+    // set to the same as away, the remote ceiling alone
+    runtime.playbackSettings.update({ ...runtime.playbackSettings.get(), mobileMaxMbps: null })
+    expect((await play({ profile: 'ios', network: 'cellular' })).decision.video).toMatchObject({
+      height: 1080,
+      bitrate: 8 * MBIT,
+    })
+    // and laid under the remote ceiling: a mobile ceiling above it doesn't raise it
+    runtime.playbackSettings.update({
+      ...runtime.playbackSettings.get(),
+      remoteMaxMbps: 4,
+      mobileMaxMbps: 8,
+    })
+    expect((await play({ profile: 'ios', network: 'cellular' })).decision.video).toMatchObject({
+      height: 720,
+      bitrate: 4 * MBIT,
+    })
+    expect(started().at(-1)).toMatchObject({ limitedBy: 'remote' })
+  })
+
+  test('a network kind the contract doesn’t know is refused', async () => {
+    const { url, token } = await away()
+    const res = await fetch(`${url}/api/v1/items/movie/${SINTEL}/play`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ network: '5g' }),
+    })
+    expect(res.status).toBe(400)
+  })
+
+  test('a film with a lighter version plays it away, unless a version is named or picked', async () => {
+    const { play, runtime, api } = await away()
+    // a 4K HDR first version, 60 Mbit/s, with 7.1 TrueHD
+    const now = Date.now()
+    runtime.db
+      .insert(schema.mediaFiles)
+      .values({
+        id: 'fil_4k',
+        itemId: `itm_${SINTEL}`,
+        path: '/m/Sintel 4K.mkv',
+        size: (60 * MBIT * 100) / 8,
+        sceneName: null,
+        mediaInfo: {
+          probe: {
+            duration: 100,
+            container: 'matroska,webm',
+            video: {
+              index: 0,
+              codec: 'hevc',
+              codecTag: null,
+              profile: 'Main 10',
+              width: 3840,
+              height: 2160,
+              bitDepth: 10,
+              bitrate: 58 * MBIT,
+              colorPrimaries: 'bt2020',
+              colorTransfer: 'smpte2084',
+              hdr: 'hdr10',
+              dolbyVision: null,
+            },
+            audio: [
+              {
+                index: 1,
+                codec: 'truehd',
+                codecTag: null,
+                profile: null,
+                channels: 8,
+                layout: '7.1',
+                language: 'eng',
+                title: null,
+                default: true,
+                bitrate: 0,
+              },
+            ],
+            subtitles: [],
+          },
+        },
+        addedAt: now,
+      } as typeof schema.mediaFiles.$inferInsert)
+      .run()
+    runtime.database.raw.run(
+      "UPDATE versions SET position = 1, label = '1080p' WHERE id = ?",
+      `ver_${SINTEL}`,
+    )
+    runtime.db
+      .insert(schema.versions)
+      .values({
+        id: 'ver_4k',
+        itemId: `itm_${SINTEL}`,
+        label: '4K',
+        qualityProfileId: 'qp-hd',
+        fileId: 'fil_4k',
+        position: 0,
+        createdAt: now,
+      })
+      .run()
+
+    // at home the first version plays, as before
+    expect((await play({ profile: 'ios' }, '192.168.1.20')).versionId).toBe('ver_4k')
+    // away, the 1080p SDR one: still a transcode at 25 Mbit/s, but less work, and it says so
+    const s = await play({ profile: 'ios', audioId: 'fil_4k:1' })
+    expect(s.versionId).toBe(`ver_${SINTEL}`)
+    expect(s.decision.method).toBe('transcode')
+    expect(s.decision.reasons[0]).toMatchObject({
+      code: 'version.lighter',
+      message: 'Away from home, so the 1080p version plays: it’s quicker to transcode',
+    })
+    // a version named in the request is played as it is
+    const named = await play({ profile: 'ios', versionId: 'ver_4k' })
+    expect(named.versionId).toBe('ver_4k')
+    expect(named.decision.reasons.map((r) => r.code)).not.toContain('version.lighter')
+    // and so is the person's pick for the title
+    await api.playback.setPrefs({ params: item(SINTEL), body: { versionId: 'ver_4k' } })
+    expect((await play({ profile: 'ios' })).versionId).toBe('ver_4k')
+  })
+})
+
+describe('away, the chosen tracks carried across versions', () => {
+  const MBIT = 1_000_000
+  type Sub = { index: number; codec: string; language: string }
+
+  /** Sintel as two 1080p versions at 4 Mbit/s, each with English sound and its own subtitles. */
+  async function twoVersions(first: Sub[], second: Sub[]) {
+    const served = await serve()
+    const { runtime, url, token } = served
+    runtime.network.save({
+      ...defaultNetworkSettings,
+      trustedProxies: '127.0.0.1',
+      proxyHeaders: true,
+    })
+    const now = Date.now()
+    // the fixture's own version, with its English text subtitle, waits for a file: only these two weigh
+    runtime.database.raw.run(
+      'UPDATE versions SET position = 9, file_id = NULL WHERE id = ?',
+      `ver_${SINTEL}`,
+    )
+    const add = (n: number, subtitles: Sub[]) => {
+      runtime.db
+        .insert(schema.mediaFiles)
+        .values({
+          id: `fil_v${n}`,
+          itemId: `itm_${SINTEL}`,
+          path: `/m/Sintel v${n}.mkv`,
+          size: (4 * MBIT * 100) / 8,
+          sceneName: null,
+          mediaInfo: {
+            probe: {
+              duration: 100,
+              container: 'matroska,webm',
+              video: {
+                index: 0,
+                codec: 'h264',
+                codecTag: null,
+                profile: 'High',
+                width: 1920,
+                height: 1080,
+                bitDepth: 8,
+                bitrate: 0,
+                colorPrimaries: null,
+                colorTransfer: null,
+                hdr: 'none',
+                dolbyVision: null,
+              },
+              audio: [
+                {
+                  index: 1,
+                  codec: 'aac',
+                  codecTag: null,
+                  profile: null,
+                  channels: 2,
+                  layout: null,
+                  language: 'eng',
+                  title: null,
+                  default: true,
+                  bitrate: 0,
+                },
+              ],
+              subtitles: subtitles.map((t) => ({
+                ...t,
+                title: null,
+                forced: false,
+                hi: false,
+                default: false,
+              })),
+            },
+          },
+          addedAt: now,
+        } as typeof schema.mediaFiles.$inferInsert)
+        .run()
+      runtime.db
+        .insert(schema.versions)
+        .values({
+          id: `ver_v${n}`,
+          itemId: `itm_${SINTEL}`,
+          label: `Version ${n}`,
+          qualityProfileId: 'qp-hd',
+          fileId: `fil_v${n}`,
+          position: n,
+          createdAt: now,
+        })
+        .run()
+    }
+    add(1, first)
+    add(2, second)
+    const play = async (body: Record<string, unknown>) => {
+      const res = await fetch(`${url}/api/v1/items/movie/${SINTEL}/play`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          'x-forwarded-for': '203.0.113.9',
+        },
+        body: JSON.stringify(body),
+      })
+      expect(res.status).toBe(200)
+      return (await res.json()) as {
+        versionId: string
+        decision: {
+          method: string
+          subtitle: { id: string; delivery: string } | null
+          audio: { id: string } | null
+          reasons: { code: string }[]
+        }
+      }
+    }
+    return { ...served, play }
+  }
+
+  test('a picture subtitle on the first, the same language as text on the second: the second plays with it', async () => {
+    const { play } = await twoVersions(
+      [{ index: 2, codec: 'hdmv_pgs_subtitle', language: 'eng' }],
+      [{ index: 2, codec: 'subrip', language: 'eng' }],
+    )
+    const s = await play({ profile: 'ios', subtitleId: 'fil_v1:2', audioId: 'fil_v1:1' })
+    expect(s.versionId).toBe('ver_v2')
+    // the English subtitle and sound came with it, as text the phone draws, not dropped
+    expect(s.decision.subtitle).toMatchObject({ id: 'fil_v2:2' })
+    expect(s.decision.subtitle?.delivery).not.toBe('burn-in')
+    expect(s.decision.audio).toMatchObject({ id: 'fil_v2:1' })
+    expect(s.decision.reasons[0]?.code).toBe('version.asIs')
+  })
+
+  test('a version with no match for the chosen subtitle doesn’t win over one that has it', async () => {
+    const { play } = await twoVersions(
+      [{ index: 2, codec: 'hdmv_pgs_subtitle', language: 'eng' }],
+      [{ index: 2, codec: 'subrip', language: 'fre' }],
+    )
+    const s = await play({ profile: 'ios', subtitleId: 'fil_v1:2' })
+    // the first, burning its English subtitle in, rather than the second without one
+    expect(s.versionId).toBe('ver_v1')
+    expect(s.decision.subtitle).toMatchObject({ id: 'fil_v1:2', delivery: 'burn-in' })
+    expect(s.decision.reasons.map((r) => r.code)).not.toContain('version.asIs')
+  })
+})
+
+describe('a picked version that has no file yet', () => {
+  test('plays the first version with a file instead, and says which', async () => {
+    const { runtime, api } = await serve()
+    runtime.database.raw.run("UPDATE versions SET label = '1080p' WHERE id = ?", `ver_${SINTEL}`)
+    runtime.db
+      .insert(schema.versions)
+      .values({
+        id: 'ver_waiting',
+        itemId: `itm_${SINTEL}`,
+        label: '4K',
+        qualityProfileId: 'qp-hd',
+        fileId: null,
+        position: 0,
+        createdAt: Date.now(),
+      })
+      .run()
+    // the person picked 4K, which waits for its file; the player names no version
+    await api.playback.setPrefs({ params: item(SINTEL), body: { versionId: 'ver_waiting' } })
+    const s = await api.playback.play({ params: item(SINTEL), body: { profile: 'ios' } })
+    expect(s.versionId).toBe(`ver_${SINTEL}`)
+    expect(s.decision.reasons[0]).toMatchObject({
+      kind: 'warning',
+      code: 'version.noFile',
+      message: 'The 4K version has no file yet, so the 1080p version plays',
+    })
+    // the pick stays the person's: it plays once its file is here
+    expect((await api.playback.prefs({ params: item(SINTEL) })).versionId).toBe('ver_waiting')
+    // named in the request, a version with no file is still refused
+    expect(
+      await code(
+        api.playback.play({
+          params: item(SINTEL),
+          body: { profile: 'ios', versionId: 'ver_waiting' },
+        }),
+      ),
+    ).toBe('conflict')
   })
 })
 

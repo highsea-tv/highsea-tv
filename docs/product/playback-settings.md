@@ -34,6 +34,7 @@ One page in Settings' **Playback** group, before Downloads and alerts. Four sect
 ### Away from home
 
 - **The most each stream is sent:** 4 Mbps · 720p, 8 Mbps · 1080p (the default), 12 Mbps · 1080p, high, 20 Mbps · 4K, compressed, 40 Mbps · 4K, or No limit. "Set it below your upload speed, shared by everyone watching at once. People can choose less in their apps." Streams on the owner's own network are never limited.
+- **On mobile data** (streaming-quality.md, part 1a, HT-154; a change to the signed-off screen for the owner's approval): 2 Mbps · 480p, 4 Mbps · 720p (the default), 8 Mbps · 1080p, or Same as above. "When a phone away from home says it’s on mobile data. A lower limit starts films sooner and uses less of their data." It's laid under the remote ceiling, so it never raises it; the iPhone app says it's on mobile data in its play request, and a client that can't tell (the web, the Apple TV, the desktop app) meets the remote ceiling alone.
 
 ### Cache
 

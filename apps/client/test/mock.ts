@@ -58,7 +58,7 @@ const live = {
   cookie: false,
   rewrites: [] as Rewrite[],
   holds: [] as { path: string; gate: Promise<void> }[],
-  requests: [] as { method: string; url: string; bearer: boolean }[],
+  requests: [] as { method: string; url: string; bearer: boolean; body?: unknown }[],
   /** The drafted kinds (B3) the mock says it serves: none unless a test asks, as a real server. */
   served: new Set<Drafted>(),
 }
@@ -183,6 +183,7 @@ export function transportModule(options: { media?: Media } = {}) {
         method: (call[1].method ?? 'GET').toUpperCase(),
         url: call[0],
         bearer: headers.has('authorization'),
+        body: call[1].body,
       })
       const held = live.holds.find((h) => call[0].includes(h.path))
       const answer = held ? held.gate.then(() => live.transport(...call)) : live.transport(...call)
