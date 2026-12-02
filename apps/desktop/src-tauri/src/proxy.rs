@@ -240,15 +240,16 @@ pub fn narrow_range(range: Option<&str>) -> Option<String> {
     Some(format!("bytes={start}-{end}"))
 }
 
-/// Headers passed back to the page from a media answer.
-const MEDIA_HEADERS: [&str; 7] = [
+/// Headers passed back to the page from a media answer. Content-Length isn't one: the scheme's
+/// answer says its own body's length (wry's url_scheme_handler sets it from the body, and a copied
+/// one would replace it), except for HEAD, whose body is empty by definition (RFC 9110 § 9.3.2).
+const MEDIA_HEADERS: [&str; 6] = [
     "content-type",
     "content-range",
     "accept-ranges",
     "cache-control",
     "etag",
     "last-modified",
-    "content-length",
 ];
 
 fn empty(status: StatusCode) -> Response<Vec<u8>> {
@@ -295,24 +296,48 @@ pub async fn media(servers: &Servers, request: Request<Vec<u8>>) -> Response<Vec
     let Ok(res) = r.send().await else {
         return empty(StatusCode::BAD_GATEWAY);
     };
+    let status = res.status().as_u16();
+    let headers = res.headers().clone();
+    // a whole file asked for without a range is still answered a part at a time
+    let body = if head {
+        Some(Vec::new())
+    } else {
+        res.bytes().await.ok().map(|b| b.to_vec())
+    };
+    answer(status, &headers, body, head)
+}
+
+/// The page's answer from the server's: its status and media headers with the body read whole.
+/// A body that couldn't be read whole is no answer at all (502), never the server's headers over
+/// an empty or short body: a 206 whose Content-Range promises bytes it doesn't carry.
+fn answer(
+    status: u16,
+    headers: &tauri::http::HeaderMap,
+    body: Option<Vec<u8>>,
+    head: bool,
+) -> Response<Vec<u8>> {
+    let Some(body) = body else {
+        return empty(StatusCode::BAD_GATEWAY);
+    };
     let mut out = Response::builder()
-        .status(res.status().as_u16())
+        .status(status)
         .header("access-control-allow-origin", "*")
         .header(
             "access-control-expose-headers",
             "content-range, content-length, accept-ranges",
         );
-    for name in MEDIA_HEADERS {
-        if let Some(v) = res.headers().get(name).and_then(|v| v.to_str().ok()) {
+    let names = MEDIA_HEADERS
+        .iter()
+        .copied()
+        .chain(head.then_some("content-length"));
+    for name in names {
+        if let Some(v) = headers.get(name).and_then(|v| v.to_str().ok()) {
             out = out.header(name, v);
         }
     }
-    // a whole file asked for without a range is still answered a part at a time
-    let body = if head {
-        Vec::new()
-    } else {
-        res.bytes().await.map(|b| b.to_vec()).unwrap_or_default()
-    };
+    if !head {
+        out = out.header("content-length", body.len());
+    }
     out.body(body)
         .unwrap_or_else(|_| empty(StatusCode::BAD_GATEWAY))
 }
@@ -334,6 +359,60 @@ mod tests {
         );
         assert_eq!(narrow_range(Some("bytes=-500")).unwrap(), "bytes=-500");
         assert_eq!(narrow_range(None), None);
+    }
+
+    fn server_headers(range: &str, length: Option<&str>) -> tauri::http::HeaderMap {
+        let mut h = tauri::http::HeaderMap::new();
+        h.insert("content-type", "audio/flac".parse().unwrap());
+        h.insert("content-range", range.parse().unwrap());
+        if let Some(length) = length {
+            h.insert("content-length", length.parse().unwrap());
+        }
+        h.insert("set-cookie", "a=b".parse().unwrap());
+        h
+    }
+
+    #[test]
+    fn a_body_that_couldnt_be_read_is_no_answer() {
+        let r = answer(
+            206,
+            &server_headers("bytes 0-9/100", Some("10")),
+            None,
+            false,
+        );
+        assert_eq!(r.status(), 502);
+        assert!(r.body().is_empty());
+        assert!(r.headers().get("content-range").is_none());
+        assert!(r.headers().get("content-length").is_none());
+    }
+
+    #[test]
+    fn the_length_is_the_bodys_own() {
+        // once, whether the server sent one or streamed it without
+        for length in [Some("3"), None] {
+            let r = answer(
+                206,
+                &server_headers("bytes 0-2/100", length),
+                Some(vec![1, 2, 3]),
+                false,
+            );
+            assert_eq!(r.status(), 206);
+            assert_eq!(r.headers().get_all("content-length").iter().count(), 1);
+            assert_eq!(r.headers()["content-length"], "3");
+            assert_eq!(r.headers()["content-range"], "bytes 0-2/100");
+            assert_eq!(r.headers()["content-type"], "audio/flac");
+            assert!(r.headers().get("set-cookie").is_none());
+            assert_eq!(r.body(), &vec![1, 2, 3]);
+        }
+        // HEAD has no body, and keeps the length the server gave
+        let h = answer(
+            200,
+            &server_headers("bytes 0-99/100", Some("100")),
+            Some(Vec::new()),
+            true,
+        );
+        assert_eq!(h.headers()["content-length"], "100");
+        assert_eq!(h.headers().get_all("content-length").iter().count(), 1);
     }
 
     #[test]
