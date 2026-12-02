@@ -16,7 +16,7 @@ const DEFINITION_FILE = /\.(ya?ml|json)$/
  * YAML 1.2's core schema (eemeli.org/yaml, Schemas): plain data only. A warning, such as an unknown
  * tag, is an error here, so a file can't ask for anything but data.
  */
-function readYaml(text: string): unknown {
+export function readYaml(text: string): unknown {
   const doc = parseDocument(text, { schema: 'core', logLevel: 'silent' })
   const problem = doc.errors[0] ?? doc.warnings[0]
   if (problem) throw new Error(problem.message.split('\n')[0])

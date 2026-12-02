@@ -1,0 +1,449 @@
+# SPDX-License-Identifier: CC0-1.0
+# Every site considered for the catalog, in it or not (docs/plans/indexer-catalog-upkeep.md, part B).
+# Kept by hand; never part of a bundle. The schema is `candidateSchema` in packages/catalog's
+# candidates.ts, and its test holds every `in-catalog` and `beta` entry to a definition.
+#
+# status: candidate, in-catalog (definitions/), beta (beta/ only), held, rejected, gone
+# rung: api, rss, html, none   focus: films, tv, anime, music, general
+# protection: none, cloudflare, ddos-guard, challenge, proof-of-work (what sits in front of the site)
+# held, rejected and gone carry a reason; held says what it waits on. A field the records don't
+# give is left out. For a site not in the catalog that the records name only by its host, its
+# address is written https://<host>/: the scheme and the root path are assumed, the host is not.
+# protection is cloudflare where the records say the site is behind Cloudflare, and challenge where
+# they say only that it was challenged.
+
+# In the catalog, on both channels (definitions/)
+
+- id: internet-archive
+  name: Internet Archive
+  links: [https://archive.org/]
+  status: in-catalog
+  rung: api
+  documentation: https://archive.org/help/aboutsearch.htm
+  focus: films
+  checked: 2026-11-30
+  notes: The only starter. Public domain and openly licensed films.
+
+- id: yts
+  name: YTS
+  links: [https://yts.pw/]
+  status: in-catalog
+  rung: api
+  documentation: https://yts.pw/api
+  focus: films
+  terms: "Please cache responses where possible and keep request rates reasonable."
+  checked: 2026-11-30
+  notes: On 2026-11-19 yts.mx no longer resolved and YTS answered at yts.pw.
+
+- id: knaben
+  name: Knaben
+  links: [https://knaben.org/]
+  status: in-catalog
+  rung: api
+  documentation: https://knaben.org/api/v2
+  focus: general
+  terms: The page asks clients not to load the server and names no number.
+  checked: 2026-11-30
+  notes: A meta search over many public trackers, read for films. Its `t` parameter filters by source tracker, which reaches much of 1337x's listing.
+
+- id: bitsearch
+  name: BitSearch
+  links: [https://bitsearch.eu/]
+  status: in-catalog
+  rung: api
+  documentation: https://bitsearch.eu/api
+  focus: general
+  terms: 200 requests a day per address without a key.
+  checked: 2026-11-30
+  notes: Redirected from an older domain on 2026-11-19. Read for films.
+
+- id: torrents-csv
+  name: Torrents-CSV
+  links: [https://torrents-csv.com/]
+  status: in-catalog
+  rung: api
+  documentation: https://codeberg.org/heretic/torrents-csv-server
+  focus: general
+  checked: 2026-11-30
+  notes: Runs on one small server and names no rate limit. No categories; read for films.
+
+- id: generic-torznab
+  name: Torznab
+  status: in-catalog
+  rung: api
+  documentation: https://torznab.github.io/spec-1.3-draft/torznab/Specification-v1.3.html
+  checked: 2026-11-30
+  notes: Generic, for a feed a tracker or site serves itself; the owner gives the address.
+
+- id: generic-rss
+  name: Torrent feed
+  status: in-catalog
+  rung: rss
+  documentation: https://www.rssboard.org/rss-specification
+  checked: 2026-11-30
+  notes: Generic, for a torrent RSS feed the owner has the address of.
+
+# On the Beta channel only (beta/)
+
+- id: eztv
+  name: EZTV
+  links: [https://eztvx.to/]
+  status: beta
+  rung: api
+  documentation: https://eztvx.to/api/
+  focus: tv
+  protection: challenge
+  checked: 2026-11-30
+  notes: Redirected from an older domain on 2026-11-19. Its own site search was challenged on 2026-11-30; its API, which the definition uses, wasn't.
+
+- id: nyaa
+  name: Nyaa
+  links: [https://nyaa.si/]
+  status: beta
+  rung: rss
+  documentation: https://nyaa.si/help
+  focus: anime
+  protection: ddos-guard
+  checked: 2026-11-30
+  notes: Plain RSS without API docs. The automatic show search passes it by until anime's own part.
+
+- id: subsplease
+  name: SubsPlease
+  links: [https://subsplease.org/]
+  status: beta
+  rung: rss
+  documentation: https://subsplease.org/rss-feeds/
+  focus: anime
+  checked: 2026-11-30
+  notes: Its feed takes no search; read only for its newest releases.
+
+- id: showrss
+  name: showRSS
+  links: [https://showrss.info/]
+  status: beta
+  rung: rss
+  documentation: https://showrss.info/help
+  focus: tv
+  checked: 2026-11-30
+  notes: Its feed takes no search; read only for its newest releases. The feed's ttl is 30 minutes.
+
+- id: thepiratebay
+  name: The Pirate Bay
+  links: [https://thepiratebay.org/]
+  status: beta
+  rung: html
+  documentation: https://thepiratebay.org/static/main.js
+  focus: general
+  protection: cloudflare
+  checked: 2026-12-01
+  notes: Reads apibay.org, the JSON its own pages read, which no documentation promises; held for the owner's word, given on 2026-11-19 (Beta, after TV and anime, marked as an unofficial API). Redirected from an older domain on 2026-11-19. apibay.org answered behind Cloudflare without a challenge on 2026-11-30.
+
+- id: limetorrents
+  name: LimeTorrents
+  links: [https://www.limetorrents.fun/]
+  status: beta
+  rung: html
+  documentation: https://www.limetorrents.fun/search/movies/sintel/
+  focus: general
+  protection: cloudflare
+  checked: 2026-12-01
+  notes: Redirected from an older domain on 2026-11-19. Its search feed gives no seeders and can't be limited to films, so the search page is read.
+
+- id: torrentdownloads
+  name: Torrent Downloads
+  links: [https://www.torrentdownloads.pro/]
+  status: beta
+  rung: html
+  documentation: https://www.torrentdownloads.pro/search/?search=sintel
+  focus: general
+  protection: cloudflare
+  checked: 2026-12-01
+  notes: Its rows carry no magnet; a release's own page is read at a grab (engine 1.5).
+
+- id: torrentdownload
+  name: TorrentDownload
+  links: [https://www.torrentdownload.info/]
+  status: beta
+  rung: html
+  documentation: https://www.torrentdownload.info/search?q=sintel
+  focus: general
+  terms: "robots.txt asks Crawl-delay: 1."
+  checked: 2026-12-01
+  notes: Not Torrent Downloads (torrentdownloads.pro). Of the same family as LimeTorrents.
+
+- id: torlock
+  name: Torlock
+  links: [https://www.torlock.com/]
+  status: beta
+  rung: api
+  documentation: https://www.torlock.com/apis.html
+  focus: general
+  protection: cloudflare
+  terms: Automated apps should prefer its Torznab feed to its pages and not "re-request the same URL more than once a minute".
+  checked: 2026-12-01
+
+- id: therarbg
+  name: TheRARBG
+  links: [https://therarbg.com/]
+  status: beta
+  rung: api
+  documentation: https://therarbg.com/developers/
+  focus: general
+  protection: cloudflare
+  terms: 30 requests a minute and 10,000 a day without a key; any key works, or none.
+  checked: 2026-12-01
+
+- id: nekobt
+  name: nekoBT
+  links: [https://nekobt.to/]
+  status: beta
+  rung: api
+  documentation: https://wiki.nekobt.to/technical-details/torznab/
+  focus: anime
+  terms: Without an API key searches are limited per address, and "the exact limits are not publicly shared". Anime only, no pornography or hentai.
+  checked: 2026-12-01
+
+- id: bangumi-moe
+  name: Bangumi Moe
+  links: [https://bangumi.moe/]
+  status: beta
+  rung: html
+  documentation: https://static.bangumi.moe/scripts/rin.pr.min.js
+  focus: anime
+  protection: cloudflare
+  checked: 2026-12-01
+  notes: Reads the JSON its own pages read, which no documentation promises.
+
+- id: shanaproject
+  name: Shana Project
+  links: [https://www.shanaproject.com/]
+  status: beta
+  rung: html
+  documentation: https://www.shanaproject.com/search/?title=frieren
+  focus: anime
+  checked: 2026-12-01
+
+- id: pandacd
+  name: PandaCD
+  links: [https://pandacd.io/]
+  status: beta
+  rung: rss
+  documentation: https://pandacd.io/index.php?p=feeds&type=torrents_all
+  focus: music
+  checked: 2026-12-01
+  notes: Artists' own work under Creative Commons licences. Its feed takes no search.
+
+- id: etree
+  name: BT.etree
+  links: [https://bt.etree.org/]
+  status: beta
+  rung: rss
+  documentation: https://bt.etree.org/rss/bt_etree_org.rdf
+  focus: music
+  protection: cloudflare
+  terms: "robots.txt: User-agent: * Disallow: /."
+  checked: 2026-12-01
+  notes: Its pages show Cloudflare's challenge; its feed and .torrent links don't, so only the feed is read. The site itself waits for the owner's call on its robots.txt.
+
+- id: 1337x
+  name: 1337x
+  links: [https://1337x.to/]
+  status: beta
+  rung: html
+  documentation: https://1337x.to/search/sintel/1/
+  focus: general
+  protection: cloudflare
+  checked: 2026-12-01
+  notes: Shows Cloudflare's managed challenge on every page (confirmed on 2026-11-19); read through highsea's own browser check (engine 1.6).
+
+- id: uindex
+  name: UIndex
+  links: [https://uindex.org/]
+  status: beta
+  rung: html
+  documentation: https://uindex.org/search.php?search=sintel
+  focus: general
+  protection: cloudflare
+  checked: 2026-12-01
+  notes: Its search shows Cloudflare's managed challenge; read through highsea's own browser check (engine 1.6).
+
+# Held
+
+- id: eztvl
+  name: EZTVL
+  status: held
+  checked: 2026-12-01
+  reason: Semi-private, eztvx.to with an account.
+  waitsOn: The owner's call on indexers that need an account (part G).
+
+- id: sktorrent
+  name: SkTorrent.org
+  status: held
+  checked: 2026-12-01
+  reason: Semi-private.
+  waitsOn: The owner's call on indexers that need an account (part G).
+
+- id: tokyotosho
+  name: Tokyo Toshokan
+  links: [https://tokyotosho.info/]
+  status: held
+  rung: rss
+  focus: anime
+  protection: challenge
+  checked: 2026-12-01
+  reason: Plain RSS without docs, but an episode numbered from the show's start can't be placed until anime's own part of shows. Its search was challenged on 2026-11-30.
+  waitsOn: Anime's own part of shows, as Nyaa's episodes do (the owner, 2026-11-19).
+
+# Candidates: answered, not yet examined
+
+- id: anirena
+  name: anirena.com
+  links: [https://anirena.com/]
+  status: candidate
+  protection: challenge
+  checked: 2026-11-30
+  notes: Answered 200 with a Turnstile on its search page; the Turnstile's mode is unknown.
+
+- id: dmhy
+  name: share.dmhy.org
+  links: [https://share.dmhy.org/]
+  status: candidate
+  protection: cloudflare
+  checked: 2026-11-30
+  notes: Its search page answered without a challenge, behind Cloudflare.
+
+- id: mikan
+  name: Mikan
+  status: candidate
+  protection: cloudflare
+  checked: 2026-11-30
+  notes: Its search page answered without a challenge, behind Cloudflare. The records give no address.
+
+- id: acg-rip
+  name: acg.rip
+  links: [https://acg.rip/]
+  status: candidate
+  checked: 2026-11-30
+  notes: Its search page answered without a challenge.
+
+- id: rutor
+  name: rutor.info
+  links: [https://rutor.info/]
+  status: candidate
+  checked: 2026-11-30
+  notes: Its search page answered without a challenge.
+
+# Rejected
+
+- id: kickasstorrents-to
+  name: kickasstorrents.to
+  links: [https://kickasstorrents.to/]
+  status: rejected
+  focus: general
+  protection: cloudflare
+  checked: 2026-12-01
+  reason: An unofficial copy of KickassTorrents, which closed in 2016, linking a network of copies. Look-alike clones are never added.
+
+- id: kickass-torrentbay
+  name: kickass.torrentbay.st
+  links: [https://kickass.torrentbay.st/]
+  status: rejected
+  focus: general
+  protection: cloudflare
+  checked: 2026-12-01
+  reason: A copy of KickassTorrents, closed in 2016; its about page is KAT's own text from before the seizure.
+
+- id: extratorrent
+  name: extratorrent.st
+  links: [https://extratorrent.st/]
+  status: rejected
+  focus: general
+  protection: cloudflare
+  checked: 2026-12-01
+  reason: A copy, not the site. ExtraTorrent's operator shut it down on 2017-05-17 and erased its data; this domain carries its old name over releases tagged by other sites.
+
+- id: zooqle
+  name: Zooqle
+  status: rejected
+  checked: 2026-11-19
+  reason: The research of 2026-11-19 found look-alike clones of it, and clones are never added as mirrors.
+
+- id: magnetdownload
+  name: MagnetDownload
+  links: [https://magnetdownload.com/]
+  status: rejected
+  focus: general
+  protection: cloudflare
+  checked: 2026-11-30
+  reason: Took 17 to 45 seconds for its home page or didn't answer, its search didn't answer within 60 seconds, and as an index of what DHT peers share it has no categories, so adult can't be kept out.
+
+- id: mixtapetorrent
+  name: MixtapeTorrent
+  links: [http://mixtapetorrent.com/]
+  status: rejected
+  focus: music
+  checked: 2026-11-30
+  reason: Its HTTPS needs a TLS version Node turns down, so only plain HTTP works; its search links pages and forum topics, not torrents; its feed's newest torrent is from 2025-07-09.
+
+- id: torrentkitty
+  name: TorrentKitty
+  links: [https://torrentkitty.cam/]
+  status: rejected
+  focus: general
+  protection: cloudflare
+  checked: 2026-12-01
+  reason: An index of what DHT peers share, with no category or seeders, so adult can't be kept out.
+
+- id: damag
+  name: damag.net
+  links: [https://damag.net/]
+  status: rejected
+  focus: general
+  protection: cloudflare
+  terms: "robots.txt disallows /api and /nsfw, with Crawl-delay: 1."
+  checked: 2026-12-01
+  reason: A DHT index whose results have no category and no seeders, so adult can't be kept out.
+
+- id: bt4g
+  name: bt4gprx.com
+  links: [https://bt4gprx.com/]
+  status: rejected
+  focus: general
+  protection: challenge
+  checked: 2026-12-01
+  reason: A DHT index whose categories are kinds of file, so adult video is filed as Video with films and shows.
+
+- id: btmulu
+  name: btmulu.live
+  links: [https://btmulu.live/]
+  status: rejected
+  focus: general
+  protection: cloudflare
+  checked: 2026-12-01
+  reason: Left out for good. A DHT index with no categories, and its trending searches include terms for sexual material involving children.
+  notes: The owner's list calls it BTdirectory.
+
+# Gone
+
+- id: animetosho
+  name: AnimeTosho
+  status: gone
+  rung: api
+  documentation: https://animetosho.org/about
+  focus: anime
+  checked: 2026-11-19
+  reason: Its feed host, feed.animetosho.org, didn't resolve on 2026-11-19, and its shutdown notice says it stopped taking in new releases in May 2026 and keeps an archive until May 2027.
+
+- id: kickass-ws
+  name: kickasstorrents.ws
+  status: gone
+  focus: general
+  checked: 2026-11-30
+  reason: kickass.ws was a parked domain for sale on 2026-11-30, and its HTTPS connection failed.
+
+- id: torrentproject2
+  name: TorrentProject2
+  status: gone
+  focus: general
+  checked: 2026-11-30
+  reason: torrentproject.cc was an expired domain, parked by its registrar, on 2026-11-30.

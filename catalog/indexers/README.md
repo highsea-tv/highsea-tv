@@ -10,6 +10,7 @@ Declarative indexer definitions (ADR 0007, ADR 0033), released on their own sche
 - `verified.json`: when each definition was last checked against its real site, and whether it worked. `bun run catalog:verify` writes it; don't edit it by hand.
 - `stages.json`: each definition's status (working, broken or retired, with a note for owners) and the counts the weekly rules read, and `starters`, the only definitions setup may check by default. `bun run catalog:check` keeps it; a note may be edited, and a status set to broken by hand when the NAS and a report agree.
 - `watch.json`: the file names in other projects' indexer lists, from `bun run catalog:watch`, names only.
+- `candidates.yml`: every site considered for the catalog, in it or not, kept by hand (below).
 
 `bun run catalog:build` validates every definition, then writes both channels to `dist/catalog/`, signed with the development key. `bun run catalog:build --seed` also refreshes the seed snapshot the server ships with (`packages/catalog/seed/`). Publishing to a static host is written but switched off until the owner says to publish.
 
@@ -21,6 +22,21 @@ Declarative indexer definitions (ADR 0007, ADR 0033), released on their own sche
 - **Retiring:** `bun run catalog:check retire <id> --note "The site closed."` removes the definition's files and keeps its note in the catalog for 6 months.
 - **Publishing a fix:** add a newer heading to `CHANGES.md`, merge to `next`, then run **Catalog release** (`catalog-release.yml`) from `next` and approve the `release` environment. Tick dry run to build and sign without publishing.
 - **Monthly:** `bun run catalog:watch` lists the names other projects' lists carry, new and gone since last month, and which of highsea's they carry. A new name is a hint, never a definition: write one only from the site's own documentation or pages.
+
+## The candidates file
+
+`candidates.yml` is the one list of every site considered, with where it stands and why (the upkeep plan's part B). It's a record for the maintainer: the build never reads it, so it never reaches a bundle. Each entry has an `id` (the definition's, when there is one), a `name` and a `status`, and only the other fields the records give: `links` (where it answered, newest first), `rung` (`api`, `rss`, `html` or `none`), `documentation`, `focus`, `protection` (what sits in front of it), `terms` (what it asks of clients), `checked` (when the entry was last looked at), `reason`, `waitsOn` and `notes`.
+
+| Status | Means |
+| --- | --- |
+| `in-catalog` | its definition is in `definitions/` |
+| `beta` | its definition is in `beta/` only |
+| `candidate` | seen answering, not yet examined |
+| `held` | waits on someone's word or a later part: needs `reason` and `waitsOn` |
+| `rejected` | left out: needs `reason` |
+| `gone` | closed, parked or not answering: needs `reason`, that day's result |
+
+When a definition is added, moved to stable or retired, change its entry in the same pull request: `bun run test` fails while a definition has no entry on its own channel, an `in-catalog` or `beta` entry has no definition, or an entry's first address isn't its definition's. The schema is `candidateSchema` in `packages/catalog/src/candidates.ts`. `bun run catalog:watch` reads it and lists the names it already has apart from the ones highsea lacks. Write only what the site's own pages, the checks or the records show; never copy from another project's definitions or lists beyond a site's name.
 
 ## Issue forms
 
