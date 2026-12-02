@@ -11,6 +11,7 @@ import {
   type AccelerationPath,
   ENCODER_PRESETS,
   type EncoderPreset,
+  MOBILE_CEILINGS,
   type PathStatus,
   PLAYBACK_SETTINGS_TOPICS,
   type PlaybackSettings,
@@ -174,6 +175,20 @@ function Form({
             options={[
               ...REMOTE_CEILINGS.map((n) => ({ value: String(n), label: t(`remote.${n}`) })),
               { value: 'none', label: t('remote.none') },
+            ]}
+          />
+        </Field>
+        <Field label={t('mobile')} hint={t('mobileHint')}>
+          <Select
+            value={v.mobileMaxMbps === null ? 'none' : String(v.mobileMaxMbps)}
+            onValueChange={(m) =>
+              set({
+                mobileMaxMbps: m === 'none' ? null : (Number(m) as Draft['mobileMaxMbps']),
+              })
+            }
+            options={[
+              ...MOBILE_CEILINGS.map((n) => ({ value: String(n), label: t(`mobile.${n}`) })),
+              { value: 'none', label: t('mobile.none') },
             ]}
           />
         </Field>

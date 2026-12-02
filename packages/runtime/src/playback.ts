@@ -39,13 +39,15 @@ import { SESSIONS_TOPICS } from '@highsea-tv/api-contract'
 import { AppError, type Clock, type EventBus, type Logger } from '@highsea-tv/core'
 import { unref } from '@highsea-tv/core/timers'
 import { type Db, schema } from '@highsea-tv/db'
-import type { Movies } from '@highsea-tv/media/movies'
+import type { Movies, PlaySource } from '@highsea-tv/media/movies'
 import { type MediaInfo, trackIndex } from '@highsea-tv/media/shared'
 import type { Shows } from '@highsea-tv/media/shows'
 import { PRIVATE_RANGES, parseTrustedProxies } from '@highsea-tv/network'
 import { capOf, type Preferences } from '@highsea-tv/personalization/keys'
 import {
   type Ceiling,
+  type CeilingSource,
+  chooseVersion,
   type DecisionInput,
   decide,
   isTextSubtitle,
@@ -126,6 +128,40 @@ const notHere = (type: TitleType = 'movie') =>
 const noSession = () => new AppError('not-found', 'That play session has ended.')
 const NO_HARDWARE: Hardware = { accel: null, toneMapping: false, cpuToneMap: false }
 
+/** The tighter of two ceilings, each part on its own. */
+export function under(a: Ceiling | null, b: Ceiling | null): Ceiling | null {
+  if (!a || !b) return a ?? b
+  const least = (x: number | null, y: number | null) =>
+    x === null ? y : y === null ? x : Math.min(x, y)
+  return { bitrate: least(a.bitrate, b.bitrate), height: least(a.height, b.height) }
+}
+
+/**
+ * The ceiling a play meets, and which limit it is (streaming-quality.md, part 1a). At home only
+ * the person's own cap; away, the remote ceiling, the ceiling on mobile data when the phone says
+ * it's on it, and the person's cap for away, laid on each other with `under`. The limit named is
+ * the one with the lowest bitrate, mobile data first on a tie, so its reason is said.
+ */
+export function ceilingFor(o: {
+  away: boolean
+  remote: Ceiling | null
+  mobile: Ceiling | null
+  person: Ceiling | null
+}): { ceiling: Ceiling | null; from: CeilingSource | null } {
+  if (!o.away) return { ceiling: o.person, from: o.person ? 'person' : null }
+  const ceiling = under(under(o.remote, o.mobile), o.person)
+  const order: [CeilingSource, Ceiling | null][] = [
+    ['mobile', o.mobile],
+    ['remote', o.remote],
+    ['person', o.person],
+  ]
+  const from =
+    order.find(([, c]) => c?.bitrate != null && c.bitrate === ceiling?.bitrate)?.[0] ??
+    order.find(([, c]) => c)?.[0] ??
+    null
+  return { ceiling, from }
+}
+
 export function createPlayback(deps: {
   db: Db
   clock: Clock
@@ -142,6 +178,8 @@ export function createPlayback(deps: {
   transcodes: Transcodes
   /** Settings › Playback's remote ceiling, or null for none (4.3a). */
   ceiling(): Ceiling | null
+  /** Its ceiling on a phone's mobile data, laid under the remote one (streaming-quality.md, 1a). */
+  mobileCeiling?: () => Ceiling | null
   /** The person's preferences on the device, resolved through ADR 0027's layers. */
   preferences?: (userId: string, deviceId: string | null) => Preferences
   /** A file's keyframes and its own text subtitles, read ahead of the first play (`ahead.ts`). */
@@ -285,6 +323,15 @@ export function createPlayback(deps: {
       .run()
   }
 
+  /** Whether a subtitle track is this file's: its own stream, or a sidecar of it. */
+  function subtitleOf(fileId: string, id: string): boolean {
+    try {
+      return subtitlePick(fileId, id) !== null
+    } catch {
+      return false
+    }
+  }
+
   /** A subtitle track id as the decision takes it: the file's own stream, or a sidecar of it. */
   function subtitlePick(fileId: string, id: string | null): SubtitlePick | null {
     if (!id) return null
@@ -326,14 +373,6 @@ export function createPlayback(deps: {
     if (mine['playback.onlyForeign'] && spoken === wanted) return null
     const tracks = deps.subtitles(fileId).filter((t) => t.language === wanted && !t.forced)
     return (tracks.find((t) => !t.hi) ?? tracks[0])?.id ?? null
-  }
-
-  /** The tighter of two ceilings, each part on its own. */
-  function under(a: Ceiling | null, b: Ceiling | null): Ceiling | null {
-    if (!a || !b) return a ?? b
-    const least = (x: number | null, y: number | null) =>
-      x === null ? y : y === null ? x : Math.min(x, y)
-    return { bitrate: least(a.bitrate, b.bitrate), height: least(a.height, b.height) }
   }
 
   /** What a run burns in (4.3): the film's picture track, or ASS from the film or a sidecar. */
@@ -395,6 +434,7 @@ export function createPlayback(deps: {
     delivery: (trackId: string) => SubtitleDelivery,
   ): ApiSession => ({
     id: s.id,
+    versionId: s.versionId,
     decision,
     url: urlOf(s),
     subtitles: deps.subtitles(s.file.id).map((t) => ({
@@ -423,55 +463,109 @@ export function createPlayback(deps: {
     if (!sees(viewer.libraries, type)) throw notHere(type)
     const asked = clock.now()
     const side = sideOf(type)
-    const src = side.source(tmdbId, viewer, request.versionId)
-    const info = src.file.info
-    if (!info)
+    const mine = deps.preferences?.(viewer.userId, viewer.deviceId) ?? null
+    const prefs = side.prefs(viewer, tmdbId)
+    // the person's languages stand back once they've picked anything for the title
+    const own = side.hasPrefs(viewer, tmdbId)
+    const profile = profileFor(viewer.deviceId, request.profile)
+    const away = !home.has(address)
+    const network = request.network ?? null
+    const limit = ceilingFor({
+      away,
+      remote: deps.ceiling(),
+      mobile: away && network === 'cellular' ? (deps.mobileCeiling?.() ?? null) : null,
+      person: mine && capOf(mine[away ? 'playback.qualityAway' : 'playback.qualityHome']),
+    })
+
+    /**
+     * The decision's input for a version: the tracks asked for, else the person's picks for the
+     * title, else their languages. The version asked for (or the person's first) must have the
+     * tracks the request names; another the server weighs away (below) drops a track that isn't
+     * its own, as a remembered pick is.
+     */
+    const inputFor = (src: PlaySource, strict: boolean) => {
+      const info = src.file.info as MediaInfo
+      // a pick is the version's only when it names this file's track
+      const asks = (id: string | null | undefined) =>
+        id === undefined || id === null || strict || trackIndex(src.file.id, id) !== null
+      const askedAudio = asks(request.audioId) ? request.audioId : undefined
+      const audioId = askedAudio !== undefined ? askedAudio : prefs.audioId
+      let audio = audioId ? trackIndex(src.file.id, audioId) : null
+      if (askedAudio && audio === null)
+        throw new AppError('invalid', 'That sound track isn’t this version’s.', {
+          field: 'audioId',
+        })
+      if (audio === null && askedAudio === undefined && mine) {
+        const language = mine['playback.audio']
+        if (language !== 'original') audio = audioIn(info, language)
+      }
+      const askedSubtitle =
+        request.subtitleId === undefined || strict || request.subtitleId === null
+          ? request.subtitleId
+          : subtitleOf(src.file.id, request.subtitleId)
+            ? request.subtitleId
+            : undefined
+      const wanted =
+        askedSubtitle !== undefined
+          ? askedSubtitle
+          : mine && !own
+            ? subtitleFor(src.file.id, info, audio, mine)
+            : prefs.subtitleId
+      let subtitleId = wanted
+      let subtitle: SubtitlePick | null
+      try {
+        subtitle = subtitlePick(src.file.id, wanted)
+      } catch (e) {
+        // a remembered pick from another version is dropped; one asked for now is an error
+        if (askedSubtitle !== undefined) throw e
+        subtitle = null
+        subtitleId = null
+      }
+      const input: DecisionInput = {
+        file: { path: src.file.path, size: src.file.size, info },
+        profile,
+        audio,
+        subtitle,
+        ceiling: limit.ceiling,
+        ceilingFrom: limit.from,
+        // tone mapped when it's on and something here can: the path in use, or the processor (4.3b)
+        server: { burnIn: true, toneMapping: toneMaps(info.video?.hdr ?? 'none') },
+        locale,
+      }
+      return { input, subtitleId }
+    }
+
+    let src = side.source(tmdbId, viewer, request.versionId)
+    if (!src.file.info)
       throw new AppError('conflict', 'That file hasn’t been read yet. Try again in a minute.', {
         reason: 'no-probe',
       })
-    const prefs = side.prefs(viewer, tmdbId)
-    const mine = deps.preferences?.(viewer.userId, viewer.deviceId) ?? null
-    // the person's languages stand back once they've picked anything for the title
-    const own = side.hasPrefs(viewer, tmdbId)
-    // a pick is the version's only when it names this file's track
-    const audioId = request.audioId !== undefined ? request.audioId : prefs.audioId
-    let audio = audioId ? trackIndex(src.file.id, audioId) : null
-    if (request.audioId && audio === null)
-      throw new AppError('invalid', 'That sound track isn’t this version’s.', { field: 'audioId' })
-    if (audio === null && request.audioId === undefined && mine) {
-      const language = mine['playback.audio']
-      if (language !== 'original') audio = audioIn(info, language)
+    let { input, subtitleId } = inputFor(src, true)
+    let chosen: PlaybackDecision | null = null
+    // away, a play that names no version and has no pick for the title goes to the version that
+    // needs the least work (streaming-quality.md, answer 5), and its reasons say so
+    if (away && request.versionId === undefined && !prefs.versionId) {
+      const others = side
+        .sources(tmdbId)
+        .filter((o) => o.file.info && o.versionId !== src.versionId)
+      if (others.length) {
+        // the tracks asked for are the first version's; another drops those that aren't its own
+        const options = [src, ...others].map((o, n) => {
+          const made = n === 0 ? { input, subtitleId } : inputFor(o, false)
+          return { id: o.versionId, label: o.label, input: made.input, src: o, made }
+        })
+        const best = chooseVersion(options)
+        const option = options.find((o) => o.id === best?.option.id)
+        if (best && option) {
+          src = option.src
+          input = option.made.input
+          subtitleId = option.made.subtitleId
+          chosen = best.decision
+        }
+      }
     }
-    const wanted =
-      request.subtitleId !== undefined
-        ? request.subtitleId
-        : mine && !own
-          ? subtitleFor(src.file.id, info, audio, mine)
-          : prefs.subtitleId
-    let subtitleId = wanted
-    let subtitle: SubtitlePick | null
-    try {
-      subtitle = subtitlePick(src.file.id, wanted)
-    } catch (e) {
-      // a remembered pick from another version is dropped; one asked for now is an error
-      if (request.subtitleId !== undefined) throw e
-      subtitle = null
-      subtitleId = null
-    }
-    const profile = profileFor(viewer.deviceId, request.profile)
-    const input: DecisionInput = {
-      file: { path: src.file.path, size: src.file.size, info },
-      profile,
-      audio,
-      subtitle,
-      ceiling: home.has(address)
-        ? mine && capOf(mine['playback.qualityHome'])
-        : under(deps.ceiling(), mine && capOf(mine['playback.qualityAway'])),
-      // tone mapped when it's on and something here can: the path in use, or the processor (4.3b)
-      server: { burnIn: true, toneMapping: toneMaps(info.video?.hdr ?? 'none') },
-      locale,
-    }
-    const decision = decide(input)
+    const info = src.file.info as MediaInfo
+    const decision = chosen ?? decide(input)
     const decisionMs = clock.now() - asked
     if (isHls(decision) && !src.duration)
       throw new AppError('conflict', 'That file’s length isn’t known, so it can’t be streamed.', {
@@ -493,7 +587,7 @@ export function createPlayback(deps: {
       position: start,
       duration: src.duration,
       address,
-      away: !home.has(address),
+      away,
     })
     deps.hooks?.started(session, { info, year: src.item.year })
     // the session's folder; a stream's first run starts now, where the player will
@@ -547,6 +641,20 @@ export function createPlayback(deps: {
       // where the player starts, in seconds: past 0 is a resume
       start,
       decisionMs,
+      // how the route was decided (streaming-quality.md, part 1a): the address it was decided
+      // from, through the trusted proxies, what the device said its connection is, and the
+      // ceiling that applied and which limit it was
+      away,
+      address,
+      network,
+      ceilingMbps: limit.ceiling?.bitrate ? limit.ceiling.bitrate / 1_000_000 : null,
+      ceilingHeight: limit.ceiling?.height ?? null,
+      limitedBy: limit.from,
+      version: src.versionId,
+      sentAs:
+        decision.video?.action === 'transcode'
+          ? `${decision.video.height}p at ${decision.video.bitrate / 1_000_000} Mbps`
+          : null,
     })
     // how each track would be sent on this device, so the player knows which start a new stream:
     // the decision's own, made with that track picked
@@ -670,8 +778,7 @@ export function createPlayback(deps: {
     const source = t.source.video
     const size =
       plan?.action === 'transcode' && source ? scaledSize(source, plan.height) : (source ?? null)
-    const audioBits =
-      d.audio?.action === 'transcode' ? (d.audio.channels > 2 ? 384_000 : 160_000) : 0
+    const audioBits = d.audio?.action === 'transcode' ? d.audio.bitrate : 0
     // a copy's codecs are the file's, which the player reads from the init; RFC 8216 says SHOULD
     const transcoded = plan?.action === 'transcode' && d.audio?.action !== 'copy'
     return multivariantPlaylist(

@@ -8,7 +8,7 @@ import type { ClientItem } from '@highsea-tv/api-contract'
 import { AppError } from '@highsea-tv/core'
 import { schema } from '@highsea-tv/db'
 import { asc, eq } from 'drizzle-orm'
-import type { PlaySource } from '../movies/playback.ts'
+import { type PlaySource, sourceOf } from '../movies/playback.ts'
 import { probeOf } from '../shared/file-facts.ts'
 import type { ItemRow } from '../shared/map.ts'
 import { createWatch, type PlaybackPrefs, type Watcher } from '../shared/watch.ts'
@@ -54,13 +54,18 @@ export function createShowPlayback(ctx: ShowsDeps, { client }: { client: ShowCli
     if (!version.fileId) throw noFile()
     const file = db.select().from(mediaFiles).where(eq(mediaFiles.id, version.fileId)).get()
     if (!file) throw noFile()
-    const info = probeOf(file.mediaInfo)
-    return {
-      item: episode,
-      versionId: version.id,
-      file: { id: file.id, path: file.path, size: file.size, info },
-      duration: info?.duration && info.duration > 0 ? info.duration : null,
-    }
+    return sourceOf(episode, version, file)
+  }
+
+  /** Every version of an episode with a file, as a film's (`movies/playback.ts` `sources`). */
+  function sources(tmdbId: number): PlaySource[] {
+    const { episode } = rowsOf(tmdbId)
+    return versionsOf(episode.id).flatMap((version) => {
+      const file =
+        version.fileId &&
+        db.select().from(mediaFiles).where(eq(mediaFiles.id, version.fileId)).get()
+      return file ? [sourceOf(episode, version, file)] : []
+    })
   }
 
   /**
@@ -125,7 +130,18 @@ export function createShowPlayback(ctx: ShowsDeps, { client }: { client: ShowCli
   const next = (who: Watcher, tmdbId: number): ClientItem | null =>
     client.next(tmdbId, who.profileId)
 
-  return { source, position, played, unplayed, dismiss, prefs, hasPrefs, setPrefs, next }
+  return {
+    source,
+    sources,
+    position,
+    played,
+    unplayed,
+    dismiss,
+    prefs,
+    hasPrefs,
+    setPrefs,
+    next,
+  }
 }
 
 export type ShowPlayback = ReturnType<typeof createShowPlayback>

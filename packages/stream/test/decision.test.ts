@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, test } from 'bun:test'
 import { unparsable } from '@highsea-tv/i18n'
-import { decide, type Method, streamMessages } from '../src/decision/index.ts'
+import {
+  chooseVersion,
+  decide,
+  type Method,
+  STEREO_BELOW,
+  streamMessages,
+} from '../src/decision/index.ts'
 import { BUILT_IN, builtIn, type DeviceProfile, withReport } from '../src/profiles/index.ts'
 import { FILES, type FileName } from './files.ts'
 
@@ -167,7 +173,13 @@ describe('the plans', () => {
   test('direct stream copies the picture and makes AC-3 into AAC for Chrome, keeping 5.1', () => {
     const d = decide({ file: FILES['mkv-h264-ac3-srt'], profile: profile('web-chromium') })
     expect(d.video).toEqual({ action: 'copy' })
-    expect(d.audio).toEqual({ index: 1, action: 'transcode', codec: 'aac', channels: 6 })
+    expect(d.audio).toEqual({
+      index: 1,
+      action: 'transcode',
+      codec: 'aac',
+      channels: 6,
+      bitrate: 384_000,
+    })
     expect(codes(d)).toContain('container.unsupported')
     expect(codes(d)).toContain('audio.codec')
   })
@@ -217,7 +229,13 @@ describe('the plans', () => {
       ceiling: { bitrate: 8_000_000, height: 1080 },
     })
     expect(d.video).toMatchObject({ height: 1080, bitrate: 8_000_000 })
-    expect(d.audio).toEqual({ index: 1, action: 'transcode', codec: 'aac', channels: 6 })
+    expect(d.audio).toEqual({
+      index: 1,
+      action: 'transcode',
+      codec: 'aac',
+      channels: 6,
+      bitrate: 384_000,
+    })
     expect(codes(d)).toContain('bitrate.over')
     expect(codes(d)).toContain('bitrate.height')
   })
@@ -369,6 +387,173 @@ describe('reported profiles', () => {
   test('and narrowing it', () => {
     const report = withReport(profile('web-chromium'), { containers: ['webm'] })
     expect(decide({ file: FILES['mp4-h264-aac'], profile: report }).method).toBe('direct-stream')
+  })
+})
+
+// streaming-quality.md, part 1a: the ceilings away, on mobile data, and their sound
+const AWAY = { bitrate: 8_000_000, height: 1080 }
+const MOBILE = { bitrate: 4_000_000, height: 720 }
+const HDR_4K = FILES['mkv-hevc-hdr10-truehd-pgs']
+
+describe('on mobile data', () => {
+  for (const p of BUILT_IN)
+    test(`${p.id}: a 4K film is sent at 720p and 4 Mbps, and says it's for mobile data`, () => {
+      const d = decide({ file: HDR_4K, profile: p, ceiling: MOBILE, ceilingFrom: 'mobile' })
+      expect(d.method).toBe('transcode')
+      expect(d.video).toMatchObject({ action: 'transcode', height: 720, bitrate: 4_000_000 })
+      expect(d.reasons.find((r) => r.code === 'ceiling.mobile')?.message).toBe(
+        'On mobile data, so it’s sent as 720p at 4 Mbps',
+      )
+    })
+
+  test('the reason is the mobile ceiling’s alone: away, or under a person’s lower cap, it isn’t said', () => {
+    const away = decide({
+      file: HDR_4K,
+      profile: profile('ios'),
+      ceiling: AWAY,
+      ceilingFrom: 'remote',
+    })
+    expect(codes(away)).not.toContain('ceiling.mobile')
+    const person = decide({
+      file: HDR_4K,
+      profile: profile('ios'),
+      ceiling: { bitrate: 2_000_000, height: 480 },
+      ceilingFrom: 'person',
+    })
+    expect(codes(person)).not.toContain('ceiling.mobile')
+  })
+
+  test('a film under the mobile ceiling plays as it is', () => {
+    const d = decide({
+      file: FILES['mp4-hevc-hev1'],
+      profile: profile('ios'),
+      ceiling: { bitrate: 8_000_000, height: 1080 },
+      ceilingFrom: 'mobile',
+    })
+    expect(d.method).toBe('direct-stream')
+    expect(codes(d)).not.toContain('ceiling.mobile')
+  })
+})
+
+describe('the sound of a transcode (answer 8)', () => {
+  for (const p of BUILT_IN) {
+    test(`${p.id}: under 8 Mbps, 5.1 and 7.1 become stereo AAC at 128 kb/s`, () => {
+      const d = decide({ file: HDR_4K, profile: p, ceiling: MOBILE })
+      expect(d.audio).toEqual({
+        index: 1,
+        action: 'transcode',
+        codec: 'aac',
+        channels: 2,
+        bitrate: 128_000,
+      })
+      expect(codes(d)).toContain('audio.stereo')
+    })
+
+    test(`${p.id}: at 8 Mbps, the sound is as before`, () => {
+      const d = decide({ file: HDR_4K, profile: p, ceiling: AWAY })
+      const six = (p.audio.find((a) => a.codec === 'aac')?.maxChannels ?? 2) >= 6
+      expect(d.audio).toMatchObject({
+        action: 'transcode',
+        channels: six ? 6 : 2,
+        bitrate: six ? 384_000 : 160_000,
+      })
+      expect(codes(d)).not.toContain('audio.stereo')
+    })
+  }
+
+  test('8 Mbps is the line: under it is stereo, at it 5.1 stays', () => {
+    expect(STEREO_BELOW).toBe(8_000_000)
+    const at = (bitrate: number) =>
+      decide({ file: HDR_4K, profile: profile('web-safari'), ceiling: { bitrate, height: 1080 } })
+    expect(at(7_999_999).audio).toMatchObject({ channels: 2, bitrate: 128_000 })
+    expect(at(8_000_000).audio).toMatchObject({ channels: 6, bitrate: 384_000 })
+  })
+
+  test('a low transcode makes AC-3 5.1 that would be copied into stereo AAC', () => {
+    // Safari copies AC-3 into the stream; under 8 Mbps it's mixed down instead
+    const file = { ...FILES['mkv-h264-hi10p'] }
+    const ac3 = {
+      ...file,
+      info: { ...file.info, audio: [{ ...file.info.audio[0], codec: 'ac3', channels: 6 }] },
+    } as typeof file
+    const d = decide({ file: ac3, profile: profile('web-safari'), ceiling: MOBILE })
+    expect(d.method).toBe('transcode')
+    expect(d.audio).toMatchObject({ action: 'transcode', channels: 2, bitrate: 128_000 })
+    const high = decide({ file: ac3, profile: profile('web-safari'), ceiling: AWAY })
+    expect(high.audio).toMatchObject({ action: 'copy' })
+  })
+
+  test('stereo AAC is copied as it is, however low; stereo FLAC becomes AAC at 128 kb/s', () => {
+    const flac = FILES['mkv-h264-hi10p']
+    const aac = {
+      ...flac,
+      info: { ...flac.info, audio: [{ ...flac.info.audio[0], codec: 'aac' }] },
+    } as typeof flac
+    const kept = decide({ file: aac, profile: profile('web-safari'), ceiling: MOBILE })
+    expect(kept.method).toBe('transcode')
+    expect(kept.audio).toEqual({ index: 1, action: 'copy' })
+    const made = decide({ file: flac, profile: profile('web-safari'), ceiling: MOBILE })
+    expect(made.audio).toMatchObject({ action: 'transcode', channels: 2, bitrate: 128_000 })
+    expect(codes(made)).not.toContain('audio.stereo')
+  })
+
+  test('a direct stream’s sound is unchanged', () => {
+    const d = decide({ file: FILES['mkv-h264-ac3-srt'], profile: profile('web-chromium') })
+    expect(d.audio).toMatchObject({ channels: 6, bitrate: 384_000 })
+  })
+})
+
+describe('a lighter version away (answer 5)', () => {
+  const option = (id: string, label: string, file: (typeof FILES)[FileName], p: DeviceProfile) => ({
+    id,
+    label,
+    input: { file, profile: p, ceiling: AWAY, ceilingFrom: 'remote' as const },
+  })
+
+  for (const p of BUILT_IN) {
+    test(`${p.id}: a 4K HDR first version gives way to one sent without a transcode`, () => {
+      const chosen = chooseVersion([
+        option('v4k', '4K', HDR_4K, p),
+        option('v1080', '1080p', FILES['mp4-h264-aac'], p),
+      ])
+      expect(chosen?.option.id).toBe('v1080')
+      expect(chosen?.decision.method).not.toBe('transcode')
+      expect(chosen?.decision.reasons[0]).toEqual({
+        kind: 'warning',
+        code: 'version.asIs',
+        message: 'Away from home, so the 1080p version plays: it’s sent without a transcode',
+      })
+    })
+
+    test(`${p.id}: when every version is transcoded, the SDR 1080p one is less work`, () => {
+      const chosen = chooseVersion([
+        option('v4k', '4K', HDR_4K, p),
+        option('v1080', '1080p', FILES['mkv-h264-hi10p'], p),
+      ])
+      expect(chosen?.option.id).toBe('v1080')
+      expect(chosen?.decision.method).toBe('transcode')
+      expect(codes(chosen?.decision ?? { reasons: [] })[0]).toBe('version.lighter')
+    })
+
+    test(`${p.id}: a first version that needs no transcode stays, and says nothing`, () => {
+      const chosen = chooseVersion([
+        option('v1', '1080p', FILES['mp4-h264-aac'], p),
+        option('v2', '4K', HDR_4K, p),
+      ])
+      expect(chosen?.option.id).toBe('v1')
+      expect(codes(chosen?.decision ?? { reasons: [] })).not.toContain('version.asIs')
+    })
+  }
+
+  test('a tie keeps the earlier version', () => {
+    const p = profile('ios')
+    const chosen = chooseVersion([option('a', '4K', HDR_4K, p), option('b', '4K again', HDR_4K, p)])
+    expect(chosen?.option.id).toBe('a')
+    expect(codes(chosen?.decision ?? { reasons: [] })).not.toContain('version.lighter')
+  })
+
+  test('no versions, no choice', () => {
+    expect(chooseVersion([])).toBeNull()
   })
 })
 

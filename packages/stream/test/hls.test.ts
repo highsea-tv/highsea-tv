@@ -381,7 +381,10 @@ describe('ffmpeg’s command lines', () => {
         startNumber: 100,
         nextStart: 409.778375,
         video: { ...video, codec: 'hevc', plan: { action: 'copy' } },
-        audio: { index: 1, plan: { index: 1, action: 'transcode', codec: 'aac', channels: 6 } },
+        audio: {
+          index: 1,
+          plan: { index: 1, action: 'transcode', codec: 'aac', channels: 6, bitrate: 384_000 },
+        },
       }),
     ).toEqual([
       ...['-hide_banner', '-nostdin', '-loglevel', 'warning'],
@@ -586,11 +589,28 @@ describe('ffmpeg’s command lines', () => {
         video: null,
         audio: {
           index: 1,
-          plan: { index: 1, action: 'transcode', codec: 'aac', channels: 2 },
+          plan: { index: 1, action: 'transcode', codec: 'aac', channels: 2, bitrate: 160_000 },
           channels,
           layout,
         },
       })
+    expect(after(sound(6, '5.1(side)'), '-b:a')).toBe('160k')
+    // under 8 Mbit/s the decision asks 128 kb/s (streaming-quality.md, answer 8)
+    const low = runArgs({
+      input: '/m/a.mkv',
+      dir: '/t/s',
+      start: 0,
+      startNumber: 0,
+      video: null,
+      audio: {
+        index: 1,
+        plan: { index: 1, action: 'transcode', codec: 'aac', channels: 2, bitrate: 128_000 },
+        channels: 6,
+        layout: '5.1',
+      },
+    })
+    expect(after(low, '-b:a')).toBe('128k')
+    expect(after(low, '-af')).toStartWith('pan=stereo|')
     expect(after(sound(6, '5.1(side)'), '-af')).toBe(
       'pan=stereo|FL=0.529067*c0+0.374107*c2+0.458186*c4+0.264534*c5+0.374107*c3' +
         '|FR=0.529067*c1+0.374107*c2+0.264534*c4+0.458186*c5+0.374107*c3',

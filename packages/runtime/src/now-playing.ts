@@ -113,7 +113,7 @@ export function sentAs(d: PlaybackDecision, info: MediaInfo): string {
 
 /** Mbps sent: a transcode's ceiling, or the file's own rate. */
 export function mbpsOf(d: PlaybackDecision): number {
-  const audio = d.audio?.action === 'transcode' ? (d.audio.channels > 2 ? 384_000 : 160_000) : 0
+  const audio = d.audio?.action === 'transcode' ? d.audio.bitrate : 0
   const bits = d.video?.action === 'transcode' ? d.video.bitrate + audio : (d.bitrate ?? 0)
   return Math.round(bits / 100_000) / 10
 }

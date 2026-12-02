@@ -160,6 +160,7 @@ export function createPlays(o: {
     }
     return {
       id,
+      versionId: v.id,
       decision,
       // buffering: a direct play whose file never comes, so the player waits on it
       url: method === 'direct-play' && stream !== 'buffering' && media ? media.clip : null,

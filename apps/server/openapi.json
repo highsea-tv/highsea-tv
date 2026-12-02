@@ -10936,6 +10936,9 @@
           "id": {
             "type": "string"
           },
+          "versionId": {
+            "type": "string"
+          },
           "decision": {
             "$ref": "#/components/schemas/PlaybackDecision"
           },
@@ -10969,6 +10972,7 @@
         },
         "required": [
           "id",
+          "versionId",
           "decision",
           "url",
           "subtitles",
@@ -11033,6 +11037,15 @@
           "profile": {
             "type": "string",
             "maxLength": 64
+          },
+          "network": {
+            "type": "string",
+            "enum": [
+              "cellular",
+              "wifi",
+              "ethernet",
+              "other"
+            ]
           }
         }
       },
@@ -11371,6 +11384,15 @@
               4
             ]
           },
+          "mobileMaxMbps": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "enum": [
+              2
+            ]
+          },
           "cachePath": {
             "type": "string",
             "minLength": 1,
@@ -11389,6 +11411,7 @@
           "maxTranscodes",
           "preset",
           "remoteMaxMbps",
+          "mobileMaxMbps",
           "cachePath",
           "cacheLimitGb"
         ]

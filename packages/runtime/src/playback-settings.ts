@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Settings › Playback (checkpoint 4.3a, docs/product/playback-settings.md): transcodes at once, the
-// encoder, the remote ceiling, and the transcode cache's folder and limit, kept in `settings` under
+// encoder, the remote ceiling and its ceiling on mobile data (streaming-quality.md, part 1a), and the transcode cache's folder and limit, kept in `settings` under
 // `playback` and read as each stream starts. The hardware's paths and their checks (4.3b) are
 // `hardware.ts`'s; the status shows them.
 //
@@ -38,17 +38,22 @@ export const defaultPlaybackSettings = (dataDir: string): PlaybackSettings => ({
   maxTranscodes: 3,
   preset: 'balanced',
   remoteMaxMbps: 8,
+  // 4 Mbps at 720p on a phone's mobile data (streaming-quality.md, answer 4)
+  mobileMaxMbps: 4,
   cachePath: join(resolve(dataDir), 'transcodes'),
   cacheLimitGb: 20,
 })
 
 /**
- * Each remote ceiling's bitrate and the picture it allows, as Settings › Playback names them:
- * 4 Mbps at 720p, 8 and 12 at 1080p, 20 and 40 at 4K.
+ * Each ceiling's bitrate and the picture it allows, as Settings › Playback names them: 2 Mbps at
+ * 480p (on mobile data), 4 at 720p, 8 and 12 at 1080p, 20 and 40 at 4K.
  */
-export function ceilingOf(mbps: PlaybackSettings['remoteMaxMbps']): Ceiling | null {
+export function ceilingOf(
+  mbps: PlaybackSettings['remoteMaxMbps'] | PlaybackSettings['mobileMaxMbps'],
+): Ceiling | null {
   if (mbps === null) return null
-  return { bitrate: mbps * 1_000_000, height: mbps <= 4 ? 720 : mbps <= 12 ? 1080 : 2160 }
+  const height = mbps <= 2 ? 480 : mbps <= 4 ? 720 : mbps <= 12 ? 1080 : 2160
+  return { bitrate: mbps * 1_000_000, height }
 }
 
 export const limitsOf = (s: PlaybackSettings): Limits => ({
@@ -202,6 +207,8 @@ export function createPlaybackSettings(deps: {
     check,
     start,
     ceiling: () => ceilingOf(get().remoteMaxMbps),
+    /** The ceiling on a phone's mobile data, laid under the remote one away from home. */
+    mobileCeiling: () => ceilingOf(get().mobileMaxMbps),
     limits: () => limitsOf(get()),
     close: () => clearInterval(timer),
   }

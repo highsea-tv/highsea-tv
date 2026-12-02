@@ -25,9 +25,27 @@ export const WATCH_TOPIC = 'watch.updated'
 export type PlaySource = {
   item: ItemRow
   versionId: string
+  /** The version's name, as the title's page shows it: "4K", "1080p". */
+  label: string
   file: { id: string; path: string; size: number; info: MediaInfo | null }
   /** Seconds, from the probe; null when it didn't say. */
   duration: number | null
+}
+
+/** A version's file as playback reads it. */
+export function sourceOf(
+  item: ItemRow,
+  version: { id: string; label: string },
+  file: { id: string; path: string; size: number; mediaInfo: unknown },
+): PlaySource {
+  const info = probeOf(file.mediaInfo)
+  return {
+    item,
+    versionId: version.id,
+    label: version.label,
+    file: { id: file.id, path: file.path, size: file.size, info },
+    duration: info?.duration && info.duration > 0 ? info.duration : null,
+  }
 }
 
 const noFile = () =>
@@ -65,13 +83,22 @@ export function createPlayback(
     if (!version.fileId) throw noFile()
     const file = db.select().from(mediaFiles).where(eq(mediaFiles.id, version.fileId)).get()
     if (!file) throw noFile()
-    const info = probeOf(file.mediaInfo)
-    return {
-      item,
-      versionId: version.id,
-      file: { id: file.id, path: file.path, size: file.size, info },
-      duration: info?.duration && info.duration > 0 ? info.duration : null,
-    }
+    return sourceOf(item, version, file)
+  }
+
+  /**
+   * Every version with a file, in the title's order: what a play away from home chooses between
+   * when it names no version (streaming-quality.md, answer 5).
+   */
+  function sources(tmdbId: number): PlaySource[] {
+    const item = rowOf(tmdbId)
+    const versions = library.internal.versionsOf([item.id]).get(item.id) ?? []
+    return versions.flatMap((version) => {
+      const file =
+        version.fileId &&
+        db.select().from(mediaFiles).where(eq(mediaFiles.id, version.fileId)).get()
+      return file ? [sourceOf(item, version, file)] : []
+    })
   }
 
   /** Where the person is; past 90% the title is watched. Duration falls back to the probe's. */
@@ -163,7 +190,18 @@ export function createPlayback(
     return row ? (client.items([row], who.profileId)[0] ?? null) : null
   }
 
-  return { source, position, played, unplayed, dismiss, prefs, hasPrefs, setPrefs, next }
+  return {
+    source,
+    sources,
+    position,
+    played,
+    unplayed,
+    dismiss,
+    prefs,
+    hasPrefs,
+    setPrefs,
+    next,
+  }
 }
 
 export type Playback = ReturnType<typeof createPlayback>

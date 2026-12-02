@@ -15,6 +15,8 @@ export type PlaybackSettings = {
   preset: 'speed' | 'balanced' | 'quality'
   /** The most a stream away from home is sent, in Mbps; null for no limit. */
   remoteMaxMbps: number | null
+  /** The most a stream away is sent on a phone's mobile data, in Mbps; null for the remote ceiling. */
+  mobileMaxMbps: number | null
   cachePath: string
   /** The transcode cache's limit, in GB. Trickplay images aren't counted. */
   cacheLimitGb: number
@@ -84,6 +86,7 @@ export const defaultPlaybackSettings = (): PlaybackSettings => ({
   maxTranscodes: 3,
   preset: 'balanced',
   remoteMaxMbps: 8,
+  mobileMaxMbps: 4,
   cachePath: '/config/cache/transcodes',
   cacheLimitGb: 20,
 })
