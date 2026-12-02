@@ -237,10 +237,10 @@ function ArtistSummary({ artist: a }: { artist: LibraryArtistDetail }) {
               {a.genres.join(t('comma'))}
             </Text>
           ) : null,
-          <Text key="albums" variant="caption" color="text-2">
+          <Text numeric key="albums" variant="caption" color="text-2">
             {t('albums', { count: a.albums })}
           </Text>,
-          <Text key="tracks" variant="caption" color="text-2">
+          <Text numeric key="tracks" variant="caption" color="text-2">
             {t('tracks', { count: a.tracks })}
           </Text>,
           <Text key="size" variant="caption" color="text-2" mono>
@@ -253,7 +253,7 @@ function ArtistSummary({ artist: a }: { artist: LibraryArtistDetail }) {
       </Text>
       <Path>{a.path}</Path>
       {a.videos > 0 && (
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {t('artist.videos', { count: a.videos })}
         </Text>
       )}
@@ -386,11 +386,11 @@ function AlbumSummary({ album: a }: { album: LibraryAlbumDetail }) {
               {String(a.year)}
             </Text>
           ) : null,
-          <Text key="tracks" variant="caption" color="text-2">
+          <Text numeric key="tracks" variant="caption" color="text-2">
             {t('tracks', { count: a.tracks })}
           </Text>,
           a.discs > 1 ? (
-            <Text key="discs" variant="caption" color="text-2">
+            <Text numeric key="discs" variant="caption" color="text-2">
               {t('discs', { count: a.discs })}
             </Text>
           ) : null,
@@ -406,7 +406,7 @@ function AlbumSummary({ album: a }: { album: LibraryAlbumDetail }) {
         <Line>
           {[
             a.released ? (
-              <Text key="released" variant="caption" color="text-2">
+              <Text numeric key="released" variant="caption" color="text-2">
                 {t('released', { date: long(a.released) })}
               </Text>
             ) : null,
@@ -519,7 +519,7 @@ function Files({ album: a }: { album: LibraryAlbumDetail }) {
     <>
       <TableFrame>
         <TableToolbar>
-          <Text size={UI} color="text-2">
+          <Text numeric size={UI} color="text-2">
             {t('files.summary', { count: tracks.length, size: bytes(a.size) })}
           </Text>
         </TableToolbar>

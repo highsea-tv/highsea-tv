@@ -521,7 +521,7 @@ function Words({ title, detail, dim }: { title: string; detail?: string; dim?: b
         {title}
       </Text>
       {detail ? (
-        <Text variant="caption" color="text-3" numberOfLines={2}>
+        <Text numeric variant="caption" color="text-3" numberOfLines={2}>
           {detail}
         </Text>
       ) : null}
@@ -1142,7 +1142,7 @@ function TvTheme({
                     <Text variant="button" color={fg} numberOfLines={1} style={{ flex: 1 }}>
                       {c.name}
                     </Text>
-                    <Text variant="pill" color={fg} style={{ opacity: 0.7 }}>
+                    <Text numeric variant="pill" color={fg} style={{ opacity: 0.7 }}>
                       {c.detail}
                     </Text>
                     {c.theme ? <Swatch theme={c.theme} size={m.icon} gap={m.inset} /> : null}

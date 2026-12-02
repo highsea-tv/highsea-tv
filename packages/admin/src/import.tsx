@@ -344,6 +344,7 @@ export function ManualImport({ initialPath }: { initialPath?: string } = {}) {
                       </TableCell>
                       <TableCell>
                         <Text
+                          numeric
                           size={tokens.adminText.ui.size}
                           leading={tokens.adminText.ui.leading}
                           color="text-2"

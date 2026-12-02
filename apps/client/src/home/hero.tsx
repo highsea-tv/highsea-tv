@@ -210,7 +210,7 @@ export function PointerHomeHero({
       >
         <View style={{ maxWidth: HERO_WORDS, gap: space['3'] }}>
           <TitleLogo title={item.title} logo={media(item.art.logo)} variant="display" />
-          <Text variant="caption" color="text-2">
+          <Text numeric variant="caption" color="text-2">
             {format.meta(item)}
           </Text>
           {tagline ? (
@@ -265,7 +265,7 @@ export function TvHomeHero({
         variant="heroTitle"
         numberOfLines={2}
       />
-      <Text variant="pill" color="text-2">
+      <Text numeric variant="pill" color="text-2">
         {format.meta(item)}
       </Text>
       {tagline ? (

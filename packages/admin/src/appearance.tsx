@@ -817,7 +817,7 @@ function ThemeSample() {
           <Text variant="title" weight={600} style={WRAP_ANYWHERE}>
             {lead.title}
           </Text>
-          <Text variant="caption" color="text-3" style={WRAP_ANYWHERE}>
+          <Text numeric variant="caption" color="text-3" style={WRAP_ANYWHERE}>
             {lead.year} · {lead.runtime} · {lead.genre}
           </Text>
           <Text variant="body" color="text-2" style={WRAP_ANYWHERE}>

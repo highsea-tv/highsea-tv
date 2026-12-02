@@ -215,6 +215,7 @@ export function More({ count, page, path }: { count: number; page: string; path:
     >
       {({ hovered }) => (
         <Text
+          numeric
           variant="caption"
           color={hovered ? 'text' : 'text-3'}
           style={hovered ? { textDecorationLine: 'underline' } : undefined}

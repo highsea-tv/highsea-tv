@@ -270,7 +270,7 @@ export function Poster({
         {title}
       </Text>
       {caption ? (
-        <Text variant="caption" color="text-3" align={round ? 'center' : undefined}>
+        <Text numeric variant="caption" color="text-3" align={round ? 'center' : undefined}>
           {caption}
         </Text>
       ) : null}

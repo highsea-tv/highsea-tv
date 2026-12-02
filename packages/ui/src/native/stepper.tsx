@@ -57,7 +57,7 @@ export function Stepper({
   if (!regular)
     return (
       <View role="navigation" aria-label={label} style={{ gap: s['2'] }}>
-        <Text variant="caption" color="text-2">
+        <Text numeric variant="caption" color="text-2">
           {stepOf(current + 1, steps.length)}
           {step ? <Text variant="caption">{` · ${step.label}`}</Text> : null}
         </Text>

@@ -90,7 +90,7 @@ function Download({
         />
         {/* Pause wraps under the line when both don't fit (200% text on a phone) */}
         <View style={{ ...row, justifyContent: 'space-between' }}>
-          <Text variant="caption" color="text-3" style={{ flexShrink: 1 }}>
+          <Text numeric variant="caption" color="text-3" style={{ flexShrink: 1 }}>
             {paused
               ? t('pausedLine', { done: bytes(x.bytes * x.progress), size: bytes(x.bytes) })
               : t('downloadingButton', {
@@ -136,7 +136,7 @@ function Download({
 
   return (
     <View style={row}>
-      <Text variant="body" color="text-2" style={{ flexShrink: 1 }}>
+      <Text numeric variant="body" color="text-2" style={{ flexShrink: 1 }}>
         {x.state === 'expired'
           ? t('downloadedExpired', { server })
           : t('downloaded', { days: x.daysLeft })}

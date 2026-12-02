@@ -258,7 +258,7 @@ export function LibraryImport({ root: initialRoot = '' }: { root?: string }) {
                   showValue
                   label={t('progressOf')}
                 />
-                <Text variant="caption" color="text-3">
+                <Text numeric variant="caption" color="text-3">
                   {t('progressBody', { done: s.done, total: s.total })}
                 </Text>
               </>
@@ -365,7 +365,7 @@ export function LibraryImport({ root: initialRoot = '' }: { root?: string }) {
                               {r.skip}
                             </Text>
                           ) : r.parts.length > 1 ? (
-                            <Text variant="caption" color="text-3">
+                            <Text numeric variant="caption" color="text-3">
                               {t('parts', { count: r.parts.length })}
                             </Text>
                           ) : null}
@@ -373,7 +373,7 @@ export function LibraryImport({ root: initialRoot = '' }: { root?: string }) {
                       </TableCell>
                       <TableCell>
                         <View style={{ width: MOVIE_WIDTH }}>
-                          <Text size={ui.size} leading={ui.leading} numberOfLines={1}>
+                          <Text numeric size={ui.size} leading={ui.leading} numberOfLines={1}>
                             {r.match
                               ? r.match.year
                                 ? t('movieLabel', { title: r.match.title, year: r.match.year })
@@ -392,7 +392,13 @@ export function LibraryImport({ root: initialRoot = '' }: { root?: string }) {
                         </View>
                       </TableCell>
                       <TableCell>
-                        <Text size={ui.size} leading={ui.leading} color="text-2" numberOfLines={1}>
+                        <Text
+                          numeric
+                          size={ui.size}
+                          leading={ui.leading}
+                          color="text-2"
+                          numberOfLines={1}
+                        >
                           {r.quality ?? '—'}
                         </Text>
                       </TableCell>

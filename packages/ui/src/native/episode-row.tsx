@@ -144,10 +144,10 @@ function TouchEpisode(props: EpisodeRowProps) {
             <Text variant="callout" weight={600} numberOfLines={2}>
               {`${number}. ${title}`}
             </Text>
-            <Text variant="caption" color="text-3">
+            <Text numeric variant="caption" color="text-3">
               {time}
             </Text>
-            <Text variant="caption" color="text-3">
+            <Text numeric variant="caption" color="text-3">
               {aired}
             </Text>
           </View>
@@ -214,7 +214,7 @@ function PointerEpisode(props: EpisodeRowProps) {
                   {title}
                 </Text>
               </View>
-              <Text variant="caption" color="text-3">
+              <Text numeric variant="caption" color="text-3">
                 {`${time} · ${aired}`}
               </Text>
               {synopsis ? (

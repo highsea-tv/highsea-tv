@@ -168,7 +168,7 @@ function Summary({ person: p }: { person: Person }) {
             {t(`knownFor.${p.knownFor}`)}
           </Badge>
         )}
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {t('titles', { count })}
         </Text>
       </View>
@@ -177,7 +177,7 @@ function Summary({ person: p }: { person: Person }) {
           rows={facts.map(({ term, value }) => ({
             term,
             value: (
-              <Text variant="caption" color="text-2">
+              <Text numeric variant="caption" color="text-2">
                 {value}
               </Text>
             ),

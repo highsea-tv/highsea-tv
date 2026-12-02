@@ -651,6 +651,7 @@ function Facts({ title, facts, children, onOpen, level = 2 }: FactsCardProps) {
                     // the prototypes' link: `text`, underlined in `text-3`, the line turning
                     // `text` under a pointer
                     <Text
+                      numeric
                       variant={type}
                       style={{
                         textDecorationLine: 'underline',
@@ -662,7 +663,7 @@ function Facts({ title, facts, children, onOpen, level = 2 }: FactsCardProps) {
                   )}
                 </Press>
               ) : (
-                <Text variant={type} color="text-2" style={{ flex: 1 }}>
+                <Text numeric variant={type} color="text-2" style={{ flex: 1 }}>
                   {value}
                 </Text>
               )}
@@ -728,7 +729,7 @@ function TvFacts({
                   />
                 </View>
               ) : (
-                <Text variant="meta" color="text-2" style={{ flex: 1 }}>
+                <Text numeric variant="meta" color="text-2" style={{ flex: 1 }}>
                   {v}
                 </Text>
               )}
@@ -800,7 +801,7 @@ function TvFactLink({
             backgroundColor: focused ? theme.colors.text : 'transparent',
           }}
         >
-          <Text variant="meta" color={focused ? 'bg' : 'text'}>
+          <Text numeric variant="meta" color={focused ? 'bg' : 'text'}>
             {value}
           </Text>
         </View>

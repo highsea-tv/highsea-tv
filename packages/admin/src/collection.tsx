@@ -67,7 +67,7 @@ function CollectionById({ id }: { id: number }) {
       hero={
         c ? (
           <HeroWords label={t('summary')} logo={c.art.logo ?? null} title={c.name}>
-            <Text variant="caption" color="text-2">
+            <Text numeric variant="caption" color="text-2">
               {tm('collection.suffix', { here, total: c.parts.length })}
             </Text>
             <Text variant="body" color="text-2">

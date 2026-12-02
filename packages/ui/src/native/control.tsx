@@ -17,7 +17,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { ariaRole } from './aria.ts'
-import { family, smoothing } from './fonts.ts'
+import { FIGURES, family, smoothing } from './fonts.ts'
 import type { ControlPoints } from './metrics.ts'
 import { AT_REST, Press, type PressState } from './press.tsx'
 import { fontScaleFor, MAX_FONT_MULTIPLIER, useTheme } from './theme.tsx'
@@ -272,7 +272,7 @@ export function ControlText({
       style={[
         labelStyle(m, weight, fontScaleFor(theme), filled),
         { color },
-        mono ? { fontFamily: family(weight, 'mono') } : null,
+        mono ? [{ fontFamily: family(weight, 'mono') }, FIGURES] : null,
         style,
       ]}
     >

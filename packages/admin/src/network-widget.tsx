@@ -284,7 +284,7 @@ function SeriesRow({
           {label}
         </Ui>
         {caption ? (
-          <Text variant="caption" color="text-3" numberOfLines={1}>
+          <Text numeric variant="caption" color="text-3" numberOfLines={1}>
             {caption}
           </Text>
         ) : null}

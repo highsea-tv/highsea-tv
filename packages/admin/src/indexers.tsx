@@ -420,7 +420,7 @@ function WhatChanged({
               backgroundColor: theme.colors.s2,
             }}
           >
-            <Text>{t('changes.available', { version: available.version })}</Text>
+            <Text numeric>{t('changes.available', { version: available.version })}</Text>
             <ChangeList changes={available.changes} />
             <View style={{ alignItems: 'flex-start' }}>
               <Button

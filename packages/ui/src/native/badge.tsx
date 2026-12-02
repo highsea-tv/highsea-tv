@@ -148,7 +148,12 @@ export function Badge({
           />
         )
       )}
-      <Text variant={tv ? 'pill' : 'caption'} weight={LABEL_WEIGHT} color={overlay ? 'text' : t.fg}>
+      <Text
+        numeric
+        variant={tv ? 'pill' : 'caption'}
+        weight={LABEL_WEIGHT}
+        color={overlay ? 'text' : t.fg}
+      >
         {children}
       </Text>
     </View>
@@ -266,7 +271,12 @@ export function Certification({ children }: { children: string }) {
         paddingHorizontal: tv ? TV_CERTIFICATION_PAD * u : tokens.space['1'],
       }}
     >
-      <Text variant={tv ? 'quality' : 'caption'} weight={tv ? 400 : undefined} color="text-2">
+      <Text
+        numeric
+        variant={tv ? 'quality' : 'caption'}
+        weight={tv ? 400 : undefined}
+        color="text-2"
+      >
         {children}
       </Text>
     </View>

@@ -532,7 +532,8 @@ export type TableCellProps = Align & {
 
 /**
  * Body cell, 40 high (60 for a title cell's row). `numeric` cells are mono 12 `text-2`,
- * tabular and end-aligned. Strings are drawn at the admin's 13; anything else lays out in a row.
+ * tabular and end-aligned. Strings are drawn at the admin's 13 with the figures (Text's
+ * `numeric`: a table's dates, years and counts line up); anything else lays out in a row.
  */
 export function TableCell({
   children,
@@ -561,6 +562,7 @@ export function TableCell({
     typeof children === 'string' && (truncate || (column && !numeric)) ? (
       <Tooltip content={children} whenTruncated>
         <Text
+          numeric
           size={ui.size}
           leading={ui.leading}
           align={textAlign({ numeric, align })}
@@ -580,13 +582,13 @@ export function TableCell({
             color="text-2"
             align={textAlign({ numeric, align })}
             numberOfLines={1}
-            style={web ? ({ fontVariantNumeric: 'tabular-nums' } as object) : undefined}
           >
             {children}
           </Text>
         </Tooltip>
       ) : (
         <Text
+          numeric
           size={ui.size}
           leading={ui.leading}
           align={textAlign({ numeric, align })}

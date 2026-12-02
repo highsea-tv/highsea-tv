@@ -311,7 +311,7 @@ export function MediaSummary({
             <Dot />
           </>
         )}
-        <Text variant="caption" color="text-2">
+        <Text numeric variant="caption" color="text-2">
           {m.runtimeMinutes ? duration(m.runtimeMinutes * 60, locale) : t('runtime.unknown')}
         </Text>
         {meta?.certification && (
@@ -425,7 +425,7 @@ export function ReleaseLine({ date }: { date: string | null }) {
   const now = useNow()
   const long = useLongDate()
   return (
-    <Text variant="caption" color="text-3">
+    <Text numeric variant="caption" color="text-3">
       {date === null
         ? t('release.unknown')
         : releasedBy(date, now)
@@ -545,7 +545,7 @@ export function PosterCaption({ year, rating }: { year: number | null; rating: n
       }}
     >
       {year === null ? null : (
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {String(year)}
         </Text>
       )}
@@ -729,7 +729,7 @@ function TrailerDialog({ video: v, onClose }: { video: Video | null; onClose: ()
             {/* Embed sends only the origin as the referrer, as YouTube's embeds need */}
             <Embed src={playerUrl(v)} title={t('trailer.frame', { name: v.name, site: v.site })} />
           </View>
-          <Text variant="caption" color="text-3">
+          <Text numeric variant="caption" color="text-3">
             {v.publishedAt
               ? t('trailer.caption', { kind: t(`kind.${v.kind}`), date: long(v.publishedAt) })
               : t(`kind.${v.kind}`)}

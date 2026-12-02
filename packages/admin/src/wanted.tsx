@@ -253,7 +253,7 @@ function WantedList({ list }: { list: List }) {
             title: (
               <Text size={ui.size} leading={ui.leading} numberOfLines={1}>
                 <TitleLink href={showPath(show.id)}>{show.title}</TitleLink>
-                <Text size={ui.size} leading={ui.leading} color="text-2">
+                <Text numeric size={ui.size} leading={ui.leading} color="text-2">
                   {` · ${code}${x.title ? ` · ${x.title}` : ''}`}
                 </Text>
               </Text>
@@ -497,7 +497,14 @@ function Calendar() {
           onPress={() => setOffset(offset - 1)}
         />
         <View style={{ minWidth: admin.wanted.monthLabel }}>
-          <Text variant="title" align="center" role="heading" aria-level={2} aria-live="polite">
+          <Text
+            numeric
+            variant="title"
+            align="center"
+            role="heading"
+            aria-level={2}
+            aria-live="polite"
+          >
             {monthName}
           </Text>
         </View>
@@ -550,7 +557,7 @@ function Calendar() {
                       paddingVertical: s['1.5'],
                     }}
                   >
-                    <Text variant="label" color="text-3">
+                    <Text numeric variant="label" color="text-3">
                       {d}
                     </Text>
                   </View>

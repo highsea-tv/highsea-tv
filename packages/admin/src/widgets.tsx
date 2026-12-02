@@ -283,7 +283,7 @@ function StorageOf({
                   >
                     {f.path}
                   </Text>
-                  <Text variant="caption" color="text-3" style={{ flexShrink: 0 }}>
+                  <Text numeric variant="caption" color="text-3" style={{ flexShrink: 0 }}>
                     {f.kind === 'music'
                       ? t('storage.albums', { count: albums?.[f.id] ?? 0 })
                       : f.kind === 'shows'
@@ -452,7 +452,7 @@ function SubtitleStats(props: WidgetProps) {
               tone="success"
               label={t('subtitles.progress')}
             />
-            <Text variant="caption" color="text-3">
+            <Text numeric variant="caption" color="text-3">
               {t('subtitles.average', {
                 offset: (st.avgOffsetMs / 1000).toFixed(2),
                 confidence: st.avgConfidence.toFixed(2),
@@ -605,7 +605,7 @@ function LiveAnnouncement(props: WidgetProps) {
         return (
           <View style={{ gap: s['1'] }}>
             <Ui weight={600}>{a.title}</Ui>
-            <Text variant="caption" color="text-3">
+            <Text numeric variant="caption" color="text-3">
               {`${audience} · ${a.placements.join(' + ')}`}
               {a.schedule.end
                 ? ` · ${t('announcement.until', { when: until.format(new Date(a.schedule.end)) })}`

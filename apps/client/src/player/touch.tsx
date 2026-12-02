@@ -12,7 +12,7 @@ import { useT } from '@highsea-tv/i18n/react'
 import { useMedia } from '@highsea-tv/native/media'
 import type { Playback } from '@highsea-tv/native/playback'
 import { adminText, art, mobileText, player } from '@highsea-tv/tokens'
-import { alpha, family, Icon, Press, Sheet, scrimOf, Text, tokens, useTheme } from '@highsea-tv/ui'
+import { alpha, Icon, Press, Sheet, scrimOf, Text, tokens, useTheme } from '@highsea-tv/ui'
 import { Image } from 'expo-image'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -249,16 +249,10 @@ export function TouchPlayer({
               importantForAccessibility="no-hide-descendants"
               style={{ flexDirection: 'row', justifyContent: 'space-between' }}
             >
-              <Text
-                size={mobileText.caption.size}
-                style={{ color: soft, fontFamily: family(400, 'mono') }}
-              >
+              <Text size={mobileText.caption.size} mono style={{ color: soft }}>
                 {clock(state.position)}
               </Text>
-              <Text
-                size={mobileText.caption.size}
-                style={{ color: soft, fontFamily: family(400, 'mono') }}
-              >
+              <Text size={mobileText.caption.size} mono style={{ color: soft }}>
                 {`−${clock(Math.max(0, state.duration - state.position))}`}
               </Text>
             </View>

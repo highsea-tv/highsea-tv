@@ -984,7 +984,7 @@ function Review({
                 </View>
                 <View style={{ flex: regular ? 1 : undefined, minWidth: 0 }}>
                   {typeof r.value === 'string' ? (
-                    <Text size={ui.size} leading={ui.leading}>
+                    <Text numeric size={ui.size} leading={ui.leading}>
                       {r.value}
                     </Text>
                   ) : (

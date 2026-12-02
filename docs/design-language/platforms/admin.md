@@ -55,7 +55,7 @@ Comfortable spacing comes from grouping, not from padding. Whitespace separates 
 
 - **Columns:**
   - headers are Geist 500 at 11.5px in `text-3`;
-  - numeric columns are mono 12px in `text-2`, with tabular figures and right alignment.
+  - numeric columns are mono 12px in `text-2`, with tabular figures and right alignment; every cell's figures are tabular with a slashed zero ([Typography › Figures](../typography.md#figures)).
 - **Title cell:** the title in `text`, with the release name below in mono 11px `text-3`, truncated (see [typography](../typography.md#line-length-and-truncation)).
 - **Progress:** a bar (accent while downloading, success when complete, warning when stalled) beside a mono percentage.
 - **Status:** a badge per the [status color table](../color.md#status-colors).

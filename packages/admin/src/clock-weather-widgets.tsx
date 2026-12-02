@@ -95,14 +95,14 @@ export function ClockWidget(props: WidgetProps) {
             style={{ flex: 1, minHeight: 0, gap: s['1.5'] }}
           >
             <Stat value={time} caption={date} />
-            <Text variant="caption" color="text-3" numberOfLines={1}>
+            <Text numeric variant="caption" color="text-3" numberOfLines={1}>
               {t('clock.zone', {
                 zone: g.timeZone.replaceAll('_', ' '),
                 week: weekOf(now, g.timeZone),
               })}
             </Text>
             {yours && tall ? (
-              <Text variant="caption" color="text-3" numberOfLines={1}>
+              <Text numeric variant="caption" color="text-3" numberOfLines={1}>
                 {t('clock.yours', { time: yours })}
               </Text>
             ) : null}
@@ -247,16 +247,16 @@ function WeatherBody({ weather, settings }: { weather: Weather; settings: Weathe
             </View>
           </View>
           {weather.stale ? (
-            <Text variant="caption" color="text-2" role="status">
+            <Text numeric variant="caption" color="text-2" role="status">
               {t('weather.stale', { when: seen(weather.updatedAt) })}
             </Text>
           ) : wide ? (
-            <Text variant="caption" color="text-3">
+            <Text numeric variant="caption" color="text-3">
               {t('weather.updated', { when: seen(weather.updatedAt) })}
             </Text>
           ) : null}
           {wide ? (
-            <Text variant="caption" color="text-3">
+            <Text numeric variant="caption" color="text-3">
               {more.join(' · ')}
             </Text>
           ) : null}

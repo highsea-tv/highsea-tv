@@ -430,10 +430,10 @@ function PreviewSummary({ show: sh }: { show: SeriesPreview }) {
               {sh.network}
             </Text>
           ) : null,
-          <Text key="seasons" variant="caption" color="text-2">
+          <Text numeric key="seasons" variant="caption" color="text-2">
             {t('seasons', { count: sh.seasons })}
           </Text>,
-          <Text key="episodes" variant="caption" color="text-2">
+          <Text numeric key="episodes" variant="caption" color="text-2">
             {t('episodes.count', { count: episodes })}
           </Text>,
         ]}
@@ -527,7 +527,7 @@ function PreviewSeason({
                       <Text size={tokens.adminText.ui.size}>{e.title}</Text>
                     </TableCell>
                     <TableCell>
-                      <Text size={tokens.adminText.ui.size} color="text-2">
+                      <Text numeric size={tokens.adminText.ui.size} color="text-2">
                         {e.aired ? airDate(e.aired, locale) : t('none')}
                       </Text>
                     </TableCell>
@@ -600,7 +600,7 @@ function Summary({
               {sh.network}
             </Text>
           ) : null,
-          <Text key="seasons" variant="caption" color="text-2">
+          <Text numeric key="seasons" variant="caption" color="text-2">
             {t('seasons', { count: sh.seasons })}
           </Text>,
           <Text key="episodes" variant="caption" color="text-2">
@@ -615,7 +615,7 @@ function Summary({
         ]}
       </Line>
       {sh.nextAiring && (
-        <Text variant="caption" color="text-2">
+        <Text numeric variant="caption" color="text-2">
           {t('next', {
             code: sh.nextAiring.code,
             title: sh.nextAiring.title,
@@ -903,6 +903,7 @@ function EpisodeRow({
       <TableCell>
         <Tooltip content={airDate(e.aired, locale)} whenTruncated>
           <Text
+            numeric
             size={tokens.adminText.ui.size}
             color={e.monitored ? 'text-2' : 'text-3'}
             numberOfLines={1}
@@ -993,7 +994,7 @@ function EpisodeFile({ episode: e }: { episode: SeriesEpisode }) {
         {basename(f.path)}
       </Text>
       {f.episodes.length > 1 && (
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {t('episode.oneFile', { code: episodeCode(e.season, f.episodes) })}
         </Text>
       )}
@@ -1024,7 +1025,7 @@ function Files({ show: sh }: { show: SeriesDetail }) {
   return (
     <TableFrame>
       <TableToolbar>
-        <Text size={tokens.adminText.ui.size} color="text-2">
+        <Text numeric size={tokens.adminText.ui.size} color="text-2">
           {t('files', { count: files.length, size: bytes(sh.size) })}
         </Text>
       </TableToolbar>

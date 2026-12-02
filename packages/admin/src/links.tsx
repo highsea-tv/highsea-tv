@@ -211,7 +211,7 @@ export function Pair({ code: initial }: { code?: string }) {
             address,
           })}
         />
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {t('pair.expires', { time: relative(expiresAt) })}
         </Text>
         {error && <FormAlert>{error}</FormAlert>}

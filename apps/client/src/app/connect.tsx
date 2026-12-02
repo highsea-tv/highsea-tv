@@ -459,7 +459,7 @@ function TvServers() {
               <Text variant="button" numberOfLines={1}>
                 {r.name}
               </Text>
-              <Text variant="pill" color="text-2" numberOfLines={1}>
+              <Text numeric variant="pill" color="text-2" numberOfLines={1}>
                 {t('serverLine', { address: r.line })}
               </Text>
             </View>
@@ -480,7 +480,7 @@ function TvServers() {
             // the words beside it say it, so assistive technology skips the spinner
             <ActivityIndicator aria-hidden color={theme.colors['text-3']} />
           ) : null}
-          <Text variant="pill" color="text-3">
+          <Text numeric variant="pill" color="text-3">
             {nearby.scanning ? t('looking') : t('answered', { count: rows.length })}
           </Text>
         </View>

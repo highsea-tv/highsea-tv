@@ -143,6 +143,7 @@ export function TvTile({
             {title}
           </Text>
           <Text
+            numeric
             variant="pill"
             color="text-3"
             numberOfLines={1}

@@ -296,7 +296,7 @@ function Progressing({
         </>
       )}
       {status.state === 'done' && (
-        <Text variant="body" color="text">
+        <Text numeric variant="body" color="text">
           {t('progress.done', { imported: status.imported, skipped: status.skipped })}
         </Text>
       )}
@@ -881,7 +881,7 @@ function QbittorrentCard() {
       <Progressing status={s}>
         {s && !running && s.paused > 0 && (
           <View style={{ gap: sp['2'] }}>
-            <Text variant="body" color="text">
+            <Text numeric variant="body" color="text">
               {t('qbt.paused', { paused: s.paused })}
             </Text>
             {s.checking > 0 && <Note>{t('qbt.checking', { checking: s.checking })}</Note>}

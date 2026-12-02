@@ -167,6 +167,7 @@ export function ItemWorkMark({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space['2'] }}>
             <ActivityIndicator aria-hidden size="small" color={theme.colors['text-2']} />
             <Text
+              numeric
               size={tokens.adminText.ui.size}
               color="text-2"
               numberOfLines={1}

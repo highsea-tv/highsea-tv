@@ -271,6 +271,7 @@ function PagePlaylist({ x, edits }: { x: ClientPlaylistDetail; edits: Edits }) {
                 {p.name}
               </Text>
               <Text
+                numeric
                 variant={touch ? 'caption' : 'body'}
                 size={touch ? MUSIC.phoneMeta : undefined}
                 color={touch ? 'text-3' : 'text-2'}
@@ -458,7 +459,7 @@ function TvPlaylist({ x, songs }: { x: ClientPlaylistDetail; songs: Entry[] }) {
           <Text variant="heroTitle" size={TV_MUSIC.title} accessibilityRole="header">
             {p.name}
           </Text>
-          <Text variant="pill" color="text-2">
+          <Text numeric variant="pill" color="text-2">
             {text.playlistSummary(p.songs, p.duration)}
           </Text>
           <View

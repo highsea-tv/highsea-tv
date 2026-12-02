@@ -748,7 +748,7 @@ function Unmatched() {
                           </View>
                         </TableCell>
                         <TableCell tall>
-                          <Text size={UI} color="text-2">
+                          <Text numeric size={UI} color="text-2">
                             {relative(u.foundAt, now, locale)}
                           </Text>
                         </TableCell>

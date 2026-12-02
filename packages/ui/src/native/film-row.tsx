@@ -667,7 +667,7 @@ function Described({
     <Text variant="meta" weight={600} numberOfLines={1} style={{ flexShrink: 1 }}>
       {item.title}
       {line ? (
-        <Text variant="meta" weight={400} color="text-2">
+        <Text numeric variant="meta" weight={400} color="text-2">
           {`   ${line}`}
         </Text>
       ) : null}
@@ -701,7 +701,7 @@ function Described({
             {item.title}
           </Text>
           {line ? (
-            <Text variant="body" color="text-2">
+            <Text numeric variant="body" color="text-2">
               {line}
             </Text>
           ) : null}

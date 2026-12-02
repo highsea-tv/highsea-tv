@@ -110,7 +110,7 @@ export function WatchWithFields({ w }: { w: WatchWith }) {
           />
         ) : (
           <View style={{ minHeight: m.height, justifyContent: 'center' }}>
-            <Text variant="body" color="text-2">
+            <Text numeric variant="body" color="text-2">
               {version.detail ?? version.label}
             </Text>
           </View>

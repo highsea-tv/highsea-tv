@@ -108,7 +108,7 @@ function Category({ category: c, onRemove }: { category: TorrentCategory; onRemo
             {c.folder}
           </Text>
         </View>
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {inUse && !c.fixed
             ? t('inUse', { count: c.torrents })
             : t('torrents', { count: c.torrents })}

@@ -175,7 +175,7 @@ function WeatherSettings({ value, set }: { value: Settings; set: (p: Settings) =
               <Text size={ui.size} leading={ui.leading} weight={600} numberOfLines={1}>
                 {place.name}
               </Text>
-              <Text variant="caption" color="text-3" numberOfLines={1}>
+              <Text numeric variant="caption" color="text-3" numberOfLines={1}>
                 {[place.detail, `${place.latitude}, ${place.longitude}`]
                   .filter(Boolean)
                   .join(' · ')}

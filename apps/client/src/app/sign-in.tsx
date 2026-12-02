@@ -405,7 +405,7 @@ function SignInForm() {
           <Text variant="body" weight={600} numberOfLines={1}>
             {server.name}
           </Text>
-          <Text variant="caption" color="text-3" numberOfLines={1}>
+          <Text numeric variant="caption" color="text-3" numberOfLines={1}>
             {remote ? t('remoteAt', { address: shown }) : t('localAt', { address: shown })}
           </Text>
         </View>

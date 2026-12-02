@@ -86,7 +86,7 @@ function Group({
             label={t('downloadingOf', { title: name })}
           />
         </View>
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {t('groupDone', { done: g.done, count: sources.length })}
         </Text>
         <Button size={size} variant="ghost" onPress={remove}>
@@ -102,7 +102,7 @@ function Group({
           style={{ flexDirection: 'row', alignItems: 'center', gap: space['1'] + space['0.5'] }}
         >
           <Icon name="check" size={tokens.icon.size.sm} color="accent-text" />
-          <Text variant="caption" color="text-2">
+          <Text numeric variant="caption" color="text-2">
             {t('groupKept', { size: bytes(g.kept.reduce((s, x) => s + x.bytes, 0)) })}
           </Text>
         </View>

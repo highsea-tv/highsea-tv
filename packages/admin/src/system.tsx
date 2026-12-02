@@ -292,7 +292,7 @@ function Resources({ s, fill }: { s: SystemStatus; fill: boolean }) {
         {t('status.cpu')}
       </Text>
       <ProgressBar look="panel" value={s.cpu} showValue label={t('status.cpuLabel')} />
-      <Text variant="caption" color="text-3">
+      <Text numeric variant="caption" color="text-3">
         {t('status.memory', { used: bytes(s.memory.used), total: bytes(s.memory.total) })}
       </Text>
       <ProgressBar
@@ -301,7 +301,7 @@ function Resources({ s, fill }: { s: SystemStatus; fill: boolean }) {
         showValue
         label={t('status.memoryLabel')}
       />
-      <Text variant="caption" color="text-3">
+      <Text numeric variant="caption" color="text-3">
         {t('status.process', {
           cpu: percent(s.process.cpu / 100),
           memory: bytes(s.process.memory),
@@ -347,6 +347,7 @@ function Disks({ disks }: { disks: SystemStatus['disks'] }) {
                 </Figure>
               </View>
               <Text
+                numeric
                 size={ui.size}
                 leading={ui.leading}
                 color="text-2"
@@ -361,7 +362,7 @@ function Disks({ disks }: { disks: SystemStatus['disks'] }) {
               tone={d.total && d.free / d.total < 0.1 ? 'warning' : 'accent'}
               label={t('status.used', { label: d.label, percent: percent(fraction) })}
             />
-            <Text variant="caption" color="text-3">
+            <Text numeric variant="caption" color="text-3">
               {USED_BY.filter((k) => (d.usedBy[k] ?? 0) > 0)
                 .map((k) => t(`status.usedBy.${k}`, { size: bytes(d.usedBy[k] ?? 0) }))
                 .join(' · ')}
@@ -470,7 +471,7 @@ function Catalog() {
     >
       <Figure>{s.version ?? t('catalog.none')}</Figure>
       {s.lastCheck && (
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {s.lastCheck.ok
             ? t('catalog.checked', { ago })
             : t('catalog.checkFailed', { ago, message: s.lastCheck.message ?? '' })}
@@ -569,7 +570,7 @@ function Health() {
                       <Text size={ui.size} leading={ui.leading} weight={600}>
                         {c.source}
                       </Text>
-                      <Text variant="caption" color="text-3">
+                      <Text numeric variant="caption" color="text-3">
                         {t('health.since', { ago: relative(c.since) })}
                       </Text>
                     </View>
@@ -633,7 +634,7 @@ const taskName = (t: T, id: string) => {
 /** A cell's words in `text-2`, as the web's `text-text-2` cells. */
 function Muted({ children }: { children: string }) {
   return (
-    <Text size={ui.size} leading={ui.leading} color="text-2" numberOfLines={1}>
+    <Text numeric size={ui.size} leading={ui.leading} color="text-2" numberOfLines={1}>
       {children}
     </Text>
   )
@@ -918,7 +919,7 @@ function Logs() {
                     { borderTopWidth: line.thin, borderTopColor: theme.colors.line },
                   ]}
                 >
-                  <Text variant="caption" color="text-3">
+                  <Text numeric variant="caption" color="text-3">
                     {t('logs.kept', { days: String(l.files.length), size: bytes(size) })}
                   </Text>
                 </View>
@@ -1013,7 +1014,7 @@ function Reports<R>({
                       >
                         {c.message}
                       </Text>
-                      <Text variant="caption" color="text-3">
+                      <Text numeric variant="caption" color="text-3">
                         {`${at} · `}
                         <Text variant="caption" color="text-3" mono>
                           {c.origin}
@@ -1224,7 +1225,7 @@ function Backups() {
                   columnGap: sp['1'],
                 }}
               >
-                <Text variant="caption" color="text-3">
+                <Text numeric variant="caption" color="text-3">
                   {list.nextRun
                     ? t('backups.next', { when: relative(list.nextRun) })
                     : t('backups.off')}
@@ -1475,7 +1476,7 @@ function Updates() {
             style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp['3'] }}
           >
             <Badge tone={u.available ? 'accent' : 'neutral'}>{t(`updates.${u.channel}`)}</Badge>
-            <Text size={ui.size} leading={ui.leading} style={{ flexShrink: 1 }}>
+            <Text numeric size={ui.size} leading={ui.leading} style={{ flexShrink: 1 }}>
               {u.available && u.latest
                 ? t('updates.available', { latest: u.latest.version, current: u.current })
                 : u.latest
@@ -1485,7 +1486,7 @@ function Updates() {
           </View>
           {u.available && u.latest ? (
             <View style={{ gap: sp['2'] }}>
-              <Text variant="caption" color="text-3">
+              <Text numeric variant="caption" color="text-3">
                 {t('updates.released', { date: day.format(new Date(u.latest.date)) })}
               </Text>
               {u.latest.notes.length > 0 ? (
@@ -1534,7 +1535,7 @@ function Updates() {
             <Button size="sm" variant="ghost" href="/settings/general">
               {t('updates.settings')}
             </Button>
-            <Text variant="caption" color="text-3" style={{ marginStart: 'auto' }}>
+            <Text numeric variant="caption" color="text-3" style={{ marginStart: 'auto' }}>
               {u.checkedAt
                 ? t('updates.checked', { ago: relative(u.checkedAt) })
                 : t('updates.never')}

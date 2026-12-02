@@ -270,7 +270,7 @@ export function ServerCard({ name, detail, status, statusLabel }: ServerCardProp
             {`: ${statusLabel ?? STATUS_WORD[status]}`}
           </Text>
         </Text>
-        <Text size={webText.label.size} leading={1.4} color="text-3" numberOfLines={1}>
+        <Text numeric size={webText.label.size} leading={1.4} color="text-3" numberOfLines={1}>
           {detail}
         </Text>
       </View>
@@ -426,7 +426,7 @@ export function PageHeader({ title, description, search, actions, start }: PageH
           {title}
         </Text>
         {description ? (
-          <Text variant="caption" color="text-3" style={{ marginTop: s['1'] }}>
+          <Text numeric variant="caption" color="text-3" style={{ marginTop: s['1'] }}>
             {description}
           </Text>
         ) : null}
@@ -635,6 +635,7 @@ export function Stat({ value, unit, caption }: StatProps) {
   return (
     <View style={{ minWidth: 0, gap: s['1'] }}>
       <Text
+        numeric
         size={size}
         leading={1}
         weight={600}
@@ -648,7 +649,7 @@ export function Stat({ value, unit, caption }: StatProps) {
         ) : null}
       </Text>
       {caption ? (
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {caption}
         </Text>
       ) : null}
@@ -768,7 +769,7 @@ export function Details({
           </View>
           <View style={{ flex: stacked ? undefined : 1, minWidth: 0 }}>
             {typeof r.value === 'string' ? (
-              <Text size={ui.size} leading={ui.leading}>
+              <Text numeric size={ui.size} leading={ui.leading}>
                 {r.value}
               </Text>
             ) : (

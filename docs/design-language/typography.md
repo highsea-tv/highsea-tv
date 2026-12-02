@@ -26,6 +26,10 @@ Both are licensed under SIL OFL 1.1 and are bundled with the apps by `@highsea-t
 ## Figures
 
 - Every number that can change or be compared uses **tabular figures**: sizes, speeds, counts, timestamps, progress.
+- **Tabular figures with a slashed zero, in every client and the admin (the owner, 2026-12-02).** Wherever a number is shown as a figure (a runtime, a year, an air date, a clock or a position in a player, a song's or an episode's length, a count, a rating, a size, a bitrate, a speed, progress, time left, an episode's code, a table's figures), its text is set with CSS's `font-variant-numeric: tabular-nums slashed-zero`. It's the library's `Text` with `numeric`; mono text and a table's cells have it without asking. When the number sits in a line with words ("2019 · 1h 52m · PG-13"), the whole line takes it, since it changes only the digits. Running text (a synopsis, a sentence that happens to hold a year) keeps proportional figures.
+  - **On the web** (the web client, the desktop app and the admin) the text carries that CSS as written.
+  - **On iOS, tvOS and Android** React Native's `fontVariant` has `tabular-nums` and no `slashed-zero` ([its docs](https://reactnative.dev/docs/text-style-props#fontvariant)), so the phone and the TV get the tabular figures only.
+  - **Geist** has tabular figures (`tnum`) but no `zero` feature, so `slashed-zero` doesn't change its zero on any platform. Its slashed zero is only in stylistic set 9 ("Alt numbers", which swaps the 1 as well: `sub zero by zero.ss09; sub one by one.ss09` in vercel/geist-font's source), and it has no tabular form, so with tabular figures on, ss09 changes nothing. Tabular figures won: Geist's zero stays unslashed (the owner, 2026-12-02, HT-160). **Geist Mono's** figures are all one width and its zero is slashed by default, so mono figures look as they did.
 - Data figures in admin use Geist Mono. Headline stats (for example "18.4 MB/s") use Geist 600 for the value and Geist 400 in `text-2` for the unit.
 
 ## Scales

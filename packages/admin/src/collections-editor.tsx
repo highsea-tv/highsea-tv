@@ -623,7 +623,7 @@ function Result({ result }: { result: ReturnType<typeof usePreview> }) {
             ))}
           </View>
           {result.data.items.length > 24 && (
-            <Text variant="caption" color="text-3">
+            <Text numeric variant="caption" color="text-3">
               {t('more', { count: result.data.items.length - 24 })}
             </Text>
           )}
@@ -826,7 +826,7 @@ function PickedRow({
         <Text size={ui.size} leading={ui.leading} numberOfLines={1} style={{ flexShrink: 1 }}>
           {title}
           {m?.year ? (
-            <Text size={ui.size} leading={ui.leading} color="text-3">
+            <Text numeric size={ui.size} leading={ui.leading} color="text-3">
               {` ${m.year}`}
             </Text>
           ) : null}

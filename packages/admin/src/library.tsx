@@ -398,7 +398,12 @@ export function MoviesLibrary() {
                     paddingVertical: tokens.space['2'],
                   }}
                 >
-                  <Text size={tokens.adminText.ui.size} weight={500} style={{ marginEnd: 'auto' }}>
+                  <Text
+                    numeric
+                    size={tokens.adminText.ui.size}
+                    weight={500}
+                    style={{ marginEnd: 'auto' }}
+                  >
                     {t('selected', { count: ids.length })}
                   </Text>
                   {searchable.canSearch ? (

@@ -280,7 +280,7 @@ function People() {
         return (
           <TableFrame>
             <TableToolbar>
-              <Text variant="caption" color="text-3">
+              <Text numeric variant="caption" color="text-3">
                 {t('people.count', { count: users.length - invited })}
                 {invited > 0 && ` · ${t('people.invited', { count: invited })}`}
               </Text>

@@ -1233,6 +1233,7 @@ function FormatTest({ format }: { format: CustomFormat }) {
               {matched ? t('test.matches') : t('test.noMatch')}
             </Badge>
             <Text
+              numeric
               size={ui.size}
               leading={ui.leading}
               color="text-2"

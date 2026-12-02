@@ -273,12 +273,18 @@ function PageArtist({ x }: { x: ClientArtistDetail }) {
                   <Text variant="callout" color="text-2" align="center">
                     {h.genres}
                   </Text>
-                  <Text variant="caption" size={MUSIC.phoneMeta} color="text-3" align="center">
+                  <Text
+                    numeric
+                    variant="caption"
+                    size={MUSIC.phoneMeta}
+                    color="text-3"
+                    align="center"
+                  >
                     {h.counts}
                   </Text>
                 </>
               ) : (
-                <Text variant="body" color="text-2">
+                <Text numeric variant="body" color="text-2">
                   {[h.genres, h.counts].filter(Boolean).join(' · ')}
                 </Text>
               )}
@@ -383,7 +389,7 @@ function TvArtist({ x }: { x: ClientArtistDetail }) {
               <Text variant="heroTitle" size={TV_MUSIC.artistName} accessibilityRole="header">
                 {a.name}
               </Text>
-              <Text variant="meta" color="text-2">
+              <Text numeric variant="meta" color="text-2">
                 {[h.genres, h.counts].filter(Boolean).join(' · ')}
               </Text>
               <View style={{ flexDirection: 'row', gap: TV_MUSIC.actionsGap * u }}>
