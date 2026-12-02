@@ -7,6 +7,13 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.18] - 2026-12-02
+
+### Changed
+
+- HT-150 Prototype: Discover with Sort apart from a Filters panel on the right ([#154](https://github.com/highsea-tv/highsea-tv/pull/154))
+- HT-152 Discover's Sort and Filters, F1: the server and the contract ([#156](https://github.com/highsea-tv/highsea-tv/pull/156))
+
 ## [0.4.17] - 2026-12-02
 
 ### Added
@@ -332,7 +339,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.17...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.18...HEAD
+[0.4.18]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.17...v0.4.18
 [0.4.17]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.16...v0.4.17
 [0.4.16]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.15...v0.4.16
 [0.4.15]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.14...v0.4.15
