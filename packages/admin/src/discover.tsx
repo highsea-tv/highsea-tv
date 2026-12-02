@@ -41,7 +41,14 @@ const fetchPage = (list: List, query: string) => (c: HighseaClient, page: number
 
 const idOf = (m: DiscoverMovie) => String(m.id)
 
-function Result({ movie: m, onAdd }: { movie: DiscoverMovie; onAdd: (m: DiscoverMovie) => void }) {
+/** A film's card in Discover's grid (and the drafted filters' page's, HT-150). */
+export function MovieResult({
+  movie: m,
+  onAdd,
+}: {
+  movie: DiscoverMovie
+  onAdd: (m: DiscoverMovie) => void
+}) {
   const t = useT(messages)
   return (
     <View style={{ gap: tokens.space['2'] }}>
@@ -107,7 +114,7 @@ export function Discover() {
             pages={pages}
             keyOf={idOf}
             label={deferred ? t('results', { query: deferred }) : t(`list.${list}`)}
-            render={(m) => <Result movie={m} onAdd={onAdd} />}
+            render={(m) => <MovieResult movie={m} onAdd={onAdd} />}
           />
         )
       }

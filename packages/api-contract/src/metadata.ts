@@ -140,6 +140,31 @@ const Rating = z.number().min(0).max(5).openapi({
   example: 4.3,
 })
 
+/**
+ * Someone who worked on a title, as Discover's Cast and crew filter offers them (HT-150, drafted):
+ * TMDB's person id, their name and photo, and the department they're known for.
+ */
+export const DiscoverPerson = z
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+    photo: ImageUrl.nullable(),
+    department: Department,
+  })
+  .openapi('DiscoverPerson')
+
+/**
+ * Drafted with HT-150 for the prototype of Discover's filters, and served only by the mock: what a
+ * result's filters read beyond what Discover's lists carry, so the prototype can filter on the
+ * client. The built feature would ask TMDB's Discover with these as parameters instead
+ * (`with_original_language`; https://developer.themoviedb.org/reference/discover-movie),
+ * and these fields would go.
+ */
+export const DISCOVER_FACETS = {
+  /** ISO 639-1. */
+  originalLanguage: z.string().optional(),
+}
+
 /** A movie as a list shows it: Discover, filmographies, collections, recommendations. */
 export const DiscoverMovie = z
   .object({
@@ -161,6 +186,14 @@ export const DiscoverMovie = z
     /** Added: highsea has a record of it, with a file or not. `libraryState` says which. */
     inLibrary: z.boolean(),
     libraryState: LibraryState,
+    ...DISCOVER_FACETS,
+    /**
+     * Who worked on it, its cast then its crew; drafted with HT-150, as above (TMDB's `with_people`).
+     * Films only: TMDB's Discover for shows can't ask for people.
+     */
+    people: z.array(DiscoverPerson).optional(),
+    /** The rating board's age rating where the server is ("PG-13"); drafted with HT-150, as above. */
+    certification: z.string().nullable().optional(),
   })
   .openapi('DiscoverMovie')
 
@@ -389,6 +422,7 @@ export type Department = z.infer<typeof Department>
 export type Art = z.infer<typeof Art>
 export type LibraryState = z.infer<typeof LibraryState>
 export type DiscoverMovie = z.infer<typeof DiscoverMovie>
+export type DiscoverPerson = z.infer<typeof DiscoverPerson>
 export type Credit = z.infer<typeof Credit>
 export type Video = z.infer<typeof Video>
 export type CollectionRef = z.infer<typeof CollectionRef>

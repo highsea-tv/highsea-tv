@@ -440,6 +440,8 @@ export const admin = {
   curationPreview: { bezel: 12, deviceCorner: 56, platformWidth: 160, screenCorner: 44 },
   curationSection: { thumb: 40, thumbSmall: 32 },
   curationShared: { formWidth: 448 },
+  /** Discover's drafted Filters panel beside the grid (HT-150): the indexers' Health column's 288. */
+  discoverFilters: { panel: 288 },
   downloads: { categoryWidth: 176, priorityWidth: 160, sheetWidth: 640 },
   general: { keyIdWidth: 192, logLevelWidth: 288 },
   import: { choice: 176, movie: 240, name: 288 },

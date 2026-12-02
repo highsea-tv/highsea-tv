@@ -35,6 +35,7 @@ import type {
 } from '@highsea-tv/api-contract'
 import type { AdminEpisode, AdminSeason, AdminShow, AdminShowDetail } from '../types.ts'
 import { chosenShowArt } from './artwork.ts'
+import { showFacets } from './discover-facets.ts'
 import { type AdminKit, type Answers, type Ctx, refuse } from './kit.ts'
 import { t } from './movies-shared.ts'
 
@@ -315,7 +316,10 @@ export function showsAnswers(kit: AdminKit): Answers {
             : found
         const page = query?.page ?? 1
         return {
-          items: all.slice((page - 1) * DISCOVER_PAGE, page * DISCOVER_PAGE),
+          // with Discover's drafted facets, for the prototype of its filters (HT-150)
+          items: all
+            .slice((page - 1) * DISCOVER_PAGE, page * DISCOVER_PAGE)
+            .map((s) => ({ ...s, ...showFacets(s) })),
           page,
           totalPages: Math.max(1, Math.ceil(all.length / DISCOVER_PAGE)),
           totalResults: all.length,

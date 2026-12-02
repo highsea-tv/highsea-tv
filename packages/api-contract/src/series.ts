@@ -22,7 +22,7 @@ import {
 } from './common.ts'
 import { QueueItem } from './downloads.ts'
 import { Release, ReleaseSearch } from './indexers.ts'
-import { DISCOVER_SHOW_LISTS, LibraryState } from './metadata.ts'
+import { DISCOVER_FACETS, DISCOVER_SHOW_LISTS, LibraryState } from './metadata.ts'
 
 /**
  * Which episodes a show added watches, as Sonarr's Monitor choice: every one, only those not yet
@@ -193,6 +193,13 @@ export const DiscoverSeries = z
     /** Added: highsea has a record of it, with episode files or not. `libraryState` says which. */
     inLibrary: z.boolean(),
     libraryState: LibraryState,
+    // drafted with HT-150 for the prototype of Discover's filters, served only by the mock, as
+    // DiscoverMovie's (metadata.ts › DISCOVER_FACETS)
+    ...DISCOVER_FACETS,
+    /** How many votes `rating` rests on, for Popular. */
+    voteCount: z.number().int().optional(),
+    /** Still making episodes, or done: TMDB's `with_status` (Returning, Ended, Canceled…). */
+    status: z.enum(['returning', 'ended']).optional(),
   })
   .openapi('DiscoverSeries')
 

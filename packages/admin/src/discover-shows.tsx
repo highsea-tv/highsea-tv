@@ -39,7 +39,14 @@ import { shows as messages } from './shows-messages.ts'
 type Kind = 'movies' | 'shows'
 
 /** Movies or Shows, beside Discover's search: nothing while the server serves only films. */
-export function FindKind({ value }: { value: Kind }) {
+export function FindKind({
+  value,
+  base = '/discover',
+}: {
+  value: Kind
+  /** Where films are: shows are at its `/shows` (the drafted filters' page's own, HT-150). */
+  base?: string
+}) {
   const t = useT(messages)
   const router = useRouter()
   const shows = useServes('shows')
@@ -48,9 +55,7 @@ export function FindKind({ value }: { value: Kind }) {
     <SegmentedControl
       aria-label={t('find')}
       value={value}
-      onValueChange={(v) =>
-        v !== value && router.push(v === 'shows' ? '/discover/shows' : '/discover')
-      }
+      onValueChange={(v) => v !== value && router.push(v === 'shows' ? `${base}/shows` : base)}
       options={[
         { value: 'movies', label: t('find.movies'), icon: 'movie' },
         { value: 'shows', label: t('find.shows'), icon: 'tv' },
@@ -128,7 +133,7 @@ function Page() {
             pages={pages}
             keyOf={idOf}
             label={deferred ? t('discover.results', { query: deferred }) : listLabel}
-            render={(s) => <Result show={s} onAdd={setAdding} />}
+            render={(s) => <ShowResult show={s} onAdd={setAdding} />}
           />
         )
       }
@@ -174,7 +179,14 @@ function Page() {
   )
 }
 
-function Result({ show: s, onAdd }: { show: DiscoverSeries; onAdd: (s: DiscoverSeries) => void }) {
+/** A show's card in Discover's grid (and the drafted filters' page's, HT-150). */
+export function ShowResult({
+  show: s,
+  onAdd,
+}: {
+  show: DiscoverSeries
+  onAdd: (s: DiscoverSeries) => void
+}) {
   const t = useT(messages)
   return (
     <View style={{ gap: tokens.space['2'] }}>
