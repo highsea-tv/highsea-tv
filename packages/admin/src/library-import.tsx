@@ -258,7 +258,7 @@ export function LibraryImport({ root: initialRoot = '' }: { root?: string }) {
                   showValue
                   label={t('progressOf')}
                 />
-                <Text variant="caption" color="text-3">
+                <Text numeric variant="caption" color="text-3">
                   {t('progressBody', { done: s.done, total: s.total })}
                 </Text>
               </>
@@ -365,7 +365,7 @@ export function LibraryImport({ root: initialRoot = '' }: { root?: string }) {
                               {r.skip}
                             </Text>
                           ) : r.parts.length > 1 ? (
-                            <Text variant="caption" color="text-3">
+                            <Text numeric variant="caption" color="text-3">
                               {t('parts', { count: r.parts.length })}
                             </Text>
                           ) : null}

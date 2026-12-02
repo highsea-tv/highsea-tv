@@ -384,6 +384,7 @@ function Shows() {
                     }}
                   >
                     <Text
+                      numeric
                       size={tokens.adminText.ui.size}
                       weight={500}
                       style={{ marginEnd: 'auto' }}

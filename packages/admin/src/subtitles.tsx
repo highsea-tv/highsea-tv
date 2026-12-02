@@ -269,7 +269,7 @@ function Wanted() {
           <View style={{ gap: sp['4'] }}>
             <TableFrame>
               <TableToolbar>
-                <Text size={ui.size} leading={ui.leading}>
+                <Text numeric size={ui.size} leading={ui.leading}>
                   {t('wanted.count', { count: wanted.total })}
                 </Text>
                 <View style={END}>

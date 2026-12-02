@@ -879,6 +879,7 @@ function Versions({
               }}
             >
               <Text
+                numeric
                 size={UI.size}
                 leading={UI.leading}
                 style={{ overflowWrap: 'anywhere' } as object}

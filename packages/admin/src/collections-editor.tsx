@@ -623,7 +623,7 @@ function Result({ result }: { result: ReturnType<typeof usePreview> }) {
             ))}
           </View>
           {result.data.items.length > 24 && (
-            <Text variant="caption" color="text-3">
+            <Text numeric variant="caption" color="text-3">
               {t('more', { count: result.data.items.length - 24 })}
             </Text>
           )}

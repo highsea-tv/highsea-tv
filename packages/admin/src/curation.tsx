@@ -250,7 +250,7 @@ function AnnouncementRow({ a }: { a: AnnouncementSummary }) {
           <Caption>{t('notShown')}</Caption>
         ) : (
           <>
-            <Text variant="caption" color="text-2">
+            <Text numeric variant="caption" color="text-2">
               {a.acknowledgement === 'require' ? t('acknowledgedBy') : t('seenBy')}{' '}
               <Count>{t('ofAudience', { seen: a.seenBy, size: a.audienceSize })}</Count>
             </Text>

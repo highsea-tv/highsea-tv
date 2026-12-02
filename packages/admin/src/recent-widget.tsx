@@ -338,7 +338,7 @@ function RecentFeatured({ movies }: { movies: Movie[] }) {
           <Text numeric variant="caption" color="text-2" numberOfLines={1}>
             {facts(first, 2)}
           </Text>
-          <Text variant="caption" color="text-3" numberOfLines={1}>
+          <Text numeric variant="caption" color="text-3" numberOfLines={1}>
             {t('recent.added', { when: seen(first.addedAt) })}
           </Text>
         </View>

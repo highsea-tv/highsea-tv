@@ -1006,7 +1006,7 @@ function SeedingRule({ torrent: x }: { torrent: Torrent }) {
         )}
       </Text>
       {rule.minMinutes ? (
-        <Text size={ui.size} leading={ui.leading} color="text-2">
+        <Text numeric size={ui.size} leading={ui.leading} color="text-2">
           {t('seeding.minimum', { time: duration(rule.minMinutes * 60, locale) })}
         </Text>
       ) : null}

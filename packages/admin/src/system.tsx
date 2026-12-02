@@ -292,7 +292,7 @@ function Resources({ s, fill }: { s: SystemStatus; fill: boolean }) {
         {t('status.cpu')}
       </Text>
       <ProgressBar look="panel" value={s.cpu} showValue label={t('status.cpuLabel')} />
-      <Text variant="caption" color="text-3">
+      <Text numeric variant="caption" color="text-3">
         {t('status.memory', { used: bytes(s.memory.used), total: bytes(s.memory.total) })}
       </Text>
       <ProgressBar
@@ -301,7 +301,7 @@ function Resources({ s, fill }: { s: SystemStatus; fill: boolean }) {
         showValue
         label={t('status.memoryLabel')}
       />
-      <Text variant="caption" color="text-3">
+      <Text numeric variant="caption" color="text-3">
         {t('status.process', {
           cpu: percent(s.process.cpu / 100),
           memory: bytes(s.process.memory),
@@ -347,6 +347,7 @@ function Disks({ disks }: { disks: SystemStatus['disks'] }) {
                 </Figure>
               </View>
               <Text
+                numeric
                 size={ui.size}
                 leading={ui.leading}
                 color="text-2"
@@ -569,7 +570,7 @@ function Health() {
                       <Text size={ui.size} leading={ui.leading} weight={600}>
                         {c.source}
                       </Text>
-                      <Text variant="caption" color="text-3">
+                      <Text numeric variant="caption" color="text-3">
                         {t('health.since', { ago: relative(c.since) })}
                       </Text>
                     </View>
@@ -633,7 +634,7 @@ const taskName = (t: T, id: string) => {
 /** A cell's words in `text-2`, as the web's `text-text-2` cells. */
 function Muted({ children }: { children: string }) {
   return (
-    <Text size={ui.size} leading={ui.leading} color="text-2" numberOfLines={1}>
+    <Text numeric size={ui.size} leading={ui.leading} color="text-2" numberOfLines={1}>
       {children}
     </Text>
   )
@@ -918,7 +919,7 @@ function Logs() {
                     { borderTopWidth: line.thin, borderTopColor: theme.colors.line },
                   ]}
                 >
-                  <Text variant="caption" color="text-3">
+                  <Text numeric variant="caption" color="text-3">
                     {t('logs.kept', { days: String(l.files.length), size: bytes(size) })}
                   </Text>
                 </View>
@@ -1485,7 +1486,7 @@ function Updates() {
           </View>
           {u.available && u.latest ? (
             <View style={{ gap: sp['2'] }}>
-              <Text variant="caption" color="text-3">
+              <Text numeric variant="caption" color="text-3">
                 {t('updates.released', { date: day.format(new Date(u.latest.date)) })}
               </Text>
               {u.latest.notes.length > 0 ? (

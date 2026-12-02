@@ -168,7 +168,7 @@ function Summary({ person: p }: { person: Person }) {
             {t(`knownFor.${p.knownFor}`)}
           </Badge>
         )}
-        <Text variant="caption" color="text-3">
+        <Text numeric variant="caption" color="text-3">
           {t('titles', { count })}
         </Text>
       </View>

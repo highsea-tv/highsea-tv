@@ -442,7 +442,7 @@ function FiltersPage<T>({
   // the library's state narrowed the answers read so far to nothing: how far it looked, and on
   const looking =
     pages.stalled !== null ? (
-      <Text variant="caption" color="text-3">
+      <Text numeric variant="caption" color="text-3">
         {t('looked', { count: pages.stalled })}
       </Text>
     ) : null
@@ -1017,7 +1017,7 @@ function Panel({
             {t('searching')}
           </Text>
           {count > 0 ? (
-            <Text variant="caption" color="text-3">
+            <Text numeric variant="caption" color="text-3">
               {t('searchingKept', { count })}
             </Text>
           ) : null}

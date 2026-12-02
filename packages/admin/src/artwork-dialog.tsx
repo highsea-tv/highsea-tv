@@ -283,7 +283,7 @@ function Options({
           {t(heading)}
         </Text>
         {options.length ? (
-          <Text variant="caption" color="text-3">
+          <Text numeric variant="caption" color="text-3">
             {t(`${heading}.count`, { count: options.length })}
           </Text>
         ) : null}
