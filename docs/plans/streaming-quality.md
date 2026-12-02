@@ -63,7 +63,7 @@ Four stages, each shippable alone and each a task of its own. Stage 1 is the sma
 
 ## Progress
 
-Nothing yet.
+- **2026-12-02, Part 1b step 1, the Quality menu's prototype (HT-155), waiting for the owner's approval.** The player's Quality menu on the web, the phone and the TV, in the client's mock export: Automatic, Original, 20, 8, 4 and 2 Mbit/s (only those at or under the 8 Mbit/s ceiling away), the current choice marked, a line saying what Automatic plays and when it's a lighter version, and Playback settings. A choice is a new session at the same place; the failed state with every transcode in use offers **Play original quality** (answer 7). The toolbar's **Quality** puts the stream at home, away, on mobile data or away with transcodes full, and its **Quality menu** switches between its own button (recommended) and a group in Audio and subtitles. The mock plays a choice's transcode as HLS; the choice reaches it by a side channel, and the decision's reasons carry draft codes, so the contract is unchanged. [player.md › The Quality menu](../product/player.md#the-quality-menu-ht-155-2026-12-02-waiting-for-the-owners-approval). Screenshots in `.pr/quality-menu/`. Its questions for the owner are in the pull request: where it opens from, 20 Mbit/s named 1080p (as Settings › Playback names it) or 4K (as this plan says), the lighter version shown in Version and the badge, the offer past the ceiling, and the picture held during a switch.
 
 ## The model
 
