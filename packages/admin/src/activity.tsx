@@ -27,6 +27,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  type TableColumn,
   TableFrame,
   TableHead,
   TableHeader,
@@ -36,6 +37,7 @@ import {
   Text,
   TitleCell,
   TitleLink,
+  Tooltip,
   toast,
   tokens,
 } from '@highsea-tv/ui/native'
@@ -183,7 +185,7 @@ function Queue() {
               {shown.length === 0 ? (
                 <NoneShown>{t('queue.none')}</NoneShown>
               ) : (
-                <Table>
+                <Table columns={QUEUE_COLUMNS}>
                   <TableHeader>
                     <TableRow>
                       <TableHead>{t('col.movie')}</TableHead>
@@ -235,9 +237,7 @@ function Queue() {
                             />
                           </TableCell>
                           <TableCell>
-                            <Text size={ui.size} leading={ui.leading} color="text-2">
-                              {q.quality ?? '—'}
-                            </Text>
+                            <Muted>{q.quality ?? '—'}</Muted>
                           </TableCell>
                           <TableCell numeric>{bytes(q.size)}</TableCell>
                           <TableCell>
@@ -255,13 +255,18 @@ function Queue() {
                           <TableCell numeric>
                             {q.state === 'downloading' && q.eta ? duration(q.eta, locale) : '—'}
                           </TableCell>
-                          <TableCell maxWidth={issue ? REASON_WIDTH : undefined}>
-                            <View style={{ gap: s['1'], alignItems: 'flex-start', minWidth: 0 }}>
-                              <Badge tone={tone.tone}>{t(`state.${q.state}`)}</Badge>
+                          <TableCell>
+                            {/* the reason on one line, whole in its tooltip, so the row keeps its height */}
+                            <View style={{ gap: s['0.5'], minWidth: 0 }}>
+                              <View style={{ flexDirection: 'row' }}>
+                                <Badge tone={tone.tone}>{t(`state.${q.state}`)}</Badge>
+                              </View>
                               {issue && q.stateReason ? (
-                                <Text variant="caption" color="text-3">
-                                  {q.stateReason}
-                                </Text>
+                                <Tooltip content={q.stateReason} whenTruncated>
+                                  <Text variant="caption" color="text-3" numberOfLines={1}>
+                                    {q.stateReason}
+                                  </Text>
+                                </Tooltip>
                               ) : null}
                             </View>
                           </TableCell>
@@ -360,10 +365,44 @@ function Queue() {
 
 /** A progress column's width (the web's w-40). */
 const PROGRESS_WIDTH = admin.progressWidth
-/** A cell that wraps its reason (the web's max-w-72). */
-const REASON_WIDTH = admin.activity.reasonWidth
-/** The blocklist's reason (the web's max-w-80). */
-const BLOCK_REASON_WIDTH = admin.activity.blockReasonWidth
+const col = admin.table.column
+
+/**
+ * The tables' fixed columns (HT-161), so a live update never moves them: the title takes the rest,
+ * and in a narrow frame Size hides first, then ETA, Quality and the rate.
+ */
+const QUEUE_COLUMNS: readonly TableColumn[] = [
+  'fill',
+  { width: col.quality, hide: 3 },
+  { width: col.size, hide: 1 },
+  PROGRESS_WIDTH + s['3'] * 2,
+  { width: col.rate, hide: 4 },
+  { width: col.eta, hide: 2 },
+  admin.activity.columns.status,
+  admin.activity.columns.actions,
+]
+/** History's: the release takes the rest; Source hides first, then the movie. */
+const HISTORY_COLUMNS_TITLED: readonly TableColumn[] = [
+  col.event,
+  { width: '20%', hide: 2 },
+  'fill',
+  { width: col.source, hide: 1 },
+  col.when,
+]
+const HISTORY_COLUMNS: readonly TableColumn[] = [
+  col.event,
+  'fill',
+  { width: col.source, hide: 1 },
+  col.when,
+]
+/** The blocklist's (the reason the web's max-w-80): the indexer hides first. */
+const BLOCKLIST_COLUMNS: readonly TableColumn[] = [
+  'fill',
+  { width: col.source, hide: 1 },
+  { width: admin.activity.blockReasonWidth, hide: 2 },
+  col.when,
+  admin.activity.columns.unblock,
+]
 
 // ---------------------------------------------------------------- history
 
@@ -415,7 +454,7 @@ function HistoryTable({ events, showTitle }: { events: HistoryEvent[]; showTitle
   const t = useT(messages)
   const { relative } = useRelative()
   return (
-    <Table>
+    <Table columns={showTitle ? HISTORY_COLUMNS_TITLED : HISTORY_COLUMNS}>
       <TableHeader>
         <TableRow>
           <TableHead>{t('col.event')}</TableHead>
@@ -480,7 +519,7 @@ function Blocklist() {
           </EmptyState>
         ) : (
           <TableFrame>
-            <Table>
+            <Table columns={BLOCKLIST_COLUMNS}>
               <TableHeader>
                 <TableRow>
                   <TableHead>{t('col.release')}</TableHead>
@@ -502,10 +541,8 @@ function Blocklist() {
                     <TableCell>
                       <Muted>{b.indexer ?? '—'}</Muted>
                     </TableCell>
-                    <TableCell maxWidth={BLOCK_REASON_WIDTH}>
-                      <Text size={ui.size} leading={ui.leading} color="text-2">
-                        {b.reason}
-                      </Text>
+                    <TableCell>
+                      <Muted>{b.reason}</Muted>
                     </TableCell>
                     <TableCell numeric>{relative(b.date)}</TableCell>
                     <TableCell align="end">

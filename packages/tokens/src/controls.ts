@@ -390,7 +390,36 @@ export const admin = {
   sideColumn: 208,
   search: { basis: 256, maxWidth: 576 },
   summaryPoster: { above: 128, beside: 144 },
-  table: { cellX: 14, checkColumn: 40 },
+  table: {
+    cellX: 14,
+    checkColumn: 40,
+    /**
+     * Fixed columns' widths (HT-161: tables of live data take their columns from these, not their
+     * content), padding included: each fits its longest value at the admin's sizes.
+     */
+    column: {
+      /** An event's icon and words (Subtitles downloaded). */
+      event: 200,
+      /** An indexer's or a source's name. */
+      source: 144,
+      /** A quality (Bluray-2160p). */
+      quality: 128,
+      /** A state's badge (Import blocked). */
+      state: 136,
+      /** A size (1023.9 MB). */
+      size: 96,
+      /** A speed (1023.9 KB/s). */
+      rate: 104,
+      /** Time left (23h 59m). */
+      eta: 88,
+      /** A ratio (12.34). */
+      ratio: 72,
+      /** A short count or percentage (100%). */
+      count: 80,
+      /** A time ago or ahead (23h 59m ago). */
+      when: 112,
+    },
+  },
   skeleton: {
     block: 96,
     card: 128,
@@ -404,7 +433,14 @@ export const admin = {
     title: 24,
     width: { sm: 96, md: 160, lg: 192, xl: 256 },
   },
-  activity: { blockReasonWidth: 320, reasonWidth: 288 },
+  activity: {
+    blockReasonWidth: 320,
+    /**
+     * The queue's Status (a badge, its reason cut to a line under it) and its actions (Find another
+     * or Replace, Pause, More), and the blocklist's Unblock.
+     */
+    columns: { status: 208, actions: 168, unblock: 104 },
+  },
   appearance: {
     editorFieldsWidth: 320,
     hexWidth: 128,

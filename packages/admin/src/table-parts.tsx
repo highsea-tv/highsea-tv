@@ -65,12 +65,22 @@ export function RowMenu({ label, items }: { label: string; items: MenuOption[] }
   )
 }
 
-/** Text in a cell in `text-2` (the web's TableCell className="text-text-2"). */
+/**
+ * Text in a cell in `text-2` (the web's TableCell className="text-text-2"), on one line: a string cut
+ * to fit is whole in a tooltip.
+ */
 export function Muted({ children }: { children: ReactNode }) {
-  return (
+  const text = (
     <Text size={ui.size} leading={ui.leading} color="text-2" numberOfLines={1}>
       {children}
     </Text>
+  )
+  return typeof children === 'string' ? (
+    <Tooltip content={children} whenTruncated>
+      {text}
+    </Tooltip>
+  ) : (
+    text
   )
 }
 
