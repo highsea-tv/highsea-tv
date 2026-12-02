@@ -16,13 +16,7 @@
         {
           "adult": false,
           "backdrop_path": "/9y9o686DsQg0KzPtERzcW7Cf8IE.jpg",
-          "genre_ids": [
-            16,
-            35,
-            12,
-            14,
-            10751
-          ],
+          "genre_ids": [16, 35, 12, 14, 10751],
           "id": 1117898,
           "original_language": "en",
           "original_title": "The Cat in the Hat",

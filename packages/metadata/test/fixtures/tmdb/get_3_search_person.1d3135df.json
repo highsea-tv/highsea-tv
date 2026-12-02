@@ -25,11 +25,7 @@
             {
               "adult": false,
               "backdrop_path": "/mzox4HbcV9W42MH2dB1QsdDVGo3.jpg",
-              "genre_ids": [
-                35,
-                10752,
-                10749
-              ],
+              "genre_ids": [35, 10752, 10749],
               "id": 961,
               "original_language": "en",
               "original_title": "The General",
@@ -46,11 +42,7 @@
             {
               "adult": false,
               "backdrop_path": "/tSipsYTp565LkopntX1lZNLPYHP.jpg",
-              "genre_ids": [
-                28,
-                35,
-                9648
-              ],
+              "genre_ids": [28, 35, 9648],
               "id": 992,
               "original_language": "en",
               "original_title": "Sherlock Jr.",
@@ -67,10 +59,7 @@
             {
               "adult": false,
               "backdrop_path": "/kmZjw9hbo8ErovofQvPB21HRyRf.jpg",
-              "genre_ids": [
-                35,
-                10749
-              ],
+              "genre_ids": [35, 10749],
               "id": 25768,
               "original_language": "en",
               "original_title": "Steamboat Bill, Jr.",
@@ -99,10 +88,7 @@
             {
               "adult": false,
               "backdrop_path": "/kmZjw9hbo8ErovofQvPB21HRyRf.jpg",
-              "genre_ids": [
-                35,
-                10749
-              ],
+              "genre_ids": [35, 10749],
               "id": 25768,
               "original_language": "en",
               "original_title": "Steamboat Bill, Jr.",
@@ -131,11 +117,7 @@
             {
               "adult": false,
               "backdrop_path": "/mzox4HbcV9W42MH2dB1QsdDVGo3.jpg",
-              "genre_ids": [
-                35,
-                10752,
-                10749
-              ],
+              "genre_ids": [35, 10752, 10749],
               "id": 961,
               "original_language": "en",
               "original_title": "The General",
@@ -152,11 +134,7 @@
             {
               "adult": false,
               "backdrop_path": "/tSipsYTp565LkopntX1lZNLPYHP.jpg",
-              "genre_ids": [
-                28,
-                35,
-                9648
-              ],
+              "genre_ids": [28, 35, 9648],
               "id": 992,
               "original_language": "en",
               "original_title": "Sherlock Jr.",

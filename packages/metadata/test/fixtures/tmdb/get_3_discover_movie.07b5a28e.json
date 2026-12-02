@@ -15,10 +15,7 @@
         {
           "adult": false,
           "backdrop_path": "/f2wABsgj2lIR2dkDEfBZX8p4Iyk.jpg",
-          "genre_ids": [
-            16,
-            14
-          ],
+          "genre_ids": [16, 14],
           "id": 358332,
           "original_language": "en",
           "original_title": "Cosmos Laundromat",
@@ -34,11 +31,7 @@
         {
           "adult": false,
           "backdrop_path": "/xtdybjRRZ15mCrPOvEld305myys.jpg",
-          "genre_ids": [
-            16,
-            35,
-            10751
-          ],
+          "genre_ids": [16, 35, 10751],
           "id": 10378,
           "original_language": "en",
           "original_title": "Big Buck Bunny",
@@ -54,11 +47,7 @@
         {
           "adult": false,
           "backdrop_path": "/g67r1eiQD3ERSEQFCFkSn7TeGw5.jpg",
-          "genre_ids": [
-            12,
-            878,
-            35
-          ],
+          "genre_ids": [12, 878, 35],
           "id": 775,
           "original_language": "fr",
           "original_title": "Le Voyage dans la Lune",
@@ -74,11 +63,7 @@
         {
           "adult": false,
           "backdrop_path": "/mjkoC8Vo7fSHuqrbVQdI6cNwKA2.jpg",
-          "genre_ids": [
-            16,
-            10751,
-            35
-          ],
+          "genre_ids": [16, 10751, 35],
           "id": 253777,
           "original_language": "en",
           "original_title": "Caminandes: Llama Drama",
@@ -94,10 +79,7 @@
         {
           "adult": false,
           "backdrop_path": "/9bJDwuhza19HQcYA99FeslLYmUm.jpg",
-          "genre_ids": [
-            16,
-            878
-          ],
+          "genre_ids": [16, 878],
           "id": 9761,
           "original_language": "en",
           "original_title": "Elephants Dream",
@@ -113,10 +95,7 @@
         {
           "adult": false,
           "backdrop_path": "/msqeiEyIRpPAtrCeRGFNZQ9tkJL.jpg",
-          "genre_ids": [
-            16,
-            14
-          ],
+          "genre_ids": [16, 14],
           "id": 45745,
           "original_language": "en",
           "original_title": "Sintel",
@@ -132,11 +111,7 @@
         {
           "adult": false,
           "backdrop_path": "/206A3X9EH42kmdQMECq90SbjHCn.jpg",
-          "genre_ids": [
-            16,
-            35,
-            10751
-          ],
+          "genre_ids": [16, 35, 10751],
           "id": 253774,
           "original_language": "en",
           "original_title": "Caminandes: Gran Dillama",
@@ -152,10 +127,7 @@
         {
           "adult": false,
           "backdrop_path": "/fOy6SL5Zs2PFcNXwqEPIDPrLB1q.jpg",
-          "genre_ids": [
-            878,
-            16
-          ],
+          "genre_ids": [878, 16],
           "id": 133701,
           "original_language": "en",
           "original_title": "Tears of Steel",
@@ -171,11 +143,7 @@
         {
           "adult": false,
           "backdrop_path": "/tIX2BIhkhoFq1iwtHYzTSbHbe82.jpg",
-          "genre_ids": [
-            16,
-            35,
-            10751
-          ],
+          "genre_ids": [16, 35, 10751],
           "id": 406956,
           "original_language": "en",
           "original_title": "Caminandes: Llamigos",

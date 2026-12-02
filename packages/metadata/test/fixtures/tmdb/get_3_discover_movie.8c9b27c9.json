@@ -15,10 +15,7 @@
         {
           "adult": false,
           "backdrop_path": "/87wqeMeUeMRLjsE1IWNKJcPlpuC.jpg",
-          "genre_ids": [
-            18,
-            10749
-          ],
+          "genre_ids": [18, 10749],
           "id": 289,
           "original_language": "en",
           "original_title": "Casablanca",
@@ -34,10 +31,7 @@
         {
           "adult": false,
           "backdrop_path": "/c8Pi8F1FzpNebtgXcSjC9nWCdSW.jpg",
-          "genre_ids": [
-            35,
-            10752
-          ],
+          "genre_ids": [35, 10752],
           "id": 914,
           "original_language": "en",
           "original_title": "The Great Dictator",
@@ -53,11 +47,7 @@
         {
           "adult": false,
           "backdrop_path": "/r08LxMJCbf1SiJIWeyH9aJmdqwC.jpg",
-          "genre_ids": [
-            878,
-            28,
-            12
-          ],
+          "genre_ids": [878, 28, 12],
           "id": 969681,
           "original_language": "en",
           "original_title": "Spider-Man: Brand New Day",
@@ -73,11 +63,7 @@
         {
           "adult": false,
           "backdrop_path": "/kSlO1pHpwQfPQdgVPr7dJiJNtJ8.jpg",
-          "genre_ids": [
-            35,
-            18,
-            10749
-          ],
+          "genre_ids": [35, 18, 10749],
           "id": 3082,
           "original_language": "en",
           "original_title": "Modern Times",
@@ -93,10 +79,7 @@
         {
           "adult": false,
           "backdrop_path": "/yJvv7kDmeWT18jUSW2ZugZmYg0i.jpg",
-          "genre_ids": [
-            35,
-            18
-          ],
+          "genre_ids": [35, 18],
           "id": 10098,
           "original_language": "en",
           "original_title": "The Kid",
@@ -112,10 +95,7 @@
         {
           "adult": false,
           "backdrop_path": "/eeMoFKxjjiCi6iep2GEZtSAMYIr.jpg",
-          "genre_ids": [
-            18,
-            878
-          ],
+          "genre_ids": [18, 878],
           "id": 19,
           "original_language": "de",
           "original_title": "Metropolis",
@@ -131,11 +111,7 @@
         {
           "adult": false,
           "backdrop_path": "/Ma7mQsldFCaQpsZbm8zolgLfmV.jpg",
-          "genre_ids": [
-            35,
-            18,
-            10749
-          ],
+          "genre_ids": [35, 18, 10749],
           "id": 901,
           "original_language": "en",
           "original_title": "City Lights",
@@ -151,11 +127,7 @@
         {
           "adult": false,
           "backdrop_path": "/5Pk1rGAtyblh9Xaq72T7ARCQSDQ.jpg",
-          "genre_ids": [
-            18,
-            53,
-            80
-          ],
+          "genre_ids": [18, 53, 80],
           "id": 832,
           "original_language": "de",
           "original_title": "M - Eine Stadt sucht einen Mörder",
@@ -171,11 +143,7 @@
         {
           "adult": false,
           "backdrop_path": "/tSipsYTp565LkopntX1lZNLPYHP.jpg",
-          "genre_ids": [
-            28,
-            35,
-            9648
-          ],
+          "genre_ids": [28, 35, 9648],
           "id": 992,
           "original_language": "en",
           "original_title": "Sherlock Jr.",

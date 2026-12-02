@@ -15,13 +15,9 @@
         {
           "adult": false,
           "backdrop_path": "/A7jIwEimBaf7ZktJINgbnvUgDEb.jpg",
-          "genre_ids": [
-            99
-          ],
+          "genre_ids": [99],
           "id": 313406,
-          "origin_country": [
-            "GB"
-          ],
+          "origin_country": ["GB"],
           "original_language": "en",
           "original_name": "Chernobyl: Inside the Meltdown",
           "overview": "Featuring revealing interviews with survivors speaking publicly for the first time, alongside rare insight into the CIA and Soviet responses, this series exposes a web of secrecy, miscalculation, and human cost. Astonishing new footage from inside the nuclear exclusion zone reveals how this scarred landscape is once again under siege as war encroaches on one of the most dangerous places on Earth.",
@@ -35,14 +31,9 @@
         {
           "adult": false,
           "backdrop_path": null,
-          "genre_ids": [
-            99,
-            18
-          ],
+          "genre_ids": [99, 18],
           "id": 31044,
-          "origin_country": [
-            "GB"
-          ],
+          "origin_country": ["GB"],
           "original_language": "en",
           "original_name": "Surviving Disaster",
           "overview": "Natural and man-made catastrophes retold by eyewitnesses and dramatic reconstructions.",
@@ -56,15 +47,9 @@
         {
           "adult": false,
           "backdrop_path": "/u8hZSLixFwXS6Li5xxFYQNGwNYt.jpg",
-          "genre_ids": [
-            99,
-            18,
-            80
-          ],
+          "genre_ids": [99, 18, 80],
           "id": 157459,
-          "origin_country": [
-            "GB"
-          ],
+          "origin_country": ["GB"],
           "original_language": "en",
           "original_name": "Chernobyl: The New Evidence",
           "overview": "On April 26, 1986 Reactor 4 of the Chornobyl Nuclear Power Plant exploded, releasing clouds of radioactive fallout into the atmosphere. With access to hundreds of declassified KGB documents, Chernobyl: The New Evidence reveals the serious concerns of the KGB, the sacrifices the Soviet leadership were willing to make to keep the story quiet and the bravery that saved the world from an even more deadly disaster.",
@@ -78,13 +63,9 @@
         {
           "adult": false,
           "backdrop_path": "/3W8OwrffCh5xXWUoHQRETJ3ohgp.jpg",
-          "genre_ids": [
-            99
-          ],
+          "genre_ids": [99],
           "id": 203450,
-          "origin_country": [
-            "GB"
-          ],
+          "origin_country": ["GB"],
           "original_language": "en",
           "original_name": "The Chernobyl Disaster",
           "overview": "A dramatic and detailed 3-part documentary series that reveals the events that led to the 1986 nuclear accident.",
@@ -98,13 +79,9 @@
         {
           "adult": false,
           "backdrop_path": "/xL0mjOqxqDLLJZLBC7c53k8qEuJ.jpg",
-          "genre_ids": [
-            99
-          ],
+          "genre_ids": [99],
           "id": 313437,
-          "origin_country": [
-            "GB"
-          ],
+          "origin_country": ["GB"],
           "original_language": "en",
           "original_name": "Chernobyl: Days That Shocked the World",
           "overview": "The Chernobyl meltdown remains the world’s worst nuclear accident. Today, the disaster still haunts survivors, while the clean-up operation will continue for another 40 years.",
@@ -118,13 +95,9 @@
         {
           "adult": false,
           "backdrop_path": null,
-          "genre_ids": [
-            99
-          ],
+          "genre_ids": [99],
           "id": 203776,
-          "origin_country": [
-            "US"
-          ],
+          "origin_country": ["US"],
           "original_language": "en",
           "original_name": "Chernobyl: The Untold Stories",
           "overview": "In April 1986, the cause of a catastrophic explosion at the Chernobyl Nuclear Power Plant is mysteriously shrouded in a veil of secrecy; now, experts examine declassified documents to uncover the true story behind the worst nuclear disaster in history.",

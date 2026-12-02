@@ -15,11 +15,7 @@
         {
           "adult": false,
           "backdrop_path": "/g67r1eiQD3ERSEQFCFkSn7TeGw5.jpg",
-          "genre_ids": [
-            12,
-            878,
-            35
-          ],
+          "genre_ids": [12, 878, 35],
           "id": 775,
           "original_language": "fr",
           "original_title": "Le Voyage dans la Lune",
@@ -35,10 +31,7 @@
         {
           "adult": false,
           "backdrop_path": "/9bJDwuhza19HQcYA99FeslLYmUm.jpg",
-          "genre_ids": [
-            16,
-            878
-          ],
+          "genre_ids": [16, 878],
           "id": 9761,
           "original_language": "en",
           "original_title": "Elephants Dream",
@@ -54,11 +47,7 @@
         {
           "adult": false,
           "backdrop_path": "/r08LxMJCbf1SiJIWeyH9aJmdqwC.jpg",
-          "genre_ids": [
-            878,
-            28,
-            12
-          ],
+          "genre_ids": [878, 28, 12],
           "id": 969681,
           "original_language": "en",
           "original_title": "Spider-Man: Brand New Day",
@@ -74,10 +63,7 @@
         {
           "adult": false,
           "backdrop_path": "/5KtmBSqFtHY3I9t8lgH27Mc0bqY.jpg",
-          "genre_ids": [
-            27,
-            878
-          ],
+          "genre_ids": [27, 878],
           "id": 10331,
           "original_language": "en",
           "original_title": "Night of the Living Dead",
@@ -93,10 +79,7 @@
         {
           "adult": false,
           "backdrop_path": "/fOy6SL5Zs2PFcNXwqEPIDPrLB1q.jpg",
-          "genre_ids": [
-            878,
-            16
-          ],
+          "genre_ids": [878, 16],
           "id": 133701,
           "original_language": "en",
           "original_title": "Tears of Steel",
@@ -112,10 +95,7 @@
         {
           "adult": false,
           "backdrop_path": "/eeMoFKxjjiCi6iep2GEZtSAMYIr.jpg",
-          "genre_ids": [
-            18,
-            878
-          ],
+          "genre_ids": [18, 878],
           "id": 19,
           "original_language": "de",
           "original_title": "Metropolis",
@@ -131,11 +111,7 @@
         {
           "adult": false,
           "backdrop_path": "/tSipsYTp565LkopntX1lZNLPYHP.jpg",
-          "genre_ids": [
-            28,
-            35,
-            9648
-          ],
+          "genre_ids": [28, 35, 9648],
           "id": 992,
           "original_language": "en",
           "original_title": "Sherlock Jr.",

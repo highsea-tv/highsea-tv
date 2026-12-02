@@ -16,10 +16,7 @@
         {
           "adult": false,
           "backdrop_path": "/1Zgfk1raynguQf9Pvcmx9M5dyDN.jpg",
-          "genre_ids": [
-            99,
-            18
-          ],
+          "genre_ids": [99, 18],
           "id": 669,
           "original_language": "en",
           "original_title": "Nanook of the North",
@@ -35,12 +32,7 @@
         {
           "adult": false,
           "backdrop_path": "/sLq72hBx8Xs2IISVsZJqgjOd31b.jpg",
-          "genre_ids": [
-            18,
-            27,
-            53,
-            80
-          ],
+          "genre_ids": [18, 27, 53, 80],
           "id": 234,
           "original_language": "de",
           "original_title": "Das Cabinet des Dr. Caligari",
@@ -56,10 +48,7 @@
         {
           "adult": false,
           "backdrop_path": "/cA9iGtvjRGJHzDBfrq48l0eyCvA.jpg",
-          "genre_ids": [
-            27,
-            14
-          ],
+          "genre_ids": [27, 14],
           "id": 653,
           "original_language": "de",
           "original_title": "Nosferatu, eine Symphonie des Grauens",
@@ -75,10 +64,7 @@
         {
           "adult": false,
           "backdrop_path": "/sHIwzZ0GBE3Y9vMdQWtsFtc5duV.jpg",
-          "genre_ids": [
-            80,
-            53
-          ],
+          "genre_ids": [80, 53],
           "id": 5998,
           "original_language": "de",
           "original_title": "Dr. Mabuse, der Spieler",
@@ -94,11 +80,7 @@
         {
           "adult": false,
           "backdrop_path": "/66h0ReXG6DVOKtdVCRwMduAia9P.jpg",
-          "genre_ids": [
-            12,
-            35,
-            18
-          ],
+          "genre_ids": [12, 35, 18],
           "id": 962,
           "original_language": "en",
           "original_title": "The Gold Rush",
@@ -114,10 +96,7 @@
         {
           "adult": false,
           "backdrop_path": "/yJvv7kDmeWT18jUSW2ZugZmYg0i.jpg",
-          "genre_ids": [
-            35,
-            18
-          ],
+          "genre_ids": [35, 18],
           "id": 10098,
           "original_language": "en",
           "original_title": "The Kid",
@@ -133,10 +112,7 @@
         {
           "adult": false,
           "backdrop_path": "/eeMoFKxjjiCi6iep2GEZtSAMYIr.jpg",
-          "genre_ids": [
-            18,
-            878
-          ],
+          "genre_ids": [18, 878],
           "id": 19,
           "original_language": "de",
           "original_title": "Metropolis",
@@ -152,10 +128,7 @@
         {
           "adult": false,
           "backdrop_path": "/uyYwhxRnXGuGWoCxiAdINlRExud.jpg",
-          "genre_ids": [
-            18,
-            36
-          ],
+          "genre_ids": [18, 36],
           "id": 780,
           "original_language": "fr",
           "original_title": "La Passion de Jeanne d'Arc",
@@ -171,11 +144,7 @@
         {
           "adult": false,
           "backdrop_path": "/mzox4HbcV9W42MH2dB1QsdDVGo3.jpg",
-          "genre_ids": [
-            35,
-            10752,
-            10749
-          ],
+          "genre_ids": [35, 10752, 10749],
           "id": 961,
           "original_language": "en",
           "original_title": "The General",
@@ -191,11 +160,7 @@
         {
           "adult": false,
           "backdrop_path": "/3RH61Z7BP3f215936PJBEG2qQrT.jpg",
-          "genre_ids": [
-            18,
-            36,
-            10752
-          ],
+          "genre_ids": [18, 36, 10752],
           "id": 643,
           "original_language": "ru",
           "original_title": "Броненосец Потёмкин",
@@ -211,11 +176,7 @@
         {
           "adult": false,
           "backdrop_path": "/tSipsYTp565LkopntX1lZNLPYHP.jpg",
-          "genre_ids": [
-            28,
-            35,
-            9648
-          ],
+          "genre_ids": [28, 35, 9648],
           "id": 992,
           "original_language": "en",
           "original_title": "Sherlock Jr.",
@@ -231,10 +192,7 @@
         {
           "adult": false,
           "backdrop_path": "/hKrrCigPFmhv1bg5IJl9nzjEaN4.jpg",
-          "genre_ids": [
-            18,
-            10749
-          ],
+          "genre_ids": [18, 10749],
           "id": 631,
           "original_language": "en",
           "original_title": "Sunrise: A Song of Two Humans",
@@ -250,11 +208,7 @@
         {
           "adult": false,
           "backdrop_path": "/3zo6ZONR4Mth2nWFbQK9dhCWbVz.jpg",
-          "genre_ids": [
-            35,
-            10749,
-            53
-          ],
+          "genre_ids": [35, 10749, 53],
           "id": 22596,
           "original_language": "en",
           "original_title": "Safety Last!",
@@ -270,10 +224,7 @@
         {
           "adult": false,
           "backdrop_path": "/kmZjw9hbo8ErovofQvPB21HRyRf.jpg",
-          "genre_ids": [
-            35,
-            10749
-          ],
+          "genre_ids": [35, 10749],
           "id": 25768,
           "original_language": "en",
           "original_title": "Steamboat Bill, Jr.",

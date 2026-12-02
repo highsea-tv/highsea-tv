@@ -17,9 +17,7 @@
           "backdrop_path": "/zrqBzxmDPnjzhwrGCWKPMNMHltJ.jpg",
           "genre_ids": [],
           "id": 305850,
-          "origin_country": [
-            "US"
-          ],
+          "origin_country": ["US"],
           "original_language": "en",
           "original_name": "Building Chernobyl's Mega Tomb",
           "overview": "Documentary which follows the construction of a trailblazing 36,000-tonne steel structure to entomb the ruins of the nuclear power plant destroyed in the 1986 Chernobyl disaster.",
@@ -33,13 +31,9 @@
         {
           "adult": false,
           "backdrop_path": "/900tHlUYUkp7Ol04XFSoAaEIXcT.jpg",
-          "genre_ids": [
-            18
-          ],
+          "genre_ids": [18],
           "id": 87108,
-          "origin_country": [
-            "US"
-          ],
+          "origin_country": ["US"],
           "original_language": "en",
           "original_name": "Chernobyl",
           "overview": "The true story of one of the worst man-made catastrophes in history: the catastrophic nuclear accident at Chernobyl. A tale of the brave men and women who sacrificed to save Europe from unimaginable disaster.",
@@ -53,14 +47,9 @@
         {
           "adult": false,
           "backdrop_path": "/gM0PjaBEnNI8qtzdf8czURdI5vt.jpg",
-          "genre_ids": [
-            18,
-            9648
-          ],
+          "genre_ids": [18, 9648],
           "id": 196108,
-          "origin_country": [
-            "RU"
-          ],
+          "origin_country": ["RU"],
           "original_language": "ru",
           "original_name": "Чернобыль",
           "overview": "The action takes place from April to December 1986. The KGB department of the USSR becomes aware of the interest shown by foreign intelligence services in the Chornobyl nuclear power plant. To establish the whereabouts of an experienced CIA officer, Albert Lenz, who is suspected of espionage, on the territory of Pripyat, Lieutenant Colonel of military counterintelligence Andrey Nikolaev arrives in the city.",
@@ -76,9 +65,7 @@
           "backdrop_path": "/EtFVen55ckgLYHeASSwmBggLiR.jpg",
           "genre_ids": [],
           "id": 273144,
-          "origin_country": [
-            "IT"
-          ],
+          "origin_country": ["IT"],
           "original_language": "it",
           "original_name": "Chernobyl - La fine delle illusioni",
           "overview": "",
@@ -94,9 +81,7 @@
           "backdrop_path": "/sIwPl2kiG5wUOjn3W9ljsCKgsf5.jpg",
           "genre_ids": [],
           "id": 319516,
-          "origin_country": [
-            "US"
-          ],
+          "origin_country": ["US"],
           "original_language": "en",
           "original_name": "Chernobyl's Deadly Secrets",
           "overview": "",
@@ -110,13 +95,9 @@
         {
           "adult": false,
           "backdrop_path": "/xNwMwMfRPyPOhZP77z7NIH3wuig.jpg",
-          "genre_ids": [
-            99
-          ],
+          "genre_ids": [99],
           "id": 85716,
-          "origin_country": [
-            "ES"
-          ],
+          "origin_country": ["ES"],
           "original_language": "es",
           "original_name": "Chernobyl, la serie",
           "overview": "",
@@ -130,13 +111,9 @@
         {
           "adult": false,
           "backdrop_path": "/A5V66tXHcKFpYSO3OVSZ1apqPcD.jpg",
-          "genre_ids": [
-            99
-          ],
+          "genre_ids": [99],
           "id": 221370,
-          "origin_country": [
-            "BR"
-          ],
+          "origin_country": ["BR"],
           "original_language": "pt",
           "original_name": "Chernobyl: 30 Anos",
           "overview": "",
@@ -150,13 +127,9 @@
         {
           "adult": false,
           "backdrop_path": "/xL0mjOqxqDLLJZLBC7c53k8qEuJ.jpg",
-          "genre_ids": [
-            99
-          ],
+          "genre_ids": [99],
           "id": 313437,
-          "origin_country": [
-            "GB"
-          ],
+          "origin_country": ["GB"],
           "original_language": "en",
           "original_name": "Chernobyl: Days That Shocked the World",
           "overview": "The Chernobyl meltdown remains the world’s worst nuclear accident. Today, the disaster still haunts survivors, while the clean-up operation will continue for another 40 years.",
@@ -170,13 +143,9 @@
         {
           "adult": false,
           "backdrop_path": "/A7jIwEimBaf7ZktJINgbnvUgDEb.jpg",
-          "genre_ids": [
-            99
-          ],
+          "genre_ids": [99],
           "id": 313406,
-          "origin_country": [
-            "GB"
-          ],
+          "origin_country": ["GB"],
           "original_language": "en",
           "original_name": "Chernobyl: Inside the Meltdown",
           "overview": "Featuring revealing interviews with survivors speaking publicly for the first time, alongside rare insight into the CIA and Soviet responses, this series exposes a web of secrecy, miscalculation, and human cost. Astonishing new footage from inside the nuclear exclusion zone reveals how this scarred landscape is once again under siege as war encroaches on one of the most dangerous places on Earth.",
@@ -190,15 +159,9 @@
         {
           "adult": false,
           "backdrop_path": "/u8hZSLixFwXS6Li5xxFYQNGwNYt.jpg",
-          "genre_ids": [
-            99,
-            18,
-            80
-          ],
+          "genre_ids": [99, 18, 80],
           "id": 157459,
-          "origin_country": [
-            "GB"
-          ],
+          "origin_country": ["GB"],
           "original_language": "en",
           "original_name": "Chernobyl: The New Evidence",
           "overview": "On April 26, 1986 Reactor 4 of the Chornobyl Nuclear Power Plant exploded, releasing clouds of radioactive fallout into the atmosphere. With access to hundreds of declassified KGB documents, Chernobyl: The New Evidence reveals the serious concerns of the KGB, the sacrifices the Soviet leadership were willing to make to keep the story quiet and the bravery that saved the world from an even more deadly disaster.",
@@ -212,13 +175,9 @@
         {
           "adult": false,
           "backdrop_path": null,
-          "genre_ids": [
-            99
-          ],
+          "genre_ids": [99],
           "id": 203776,
-          "origin_country": [
-            "US"
-          ],
+          "origin_country": ["US"],
           "original_language": "en",
           "original_name": "Chernobyl: The Untold Stories",
           "overview": "In April 1986, the cause of a catastrophic explosion at the Chernobyl Nuclear Power Plant is mysteriously shrouded in a veil of secrecy; now, experts examine declassified documents to uncover the true story behind the worst nuclear disaster in history.",
@@ -232,13 +191,9 @@
         {
           "adult": false,
           "backdrop_path": "/zWipeCkig47IapRtk9TRMBFpuGG.jpg",
-          "genre_ids": [
-            99
-          ],
+          "genre_ids": [99],
           "id": 224943,
-          "origin_country": [
-            "DE"
-          ],
+          "origin_country": ["DE"],
           "original_language": "de",
           "original_name": "Tschernobyl – Die Katastrophe",
           "overview": "In 1970, near the Ukrainian village of Chernobyl, a utopia was born: the world's largest nuclear power plant. Its inhabitants, chosen for their talent and faith in the future, lived a dream that was shattered on April 26, 1986, when the technologically obsolete plant exploded, causing thousands of victims.",
@@ -252,13 +207,9 @@
         {
           "adult": false,
           "backdrop_path": null,
-          "genre_ids": [
-            9648
-          ],
+          "genre_ids": [9648],
           "id": 201030,
-          "origin_country": [
-            "RU"
-          ],
+          "origin_country": ["RU"],
           "original_language": "ru",
           "original_name": "Chernobyl: Zone of Exclusion",
           "overview": "",
@@ -272,13 +223,9 @@
         {
           "adult": false,
           "backdrop_path": "/l34Ca4NBcrHzeo9jnA1awoxlhyT.jpg",
-          "genre_ids": [
-            18
-          ],
+          "genre_ids": [18],
           "id": 304000,
-          "origin_country": [
-            "LV"
-          ],
+          "origin_country": ["LV"],
           "original_language": "lv",
           "original_name": "Čornobiļa 2022. Iebrukums",
           "overview": "Based on the events of the documentary “Chornobyl 2022”. Three young friends go on an extreme trip to the closed zone of Chornobyl, shortly before the Russian invasion. The main character Santa goes to the Chornobyl zone for a video blog and to meet a love interest she recently met on Tinder.",
@@ -292,13 +239,9 @@
         {
           "adult": false,
           "backdrop_path": "/pgpEXrZOyQnm6dJOrbEVGaPYR9p.jpg",
-          "genre_ids": [
-            18
-          ],
+          "genre_ids": [18],
           "id": 102179,
-          "origin_country": [
-            "UA"
-          ],
+          "origin_country": ["UA"],
           "original_language": "uk",
           "original_name": "Чорна квітка",
           "overview": "1986, Chornobyl. Lera travels to the most promising place in the USRR where nuclear energy brightens the future of a new society. She is about to discover love, but also the power of physical and emotional destruction.",
@@ -312,15 +255,9 @@
         {
           "adult": false,
           "backdrop_path": "/qpglZLE07zHw63rNncNMDYF7Xtp.jpg",
-          "genre_ids": [
-            10759,
-            10765,
-            18
-          ],
+          "genre_ids": [10759, 10765, 18],
           "id": 64542,
-          "origin_country": [
-            "RU"
-          ],
+          "origin_country": ["RU"],
           "original_language": "ru",
           "original_name": "Чернобыль: Зона отчуждения",
           "overview": "5 youths give chase after a man who has stolen 8 million rubles from them. The man reveals on his video blog his intention to travel to Chornobyl. With every kilometer the journey of the heroes becomes more dangerous and confusing.",
@@ -334,14 +271,9 @@
         {
           "adult": false,
           "backdrop_path": null,
-          "genre_ids": [
-            99,
-            18
-          ],
+          "genre_ids": [99, 18],
           "id": 31044,
-          "origin_country": [
-            "GB"
-          ],
+          "origin_country": ["GB"],
           "original_language": "en",
           "original_name": "Surviving Disaster",
           "overview": "Natural and man-made catastrophes retold by eyewitnesses and dramatic reconstructions.",
@@ -355,13 +287,9 @@
         {
           "adult": false,
           "backdrop_path": "/3W8OwrffCh5xXWUoHQRETJ3ohgp.jpg",
-          "genre_ids": [
-            99
-          ],
+          "genre_ids": [99],
           "id": 203450,
-          "origin_country": [
-            "GB"
-          ],
+          "origin_country": ["GB"],
           "original_language": "en",
           "original_name": "The Chernobyl Disaster",
           "overview": "A dramatic and detailed 3-part documentary series that reveals the events that led to the 1986 nuclear accident.",
@@ -375,13 +303,9 @@
         {
           "adult": false,
           "backdrop_path": "/9GWU1AyNqUYIUl1tU7CvXEHUVs9.jpg",
-          "genre_ids": [
-            35
-          ],
+          "genre_ids": [35],
           "id": 2996,
-          "origin_country": [
-            "GB"
-          ],
+          "origin_country": ["GB"],
           "original_language": "en",
           "original_name": "The Office",
           "overview": "Nightmare boss. Tedious colleagues. Pointless tasks. Welcome to Wernham Hogg.",

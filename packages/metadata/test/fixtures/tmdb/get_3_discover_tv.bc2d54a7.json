@@ -15,13 +15,9 @@
         {
           "adult": false,
           "backdrop_path": "/900tHlUYUkp7Ol04XFSoAaEIXcT.jpg",
-          "genre_ids": [
-            18
-          ],
+          "genre_ids": [18],
           "id": 87108,
-          "origin_country": [
-            "US"
-          ],
+          "origin_country": ["US"],
           "original_language": "en",
           "original_name": "Chernobyl",
           "overview": "The true story of one of the worst man-made catastrophes in history: the catastrophic nuclear accident at Chernobyl. A tale of the brave men and women who sacrificed to save Europe from unimaginable disaster.",
@@ -35,13 +31,9 @@
         {
           "adult": false,
           "backdrop_path": "/9GWU1AyNqUYIUl1tU7CvXEHUVs9.jpg",
-          "genre_ids": [
-            35
-          ],
+          "genre_ids": [35],
           "id": 2996,
-          "origin_country": [
-            "GB"
-          ],
+          "origin_country": ["GB"],
           "original_language": "en",
           "original_name": "The Office",
           "overview": "Nightmare boss. Tedious colleagues. Pointless tasks. Welcome to Wernham Hogg.",

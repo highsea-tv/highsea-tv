@@ -15,11 +15,7 @@
         {
           "adult": false,
           "backdrop_path": "/66h0ReXG6DVOKtdVCRwMduAia9P.jpg",
-          "genre_ids": [
-            12,
-            35,
-            18
-          ],
+          "genre_ids": [12, 35, 18],
           "id": 962,
           "original_language": "en",
           "original_title": "The Gold Rush",
@@ -35,10 +31,7 @@
         {
           "adult": false,
           "backdrop_path": "/yJvv7kDmeWT18jUSW2ZugZmYg0i.jpg",
-          "genre_ids": [
-            35,
-            18
-          ],
+          "genre_ids": [35, 18],
           "id": 10098,
           "original_language": "en",
           "original_title": "The Kid",
@@ -54,10 +47,7 @@
         {
           "adult": false,
           "backdrop_path": "/eeMoFKxjjiCi6iep2GEZtSAMYIr.jpg",
-          "genre_ids": [
-            18,
-            878
-          ],
+          "genre_ids": [18, 878],
           "id": 19,
           "original_language": "de",
           "original_title": "Metropolis",
@@ -73,11 +63,7 @@
         {
           "adult": false,
           "backdrop_path": "/Ma7mQsldFCaQpsZbm8zolgLfmV.jpg",
-          "genre_ids": [
-            35,
-            18,
-            10749
-          ],
+          "genre_ids": [35, 18, 10749],
           "id": 901,
           "original_language": "en",
           "original_title": "City Lights",
@@ -93,11 +79,7 @@
         {
           "adult": false,
           "backdrop_path": "/1Q1yTxHjadsLMf7yy9xABUH6zaT.jpg",
-          "genre_ids": [
-            35,
-            9648,
-            10749
-          ],
+          "genre_ids": [35, 9648, 10749],
           "id": 4808,
           "original_language": "en",
           "original_title": "Charade",
@@ -113,10 +95,7 @@
         {
           "adult": false,
           "backdrop_path": "/hmiC0MsI0PDd1TJXC62xyw0tX0s.jpg",
-          "genre_ids": [
-            35,
-            10749
-          ],
+          "genre_ids": [35, 10749],
           "id": 3078,
           "original_language": "en",
           "original_title": "It Happened One Night",
@@ -132,10 +111,7 @@
         {
           "adult": false,
           "backdrop_path": "/uyYwhxRnXGuGWoCxiAdINlRExud.jpg",
-          "genre_ids": [
-            18,
-            36
-          ],
+          "genre_ids": [18, 36],
           "id": 780,
           "original_language": "fr",
           "original_title": "La Passion de Jeanne d'Arc",
@@ -151,11 +127,7 @@
         {
           "adult": false,
           "backdrop_path": "/mzox4HbcV9W42MH2dB1QsdDVGo3.jpg",
-          "genre_ids": [
-            35,
-            10752,
-            10749
-          ],
+          "genre_ids": [35, 10752, 10749],
           "id": 961,
           "original_language": "en",
           "original_title": "The General",
@@ -171,11 +143,7 @@
         {
           "adult": false,
           "backdrop_path": "/3RH61Z7BP3f215936PJBEG2qQrT.jpg",
-          "genre_ids": [
-            18,
-            36,
-            10752
-          ],
+          "genre_ids": [18, 36, 10752],
           "id": 643,
           "original_language": "ru",
           "original_title": "Броненосец Потёмкин",
@@ -191,11 +159,7 @@
         {
           "adult": false,
           "backdrop_path": "/ihoQaiMFAz4YCTAaSIsQjRknsNH.jpg",
-          "genre_ids": [
-            35,
-            10749,
-            80
-          ],
+          "genre_ids": [35, 10749, 80],
           "id": 3085,
           "original_language": "en",
           "original_title": "His Girl Friday",
@@ -211,11 +175,7 @@
         {
           "adult": false,
           "backdrop_path": "/5Pk1rGAtyblh9Xaq72T7ARCQSDQ.jpg",
-          "genre_ids": [
-            18,
-            53,
-            80
-          ],
+          "genre_ids": [18, 53, 80],
           "id": 832,
           "original_language": "de",
           "original_title": "M - Eine Stadt sucht einen Mörder",
@@ -231,11 +191,7 @@
         {
           "adult": false,
           "backdrop_path": "/tSipsYTp565LkopntX1lZNLPYHP.jpg",
-          "genre_ids": [
-            28,
-            35,
-            9648
-          ],
+          "genre_ids": [28, 35, 9648],
           "id": 992,
           "original_language": "en",
           "original_title": "Sherlock Jr.",
@@ -251,10 +207,7 @@
         {
           "adult": false,
           "backdrop_path": "/hKrrCigPFmhv1bg5IJl9nzjEaN4.jpg",
-          "genre_ids": [
-            18,
-            10749
-          ],
+          "genre_ids": [18, 10749],
           "id": 631,
           "original_language": "en",
           "original_title": "Sunrise: A Song of Two Humans",
@@ -270,11 +223,7 @@
         {
           "adult": false,
           "backdrop_path": "/tIX2BIhkhoFq1iwtHYzTSbHbe82.jpg",
-          "genre_ids": [
-            16,
-            35,
-            10751
-          ],
+          "genre_ids": [16, 35, 10751],
           "id": 406956,
           "original_language": "en",
           "original_title": "Caminandes: Llamigos",
@@ -290,10 +239,7 @@
         {
           "adult": false,
           "backdrop_path": "/m2SXRnAd0d5N6qH2cbgluRgMX4z.jpg",
-          "genre_ids": [
-            80,
-            53
-          ],
+          "genre_ids": [80, 53],
           "id": 11016,
           "original_language": "en",
           "original_title": "Key Largo",
@@ -309,11 +255,7 @@
         {
           "adult": false,
           "backdrop_path": "/3zo6ZONR4Mth2nWFbQK9dhCWbVz.jpg",
-          "genre_ids": [
-            35,
-            10749,
-            53
-          ],
+          "genre_ids": [35, 10749, 53],
           "id": 22596,
           "original_language": "en",
           "original_title": "Safety Last!",
@@ -329,10 +271,7 @@
         {
           "adult": false,
           "backdrop_path": "/kmZjw9hbo8ErovofQvPB21HRyRf.jpg",
-          "genre_ids": [
-            35,
-            10749
-          ],
+          "genre_ids": [35, 10749],
           "id": 25768,
           "original_language": "en",
           "original_title": "Steamboat Bill, Jr.",

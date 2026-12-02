@@ -16,13 +16,7 @@
         {
           "adult": false,
           "backdrop_path": "/9y9o686DsQg0KzPtERzcW7Cf8IE.jpg",
-          "genre_ids": [
-            16,
-            35,
-            12,
-            14,
-            10751
-          ],
+          "genre_ids": [16, 35, 12, 14, 10751],
           "id": 1117898,
           "original_language": "en",
           "original_title": "The Cat in the Hat",
@@ -38,11 +32,7 @@
         {
           "adult": false,
           "backdrop_path": "/r08LxMJCbf1SiJIWeyH9aJmdqwC.jpg",
-          "genre_ids": [
-            878,
-            28,
-            12
-          ],
+          "genre_ids": [878, 28, 12],
           "id": 969681,
           "original_language": "en",
           "original_title": "Spider-Man: Brand New Day",
@@ -58,11 +48,7 @@
         {
           "adult": false,
           "backdrop_path": "/tIX2BIhkhoFq1iwtHYzTSbHbe82.jpg",
-          "genre_ids": [
-            16,
-            35,
-            10751
-          ],
+          "genre_ids": [16, 35, 10751],
           "id": 406956,
           "original_language": "en",
           "original_title": "Caminandes: Llamigos",
@@ -78,10 +64,7 @@
         {
           "adult": false,
           "backdrop_path": "/f2wABsgj2lIR2dkDEfBZX8p4Iyk.jpg",
-          "genre_ids": [
-            16,
-            14
-          ],
+          "genre_ids": [16, 14],
           "id": 358332,
           "original_language": "en",
           "original_title": "Cosmos Laundromat",
@@ -97,11 +80,7 @@
         {
           "adult": false,
           "backdrop_path": "/206A3X9EH42kmdQMECq90SbjHCn.jpg",
-          "genre_ids": [
-            16,
-            35,
-            10751
-          ],
+          "genre_ids": [16, 35, 10751],
           "id": 253774,
           "original_language": "en",
           "original_title": "Caminandes: Gran Dillama",
@@ -117,11 +96,7 @@
         {
           "adult": false,
           "backdrop_path": "/mjkoC8Vo7fSHuqrbVQdI6cNwKA2.jpg",
-          "genre_ids": [
-            16,
-            10751,
-            35
-          ],
+          "genre_ids": [16, 10751, 35],
           "id": 253777,
           "original_language": "en",
           "original_title": "Caminandes: Llama Drama",
@@ -137,10 +112,7 @@
         {
           "adult": false,
           "backdrop_path": "/fOy6SL5Zs2PFcNXwqEPIDPrLB1q.jpg",
-          "genre_ids": [
-            878,
-            16
-          ],
+          "genre_ids": [878, 16],
           "id": 133701,
           "original_language": "en",
           "original_title": "Tears of Steel",
@@ -156,10 +128,7 @@
         {
           "adult": false,
           "backdrop_path": "/msqeiEyIRpPAtrCeRGFNZQ9tkJL.jpg",
-          "genre_ids": [
-            16,
-            14
-          ],
+          "genre_ids": [16, 14],
           "id": 45745,
           "original_language": "en",
           "original_title": "Sintel",
@@ -175,11 +144,7 @@
         {
           "adult": false,
           "backdrop_path": "/xtdybjRRZ15mCrPOvEld305myys.jpg",
-          "genre_ids": [
-            16,
-            35,
-            10751
-          ],
+          "genre_ids": [16, 35, 10751],
           "id": 10378,
           "original_language": "en",
           "original_title": "Big Buck Bunny",
@@ -195,10 +160,7 @@
         {
           "adult": false,
           "backdrop_path": "/9bJDwuhza19HQcYA99FeslLYmUm.jpg",
-          "genre_ids": [
-            16,
-            878
-          ],
+          "genre_ids": [16, 878],
           "id": 9761,
           "original_language": "en",
           "original_title": "Elephants Dream",
@@ -214,10 +176,7 @@
         {
           "adult": false,
           "backdrop_path": "/sCzcYW9h55WcesOqA12cgEr9Exw.jpg",
-          "genre_ids": [
-            18,
-            10749
-          ],
+          "genre_ids": [18, 10749],
           "id": 597,
           "original_language": "en",
           "original_title": "Titanic",
@@ -233,10 +192,7 @@
         {
           "adult": false,
           "backdrop_path": "/5KtmBSqFtHY3I9t8lgH27Mc0bqY.jpg",
-          "genre_ids": [
-            27,
-            878
-          ],
+          "genre_ids": [27, 878],
           "id": 10331,
           "original_language": "en",
           "original_title": "Night of the Living Dead",
@@ -252,11 +208,7 @@
         {
           "adult": false,
           "backdrop_path": "/1Q1yTxHjadsLMf7yy9xABUH6zaT.jpg",
-          "genre_ids": [
-            35,
-            9648,
-            10749
-          ],
+          "genre_ids": [35, 9648, 10749],
           "id": 4808,
           "original_language": "en",
           "original_title": "Charade",
@@ -272,10 +224,7 @@
         {
           "adult": false,
           "backdrop_path": "/m2SXRnAd0d5N6qH2cbgluRgMX4z.jpg",
-          "genre_ids": [
-            80,
-            53
-          ],
+          "genre_ids": [80, 53],
           "id": 11016,
           "original_language": "en",
           "original_title": "Key Largo",
@@ -291,10 +240,7 @@
         {
           "adult": false,
           "backdrop_path": "/87wqeMeUeMRLjsE1IWNKJcPlpuC.jpg",
-          "genre_ids": [
-            18,
-            10749
-          ],
+          "genre_ids": [18, 10749],
           "id": 289,
           "original_language": "en",
           "original_title": "Casablanca",
@@ -310,10 +256,7 @@
         {
           "adult": false,
           "backdrop_path": "/ruF3Lmd4A8MHbnEBE6lxPMbsHGL.jpg",
-          "genre_ids": [
-            9648,
-            18
-          ],
+          "genre_ids": [9648, 18],
           "id": 15,
           "original_language": "en",
           "original_title": "Citizen Kane",
@@ -329,10 +272,7 @@
         {
           "adult": false,
           "backdrop_path": "/c8Pi8F1FzpNebtgXcSjC9nWCdSW.jpg",
-          "genre_ids": [
-            35,
-            10752
-          ],
+          "genre_ids": [35, 10752],
           "id": 914,
           "original_language": "en",
           "original_title": "The Great Dictator",
@@ -348,11 +288,7 @@
         {
           "adult": false,
           "backdrop_path": "/ihoQaiMFAz4YCTAaSIsQjRknsNH.jpg",
-          "genre_ids": [
-            35,
-            10749,
-            80
-          ],
+          "genre_ids": [35, 10749, 80],
           "id": 3085,
           "original_language": "en",
           "original_title": "His Girl Friday",
@@ -368,11 +304,7 @@
         {
           "adult": false,
           "backdrop_path": "/kSlO1pHpwQfPQdgVPr7dJiJNtJ8.jpg",
-          "genre_ids": [
-            35,
-            18,
-            10749
-          ],
+          "genre_ids": [35, 18, 10749],
           "id": 3082,
           "original_language": "en",
           "original_title": "Modern Times",
@@ -388,10 +320,7 @@
         {
           "adult": false,
           "backdrop_path": "/hmiC0MsI0PDd1TJXC62xyw0tX0s.jpg",
-          "genre_ids": [
-            35,
-            10749
-          ],
+          "genre_ids": [35, 10749],
           "id": 3078,
           "original_language": "en",
           "original_title": "It Happened One Night",

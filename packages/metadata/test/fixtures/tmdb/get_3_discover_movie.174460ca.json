@@ -16,11 +16,7 @@
         {
           "adult": false,
           "backdrop_path": "/r08LxMJCbf1SiJIWeyH9aJmdqwC.jpg",
-          "genre_ids": [
-            878,
-            28,
-            12
-          ],
+          "genre_ids": [878, 28, 12],
           "id": 969681,
           "original_language": "en",
           "original_title": "Spider-Man: Brand New Day",
