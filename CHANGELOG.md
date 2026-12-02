@@ -7,6 +7,17 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.20] - 2026-12-02
+
+### Changed
+
+- Round song lengths to whole seconds, in one clock ([#163](https://github.com/highsea-tv/highsea-tv/pull/163))
+- HT-158 Streaming quality, part 1b: the Quality menu, built for real ([#162](https://github.com/highsea-tv/highsea-tv/pull/162))
+- HT-161 Admin tables with live data: fixed column widths, no layout shift ([#165](https://github.com/highsea-tv/highsea-tv/pull/165))
+- HT-163 Desktop: the app aborts while a song plays ([#167](https://github.com/highsea-tv/highsea-tv/pull/167))
+- HT-160 Numbers in the clients: tabular figures with a slashed zero ([#164](https://github.com/highsea-tv/highsea-tv/pull/164))
+- HT-162 Streaming quality: caps per device ([#166](https://github.com/highsea-tv/highsea-tv/pull/166))
+
 ## [0.4.19] - 2026-12-02
 
 ### Changed
@@ -351,7 +362,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.19...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.20...HEAD
+[0.4.20]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.19...v0.4.20
 [0.4.19]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.18...v0.4.19
 [0.4.18]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.17...v0.4.18
 [0.4.17]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.16...v0.4.17
