@@ -48,6 +48,7 @@ describe('Settings › Playback', () => {
       maxTranscodes: 3,
       preset: 'balanced',
       remoteMaxMbps: 8,
+      mobileMaxMbps: 4,
       cachePath: runtime.playbackSettings.get().cachePath,
       cacheLimitGb: 20,
     })
@@ -61,6 +62,15 @@ describe('Settings › Playback', () => {
     expect(await admin.settings.savePlayback({ body: next })).toEqual(next)
     expect(runtime.playbackSettings.limits()).toMatchObject({ maxTranscodes: 2, preset: 'quality' })
     expect(runtime.playbackSettings.ceiling()).toBeNull()
+    expect(runtime.playbackSettings.mobileCeiling()).toEqual({ bitrate: 4_000_000, height: 720 })
+    // on mobile data: 2 Mbps is 480p; null leaves the remote ceiling alone; 3 isn't offered
+    await admin.settings.savePlayback({ body: { ...next, mobileMaxMbps: 2 } })
+    expect(runtime.playbackSettings.mobileCeiling()).toEqual({ bitrate: 2_000_000, height: 480 })
+    await admin.settings.savePlayback({ body: { ...next, mobileMaxMbps: null } })
+    expect(runtime.playbackSettings.mobileCeiling()).toBeNull()
+    expect(
+      await failure(admin.settings.savePlayback({ body: { ...next, mobileMaxMbps: 3 } as never })),
+    ).toMatchObject({ code: 'invalid' })
     expect(await failure(user.settings.playback())).toMatchObject({ code: 'forbidden' })
     expect(await failure(user.settings.savePlayback({ body: next }))).toMatchObject({
       code: 'forbidden',

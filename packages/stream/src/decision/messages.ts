@@ -32,6 +32,11 @@ export const streamMessages = defineMessages({
   // The bitrate
   'bitrate.over': '{bitrate} is over the limit of {limit}',
   'bitrate.height': '{height}p is over the limit of {limit}p',
+  'ceiling.mobile': 'On mobile data, so it’s sent as {height}p at {bitrate}',
+  // A film with more than one version, away from home (streaming-quality.md, answer 5)
+  'version.asIs': 'Away from home, so the {version} version plays: it’s sent without a transcode',
+  'version.lighter': 'Away from home, so the {version} version plays: it’s quicker to transcode',
+  'version.noFile': 'The {wanted} version has no file yet, so the {version} version plays',
   // Sound
   'audio.supported':
     '{client} plays {codec} with {channels, plural, one {# channel} other {# channels}}',
@@ -39,6 +44,7 @@ export const streamMessages = defineMessages({
   'audio.codec': '{client} can’t play {codec}, so it’s made into AAC',
   'audio.channels': '{client} plays up to {max} channels of {codec}, so it’s mixed down',
   'audio.track': '{client} can’t choose a file’s sound track, so {track} is put first',
+  'audio.stereo': 'Sent at {bitrate}, so the sound is mixed down to stereo',
   'audio.none': 'The file has no sound',
   // Subtitles
   'subtitle.external': '{format} subtitles are sent alongside as WebVTT',

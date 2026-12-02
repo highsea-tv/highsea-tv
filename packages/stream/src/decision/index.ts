@@ -19,6 +19,12 @@ export type Reason = {
 /** The most a stream is sent (Settings › Playback): bits a second, and a picture height. */
 export type Ceiling = { bitrate: number | null; height: number | null }
 
+/**
+ * Which limit is the tightest, for the reasons and the log (streaming-quality.md, part 1a):
+ * Settings › Playback's remote ceiling, its ceiling on mobile data, or the person's own cap.
+ */
+export type CeilingSource = 'remote' | 'mobile' | 'person'
+
 export type SubtitlePick =
   | { kind: 'embedded'; index: number }
   /** A sidecar file (ADR 0043), by its format: `srt`, `ass`, `vtt`. */
@@ -32,6 +38,8 @@ export type DecisionInput = {
   subtitle?: SubtitlePick | null
   /** Null at home, where streams are never limited. */
   ceiling?: Ceiling | null
+  /** Which limit the ceiling is: on mobile data, the transcode says so. */
+  ceilingFrom?: CeilingSource | null
   /** What the server can do (ADR 0051): burning in subtitles (4.3a) and tone mapping (4.3b). */
   server?: { burnIn: boolean; toneMapping: boolean }
   locale?: string
@@ -54,7 +62,29 @@ export type VideoPlan =
 
 export type AudioPlan =
   | { index: number; action: 'copy' }
-  | { index: number; action: 'transcode'; codec: 'aac'; channels: number }
+  | {
+      index: number
+      action: 'transcode'
+      codec: 'aac'
+      channels: number
+      /** Bits a second, for `-b:a` (`audioBitrate`). */
+      bitrate: number
+    }
+
+/**
+ * A ceiling below this that holds a transcode down sends its sound as stereo at 128 kb/s, so the
+ * bits go to the picture (the streaming-quality plan's answer 8); at or above it, or with no
+ * ceiling holding the stream down, 5.1 is kept where the client takes it.
+ */
+export const STEREO_BELOW = 8_000_000
+
+/**
+ * A transcode's AAC bitrate: 384 kb/s for 5.1 and 160 kb/s for stereo (ADR 0051), and 128 kb/s
+ * for the stereo of a transcode under `STEREO_BELOW`. ffmpeg's own AAC encoder takes it as `-b:a`,
+ * constant bitrate, and is 128 kb/s when it's unset (https://ffmpeg.org/ffmpeg-codecs.html#aac).
+ */
+export const audioBitrate = (channels: number, low = false) =>
+  channels > 2 ? 384_000 : low ? 128_000 : 160_000
 
 export type SubtitlePlan = {
   pick: SubtitlePick
@@ -156,6 +186,9 @@ const audioName = (a: AudioInfo) =>
     ? a.profile
     : (AUDIO_NAMES[a.codec] ?? (a.codec.startsWith('pcm_') ? 'PCM' : a.codec.toUpperCase()))
 const mbps = (bits: number) => `${(bits / 1_000_000).toFixed(bits < 10_000_000 ? 1 : 0)} Mbps`
+/** A setting's bitrate as Settings › Playback names it: 4 Mbps, 2.5 Mbps. */
+const settingMbps = (bits: number) =>
+  Number.isInteger(bits / 1_000_000) ? `${bits / 1_000_000} Mbps` : mbps(bits)
 
 /**
  * The picture's height as the ceiling's tiers mean it: a 1920 × 800 film is 1080p, so the width
@@ -355,12 +388,18 @@ export function decide(input: DecisionInput): PlaybackDecision {
   }
 
   // The method, in ADR 0051's order
-  const audioPlan = (copy: boolean): AudioPlan | null =>
-    !picked
-      ? null
-      : copy
-        ? { index: picked.index, action: 'copy' }
-        : { index: picked.index, action: 'transcode', codec: 'aac', channels }
+  const audioPlan = (copy: boolean, low = false): AudioPlan | null => {
+    if (!picked) return null
+    if (copy) return { index: picked.index, action: 'copy' }
+    const n = low ? Math.min(channels, 2) : channels
+    return {
+      index: picked.index,
+      action: 'transcode',
+      codec: 'aac',
+      channels: n,
+      bitrate: audioBitrate(n, low),
+    }
+  }
   if (containerOk && videoCopy && videoAsIs && (audioCopy || !picked) && audioAsIs) {
     say('accepted', 'method.directPlay')
     return {
@@ -395,13 +434,86 @@ export function decide(input: DecisionInput): PlaybackDecision {
   const height = Math.min(tierHeight(v), maxHeight ?? Number.POSITIVE_INFINITY)
   const cap = Math.min(limit ?? transcodeBitrate(height), transcodeBitrate(height))
   say('accepted', 'method.transcode', { height })
+  if (input.ceilingFrom === 'mobile' && limit === input.ceiling?.bitrate)
+    say('rejected', 'ceiling.mobile', { height, bitrate: settingMbps(cap) })
+  // Where a ceiling under 8 Mbit/s holds the stream down (the remote one, the mobile one or the
+  // person's cap: bits or height below what the film would be sent at), its sound is stereo AAC at
+  // 128 kb/s, so the bits go to the picture (answer 8); only stereo AAC is copied as it is. A
+  // stream no ceiling holds down keeps its sound as before, at home above all.
+  const ceilingBits = input.ceiling?.bitrate ?? null
+  const held =
+    (ceilingBits !== null && ceilingBits < transcodeBitrate(height)) ||
+    (maxHeight !== null && tierHeight(v) > maxHeight)
+  const low = held && ceilingBits !== null && ceilingBits < STEREO_BELOW
+  const keep = audioHls && (!low || (picked?.codec === 'aac' && picked.channels <= 2))
+  if (low && picked && !keep && picked.channels > 2)
+    say('rejected', 'audio.stereo', { bitrate: settingMbps(cap) })
   return {
     method: 'transcode',
     container,
     video: { action: 'transcode', codec: 'h264', height, bitrate: cap, toSdr },
-    audio: audioPlan(audioHls),
+    audio: audioPlan(keep, low),
     subtitle,
     bitrate,
     reasons,
   }
+}
+
+/** A version a title could play from, with the decision's input for it. */
+export type VersionOption = { id: string; label: string; input: DecisionInput }
+
+/**
+ * How much work a decision asks of the server, least first, compared in order: no transcode of the
+ * picture, then a transcode that keeps SDR over one that tone maps, then the smaller source picture
+ * (1080p over 4K: fewer pixels to decode), then the smaller file a second. Unplayable is last.
+ */
+function workOf(d: PlaybackDecision, info: MediaInfo): number[] {
+  if (d.method === 'unplayable') return [2]
+  if (d.video?.action !== 'transcode') return [0]
+  const v = info.video
+  return [1, d.video.toSdr ? 1 : 0, v ? v.width * v.height : 0, d.bitrate ?? 0]
+}
+
+const lighter = (a: number[], b: number[]) => {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] ?? 0
+    const y = b[i] ?? 0
+    if (x !== y) return x < y
+  }
+  return false
+}
+
+/**
+ * A film with more than one version, away from home (streaming-quality.md, part 1a, answer 5):
+ * the first option (the version the person would play) unless it needs a transcode and another
+ * needs none, or less work (`workOf`); the earliest wins a tie. The version chosen instead says so
+ * in its reasons. Pure: the runtime gives it the versions with a file that's been read.
+ */
+export function chooseVersion(
+  options: VersionOption[],
+): { option: VersionOption; decision: PlaybackDecision } | null {
+  const first = options[0]
+  if (!first) return null
+  let best = { option: first, decision: decide(first.input) }
+  let bestWork = workOf(best.decision, first.input.file.info)
+  // a version that needs no transcode is kept as it is
+  if (bestWork[0] === 0) return best
+  for (const option of options.slice(1)) {
+    const decision = decide(option.input)
+    const work = workOf(decision, option.input.file.info)
+    if (lighter(work, bestWork)) {
+      best = { option, decision }
+      bestWork = work
+    }
+  }
+  if (best.option !== first) {
+    const t = streamT(best.option.input.locale)
+    const code = bestWork[0] === 0 ? 'version.asIs' : 'version.lighter'
+    best.decision.reasons.unshift({
+      kind: 'warning',
+      code,
+      message: t(code, { version: best.option.label }),
+    })
+  }
+  return best
 }

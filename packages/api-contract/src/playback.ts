@@ -100,9 +100,15 @@ export const PlaybackDecision = z
   })
   .openapi('PlaybackDecision')
 
+/** The connections a device names in a play request; only `cellular` changes the decision. */
+export const NETWORK_KINDS = ['cellular', 'wifi', 'ethernet', 'other'] as const
+
 export const PlayRequest = z
   .object({
-    /** The version to play; the person's pick for the title, then the first version, when absent. */
+    /**
+     * The version to play. When absent, the person's pick for the title; with none, the first
+     * version, or away from home the one that needs the least work (`PlaySession.versionId`).
+     */
     versionId: z.string().max(64).optional(),
     /** A track id from `ClientAudio`; the pick, then the file's default, when absent. */
     audioId: z.string().max(128).nullable().optional(),
@@ -112,6 +118,14 @@ export const PlayRequest = z
     start: z.number().min(0).optional(),
     /** A built-in profile's id, for a device that hasn't reported one. */
     profile: z.string().max(64).optional(),
+    /**
+     * The device's connection, as it knows it (streaming-quality.md, part 1a): the iPhone app
+     * sends it from expo-network's `NetworkStateType`. Away from home, `cellular` lays Settings ›
+     * Playback's ceiling on mobile data under the remote one; at home nothing is limited. A
+     * device that can't tell (the web, the Apple TV, the desktop app) sends nothing, and the
+     * route alone decides. A fact about this play, not the device (ADR 0052).
+     */
+    network: z.enum(NETWORK_KINDS).optional(),
   })
   .openapi('PlayRequest')
 
@@ -140,6 +154,12 @@ export const PlaySession = z
   .object({
     /** The play session, which the device reports its place to. */
     id: z.string(),
+    /**
+     * The version playing. A play that names none may be sent another version than the person's
+     * first away from home, one that needs no transcode or less work (streaming-quality.md, answer
+     * 5); the decision's reasons say so.
+     */
+    versionId: z.string(),
     decision: PlaybackDecision,
     /**
      * What the player loads: the file itself for direct play, or an HLS multivariant playlist for
@@ -420,6 +440,7 @@ export type DeviceReport = z.infer<typeof DeviceReport>
 export type PlaybackReason = z.infer<typeof PlaybackReason>
 export type PlaybackDecision = z.infer<typeof PlaybackDecision>
 export type PlayRequest = z.infer<typeof PlayRequest>
+export type NetworkKind = (typeof NETWORK_KINDS)[number]
 export type PlaySubtitle = z.infer<typeof PlaySubtitle>
 export type Trickplay = z.infer<typeof Trickplay>
 export type TrickplayManifest = z.infer<typeof TrickplayManifest>

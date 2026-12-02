@@ -100,6 +100,7 @@ beforeEach(() => {
       maxTranscodes: 3,
       preset: 'balanced',
       remoteMaxMbps: 8,
+      mobileMaxMbps: 4,
       cachePath: '/config/transcodes',
       cacheLimitGb: 20,
     },
@@ -178,6 +179,24 @@ describe('Settings › Playback', () => {
     await user.click(page.getByRole('button', { name: 'Save' }))
     await settle()
     expect(puts()).toEqual([{ ...state.settings, maxTranscodes: 2, preset: 'quality' }])
+  })
+
+  test('On mobile data sits under the remote ceiling: 4 Mbps at 720p, saved with the rest', async () => {
+    const { page, user } = await open()
+    const away = within(page.getByRole('region', { name: 'Away from home' }))
+    expect(away.getByText('The most each stream is sent')).toBeTruthy()
+    expect(away.getByText('On mobile data')).toBeTruthy()
+    expect(away.getByText(/says it’s on mobile data/)).toBeTruthy()
+    // the native Select is a button that opens its choices as radios in a sheet
+    await user.click(away.getByRole('button', { name: 'On mobile data' }))
+    await settle()
+    for (const name of ['2 Mbps · 480p', '4 Mbps · 720p', '8 Mbps · 1080p', 'Same as above'])
+      expect(page.getByRole('menuitemradio', { name })).toBeTruthy()
+    await user.click(page.getByRole('menuitemradio', { name: '2 Mbps · 480p' }))
+    await settle()
+    await user.click(page.getByRole('button', { name: 'Save' }))
+    await settle()
+    expect(puts()).toEqual([{ ...state.settings, mobileMaxMbps: 2 }])
   })
 
   test('the numbers and the folder are checked here, and the folder by the server', async () => {

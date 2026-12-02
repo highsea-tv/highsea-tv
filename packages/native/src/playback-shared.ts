@@ -6,7 +6,7 @@
 // person's choices of version, sound and subtitle and the rules they follow, when a stream starts
 // again, the reports' timer, and how a session stopped from Now playing is heard. What the
 // player's state does is `@highsea-tv/client/player`'s reducer. Nothing here imports a platform.
-import type { PlaySession } from '@highsea-tv/api-contract'
+import type { NetworkKind, PlaySession } from '@highsea-tv/api-contract'
 import { type TitleType, useItem, usePicks } from '@highsea-tv/client/data'
 import {
   type Cue,
@@ -45,18 +45,43 @@ export function useChoices(id: number, session: PlaySession | null, type: TitleT
 
   const d = detail.data
   const merged: Partial<Picks> = { ...picks.data, ...local }
+  // the version the server sent, kept while the next session starts: away from home, a play that
+  // names no version may be sent a lighter one (streaming-quality.md, answer 5)
+  const served = useRef<{
+    versionId: string
+    audioId: string | null
+    subtitleId: string | null
+  } | null>(null)
+  if (session)
+    served.current = {
+      versionId: session.versionId,
+      audioId: session.decision.audio?.id ?? null,
+      subtitleId: session.decision.subtitle?.id ?? null,
+    }
+  const picked = d?.versions.find((v) => v.id === merged.versionId && v.playable)
   // a pick of a version still waiting for its file falls back, as the server's own choice does
   const version =
-    d?.versions.find((v) => v.id === merged.versionId && v.playable) ??
+    picked ??
+    d?.versions.find((v) => v.id === served.current?.versionId) ??
     d?.versions.find((v) => v.playable) ??
     d?.versions[0] ??
     null
+  // the sound picked, else the one the server sent with this version, else the version's default
+  const sent = served.current?.versionId === version?.id ? served.current?.audioId : null
   const audio =
     version?.audio.find((a) => a.id === merged.audioId) ??
+    version?.audio.find((a) => a.id === sent) ??
     version?.audio.find((a) => a.default) ??
     version?.audio[0] ??
     null
-  const subtitle = version?.subtitles.find((t) => t.id === merged.subtitleId) ?? null
+  // the subtitle picked, else the server's match for it in the version it sent (another version's
+  // track has another id); a pick of Off stays off
+  const subtitle =
+    version?.subtitles.find((t) => t.id === merged.subtitleId) ??
+    (merged.subtitleId && served.current?.versionId === version?.id
+      ? version?.subtitles.find((t) => t.id === served.current?.subtitleId)
+      : undefined) ??
+    null
   const offsetMs = merged.subtitleOffsetMs ?? 0
   // nudges count from the last one asked for, so presses quicker than a render all add up
   const offsetRef = useRef(offsetMs)
@@ -89,6 +114,11 @@ export function useChoices(id: number, session: PlaySession | null, type: TitleT
     /** The title and the picks are here, with a version to play. */
     ready: !!d && picks.status !== 'loading' && !!version,
     version,
+    /**
+     * Whether a start names the version: the person picked it, or the server has sent it once.
+     * Until then the server chooses (the person's pick, else the first, or away a lighter one).
+     */
+    named: !!picked || !!served.current,
     audio,
     subtitle,
     offsetMs,
@@ -126,7 +156,7 @@ export function useStarts(
 ) {
   const versionId = c.version?.id
   const audioId = c.audio?.id ?? null
-  const { ready, burnt, subtitleRef } = c
+  const { ready, burnt, subtitleRef, named } = c
   const at = useRef(position)
   at.current = position
   useEffect(() => {
@@ -138,10 +168,18 @@ export function useStarts(
     // Taken as the start begins: on the web a subtitle picked while the device report is
     // awaited goes out on the next start instead (one extra restart if it needs burning in).
     const subtitleId = subtitleRef.current
-    begin(first ? (fromStart ? 0 : undefined) : at.current(), { versionId, audioId, subtitleId })
-  }, [ready, versionId, audioId, burnt, begin, fromStart, started, subtitleRef])
+    begin(first ? (fromStart ? 0 : undefined) : at.current(), {
+      ...(named ? { versionId } : {}),
+      audioId,
+      subtitleId,
+    })
+  }, [ready, versionId, audioId, burnt, begin, fromStart, started, subtitleRef, named])
   return () =>
-    begin(at.current() || undefined, { versionId, audioId, subtitleId: subtitleRef.current })
+    begin(at.current() || undefined, {
+      ...(named ? { versionId } : {}),
+      audioId,
+      subtitleId: subtitleRef.current,
+    })
 }
 
 /**
@@ -161,6 +199,11 @@ export function useSessionStart(o: {
   started: RefObject<string | null>
   /** The built-in profile this platform starts from (ADR 0052), named as the server knows it. */
   profile: () => string | Promise<string>
+  /**
+   * The connection the device is on, for a platform that can tell (the phone); a play on mobile
+   * data away from home is sent at a lower ceiling (streaming-quality.md, part 1a).
+   */
+  network?: () => Promise<NetworkKind | undefined>
   clearPicture: () => void
   attach: (s: PlaySession, current: () => boolean) => void | Promise<void>
 }) {
@@ -184,13 +227,21 @@ export function useSessionStart(o: {
       if (last) client.playback.stop({ params: { id: last.id } }).catch(() => {})
       setSession(null)
       dispatch({ type: 'start', at: Date.now() })
-      const profile = await latest.current.profile()
+      const [profile, network] = await Promise.all([
+        latest.current.profile(),
+        latest.current.network?.().catch(() => undefined),
+      ])
       if (gen === generation.current) setProfile(profile)
       let s: PlaySession
       try {
         s = await client.playback.play({
           params: { type: latest.current.type ?? 'movie', id: latest.current.id },
-          body: { ...choice, ...(start === undefined ? {} : { start }), profile },
+          body: {
+            ...choice,
+            ...(start === undefined ? {} : { start }),
+            profile,
+            ...(network ? { network } : {}),
+          },
         })
       } catch (e) {
         if (gen === generation.current) dispatch({ type: 'error', message: (e as Error).message })
@@ -202,6 +253,8 @@ export function useSessionStart(o: {
       }
       live.current = s
       setSession(s)
+      // a start that named no version plays what the server sent, without starting again
+      if (!choice.versionId) keepServed(started, s)
       keepBurns(started, s)
       dispatch({
         type: 'session',
@@ -252,6 +305,18 @@ export function useEndOnFailure(
     latest.current()
     if (s) client.playback.stop({ params: { id: s.id } }).catch(() => {})
   }, [client, phase, live])
+}
+
+/**
+ * The version and sound the server sent go into the start's key when the start named no version
+ * (`useChoices` plays what was sent), so the session arriving doesn't start it again.
+ */
+function keepServed(started: RefObject<string | null>, s: PlaySession) {
+  if (started.current)
+    started.current = started.current.replace(
+      /^[^|]*\|[^|]*/,
+      `${s.versionId}|${s.decision.audio?.id ?? ''}`,
+    )
 }
 
 /**

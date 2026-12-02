@@ -8,7 +8,8 @@
 // It asks the server for a session with the person's picks and the app's built-in profile (`ios`
 // or `tvos`), and plays its URL with this device's token in a header
 // (https://docs.expo.dev/versions/latest/sdk/video/#videosource): the file for direct play, HLS
-// otherwise, which AVPlayer plays itself. Changing the version or the sound starts a new session
+// otherwise, which AVPlayer plays itself. The phone sends whether it's on mobile data
+// (./network-kind.ts), so a play away from home there is sent lower. Changing the version or the sound starts a new session
 // at the same place; subtitles and their timing never do. The position goes to the session every
 // 10 s while playing and on pause and seek; leaving saves it and ends the session, which stops its
 // ffmpeg. Now Playing and the lock screen's controls come from the player's
@@ -25,11 +26,13 @@ import {
 } from '@highsea-tv/client/player'
 import { useClient } from '@highsea-tv/sdk/react'
 import { useEventListener } from 'expo'
+import { getNetworkStateAsync } from 'expo-network'
 import { useVideoPlayer, type VideoPlayer } from 'expo-video'
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import { playbackProfile } from './device.ts'
 import { useMedia } from './media.ts'
+import { networkKind } from './network-kind.ts'
 import { artworkFile, type NowPlayingText, nowPlayingText, within } from './now-playing.ts'
 import {
   TRANSCODE_LIMIT,
@@ -54,6 +57,9 @@ export { TRANSCODE_LIMIT } from './playback-shared.ts'
 const clear = (player: VideoPlayer) => player.replace(null, true)
 
 const noArtwork = Promise.resolve(undefined)
+
+/** The phone's connection as the play request names it, from expo-network. */
+const phoneNetwork = async () => networkKind((await getNetworkStateAsync()).type)
 
 /** How near its start a loaded item must be, in seconds, to be left where it is. */
 const START_SLACK = 1
@@ -112,6 +118,8 @@ export const usePlayback: UsePlayback<VideoPlayer> = (id, fromStart, type = 'mov
     dispatch,
     started,
     profile: () => playbackProfile,
+    // the phone says whether it's on mobile data (./network-kind.ts); the TV is on a fixed network
+    network: Platform.isTV ? undefined : phoneNetwork,
     clearPicture,
     attach: async (s, current) => {
       const src = s.url ? mediaRef.current(s.url) : undefined
