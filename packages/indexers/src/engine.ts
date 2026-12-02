@@ -15,6 +15,7 @@ import {
   type TemplateInputs,
   TV_CATEGORIES,
 } from '@highsea-tv/schemas/indexers'
+import { hostOf, onEachAddress, overAddresses, type Skipped } from './addresses.ts'
 import { type Caps, movieCategoryIds, readCaps, readItems, tvCategoryIds } from './feed.ts'
 import { type Answer, checkStatus, IndexerError, joinUrl, send } from './http.ts'
 import { fetchable, type IndexerRelease, withPage } from './release.ts'
@@ -35,6 +36,12 @@ export type RunContext = {
   now: () => number
   /** Waits for the indexer's rate limit before each request. */
   beforeRequest: () => Promise<void>
+  /**
+   * The addresses to try, in order, each when the one before can't be reached at all
+   * (`addressesOf`, put in the order the caller keeps). Absent or empty: the definition's own
+   * address alone, as `baseUrlOf` gives it.
+   */
+  addresses?: readonly string[]
 }
 
 /** What a search is for. A test sends only `keywords`; a show's search sends `tv`. */
@@ -65,6 +72,10 @@ export type RunResult = {
   ms: number
   /** Which query found the releases: `tmdbid`, `imdbid`, `title` or `keywords`. */
   by: string
+  /** The address that answered. */
+  address: string
+  /** The addresses before it that couldn't be reached, in the order tried. */
+  skipped: Skipped[]
 }
 
 /** The base URL: a generic definition's comes from a setting, others' is their first link. */
@@ -75,6 +86,19 @@ export function baseUrlOf(definition: Definition, config: TemplateInputs['Config
   if (!base) throw new IndexerError('config', 'The indexer has no address. Fill in its URL.')
   return base.trim()
 }
+
+/**
+ * Every address a definition can be reached at, in its own order (ADR 0033, 2026-12-02): a public
+ * site's `links`, first the default. A definition with a `baseUrl` (a generic one, whose address
+ * the owner typed) has that one address only, and is never sent anywhere else.
+ */
+export function addressesOf(definition: Definition, config: TemplateInputs['Config']): string[] {
+  if (definition.baseUrl || definition.links.length === 0) return [baseUrlOf(definition, config)]
+  return [...new Set(definition.links.map((l) => l.trim()))]
+}
+
+const addressList = (ctx: Pick<RunContext, 'addresses' | 'definition' | 'settings'>) =>
+  ctx.addresses?.length ? [...ctx.addresses] : [baseUrlOf(ctx.definition, ctx.settings)]
 
 /** The site's id for a standard category, and back. */
 function categoryMapper(definition: Definition) {
@@ -211,12 +235,28 @@ const keepKind = (releases: IndexerRelease[], tv: boolean, both = false, all = f
   })
 }
 
+/**
+ * Searches the definition at its first address that can be reached (`overAddresses`). The whole
+ * search moves to the next address, sign-in included, so one search never mixes two.
+ */
 export async function runSearch(ctx: RunContext, query: SearchQuery): Promise<RunResult> {
   const def = ctx.definition
-  return def.kind === 'torznab' || def.kind === 'newznab'
-    ? feedSearch(ctx, def, query)
-    : siteSearch(ctx, def, query)
+  const reached = await overAddresses(
+    addressList(ctx),
+    hostOf,
+    ctx.fetch,
+    (base, fetch) => {
+      const at = { ...ctx, fetch }
+      return def.kind === 'torznab' || def.kind === 'newznab'
+        ? feedSearch(at, def, query, base)
+        : siteSearch(at, def, query, base)
+    },
+    { now: ctx.now, ms: ctx.timeoutMs },
+  )
+  return { ...reached.value, address: reached.item, skipped: reached.skipped }
 }
+
+type SearchAnswer = Omit<RunResult, 'address' | 'skipped'>
 
 // ------------------------------------------------------------------ Torznab and Newznab
 
@@ -224,9 +264,9 @@ async function feedSearch(
   ctx: RunContext,
   def: Extract<Definition, { kind: 'torznab' | 'newznab' }>,
   query: SearchQuery,
-): Promise<RunResult> {
+  base: string,
+): Promise<SearchAnswer> {
   const config = ctx.settings
-  const base = baseUrlOf(def, config)
   const apikey = def.api.apiKey ? renderTemplate(def.api.apiKey, { Config: config }) : ''
   const path = renderTemplate(def.api.path, { Config: config })
   let ms = 0
@@ -337,9 +377,9 @@ async function signIn(ctx: RunContext, def: Definition, base: string): Promise<s
   return cookies
 }
 
-/** Signs in to a site with a form sign-in, for a grab whose session ran out. */
+/** Signs in to a site with a form sign-in, for a grab whose session ran out, at its first address. */
 export function signInTo(ctx: RunContext): Promise<string> {
-  return signIn(ctx, ctx.definition, baseUrlOf(ctx.definition, ctx.settings))
+  return signIn(ctx, ctx.definition, addressList(ctx)[0] as string)
 }
 
 /** The cookie a site with a cookie sign-in takes, from its settings. */
@@ -396,19 +436,50 @@ type PageTarget = Pick<IndexerRelease, 'title' | 'details' | 'download' | 'magne
 export async function readDetails<R extends PageTarget>(
   ctx: RunContext,
   release: R,
-): Promise<{ release: R; session: string | null }> {
+): Promise<{
+  release: R
+  session: string | null
+  /** The address the page was read at, when it's one of the definition's; and those skipped. */
+  address: string | null
+  skipped: Skipped[]
+}> {
   const def = ctx.definition
-  if (def.kind !== 'html' || !def.search.details) return { release, session: null }
+  if (def.kind !== 'html' || !def.search.details)
+    return { release, session: null, address: null, skipped: [] }
   if (!release.details)
     throw new IndexerError('parse', 'The release has no page to read its torrent from.')
-  let url: URL
   try {
-    url = new URL(release.details)
+    new URL(release.details)
   } catch {
     throw new IndexerError('parse', 'The release’s page isn’t an address.')
   }
+  const addresses = addressList(ctx)
+  // the page as the search found it, then the same page on each other address (ADR 0033)
+  const reached = await overAddresses(
+    onEachAddress(release.details, addresses),
+    (at) => hostOf(at.url),
+    ctx.fetch,
+    (at, fetch) =>
+      readPage(
+        { ...ctx, fetch },
+        def,
+        release,
+        new URL(at.url),
+        at.address ?? (addresses[0] as string),
+      ),
+    { now: ctx.now, ms: ctx.timeoutMs },
+  )
+  return { ...reached.value, address: reached.item.address, skipped: reached.skipped }
+}
+
+async function readPage<R extends PageTarget>(
+  ctx: RunContext,
+  def: Extract<Definition, { kind: 'html' }>,
+  release: R,
+  url: URL,
+  base: string,
+): Promise<{ release: R; session: string | null }> {
   const hosts = ownHosts(def, ctx.settings)
-  const base = baseUrlOf(def, ctx.settings)
   let session = def.login.method === 'form' ? ctx.session : null
   let signedIn = false
 
@@ -480,9 +551,9 @@ async function siteSearch(
   ctx: RunContext,
   def: Extract<Definition, { kind: 'json' | 'html' | 'rss' }>,
   query: SearchQuery,
-): Promise<RunResult> {
+  base: string,
+): Promise<SearchAnswer> {
   const config = ctx.settings
-  const base = baseUrlOf(def, config)
   const mapper = categoryMapper(def)
   const tv = query.tv && query.keywords === undefined ? query.tv : null
   const categories = mapper

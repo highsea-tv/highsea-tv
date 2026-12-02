@@ -11,6 +11,12 @@ export const indexerMessages = defineMessages({
    */
   'challenge.tooLong':
     'The site’s browser check took longer than highsea waits for one, {seconds, plural, one {# second} other {# seconds}}. If highsea’s browser still gets through, it keeps the pass, so the next try should work.',
+  /**
+   * Every address a definition lists was tried and none could be reached at all (ADR 0033,
+   * 2026-12-02): `tried` is each one's host and code, as `yts.mx (ENOTFOUND), yts.pw (ECONNREFUSED)`.
+   */
+  'addresses.noneReached':
+    '{count, plural, one {The indexer’s address couldn’t be reached} other {None of the indexer’s # addresses could be reached}}: {tried}. The site may be down, or it may have moved.',
 })
 
 export const indexerT = createT(indexerMessages)

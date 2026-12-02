@@ -12,6 +12,14 @@ import {
 } from '@highsea-tv/schemas/indexers'
 import { and, asc, eq, gt } from 'drizzle-orm'
 import { z } from 'zod'
+import {
+  hostOf,
+  NoAddressReached,
+  onEachAddress,
+  ordered,
+  overAddresses,
+  type Skipped,
+} from './addresses.ts'
 import { passingFetch } from './challenge/fetch.ts'
 import {
   type DefinitionSource,
@@ -22,8 +30,10 @@ import {
   type SourceStatus,
 } from './context.ts'
 import {
+  addressesOf,
   baseUrlOf,
   cookieOf,
+  type RunContext,
   type RunResult,
   readDetails,
   runSearch,
@@ -272,6 +282,44 @@ export function createIndexers(deps: IndexersDeps) {
   const health = createHealth(db, random)
   const limiter = createRateLimiter(clock, sleep)
   const capsCache = new Map<string, { caps: Caps; version: string; at: number }>()
+  /**
+   * Where each indexer last answered, when its definition lists several addresses (ADR 0033,
+   * 2026-12-02): the next search or grab starts there. Kept in memory until the next restart, so a
+   * site's default address is tried first again after one.
+   */
+  const answeredAt = new Map<string, string>()
+
+  /**
+   * The addresses to try for an indexer, where it last answered first. A Local definition, written
+   * by the owner, and a generic one, whose address the owner typed, have their one address only.
+   */
+  function addressesFor(key: string, def: Definition, opened: RunContext['settings']): string[] {
+    const local = source.definition(def.id)?.origin === 'local'
+    const all = local ? [baseUrlOf(def, opened)] : addressesOf(def, opened)
+    return ordered(all, answeredAt.get(key))
+  }
+
+  /** Says in the log which addresses were skipped and why, and which answered; keeps the latter. */
+  function noteAddresses(
+    key: string,
+    indexer: string,
+    skipped: Skipped[],
+    answered: string | null,
+  ) {
+    for (const s of skipped)
+      logger.warn('an indexer’s address couldn’t be reached', {
+        indexer,
+        address: s.host,
+        code: s.code,
+      })
+    if (!answered) return
+    if (skipped.length)
+      logger.info('an indexer answered at another of its addresses', {
+        indexer,
+        address: hostOf(answered),
+      })
+    answeredAt.set(key, answered)
+  }
   /** An indexer's fetch: through the solver where the server has one, a solve counting as a request. */
   const browserChecks = () => deps.browserChecks?.() ?? true
   const fetchFor = (
@@ -391,12 +439,14 @@ export function createIndexers(deps: IndexersDeps) {
         : null
     const before = record ? health.get(record.id) : undefined
     const timer = searchTimer(timeoutMs, allowanceMs)
+    const who = record?.id ?? key
     try {
       const result = await Promise.race([
         runSearch(
           {
             definition: def,
             settings: opened,
+            addresses: addressesFor(key, def, opened),
             session: record?.session ?? null,
             caps,
             fetch: fetchFor(
@@ -412,6 +462,7 @@ export function createIndexers(deps: IndexersDeps) {
         ),
         timer.expired,
       ])
+      noteAddresses(key, who, result.skipped, result.address)
       if (record) {
         if (result.caps)
           capsCache.set(record.id, { caps: result.caps, version: def.version, at: clock.now() })
@@ -436,6 +487,7 @@ export function createIndexers(deps: IndexersDeps) {
               'parse',
               `The indexer’s answer couldn’t be read: ${(e as Error).message}`,
             )
+      if (e instanceof NoAddressReached) noteAddresses(key, who, e.tried, null)
       const message = redact(err.message, secrets)
       if (record) {
         health.failure(
@@ -616,7 +668,7 @@ export function createIndexers(deps: IndexersDeps) {
     const opened = openSettings(def, stored, sealer)
     const secrets = secretsOf(def, opened)
     const grabFetch = fetchFor(() => limiter.acquire(r.id, def.rateLimit), r.id)
-    const runCtx = {
+    const runCtx: RunContext = {
       definition: def,
       settings: opened,
       session: openSession(r.id),
@@ -627,19 +679,36 @@ export function createIndexers(deps: IndexersDeps) {
       beforeRequest: () => limiter.acquire(r.id, def.rateLimit),
     }
     const before = health.get(r.id)
-    const attempt = (target: string, cookie: string | null) =>
-      fetchRelease(
-        {
-          fetch: grabFetch,
-          timeoutMs,
-          now: clock.now,
-          beforeRequest: runCtx.beforeRequest,
-          origin: new URL(baseUrlOf(def, opened)).origin,
-          cookie,
-        },
-        target,
+    /**
+     * The `.torrent` from where the search found it, or from the same path on the indexer's next
+     * address when that one can't be reached (ADR 0033, 2026-12-02); its sign-in cookie goes only
+     * to the address it's fetched from.
+     */
+    const attempt = async (target: string, cookie: string | null) => {
+      const addresses = addressesFor(r.id, def, opened)
+      const reached = await overAddresses(
+        onEachAddress(target, addresses),
+        (at) => hostOf(at.url),
+        grabFetch,
+        (at, fetch) =>
+          fetchRelease(
+            {
+              fetch,
+              timeoutMs,
+              now: clock.now,
+              beforeRequest: runCtx.beforeRequest,
+              origin: new URL(at.address ?? (addresses[0] as string)).origin,
+              cookie,
+            },
+            at.url,
+          ),
+        { now: clock.now, ms: timeoutMs },
       )
+      noteAddresses(r.id, r.id, reached.skipped, reached.item.address)
+      return reached.value
+    }
     try {
+      runCtx.addresses = addressesFor(r.id, def, opened)
       let target: Link = link
       if (byPage) {
         const page = await readDetails(runCtx, {
@@ -647,6 +716,7 @@ export function createIndexers(deps: IndexersDeps) {
           details: link.details ?? null,
           title: release.title,
         })
+        noteAddresses(r.id, r.id, page.skipped, page.address)
         target = page.release
         if (page.session) {
           runCtx.session = page.session
@@ -671,6 +741,7 @@ export function createIndexers(deps: IndexersDeps) {
       return done(source)
     } catch (e) {
       const err = e instanceof IndexerError ? e : new IndexerError('parse', (e as Error).message)
+      if (e instanceof NoAddressReached) noteAddresses(r.id, r.id, e.tried, null)
       const message = redact(err.message, secrets)
       health.failure(
         r.id,

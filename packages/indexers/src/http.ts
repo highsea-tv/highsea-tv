@@ -36,21 +36,99 @@ export class IndexerError extends Error {
   readonly retryAfterMs: number | null
   /** With kind `challenge`, which kind of check it was. */
   readonly challenge: ChallengeKind | null
+  /**
+   * With kind `unavailable`, the platform's code when the address couldn't be reached at all
+   * (`unreachableCode`): the engine then tries the definition's next address (ADR 0033).
+   */
+  readonly unreachable: string | null
   constructor(
     kind: FailureKind,
     message: string,
     retryAfter: number | null = null,
     challenge: ChallengeKind | null = null,
+    unreachable: string | null = null,
   ) {
     super(message)
     this.kind = kind
     this.retryAfterMs = retryAfter
     this.challenge = challenge
+    this.unreachable = unreachable
   }
   /** Retrying won't help: a refused credential, or a captcha that waits for a person. */
   get atOnce(): boolean {
     return this.kind === 'auth' || this.challenge === 'captcha'
   }
+}
+
+/**
+ * The codes that mean an address can't be reached at all, so another of the site's addresses may
+ * answer (ADR 0033, 2026-12-02). Node's fetch rejects with a `TypeError` whose `cause` carries the
+ * code (undici's Errors doc: "from `error.code` or (for wrapped fetch errors) from
+ * `error.cause?.code`", https://github.com/nodejs/undici/blob/main/docs/docs/api/Errors.md);
+ * node:http, which the VPN's bound fetch uses, rejects with the code on the error itself.
+ *
+ * - A name that doesn't resolve: `ENOTFOUND` and `EAI_AGAIN` (Node's dns error codes,
+ *   https://nodejs.org/api/dns.html#error-codes, and its common system errors,
+ *   https://nodejs.org/api/errors.html#common-system-errors).
+ * - A refused connection, or no route to the host: `ECONNREFUSED`, `EHOSTUNREACH`, `ENETUNREACH`.
+ * - A TLS failure: the X509 certificate codes (https://nodejs.org/api/tls.html#x509-certificate-error-codes)
+ *   and Node's own `ERR_TLS_*` and OpenSSL's `ERR_SSL_*`.
+ * - A connection that couldn't be made in time: undici's `UND_ERR_CONNECT_TIMEOUT`, its
+ *   `connect.timeout` (10 seconds unless set), which covers only the connection phase. Not
+ *   `ETIMEDOUT`, which Node documents as "a connect or send request" failing, nor a headers or
+ *   body timeout, nor highsea's own timeout: a site that's up but slow isn't hidden.
+ *
+ * Never an HTTP status and never a challenge: those are answers, and a site that answers is up.
+ */
+const UNREACHABLE = new Set([
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ECONNREFUSED',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UNABLE_TO_GET_ISSUER_CERT',
+  'UNABLE_TO_GET_CRL',
+  'UNABLE_TO_DECRYPT_CERT_SIGNATURE',
+  'UNABLE_TO_DECRYPT_CRL_SIGNATURE',
+  'UNABLE_TO_DECODE_ISSUER_PUBLIC_KEY',
+  'CERT_SIGNATURE_FAILURE',
+  'CRL_SIGNATURE_FAILURE',
+  'CERT_NOT_YET_VALID',
+  'CERT_HAS_EXPIRED',
+  'CRL_NOT_YET_VALID',
+  'CRL_HAS_EXPIRED',
+  'ERROR_IN_CERT_NOT_BEFORE_FIELD',
+  'ERROR_IN_CERT_NOT_AFTER_FIELD',
+  'ERROR_IN_CRL_LAST_UPDATE_FIELD',
+  'ERROR_IN_CRL_NEXT_UPDATE_FIELD',
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'CERT_CHAIN_TOO_LONG',
+  'CERT_REVOKED',
+  'INVALID_CA',
+  'PATH_LENGTH_EXCEEDED',
+  'INVALID_PURPOSE',
+  'CERT_UNTRUSTED',
+  'CERT_REJECTED',
+  'HOSTNAME_MISMATCH',
+])
+
+/** The code of a failure to reach an address at all, from the error or its causes; else null. */
+export function unreachableCode(e: unknown): string | null {
+  let at: unknown = e
+  for (let depth = 0; depth < 4 && at instanceof Error; depth++) {
+    const code = (at as Error & { code?: unknown }).code
+    if (
+      typeof code === 'string' &&
+      (UNREACHABLE.has(code) || code.startsWith('ERR_TLS_') || code.startsWith('ERR_SSL_'))
+    )
+      return code
+    at = (at as Error & { cause?: unknown }).cause
+  }
+  return null
 }
 
 /** Never shorter than this, so a secret can't be a common word that redaction would mangle. */
@@ -138,6 +216,9 @@ export async function send(fetch: Fetch, url: URL, options: RequestOptions): Pro
     throw new IndexerError(
       'unavailable',
       `Couldn’t reach the indexer${typeof code === 'string' && /^[\w-]{1,40}$/.test(code) ? ` (${code})` : ''}.`,
+      null,
+      null,
+      unreachableCode(err),
     )
   }
   let text: string
