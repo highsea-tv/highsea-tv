@@ -35,8 +35,10 @@ export const smoothing = (auto = false): TextStyle | undefined =>
  * (https://reactnative.dev/docs/text-style-props#fontvariant) has `tabular-nums` (`tnum`) but no
  * `slashed-zero`, and its text parsers skip a value they don't know (conversions.h on iOS and
  * tvOS, TextAttributeProps.kt on Android), so the phone and the TV get the tabular figures alone.
- * Geist has `tnum` but no `zero` feature, so its zero stays its own on every platform; Geist
- * Mono's figures are one width already, and its zero is slashed by design.
+ * Geist has `tnum` but no `zero` feature, so its zero stays its own on every platform: its slashed
+ * zero is only in ss09, which swaps the 1 too and has no tabular form, so tabular figures keep
+ * the plain zero (the owner's call, 2026-12-02). Geist Mono's figures are one width already, and
+ * its zero is slashed by design.
  */
 export const FIGURES: TextStyle =
   Platform.OS === 'web'
