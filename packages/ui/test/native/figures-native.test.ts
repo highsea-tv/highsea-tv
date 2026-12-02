@@ -4,7 +4,9 @@
 // so iOS, tvOS and Android are handed the tabular figures alone, as an array React Native reads.
 import { describe, expect, mock, test } from 'bun:test'
 
-mock.module('react-native', () => ({ Platform: { OS: 'ios', select: (o: { ios?: unknown }) => o.ios } }))
+mock.module('react-native', () => ({
+  Platform: { OS: 'ios', select: (o: { ios?: unknown }) => o.ios },
+}))
 const { FIGURES } = await import('../../src/native/fonts.ts')
 
 describe('figures off the web', () => {
