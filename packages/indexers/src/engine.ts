@@ -42,6 +42,12 @@ export type RunContext = {
    * address alone, as `baseUrlOf` gives it.
    */
   addresses?: readonly string[]
+  /**
+   * When the caller's work began, so moving on to the next address stops once `timeoutMs` has
+   * passed since then, across every step that shares it (a grab's page and its `.torrent`). Absent:
+   * each step's first try.
+   */
+  since?: number
 }
 
 /** What a search is for. A test sends only `keywords`; a show's search sends `tv`. */
@@ -96,6 +102,12 @@ export function addressesOf(definition: Definition, config: TemplateInputs['Conf
   if (definition.baseUrl || definition.links.length === 0) return [baseUrlOf(definition, config)]
   return [...new Set(definition.links.map((l) => l.trim()))]
 }
+
+const boundOf = (ctx: RunContext) => ({
+  now: ctx.now,
+  ms: ctx.timeoutMs,
+  ...(ctx.since !== undefined ? { since: ctx.since } : {}),
+})
 
 const addressList = (ctx: Pick<RunContext, 'addresses' | 'definition' | 'settings'>) =>
   ctx.addresses?.length ? [...ctx.addresses] : [baseUrlOf(ctx.definition, ctx.settings)]
@@ -251,7 +263,7 @@ export async function runSearch(ctx: RunContext, query: SearchQuery): Promise<Ru
         ? feedSearch(at, def, query, base)
         : siteSearch(at, def, query, base)
     },
-    { now: ctx.now, ms: ctx.timeoutMs },
+    boundOf(ctx),
   )
   return { ...reached.value, address: reached.item, skipped: reached.skipped }
 }
@@ -377,9 +389,12 @@ async function signIn(ctx: RunContext, def: Definition, base: string): Promise<s
   return cookies
 }
 
-/** Signs in to a site with a form sign-in, for a grab whose session ran out, at its first address. */
-export function signInTo(ctx: RunContext): Promise<string> {
-  return signIn(ctx, ctx.definition, addressList(ctx)[0] as string)
+/**
+ * Signs in to a site with a form sign-in, for a grab whose session ran out: at `address`, the one
+ * the grab is asking, or else the first of its addresses.
+ */
+export function signInTo(ctx: RunContext, address?: string): Promise<string> {
+  return signIn(ctx, ctx.definition, address ?? (addressList(ctx)[0] as string))
 }
 
 /** The cookie a site with a cookie sign-in takes, from its settings. */
@@ -467,7 +482,7 @@ export async function readDetails<R extends PageTarget>(
         new URL(at.url),
         at.address ?? (addresses[0] as string),
       ),
-    { now: ctx.now, ms: ctx.timeoutMs },
+    boundOf(ctx),
   )
   return { ...reached.value, address: reached.item.address, skipped: reached.skipped }
 }

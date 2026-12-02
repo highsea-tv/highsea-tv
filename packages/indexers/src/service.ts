@@ -679,35 +679,56 @@ export function createIndexers(deps: IndexersDeps) {
       beforeRequest: () => limiter.acquire(r.id, def.rateLimit),
     }
     const before = health.get(r.id)
+    /** One clock for the whole grab, its page and its `.torrent` alike (`overAddresses`' bound). */
+    const since = clock.now()
     /**
      * The `.torrent` from where the search found it, or from the same path on the indexer's next
-     * address when that one can't be reached (ADR 0033, 2026-12-02); its sign-in cookie goes only
-     * to the address it's fetched from.
+     * address when that one can't be reached (ADR 0033, 2026-12-02). A form sign-in happens at the
+     * address being asked, so it moves with the download; the cookie goes only to that address.
      */
-    const attempt = async (target: string, cookie: string | null) => {
+    const fetchTorrent = async (target: string): Promise<Fetched> => {
       const addresses = addressesFor(r.id, def, opened)
+      const form = def.login.method === 'form'
+      let session = runCtx.session
       const reached = await overAddresses(
         onEachAddress(target, addresses),
         (at) => hostOf(at.url),
         grabFetch,
-        (at, fetch) =>
-          fetchRelease(
-            {
-              fetch,
-              timeoutMs,
-              now: clock.now,
-              beforeRequest: runCtx.beforeRequest,
-              origin: new URL(at.address ?? (addresses[0] as string)).origin,
-              cookie,
-            },
-            at.url,
-          ),
-        { now: clock.now, ms: timeoutMs },
+        async (at, fetch) => {
+          const base = at.address ?? (addresses[0] as string)
+          const get = (cookie: string | null) =>
+            fetchRelease(
+              {
+                fetch,
+                timeoutMs,
+                now: clock.now,
+                beforeRequest: runCtx.beforeRequest,
+                origin: new URL(base).origin,
+                cookie,
+              },
+              at.url,
+            )
+          if (!form) return get(cookieOf(runCtx))
+          const here = { ...runCtx, fetch }
+          if (!session) session = await signInTo(here, base)
+          try {
+            return await get(session)
+          } catch (e) {
+            // a session that ran out sends the sign-in page: sign in once more, here, and try again
+            if (!(e instanceof IndexerError && e.kind === 'auth')) throw e
+            session = await signInTo(here, base)
+            return await get(session)
+          }
+        },
+        { now: clock.now, ms: timeoutMs, since },
       )
       noteAddresses(r.id, r.id, reached.skipped, reached.item.address)
+      if (form && session && session !== runCtx.session)
+        health.saveSession(r.id, clock.now(), sealer.seal(session))
       return reached.value
     }
     try {
+      runCtx.since = since
       runCtx.addresses = addressesFor(r.id, def, opened)
       let target: Link = link
       if (byPage) {
@@ -724,20 +745,7 @@ export function createIndexers(deps: IndexersDeps) {
         }
         if (!target.download) return done({ magnet: magnetOf(target) as string })
       }
-      const download = target.download as string
-      let source: Fetched
-      if (def.login.method === 'form') {
-        let session = runCtx.session ?? (await signInTo(runCtx))
-        try {
-          source = await attempt(download, session)
-        } catch (e) {
-          // a session that ran out sends the sign-in page: sign in once more and try again
-          if (!(e instanceof IndexerError && e.kind === 'auth')) throw e
-          session = await signInTo(runCtx)
-          source = await attempt(download, session)
-        }
-        if (session !== runCtx.session) health.saveSession(r.id, clock.now(), sealer.seal(session))
-      } else source = await attempt(download, cookieOf(runCtx))
+      const source = await fetchTorrent(target.download as string)
       return done(source)
     } catch (e) {
       const err = e instanceof IndexerError ? e : new IndexerError('parse', (e as Error).message)

@@ -75,7 +75,7 @@ export function setup(
      * A host that can't be reached (its error is thrown, as the platform's fetch throws it) or that
      * answers its own way; the map can change while the test runs. Every other host is the fake's.
      */
-    hosts?: Map<string, (url: URL) => Response | Error>
+    hosts?: Map<string, (url: URL) => Response | Error | Promise<Response>>
   } = {},
 ) {
   const { db, raw } = openDatabase(':memory:')
@@ -99,7 +99,7 @@ export function setup(
     sealer,
     fetch: async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : String(input))
-      const host = options.hosts?.get(url.hostname)?.(url)
+      const host = await options.hosts?.get(url.hostname)?.(url)
       if (host instanceof Error) throw host
       if (host) return host
       const site = options.sites?.[url.hostname]

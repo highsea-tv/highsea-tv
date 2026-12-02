@@ -6,7 +6,7 @@
 // (src/NzbDrone.Core/Download/TorrentClientBase.cs). The bytes are checked to be a bencoded
 // dictionary (BEP 3), so a sign-in page that came back instead fails here, not in the engine.
 import type { Fetch } from '@highsea-tv/core'
-import { checkStatus, IndexerError, unreachableCode } from './http.ts'
+import { checkStatus, IndexerError, unreachableOf } from './http.ts'
 
 /** A `.torrent` is metadata: no real one comes near this. */
 export const MAX_TORRENT_BYTES = 10 * 1024 * 1024
@@ -60,7 +60,7 @@ export async function fetchRelease(ctx: FetchReleaseContext, link: string): Prom
         'Couldn’t reach the indexer for the torrent.',
         null,
         null,
-        unreachableCode(err),
+        unreachableOf(err),
       )
     }
     if (response.status >= 300 && response.status < 400) {
