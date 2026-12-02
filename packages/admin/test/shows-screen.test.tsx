@@ -510,7 +510,7 @@ describe('Discover’s shows', () => {
       ['Missing', 'Salt Road', '302'],
       ['Downloading', 'Tide Tables', '303'],
       ['In library', 'Low Water', '304'],
-    ]) {
+    ] as const) {
       const link = page.getByRole('link', { name: `${label}: ${title}` })
       expect(link.getAttribute('href')).toBe(`/shows/${id}`)
       expect(within(link).getByText(label)).toBeTruthy()
