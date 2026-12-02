@@ -6558,12 +6558,6 @@
           "originalLanguage": {
             "type": "string"
           },
-          "people": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DiscoverPerson"
-            }
-          },
           "voteCount": {
             "type": "integer"
           },

@@ -3,6 +3,8 @@
 // mock's own films and shows, each filter narrows and Sort only reorders; on the page, the address
 // gives the filters back, a choice writes them to it, a person is found and picked, Clear all
 // empties both, an empty result offers the way out, a search sets them aside, and axe finds nothing.
+// The owner's answers of 2026-12-01: Trending turns to Popular while a filter is on and back once
+// they're cleared, shows have no Cast and crew, and a wide window remembers a hidden panel.
 import './dom.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { createMock } from '@highsea-tv/mock/client'
@@ -15,7 +17,10 @@ import { defaultState } from '../src/proto/state.ts'
 import { collect, violations } from './check.ts'
 
 const { ScreenApp } = await import('../src/screen/screen.tsx')
-const { passes, sorted, SORTS } = await import('@highsea-tv/admin/discover-filters.tsx')
+const { ThemeProvider } = await import('@highsea-tv/ui/native')
+const { passes, sorted, sortInForce, SORTS } = await import(
+  '@highsea-tv/admin/discover-filters.tsx'
+)
 
 beforeEach(() => {
   localStorage.clear()
@@ -33,13 +38,25 @@ const settle = () =>
     for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0))
   })
 
-/** Opens the page; the address's search is the route's, and the page writes the window's. */
-async function open(path: string, search = '') {
+/**
+ * Opens the page; the address's search is the route's, and the page writes the window's. The test's
+ * window is compact unless `wide`, which draws the panel beside the grid.
+ */
+async function open(path: string, search = '', { wide = false } = {}) {
   const mock = createMock()
   const location = memoryLocation({ path: search ? `${path}?${search}` : path, record: true })
   const state = { ...defaultState, data: 'populated' as const, time: 'pause' as const }
+  const app = <ScreenApp mock={mock} state={state} hook={location.hook} latency={0} />
   await act(async () => {
-    render(<ScreenApp mock={mock} state={state} hook={location.hook} latency={0} />)
+    render(
+      wide ? (
+        <ThemeProvider formFactor={{ input: 'pointer', widthClass: 'regular' }} reducedMotion>
+          {app}
+        </ThemeProvider>
+      ) : (
+        app
+      ),
+    )
   })
   await settle()
   return { user: userEvent.setup() }
@@ -135,7 +152,7 @@ const titleOfShow = (x: DiscoverSeries, order: number) => ({
   state: x.libraryState,
   language: x.originalLanguage ?? null,
   certification: null,
-  people: x.people ?? [],
+  people: [],
   runtime: null,
   status: x.status ?? null,
   network: x.network,
@@ -193,19 +210,24 @@ describe('the mock gives each filter something to narrow', () => {
     expect(sorted(films, 'trending')).toEqual(films)
   })
 
-  test('shows: status, network, aired and people each narrow', async () => {
+  test('Trending is Popular while a filter is on; any other choice stands', () => {
+    expect(sortInForce('trending', true)).toBe('popular')
+    expect(sortInForce('trending', false)).toBe('trending')
+    for (const sort of SORTS.filter((x) => x !== 'trending'))
+      expect(sortInForce(sort, true)).toBe(sort)
+  })
+
+  test('shows: status, network and aired each narrow; people, runtime and age are films only', async () => {
     const c = await sdk()
     const shows = (
       await every((page) => c.series.discover({ query: { list: 'trending', page } }))
     ).map(titleOfShow)
     const now = Date.now()
-    const someone = shows[0]?.people[0]
     const cases = {
       library: { library: ['not-added'] },
       unaired: { release: ['unaired'] },
       status: { status: ['ended'] },
       network: { network: 'BBC Two' },
-      people: { people: [String(someone?.id)] },
       language: { language: 'ja' },
       rating: { rating: '4.5' },
     }
@@ -217,6 +239,11 @@ describe('the mock gives each filter something to narrow', () => {
         fewer: true,
       })
     }
+    // films' filters carried in the address narrow no show
+    for (const f of [{ people: ['1'] }, { runtime: ['short'] }, { age: ['R'] }])
+      expect(shows.filter((x) => passes(x, { ...none, ...f }, 'shows', now)).length).toBe(
+        shows.length,
+      )
   })
 })
 
@@ -302,5 +329,72 @@ describe('the page', () => {
     expect(sheet.queryByRole('checkbox', { name: 'In cinemas' })).toBeNull()
     collect()
     expect(await violations(page().getByRole('dialog', { name: 'Filters' }))).toEqual([])
+  })
+
+  test('shows have no Cast and crew, and a person in the address narrows none', async () => {
+    const { user } = await open('/admin/discover-filters/shows', 'people=123')
+    expect(page().queryByRole('group', { name: 'Filters in force' })).toBeNull()
+    expect(page().getByRole('button', { name: /^Filters$/ })).toBeTruthy()
+    const sheet = await panel(user)
+    expect(sheet.queryByLabelText('Search for a person')).toBeNull()
+    expect(sheet.queryByText('Cast and crew')).toBeNull()
+  })
+
+  test('a filter turns Trending to Popular, says so, and clearing brings Trending back', async () => {
+    const { user } = await open('/admin/discover-filters', 'genre=comedy')
+    const sortBy = () => page().getByRole('button', { name: 'Sort by' })
+    expect(sortBy().textContent).toContain('Popular')
+    expect(page().getByText(/Sorted by Popular while filters are on/)).toBeTruthy()
+    // the address keeps the choice, not the switch
+    expect(new URLSearchParams(window.location.search).get('sort')).toBeNull()
+    await user.click(
+      within(page().getByRole('group', { name: 'Filters in force' })).getByRole('button', {
+        name: 'Clear all',
+      }),
+    )
+    await settle()
+    expect(sortBy().textContent).toContain('Trending')
+    expect(page().queryByText(/Sorted by Popular while filters are on/)).toBeNull()
+    expect(window.location.search).toBe('')
+  })
+
+  test('another Sort with a filter on stands without the note, and stays once cleared', async () => {
+    await open('/admin/discover-filters', 'genre=comedy&sort=title')
+    expect(page().getByRole('button', { name: 'Sort by' }).textContent).toContain('Title')
+    expect(page().queryByText(/Sorted by Popular while filters are on/)).toBeNull()
+  })
+
+  test('a wide window: the panel beside the grid, and Hide filters is remembered', async () => {
+    const { user } = await open('/admin/discover-filters', '', { wide: true })
+    expect(page().getByRole('region', { name: 'Filters' })).toBeTruthy()
+    await user.click(page().getByRole('button', { name: 'Hide filters' }))
+    await settle()
+    expect(page().queryByRole('region', { name: 'Filters' })).toBeNull()
+    expect(localStorage.getItem('highsea:discover-filters-panel')).toBe('hidden')
+    cleanup()
+    await open('/admin/discover-filters', '', { wide: true })
+    expect(page().queryByRole('region', { name: 'Filters' })).toBeNull()
+    expect(page().getByRole('button', { name: 'Show filters' })).toBeTruthy()
+  })
+
+  test('the panel draws when storage is blocked', async () => {
+    const get = Storage.prototype.getItem
+    const set = Storage.prototype.setItem
+    Storage.prototype.getItem = () => {
+      throw new Error('blocked')
+    }
+    Storage.prototype.setItem = () => {
+      throw new Error('blocked')
+    }
+    try {
+      const { user } = await open('/admin/discover-filters', '', { wide: true })
+      expect(page().getByRole('region', { name: 'Filters' })).toBeTruthy()
+      await user.click(page().getByRole('button', { name: 'Hide filters' }))
+      await settle()
+      expect(page().queryByRole('region', { name: 'Filters' })).toBeNull()
+    } finally {
+      Storage.prototype.getItem = get
+      Storage.prototype.setItem = set
+    }
   })
 })

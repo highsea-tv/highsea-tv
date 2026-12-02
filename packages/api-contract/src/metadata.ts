@@ -157,14 +157,12 @@ export const DiscoverPerson = z
  * Drafted with HT-150 for the prototype of Discover's filters, and served only by the mock: what a
  * result's filters read beyond what Discover's lists carry, so the prototype can filter on the
  * client. The built feature would ask TMDB's Discover with these as parameters instead
- * (`with_original_language`, `with_people`; https://developer.themoviedb.org/reference/discover-movie),
+ * (`with_original_language`; https://developer.themoviedb.org/reference/discover-movie),
  * and these fields would go.
  */
 export const DISCOVER_FACETS = {
   /** ISO 639-1. */
   originalLanguage: z.string().optional(),
-  /** Who worked on it: its cast, then its crew. */
-  people: z.array(DiscoverPerson).optional(),
 }
 
 /** A movie as a list shows it: Discover, filmographies, collections, recommendations. */
@@ -189,6 +187,11 @@ export const DiscoverMovie = z
     inLibrary: z.boolean(),
     libraryState: LibraryState,
     ...DISCOVER_FACETS,
+    /**
+     * Who worked on it, its cast then its crew; drafted with HT-150, as above (TMDB's `with_people`).
+     * Films only: TMDB's Discover for shows can't ask for people.
+     */
+    people: z.array(DiscoverPerson).optional(),
     /** The rating board's age rating where the server is ("PG-13"); drafted with HT-150, as above. */
     certification: z.string().nullable().optional(),
   })

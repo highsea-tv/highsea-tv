@@ -12,6 +12,9 @@ export const discoverFilters = defineMessages({
   'sort.newest': 'Newest',
   'sort.oldest': 'Oldest',
   'sort.title': 'Title',
+  /** Under the chips, while a filter is on and Trending is the choice (the owner's answer of 2026-12-01). */
+  trendingFiltered:
+    'Sorted by Popular while filters are on, since Trending can’t be filtered. Clear the filters to see Trending again.',
 
   filters: 'Filters',
   /** The Filters button on a narrow window, with the count in force. */
@@ -25,7 +28,7 @@ export const discoverFilters = defineMessages({
   remove: 'Remove {name}',
   /** The narrow window's sheet's button: closes it on the results. */
   showResults: '{count, plural, =0 {No titles to show} one {Show # title} other {Show # titles}}',
-  /** While a search is typed, the filters wait (the owner's question 6). */
+  /** While a search is typed, the filters wait (the owner's answer of 2026-12-01). */
   searching: 'Sort and filters wait while you search. Clear the search to use them again.',
   searchingKept:
     '{count, plural, one {# filter is kept for then.} other {# filters are kept for then.}}',

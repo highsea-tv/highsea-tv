@@ -17,13 +17,21 @@
 // - while a search is typed, Sort and the filters step back: TMDB's search takes neither
 //   (https://developer.themoviedb.org/reference/search-movie), so the results come in its order
 //   and the panel says the filters are kept for after;
+// - Trending can't be narrowed (TMDB's trending takes no filters,
+//   https://developer.themoviedb.org/reference/trending-movies): while a filter is on and Trending is
+//   the choice, the titles are by Popular, and a quiet line under the chips says so; the address
+//   keeps only the person's own choice (`sort` absent is Trending), so clearing the filters brings
+//   Trending back by itself (the owner's answer of 2026-12-01);
 // - a compact window has no room beside the grid: a Filters button with the count opens the panel
-//   in a sheet; a wider one shows it beside the grid, and Hide filters folds it away.
+//   in a sheet; a wider one shows it as a right column beside the grid's, a line between them, and
+//   Hide filters folds it away, remembered in this browser;
+// - films only have Cast and crew: TMDB's Discover for shows can't ask for people (the owner's
+//   answer of 2026-12-01).
 import type { DiscoverMovie, DiscoverPerson, DiscoverSeries } from '@highsea-tv/api-contract'
 import { LIBRARY_STATES, type LibraryState } from '@highsea-tv/api-contract'
 import { useT } from '@highsea-tv/i18n/react'
 import type { HighseaClient } from '@highsea-tv/sdk'
-import { admin } from '@highsea-tv/tokens'
+import { admin, line } from '@highsea-tv/tokens'
 import {
   ActiveFilters,
   Button,
@@ -43,8 +51,16 @@ import {
   Text,
   tokens,
   useFormFactor,
+  useTheme,
 } from '@highsea-tv/ui/native'
-import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import {
+  type ReactNode,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useWindowDimensions, View, type ViewStyle } from 'react-native'
 import { AddMovieDialog } from './add-dialog.tsx'
 import { AddShowDialog } from './add-show-dialog.tsx'
@@ -136,7 +152,7 @@ const ofShow = (x: DiscoverSeries, order: number): Title<DiscoverSeries> => ({
   state: x.libraryState,
   language: x.originalLanguage ?? null,
   certification: null,
-  people: x.people ?? [],
+  people: [],
   runtime: null,
   status: x.status ?? null,
   network: x.network,
@@ -174,8 +190,13 @@ const runtimeOf = (minutes: number | null) =>
 
 const yearOf = (v: string) => (/^\d{4}$/.test(v) ? Number(v) : null)
 
-/** Whether a title passes every filter: one value of a section's list, and every section. */
+/**
+ * Whether a title passes every filter: one value of a section's list, and every section. A filter
+ * the kind hasn't (people, runtime and age for shows; status and network for films) is left out, as
+ * its chip is, so one carried in the address can't narrow unseen.
+ */
 export function passes(t: Title, f: Filters, kind: Kind, now: number): boolean {
+  const films = kind === 'movies'
   const from = yearOf(f.from)
   const to = yearOf(f.to)
   const ids = new Set(t.people.map((p) => String(p.id)))
@@ -188,12 +209,12 @@ export function passes(t: Title, f: Filters, kind: Kind, now: number): boolean {
     (!f.rating || t.rating >= Number(f.rating)) &&
     (f.genres.length === 0 || f.genres.some((g) => genres.has(g))) &&
     // several people: the titles with all of them (TMDB's `with_people` joined by commas)
-    f.people.every((id) => ids.has(id)) &&
-    (f.runtime.length === 0 || f.runtime.includes(runtimeOf(t.runtime) ?? '')) &&
+    (!films || f.people.every((id) => ids.has(id))) &&
+    (!films || f.runtime.length === 0 || f.runtime.includes(runtimeOf(t.runtime) ?? '')) &&
     (!f.language || t.language === f.language) &&
-    (f.age.length === 0 || f.age.includes(t.certification ?? '')) &&
-    (f.status.length === 0 || f.status.includes(t.status ?? '')) &&
-    (!f.network || t.network === f.network)
+    (!films || f.age.length === 0 || f.age.includes(t.certification ?? '')) &&
+    (films || f.status.length === 0 || f.status.includes(t.status ?? '')) &&
+    (films || !f.network || t.network === f.network)
   )
 }
 
@@ -220,6 +241,50 @@ export function sorted<T extends Title>(titles: T[], sort: Sort): T[] {
     title: by((t) => t.title, false),
   }
   return [...titles].sort(order[sort])
+}
+
+/**
+ * The order the titles come in: the choice, but Popular for Trending while a filter is on, since
+ * TMDB's trending list takes no filters. Never written to the address: clearing the filters brings
+ * Trending back.
+ */
+export const sortInForce = (sort: Sort, filtering: boolean): Sort =>
+  filtering && sort === 'trending' ? 'popular' : sort
+
+/** Whether the filters' panel is shown beside the grid, remembered per browser. */
+const PANEL_KEY = 'highsea:discover-filters-panel'
+const panelListeners = new Set<() => void>()
+/** For this page's life when storage is blocked (a private window, cleared site data). */
+let unstoredPanel = true
+
+function readPanel(): boolean {
+  try {
+    return localStorage.getItem(PANEL_KEY) !== 'hidden'
+  } catch {
+    return unstoredPanel
+  }
+}
+
+/** As the libraries' stored view (./library.tsx): shown on the server and at hydration. */
+function useStoredPanel(): [boolean, (shown: boolean) => void] {
+  const value = useSyncExternalStore(
+    (l) => {
+      panelListeners.add(l)
+      return () => panelListeners.delete(l)
+    },
+    readPanel,
+    () => true,
+  )
+  return [
+    value,
+    (shown) => {
+      unstoredPanel = shown
+      try {
+        localStorage.setItem(PANEL_KEY, shown ? 'shown' : 'hidden')
+      } catch {}
+      for (const l of panelListeners) l()
+    },
+  ]
 }
 
 const list = (v: string) => (v ? v.split(',') : [])
@@ -374,7 +439,7 @@ function FiltersPage({
   const compact = useFormFactor().widthClass === 'compact'
   const searching = deferred !== ''
   const { sort, setSort, filters, set, clear } = useFilters()
-  const [panelShown, showPanel] = useState(true)
+  const [panelShown, showPanel] = useStoredPanel()
   const [sheet, openSheet] = useState(false)
   const [addingMovie, setAddingMovie] = useState<DiscoverMovie[]>([])
   const [addingShow, setAddingShow] = useState<DiscoverSeries | null>(null)
@@ -387,15 +452,15 @@ function FiltersPage({
       ),
     [pages.query.data, kind],
   )
+  const chips = useChips(kind, filters, set, all)
+  const count = chips.length
+  const order = sortInForce(sort, count > 0)
   const shown = searching
     ? all
     : sorted(
         all.filter((x) => passes(x, filters, kind, now)),
-        sort,
+        order,
       )
-
-  const chips = useChips(kind, filters, set, all)
-  const count = chips.length
   const panel = (
     <Panel
       kind={kind}
@@ -412,11 +477,16 @@ function FiltersPage({
   const sortSelect = (
     <View style={{ width: admin.selectWidth }}>
       <Select
-        value={sort}
+        value={order}
         onValueChange={(v) => setSort(v as Sort)}
         aria-label={t('sortBy')}
         disabled={searching}
-        options={SORTS.map((k) => ({ value: k, label: t(`sort.${k}`) }))}
+        // Trending can't be narrowed: while a filter is on it can't be chosen
+        options={SORTS.map((k) => ({
+          value: k,
+          label: t(`sort.${k}`),
+          disabled: k === 'trending' && count > 0,
+        }))}
       />
     </View>
   )
@@ -461,7 +531,7 @@ function FiltersPage({
                 ? kind === 'movies'
                   ? m('results', { query: deferred })
                   : sh('discover.results', { query: deferred })
-                : t('gridLabel', { kind: t(`kind.${kind}`), sort: t(`sort.${sort}`) })
+                : t('gridLabel', { kind: t(`kind.${kind}`), sort: t(`sort.${order}`) })
             }
             render={(x) =>
               kind === 'movies' ? (
@@ -475,6 +545,29 @@ function FiltersPage({
       }
     </Loadable>
   )
+
+  // over the grid: the search's heading, or the filters in force and why the order changed
+  const above = searching ? (
+    <Text variant="title" role="heading" aria-level={2}>
+      {kind === 'movies'
+        ? m('results', { query: deferred })
+        : sh('discover.results', { query: deferred })}
+    </Text>
+  ) : count > 0 ? (
+    <View style={{ gap: s['2'] }}>
+      <ActiveFilters
+        label={t('inForce')}
+        items={chips}
+        clearLabel={t('clearAll')}
+        onClear={clear}
+      />
+      {sort === 'trending' ? (
+        <Text variant="caption" color="text-3">
+          {t('trendingFiltered')}
+        </Text>
+      ) : null}
+    </View>
+  ) : null
 
   return (
     <AdminPage
@@ -511,22 +604,9 @@ function FiltersPage({
           )}
         </View>
       </FindRow>
-      {searching ? (
-        <Text variant="title" role="heading" aria-level={2}>
-          {kind === 'movies'
-            ? m('results', { query: deferred })
-            : sh('discover.results', { query: deferred })}
-        </Text>
-      ) : (
-        <ActiveFilters
-          label={t('inForce')}
-          items={chips}
-          clearLabel={t('clearAll')}
-          onClear={clear}
-        />
-      )}
       {compact ? (
         <>
+          {above}
           {grid}
           <Sheet
             open={sheet}
@@ -544,8 +624,13 @@ function FiltersPage({
           </Sheet>
         </>
       ) : (
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: s['6'] }}>
-          <View style={{ flex: 1, minWidth: 0 }}>{grid}</View>
+        // two columns from one line: the chips and the grid fill the left, the panel stands on the
+        // right with a line between, so with few titles the grid's room still reads as its own
+        <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
+          <View style={{ flex: 1, minWidth: 0, gap: s['5'] }}>
+            {above}
+            {grid}
+          </View>
           {panelShown ? <SidePanel>{panel}</SidePanel> : null}
         </View>
       )}
@@ -558,17 +643,32 @@ function FiltersPage({
 /** `position: sticky`, which React Native's style types don't name (./library-grid.tsx's). */
 const STICKY = { position: 'sticky', top: s['4'] } as unknown as ViewStyle
 
-/** The panel's column beside the grid, held in view as the page scrolls, scrolling on its own. */
+/**
+ * The panel's column on the right of the grid's: as tall as the grid, with a line between them, the
+ * panel held in view as the page scrolls and scrolling on its own.
+ */
 function SidePanel({ children }: { children: ReactNode }) {
   const height = useWindowDimensions().height
+  const { colors } = useTheme()
   return (
-    <View style={[{ width: admin.discoverFilters.panel, flexShrink: 0 }, STICKY]}>
-      <ScrollView
-        style={{ maxHeight: height - s['16'] }}
-        contentContainerStyle={{ paddingRight: s['3'] }}
-      >
-        {children}
-      </ScrollView>
+    <View
+      style={{
+        width: admin.discoverFilters.panel + s['6'],
+        flexShrink: 0,
+        marginLeft: s['6'],
+        paddingLeft: s['6'],
+        borderLeftWidth: line.thin,
+        borderColor: colors.line,
+      }}
+    >
+      <View style={STICKY}>
+        <ScrollView
+          style={{ maxHeight: height - s['16'] }}
+          contentContainerStyle={{ paddingRight: s['3'] }}
+        >
+          {children}
+        </ScrollView>
+      </View>
     </View>
   )
 }
@@ -606,9 +706,13 @@ function useChips(kind: Kind, f: Filters, set: Setters, all: Title[]) {
     ...f.genres.map((g) =>
       chip(`genre:${g}`, genreNames.get(g) ?? g, () => set.genres(toggle(f.genres, g))),
     ),
-    ...f.people.map((id) =>
-      chip(`person:${id}`, peopleById.get(id)?.name ?? id, () => set.people(toggle(f.people, id))),
-    ),
+    ...(kind === 'movies'
+      ? f.people.map((id) =>
+          chip(`person:${id}`, peopleById.get(id)?.name ?? id, () =>
+            set.people(toggle(f.people, id)),
+          ),
+        )
+      : []),
     ...(kind === 'movies'
       ? f.runtime.map((v) =>
           chip(`runtime:${v}`, t(`runtime.${v}` as 'runtime.long'), () =>
@@ -863,30 +967,32 @@ function Panel({
         </FilterGroup>
       </FilterSection>
 
-      <FilterSection title={t('people')} detail={n(f.people)}>
-        <PeoplePicker
-          label={t('peopleSearch')}
-          placeholder={t('peoplePlaceholder')}
-          query={who}
-          onQueryChange={setWho}
-          matches={matches}
-          picked={picked}
-          onPick={(p) => {
-            set.people([...f.people, p.id])
-            setWho('')
-          }}
-          onRemove={(p) => set.people(toggle(f.people, p.id))}
-          matchesLabel={t('peopleMatches', { query: who.trim() })}
-          noMatches={t('peopleNone')}
-          removeLabel={(p) => t('remove', { name: p.name })}
-          pickLabel={(p) => t('peoplePick', { name: p.name, detail: p.detail })}
-        />
-        {f.people.length > 1 ? (
-          <Text variant="caption" color="text-3">
-            {t('peopleAll')}
-          </Text>
-        ) : null}
-      </FilterSection>
+      {kind === 'movies' ? (
+        <FilterSection title={t('people')} detail={n(f.people)}>
+          <PeoplePicker
+            label={t('peopleSearch')}
+            placeholder={t('peoplePlaceholder')}
+            query={who}
+            onQueryChange={setWho}
+            matches={matches}
+            picked={picked}
+            onPick={(p) => {
+              set.people([...f.people, p.id])
+              setWho('')
+            }}
+            onRemove={(p) => set.people(toggle(f.people, p.id))}
+            matchesLabel={t('peopleMatches', { query: who.trim() })}
+            noMatches={t('peopleNone')}
+            removeLabel={(p) => t('remove', { name: p.name })}
+            pickLabel={(p) => t('peoplePick', { name: p.name, detail: p.detail })}
+          />
+          {f.people.length > 1 ? (
+            <Text variant="caption" color="text-3">
+              {t('peopleAll')}
+            </Text>
+          ) : null}
+        </FilterSection>
+      ) : null}
 
       {kind === 'movies' ? (
         <FilterSection
