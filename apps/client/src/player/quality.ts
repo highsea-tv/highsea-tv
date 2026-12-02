@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The player's Quality menu, prototyped (HT-155; streaming-quality.md › By hand and Part 1b,
-// player.md › Quality, waiting for the owner's approval): Automatic, Original and Settings ›
-// Playback's caps, only those at or under what this person is sent away from home, the current
-// choice marked, what plays now in words, and a link to Settings › Playback. A choice is a new
-// session at the same place (ADR 0051), which is Try again's start with the choice in it; the
-// failed state offers Play original quality when every transcode is in use (the plan's answer 7).
+// The player's Quality menu (streaming-quality.md › By hand and Part 1b; player.md › The Quality
+// menu), prototyped in HT-155, approved by the owner on 2026-12-02 and built in HT-158: Automatic,
+// Original and Settings › Playback's caps, as the session offers them (away from home only those
+// at or under the server's ceiling, none the film is already under), the current choice marked,
+// what plays now in words, and a link to Settings › Playback. A choice is a new session at the
+// same place (ADR 0051): the engine's start with the choice in the play request, holding the last
+// frame where the platform can. When every transcode is in use, the failed state offers Play
+// original quality (the plan's answer 7), which the server sends past the ceiling then.
 //
-// Only in mock mode for now: the mock answers each session by the choice (its transport's
-// setQuality) and the toolbar's Quality says where the stream goes, so a real build has no menu
-// until stage 1b builds it, with the choice in the play request and the ceiling from the server.
-// The toolbar's Quality menu says where it opens from, both drawn for the owner's review: its own
-// button beside Audio and subtitles (`button`), or a group inside that panel (`panel`).
+// It opens from its own Quality button (the owner's answer 1): a right panel with a pointer, a
+// sheet on touch, a side dialog on the TV.
+import type { PlayQuality } from '@highsea-tv/api-contract'
 import { playbackOptions } from '@highsea-tv/client/prefs'
 import {
   createQualityText,
+  QUALITY_CHOICES,
   type QualityChoice,
-  qualityChoices,
   qualityNow,
 } from '@highsea-tv/client/quality'
 import { useLocale } from '@highsea-tv/i18n/react'
@@ -28,10 +28,11 @@ import { mock } from '../transport.ts'
 /** Settings › Playback, where the person's lasting quality at home and away is. */
 const PLAYBACK_SETTINGS = '/settings?section=playback'
 
+/** What a play said nothing about yet offers: Automatic, and the original when it's asked for. */
+const UNSAID: PlayQuality = { choice: 'auto', offered: ['auto'], ceilingMbps: null, original: true }
+
 export type QualityMenu = {
-  /** Where it opens from: its own button, or a group in Audio and subtitles. */
-  entry: 'button' | 'panel'
-  /** Its own panel is open (with `entry` 'button'). */
+  /** Its panel, sheet or dialog is open. */
   open: boolean
   setOpen: (open: boolean) => void
   /** The choices offered, with each one's name. */
@@ -41,7 +42,7 @@ export type QualityMenu = {
   choose: (c: QualityChoice) => void
   /** What plays now, or that it's starting again. */
   now: string
-  /** Away from home, the most this server sends, when choices are left out. */
+  /** Away from home, the most this server sends. */
   ceiling: string | null
   /** Settings › Playback. */
   settings: () => void
@@ -50,29 +51,27 @@ export type QualityMenu = {
   words: ReturnType<typeof createQualityText>
 }
 
-/** The menu for this play, or null outside mock mode, where the player has none yet. */
+/**
+ * The menu for this play, once a session has said what it offers; before the first, none. The
+ * last session's offer is kept while the next one starts, so the menu stays as it was.
+ */
 export function useQualityMenu(p: Playback): QualityMenu | null {
   const locale = useLocale()
-  const toolbar = useFrameState()
   const words = useMemo(() => createQualityText(locale, playbackOptions(locale).quality), [locale])
-  // for this play: each player starts at Automatic, told to the mock before its first session
-  const [choice, setChoice] = useState<QualityChoice>(() => {
-    mock?.transport.setQuality('auto')
-    return 'auto'
-  })
   const [open, setOpen] = useState(false)
-  const place = toolbar.quality ?? 'home'
-  const { retry } = p
-  const retryRef = useRef(retry)
-  retryRef.current = retry
-  // the toolbar moved the stream (home, away, mobile data): a new session there, at Automatic
+  const last = useRef<Playback['session']>(null)
+  if (p.session) last.current = p.session
+
+  // in mock mode the toolbar's Quality moves the stream (home, away, mobile data, busy): a new
+  // session there, at Automatic, as the prototype's player did (HT-155)
+  const place = useFrameState().quality
   const placed = useRef(place)
+  const restart = useRef(() => {})
+  restart.current = () => (p.quality === 'auto' ? p.retry() : p.setQuality('auto'))
   useEffect(() => {
-    if (placed.current === place) return
+    if (!mock || placed.current === place) return
     placed.current = place
-    setChoice('auto')
-    mock?.transport.setQuality('auto', { switching: true })
-    retryRef.current()
+    restart.current()
   }, [place])
 
   // a stream that didn't start asks what to do, taking the focus: the menu gives way to it
@@ -81,27 +80,32 @@ export function useQualityMenu(p: Playback): QualityMenu | null {
     if (failed) setOpen(false)
   }, [failed])
 
-  if (!mock) return null
-  const ceiling = mock.ceilingOf(place)
+  // the original holds no transcode's slot: offered when it plays as it is here. A play refused
+  // before any session (the mock's full house) has said nothing, and offers it
+  const busy = failed && p.state.error === TRANSCODE_LIMIT
+  const offered = last.current?.quality ?? (busy ? UNSAID : null)
+  if (!offered) return null
+  const choice = p.quality
   const choose = (c: QualityChoice) => {
-    if (c === choice && p.state.phase !== 'failed') return
-    setChoice(c)
-    mock?.transport.setQuality(c, { switching: true })
-    retry()
+    // the same choice again only starts again after a failure, as Try again does
+    if (c === choice) {
+      if (failed) p.retry()
+      return
+    }
+    p.setQuality(c)
   }
-  const busy = p.state.phase === 'failed' && p.state.error === TRANSCODE_LIMIT
-  const offered = qualityChoices(ceiling, choice)
+  const choices = QUALITY_CHOICES.filter((c) => c === choice || offered.offered.includes(c))
   return {
-    entry: toolbar.qualityEntry ?? 'button',
     open,
     setOpen,
-    choices: offered.map((value) => ({ value, label: words.label(value) })),
+    choices: choices.map((value) => ({ value, label: words.label(value) })),
     choice,
     choose,
-    now: words.now(p.session ? qualityNow(p.session.decision, p.version) : null),
-    ceiling: ceiling && offered.length < 6 ? words.t('ceiling', { mbps: ceiling.mbps }) : null,
+    now: words.now(p.session ? qualityNow(p.session, p.version) : null),
+    ceiling:
+      offered.ceilingMbps !== null ? words.t('ceiling', { mbps: offered.ceilingMbps }) : null,
     settings: () => router.push(PLAYBACK_SETTINGS as Href),
-    offer: busy && choice !== 'original' ? () => choose('original') : null,
+    offer: busy && choice !== 'original' && offered.original ? () => choose('original') : null,
     words,
   }
 }

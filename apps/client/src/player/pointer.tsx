@@ -392,7 +392,7 @@ export function PointerPlayer({
               {`${clock(state.position)} / ${clock(state.duration)}`}
             </Text>
             <View style={{ marginStart: 'auto', flexDirection: 'row', gap: space['1'] }}>
-              {q?.entry === 'button' ? (
+              {q ? (
                 <Round
                   icon="settings"
                   iconSize={tokens.icon.size.md}
@@ -438,12 +438,12 @@ export function PointerPlayer({
 
       {panel ? (
         <SidePanel title={t('tracks')} onClose={() => setPanel(false)}>
-          <TrackLists p={p} speed={{ rate: c.rate, setRate: c.setRate }} quality={q} />
+          <TrackLists p={p} speed={{ rate: c.rate, setRate: c.setRate }} />
         </SidePanel>
       ) : null}
       {q?.open ? (
         <SidePanel title={q.words.t('quality')} onClose={() => q.setOpen(false)}>
-          <QualityList q={q} own />
+          <QualityList q={q} />
         </SidePanel>
       ) : null}
       {m.waiting && !m.message ? <Waiting preparing={m.stream === 'preparing'} /> : null}

@@ -41,6 +41,8 @@ export type { MediaControls, PictureOptions } from './picture.tsx'
 type WebPlayer = {
   attach: (v: HTMLVideoElement | null) => (() => void) | undefined
   video: RefObject<HTMLVideoElement | null>
+  /** The last frame, held over the video while a later start loads (the engine shows it). */
+  still: RefObject<HTMLCanvasElement | null>
 }
 
 /** The browser draws the subtitle from the video's text track; the screen draws no lines of its own. */
@@ -191,6 +193,22 @@ export const usePicture: typeof nativePicture = (p, o) => {
           height: '100%',
           objectFit: 'contain',
           // nothing under a stream's message, its text track's line included (HT-64)
+          opacity: !pictureShown(p.state) ? 0 : o.dim ? 0.35 : 1,
+        }}
+      />
+      {/* the last frame while another quality, version or sound starts (part 1b): the engine
+          draws it and shows it, and hides it once the new stream plays */}
+      <canvas
+        ref={player.still}
+        aria-hidden
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          objectFit: 'contain',
+          visibility: 'hidden',
+          pointerEvents: 'none',
           opacity: !pictureShown(p.state) ? 0 : o.dim ? 0.35 : 1,
         }}
       />

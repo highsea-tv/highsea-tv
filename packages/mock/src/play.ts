@@ -17,22 +17,24 @@
 //   player hears `playback.stopped` and its report is the 404 that says who and why;
 // - next-up: the clip from its last seconds, where Next up shows.
 //
-// The toolbar's Quality (HT-155, the Quality menu's prototype; streaming-quality.md › Part 1b)
-// picks where the stream goes, and the player's choice what it's sent as: at home the original,
-// away from home under an 8 Mbit/s ceiling at 1080p, on mobile data 4 Mbit/s at 720p for
-// Automatic, and busy, away with every transcode in use, where a play that needs one fails as the
-// runtime's does after its wait (`limit`, which the player shows as TRANSCODE_LIMIT) and the
-// original plays. A transcode still plays the clip, so the prototype has a picture; its decision
-// says what the server would send, with draft reasons (@highsea-tv/client/quality's
-// QUALITY_REASONS). A change of quality is a new session at the same place, answered after
-// SWITCH_MS, about a transcode's first piece after a seek on the owner's NAS (1.4 to 2.6 s,
-// streaming-quality.md › What transcoding costs), so its loading state shows.
+// The toolbar's Quality (the Quality menu, streaming-quality.md › Part 1b) picks where the stream
+// goes, and the play request's `quality` what it's sent as, as the runtime's play lays it: at home
+// the original, away from home under an 8 Mbit/s ceiling at 1080p, on mobile data 4 Mbit/s at
+// 720p for Automatic, and busy, away with every transcode in use, where a play that needs one
+// fails as the runtime's does after its wait (`limit`, which the player shows as TRANSCODE_LIMIT)
+// and the original plays past the ceiling. A transcode still plays the clip, so the prototype has
+// a picture; its decision says what the server would send, with the server's reasons
+// (@highsea-tv/client/quality's QUALITY_REASONS), and the session says what the menu offers. A
+// change of quality is a new session at the same place, answered after SWITCH_MS, about a
+// transcode's first piece after a seek on the owner's NAS (1.4 to 2.6 s, streaming-quality.md ›
+// What transcoding costs), so its loading state shows.
 import type {
   ClientItem,
   ClientVersion,
   PlaybackDecision,
   PlaySession,
   ProgressResult,
+  QualityChoice,
   Trickplay,
 } from '@highsea-tv/api-contract'
 import { NEXT_UP_S, type StreamState } from '@highsea-tv/client/player'
@@ -40,7 +42,7 @@ import {
   type Ceiling,
   capCeiling,
   QUALITY_REASONS,
-  type QualityChoice,
+  qualityChoices,
 } from '@highsea-tv/client/quality'
 import type { QualityPlace } from './state.ts'
 
@@ -98,27 +100,36 @@ const under = (a: Ceiling | null, b: Ceiling | null): Ceiling | null =>
   !a ? b : !b ? a : { mbps: Math.min(a.mbps, b.mbps), height: Math.min(a.height, b.height) }
 
 /**
- * What a play is sent as, where it is and with the person's choice: the ceiling it's laid under
- * (null for the original as it is), and why. A choice can lower what's sent, never raise it past
- * the server's ceiling; Original is the file as it is.
+ * What a play is sent as, where it is and with the person's choice, as the runtime's `ceilingFor`
+ * lays it: the ceiling it's laid under (null for the original as it is), and why. A choice stands
+ * in for Automatic's ceiling on mobile data and lowers what's sent, never raising it past the
+ * server's ceiling; Original is the file as it is at home, and away only with every transcode in
+ * use (busy).
  */
 export function sentAs(
   place: QualityPlace,
   choice: QualityChoice,
   file: Ceiling,
-): { target: Ceiling | null; why: keyof typeof QUALITY_REASONS | null } {
+): { target: Ceiling | null; why: 'away' | 'mobile' | 'chosen' | 'original' | null } {
   const ceiling = ceilingOf(place)
-  if (choice === 'original') return { target: null, why: null }
+  if (choice === 'original' && (place === 'busy' || !ceiling))
+    return { target: null, why: ceiling ? 'original' : null }
+  const cap = choice === 'auto' || choice === 'original' ? null : capCeiling(choice)
   const target =
     choice === 'auto'
       ? under(ceiling, place === 'mobile' ? MOBILE_CEILING : null)
-      : under(ceiling, capCeiling(choice))
+      : under(ceiling, cap)
   // under the target already: it plays as it is
   if (!target || (file.mbps <= target.mbps && file.height <= target.height))
     return { target: null, why: null }
   return {
     target,
-    why: choice !== 'auto' ? 'chosen' : place === 'mobile' ? 'mobile' : 'away',
+    why:
+      cap && target.mbps === cap.mbps
+        ? 'chosen'
+        : choice === 'auto' && place === 'mobile'
+          ? 'mobile'
+          : 'away',
   }
 }
 
@@ -145,6 +156,7 @@ export type PlayRequest = {
   audioId?: string | null
   subtitleId?: string | null
   start?: number
+  quality?: QualityChoice
 }
 
 /** The film's other version the play used instead, lighter for away from home (HT-155). */
@@ -155,8 +167,6 @@ export function createPlays(o: {
   stream: () => StreamState
   /** The toolbar's Quality: where the stream goes (HT-155). */
   quality?: () => QualityPlace
-  /** The player's choice in its Quality menu, for this play (HT-155). */
-  choice?: () => QualityChoice
   now: () => number
   /** `playback.stopped`, to the person whose stream it was. */
   stopped: (id: string, userId: string) => void
@@ -179,7 +189,8 @@ export function createPlays(o: {
     const stream = o.stream()
     const place = o.quality?.() ?? 'home'
     const file = fileOf(film.version)
-    const sent = sentAs(place, o.choice?.() ?? 'auto', file)
+    const choice = body.quality ?? 'auto'
+    const sent = sentAs(place, choice, file)
     // every transcode in use: the runtime's wait ends in `limit`, a 503
     if (place === 'busy' && sent.target && stream === 'normal')
       throw Object.assign(new Error(TRANSCODE_LIMIT), { limit: true })
@@ -239,29 +250,53 @@ export function createPlays(o: {
         : null,
       bitrate: method === 'unplayable' ? null : file.mbps * 1_000_000,
       reasons: [
-        ...((sent.why
-          ? [
-              {
-                kind: 'warning' as const,
-                code: QUALITY_REASONS[sent.why],
-                message:
-                  sent.why === 'chosen'
-                    ? 'Chosen in the player.'
-                    : sent.why === 'mobile'
-                      ? `On mobile data, so it’s sent as ${target.height}p at ${target.mbps} Mbps.`
-                      : `Away from home, so it’s sent as ${target.height}p at ${target.mbps} Mbps.`,
-              },
-            ]
-          : []) as Reasons),
+        // as the runtime's decision says them (@highsea-tv/stream's messages)
         ...((lighter
           ? [
               {
-                kind: 'accepted' as const,
-                code: QUALITY_REASONS.lighter,
-                message: `The ${film.version.label} version is lighter to send away from home.`,
+                kind: 'warning' as const,
+                code: method === 'transcode' ? QUALITY_REASONS.lighter : QUALITY_REASONS.asIs,
+                message:
+                  method === 'transcode'
+                    ? `Away from home, so the ${film.version.label} version plays: it’s quicker to transcode`
+                    : `Away from home, so the ${film.version.label} version plays: it’s sent without a transcode`,
               },
             ]
           : []) as Reasons),
+        ...((sent.why === 'away'
+          ? [
+              {
+                kind: 'rejected' as const,
+                code: 'bitrate.over',
+                message: `${file.mbps} Mbps is over the limit of ${target.mbps} Mbps`,
+              },
+            ]
+          : sent.why === 'mobile'
+            ? [
+                {
+                  kind: 'rejected' as const,
+                  code: QUALITY_REASONS.mobile,
+                  message: `On mobile data, so it’s sent as ${target.height}p at ${target.mbps} Mbps`,
+                },
+              ]
+            : sent.why === 'chosen'
+              ? [
+                  {
+                    kind: 'warning' as const,
+                    code: QUALITY_REASONS.chosen,
+                    message: 'Chosen in the player',
+                  },
+                ]
+              : sent.why === 'original'
+                ? [
+                    {
+                      kind: 'warning' as const,
+                      code: QUALITY_REASONS.original,
+                      message:
+                        'Every transcode is in use, so the original is sent as it is, past the limit away from home',
+                    },
+                  ]
+                : []) as Reasons),
         ...((method === 'unplayable'
           ? [
               {
@@ -282,10 +317,18 @@ export function createPlays(o: {
         if (sessions.delete(id)) o.stopped(id, userId)
       }, STOP_AFTER_MS)
     }
+    const ceiling = ceilingOf(place)
     return {
       id,
       versionId: v.id,
       decision,
+      quality: {
+        choice,
+        offered: qualityChoices(ceiling, choice, file),
+        ceilingMbps: ceiling?.mbps ?? null,
+        // the clip is H.264 and AAC: every device plays the original as it is
+        original: true,
+      },
       // buffering: a direct play whose file never comes, so the player waits on it
       // a quality's transcode plays the clip's HLS cut, as the server's would, so it has a picture
       url:

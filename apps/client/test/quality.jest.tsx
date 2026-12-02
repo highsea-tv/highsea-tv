@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The player's Quality menu, prototyped (HT-155, src/player/quality.ts; player.md › Quality,
-// waiting for the owner's approval), against the mock as the toolbar puts the stream: at home every
+// The player's Quality menu (src/player/quality.ts; player.md › The Quality menu; streaming-quality.md
+// › Part 1b), against the mock answering the contract as the toolbar puts the stream: at home every
 // choice, Automatic playing the original; away only those at or under the 8 Mbit/s ceiling, with
-// the line saying so; on mobile data Automatic at 720p; a choice is a new session at the same place
-// and shows marked; with every transcode in use the failed state offers Play original quality; the
-// menu as a group in Audio and subtitles; and on the TV its own dialog, focused on its first
-// choice, a choice keeping the focus where it is, and Back closing it before anything else.
+// the line saying so; on mobile data Automatic at 720p; a choice is a new session at the same place,
+// carried in the play request, and shows marked; with every transcode in use the failed state
+// offers Play original quality; with a pointer its own panel; and on the TV its own dialog, focused
+// on its first choice, a choice keeping the focus where it is, and Back closing it before anything
+// else.
 import { SEED } from '@highsea-tv/mock/films'
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react-native'
 import { router } from 'expo-router'
@@ -13,7 +14,7 @@ import { BackHandler } from 'react-native'
 import type { FakeVideo } from './mock.ts'
 import { flush, fresh, sent, server, signedIn, tvSignedIn } from './mock.ts'
 
-type Toolbar = { quality?: string; qualityEntry?: string }
+type Toolbar = { quality?: string }
 const toolbar = globalThis as { __formFactor?: string; __toolbar?: Toolbar }
 
 jest.mock('../src/form-factor', () => ({
@@ -146,6 +147,10 @@ describe('the Quality menu on the phone', () => {
     await fireEvent.press(screen.getByRole('radio', { name: '4 Mbit/s · 720p' }))
     await flush(2000)
     expect(sessions().length).toBe(before + 1)
+    // the choice goes in the play request; the first start named none (Automatic)
+    const body = (q: { body?: unknown }) => JSON.parse(String(q.body ?? '{}'))
+    expect(body(sessions()[0] ?? {}).quality).toBeUndefined()
+    expect(body(sessions().at(-1) ?? {}).quality).toBe('4')
     expect(screen.getByRole('radio', { name: '4 Mbit/s · 720p' }).props.accessibilityState).toEqual(
       { checked: true },
     )
@@ -231,16 +236,20 @@ describe('the Quality menu with a pointer', () => {
     expect(screen.queryByRole('radio', { name: 'Automatic' })).toBeNull()
   })
 
-  test('or a group in Audio and subtitles, with no button of its own', async () => {
-    await playing({ qualityEntry: 'panel' })
-    expect(screen.queryByRole('button', { name: 'Quality' })).toBeNull()
+  test('Audio and subtitles has no Quality group: the menu has its own button', async () => {
+    await playing()
     await fireEvent.press(screen.getByRole('button', { name: 'Audio and subtitles' }))
     await flush()
-    expect(screen.getByText('Quality')).toBeTruthy()
-    expect(screen.getByRole('radio', { name: '4 Mbit/s · 720p' })).toBeTruthy()
-    expect(
-      screen.getByText('Only for this play. Your usual quality at home and away is in Settings.'),
-    ).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: '4 Mbit/s · 720p' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Quality' })).toBeTruthy()
+  })
+
+  test('Playback settings opens Settings › Playback', async () => {
+    await playing()
+    await openQuality()
+    const push = jest.spyOn(router, 'push')
+    await fireEvent.press(screen.getByRole('button', { name: 'Playback settings' }))
+    expect(push).toHaveBeenCalledWith('/settings?section=playback')
   })
 })
 
@@ -314,22 +323,24 @@ describe('the Quality menu on the TV', () => {
     expect(focusedOn()).toBe('Play original quality')
   })
 
-  test('in Audio and subtitles, a failed choice closes the panel; after the original plays, the scrubber has the focus', async () => {
-    await playing({ quality: 'away', qualityEntry: 'panel' })
-    expect(screen.queryByRole('button', { name: 'Quality' })).toBeNull()
-    await fireEvent.press(screen.getByRole('button', { name: 'Audio and subtitles' }))
+  test('after the original plays from the failed state, the scrubber has the focus', async () => {
+    await playing({ quality: 'away' })
+    await openQuality()
     await flush(100)
     server().setState({ quality: 'busy' } as never)
     await fireEvent.press(screen.getByRole('radio', { name: '4 Mbit/s · 720p' }))
     await flush(3000)
-    expect(screen.getByText('This film didn’t start')).toBeTruthy()
-    // the panel gave way: none of its choices are left behind the message
-    expect(screen.queryByRole('radio', { name: 'Automatic' })).toBeNull()
     expect(focusedOn()).toBe('Play original quality')
     await fireEvent.press(screen.getByRole('button', { name: 'Play original quality' }))
     await flush(3000)
     expect(screen.queryByText('This film didn’t start')).toBeNull()
     expect(focusedOn()).toBe('Position')
+    // the original, past the ceiling, shows marked
+    await openQuality()
+    await flush(100)
+    expect(screen.getByRole('radio', { name: 'Original' }).props.accessibilityState).toEqual({
+      checked: true,
+    })
   })
 
   test('the failed state’s Play original quality comes first', async () => {

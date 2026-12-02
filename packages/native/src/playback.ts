@@ -12,9 +12,13 @@
 // (./network-kind.ts), so a play away from home there is sent lower. Changing the version or the sound starts a new session
 // at the same place; subtitles and their timing never do. The position goes to the session every
 // 10 s while playing and on pause and seek; leaving saves it and ends the session, which stops its
-// ffmpeg. Now Playing and the lock screen's controls come from the player's
-// `showNowPlayingNotification`, with the title, a line under it and the poster in the source's
-// `metadata`, the poster as a file the app loaded itself (./now-playing.ts); AirPlay
+// ffmpeg. A later start (another quality, version or sound) doesn't hold the last frame, as the
+// web's does: expo-video documents no way to keep a picture across `replace` or `replaceAsync`
+// (https://docs.expo.dev/versions/latest/sdk/video/#videoplayer), so the picture goes dark while
+// the new session starts, under the spinner, as before: no workaround the docs don't give. Now
+// Playing and the lock screen's controls come from the player's `showNowPlayingNotification`,
+// with the title, a line under it and the poster in the source's `metadata`, the poster as a
+// file the app loaded itself (./now-playing.ts); AirPlay
 // from `allowsExternalPlayback`, all three on the phone only: the docs list none of them for tvOS
 // (https://docs.expo.dev/versions/latest/sdk/video/#videoplayer).
 import {
@@ -326,6 +330,8 @@ export const usePlayback: UsePlayback<VideoPlayer> = (id, fromStart, type = 'mov
       framed.current = true
     },
     retry,
+    quality: c.quality,
+    setQuality: c.setQuality,
     setVersion: c.setVersion,
     setAudio: c.setAudio,
     setSubtitle: c.setSubtitle,
