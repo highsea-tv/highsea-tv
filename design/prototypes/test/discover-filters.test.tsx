@@ -32,6 +32,13 @@ const settle = () =>
   act(async () => {
     for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0))
   })
+/** Long enough for a search to ask, after typing pauses (the searches wait 250 ms). */
+const pause = async () => {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 300))
+  })
+  await settle()
+}
 
 /**
  * Opens the page; the address's search is the route's, and the page writes the window's. The test's
@@ -207,7 +214,7 @@ describe('the page', () => {
     const { user } = await open('/admin/discover')
     const sheet = await panel(user)
     await user.type(sheet.getByLabelText('Search for a person'), 'keat')
-    await settle()
+    await pause()
     const list = sheet.getByRole('list', { name: 'People matching “keat”' })
     await user.click(within(list).getByRole('button', { name: /^Pick Buster Keaton/ }))
     await settle()

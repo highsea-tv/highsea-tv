@@ -207,6 +207,7 @@ export function PeoplePicker({
   removeLabel,
   pickLabel,
   photos = true,
+  answered = true,
 }: {
   label: string
   placeholder?: string
@@ -227,6 +228,11 @@ export function PeoplePicker({
   pickLabel: (p: PickedPerson) => string
   /** A round photo beside each match; false for what has none (a network). */
   photos?: boolean
+  /**
+   * The matches answer what's typed. Until then (a search waiting for a pause, or on its way) the
+   * list says nothing, so "no one" is said only once the search has said it.
+   */
+  answered?: boolean
 }) {
   const { colors } = useTheme()
   return (
@@ -239,7 +245,7 @@ export function PeoplePicker({
         spellCheck={false}
         autoCorrect={false}
       />
-      {query.trim() ? (
+      {query.trim() && answered ? (
         <View
           role="list"
           aria-label={matchesLabel}

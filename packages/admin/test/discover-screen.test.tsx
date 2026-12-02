@@ -13,7 +13,11 @@ import type { ReactNode } from 'react'
 import { shown } from './modal.ts'
 import { navigation } from './router.tsx'
 
-mock.module('../src/navigation.tsx', () => navigation)
+// the address as the page reads it: the window's, so a test can open the page at one
+mock.module('../src/navigation.tsx', () => ({
+  ...navigation,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}))
 mock.module('../src/shell.tsx', () => ({
   useShell: () => ({ role: 'owner' }),
   AdminPage: ({ title, children }: { title: ReactNode; children?: ReactNode }) => (
@@ -83,6 +87,24 @@ let requests: Request[] = []
 let films: (u: URL) => Response = () => json({ ...paging(1), items: [film(1, 'Spirited Away')] })
 /** Where the network search answers from: TMDB's export, or the cached shows before it. */
 let networkSource: 'tmdb' | 'library' = 'tmdb'
+/** The people search's answer: by default Hayao Miyazaki, at once. */
+let peopleAnswer: () => Promise<Response> | Response = () =>
+  json({
+    items: [
+      {
+        id: 1,
+        name: 'Hayao Miyazaki',
+        photo: null,
+        department: 'Directing',
+        knownFor: ['Spirited Away', 'Princess Mononoke'],
+      },
+    ],
+  })
+/** A person's page (`/people/{id}`), which names a person carried in the address. */
+let personAnswer: (id: string) => Response = (id) =>
+  id === '8635'
+    ? json({ id: 8635, name: 'Buster Keaton' })
+    : json({ error: { code: 'not-found', message: 'No one.' } }, 404)
 
 const NETWORKS = [
   { id: 332, name: 'BBC Two' },
@@ -119,17 +141,7 @@ async function api(url: string): Promise<Response> {
         ],
       })
     case '/api/v1/discover/people':
-      return json({
-        items: [
-          {
-            id: 1,
-            name: 'Hayao Miyazaki',
-            photo: null,
-            department: 'Directing',
-            knownFor: ['Spirited Away', 'Princess Mononoke'],
-          },
-        ],
-      })
+      return peopleAnswer()
     case '/api/v1/discover/networks': {
       const id = q.get('id')
       const query = (q.get('query') ?? '').toLowerCase()
@@ -139,18 +151,33 @@ async function api(url: string): Promise<Response> {
       return json({ items, source: networkSource })
     }
   }
+  const person = u.pathname.match(/^\/api\/v1\/people\/(\d+)$/)
+  if (person) return personAnswer(person[1] as string)
   return json({ error: { code: 'not-found', message: `Nothing at ${u.pathname}.` } }, 404)
 }
 
+const firstPeople = peopleAnswer
+const firstPerson = personAnswer
 beforeEach(() => {
   requests = []
   networkSource = 'tmdb'
   films = () => json({ ...paging(1), items: [film(1, 'Spirited Away')] })
+  peopleAnswer = firstPeople
+  personAnswer = firstPerson
+  window.history.replaceState(null, '', '/')
 })
 afterEach(() => {
   cleanup()
   localStorage.clear()
 })
+
+/** Long enough for a search to ask, after typing pauses (the searches wait 250 ms). */
+const pause = async () => {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 300))
+  })
+  await settle()
+}
 
 const settle = async () => {
   await act(async () => {
@@ -205,7 +232,7 @@ describe('films', () => {
     await user.click(sheet.getByRole('button', { name: 'Comedy' }))
     await settle()
     await user.type(sheet.getByLabelText('Search for a person'), 'miya')
-    await settle()
+    await pause()
     expect(last('/api/v1/discover/people')).toEqual({ query: 'miya' })
     await user.click(sheet.getByRole('button', { name: /^Pick Hayao Miyazaki, Directing/ }))
     await settle()
@@ -327,10 +354,46 @@ describe('films', () => {
     expect(page.getByText('Looked through 800 titles, none matched yet')).toBeTruthy()
   })
 
-  test('an answer that finds one ends the reading on, and the grid shows it', async () => {
+  test('with a title shown, answers that add nothing stop after a few, each page asked once', async () => {
+    // one answer finds a title; every later one adds nothing, to TMDB's last page
     films = (u) => {
       const page = Number(u.searchParams.get('page') ?? 1)
       if (!u.searchParams.has('have')) return json({ ...paging(1), items: [film(1, 'Held')] })
+      return json({
+        ...paging(page, {
+          totalPages: 500,
+          nextPage: page + 5 > 500 ? null : page + 5,
+          more: true,
+        }),
+        items: page === 6 ? [film(7, 'Found at last')] : [],
+      })
+    }
+    const { user, page } = await open(<Discover />)
+    const sheet = await sheetOf(user, page)
+    await user.click(sheet.getByRole('checkbox', { name: 'Not added' }))
+    for (let i = 0; i < 6; i++) await settle()
+    const asked = () =>
+      requests
+        .filter((r) => r.path === '/api/v1/discover/movies' && r.params.have)
+        .map((r) => r.params.page)
+    expect(page.getByText('Found at last')).toBeTruthy()
+    // the find, then READ_ON answers that add nothing, and no page twice
+    expect(asked()).toEqual(['1', '6', '11', '16', '21', '26'])
+    expect(page.getByText('Looked through 400 titles, none matched yet')).toBeTruthy()
+    await user.click(page.getByRole('button', { name: 'Show 1 title' }))
+    await settle()
+    await user.click(page.getByRole('button', { name: 'Keep looking' }))
+    for (let i = 0; i < 6; i++) await settle()
+    expect(asked()).toEqual(['1', '6', '11', '16', '21', '26', '31', '36', '41', '46'])
+  })
+
+  test('a read-on that fails says so with Try again, not that nothing matches', async () => {
+    let fail = true
+    films = (u) => {
+      const page = Number(u.searchParams.get('page') ?? 1)
+      if (!u.searchParams.has('have')) return json({ ...paging(1), items: [film(1, 'Held')] })
+      if (page === 6 && fail)
+        return json({ error: { code: 'unavailable', message: 'TMDB is away.' } }, 503)
       return json({
         ...paging(page, { nextPage: page + 5, more: true }),
         items: page === 6 ? [film(7, 'Found at last')] : [],
@@ -341,9 +404,15 @@ describe('films', () => {
     await user.click(sheet.getByRole('checkbox', { name: 'Not added' }))
     await settle()
     await settle()
+    await user.click(page.getByRole('button', { name: 'No titles to show' }))
+    await settle()
+    expect(page.queryByText('No titles match these filters')).toBeNull()
+    expect(page.getByText('Couldn’t load more results')).toBeTruthy()
+    fail = false
+    await user.click(page.getByRole('button', { name: 'Try again' }))
+    await settle()
+    await settle()
     expect(page.getByText('Found at last')).toBeTruthy()
-    expect(page.queryByText(/Looked through/)).toBeNull()
-    expect(page.queryByRole('button', { name: 'Keep looking' })).toBeNull()
   })
 
   test('no TMDB key says so and links to Settings', async () => {
@@ -373,7 +442,7 @@ describe('shows', () => {
     await settle()
     await user.click(sheet.getByRole('button', { name: 'Returning' }))
     await user.type(sheet.getByLabelText('Search for a network'), 'bbc')
-    await settle()
+    await pause()
     expect(last('/api/v1/discover/networks')).toEqual({ query: 'bbc' })
     const list = within(sheet.getByRole('list', { name: 'Networks matching “bbc”' }))
     expect(list.queryByRole('button', { name: 'Pick HBO' })).toBeNull()
@@ -386,7 +455,7 @@ describe('shows', () => {
     })
     // one network: a second pick replaces the first
     await user.type(sheet.getByLabelText('Search for a network'), 'hbo')
-    await settle()
+    await pause()
     await user.click(sheet.getByRole('button', { name: 'Pick HBO' }))
     await settle()
     expect(last('/api/v1/discover/shows')?.network).toBe('49')
@@ -406,6 +475,97 @@ describe('shows', () => {
     expect(
       sheet.getByText('More networks appear once highsea has fetched TMDB’s list.'),
     ).toBeTruthy()
+  })
+})
+
+describe('what the routes would refuse', () => {
+  test('a year outside the contract’s bounds is kept as typed but not sent', async () => {
+    const { user, page } = await open(<Discover />)
+    const sheet = await sheetOf(user, page)
+    await user.type(sheet.getByLabelText('From'), '0123')
+    await user.type(sheet.getByLabelText('To'), '9999')
+    await settle()
+    expect(last('/api/v1/discover/movies')).toEqual({})
+    expect(page.queryByRole('group', { name: 'Filters in force' })).toBeNull()
+    await user.clear(sheet.getByLabelText('From'))
+    await user.type(sheet.getByLabelText('From'), '1870')
+    await settle()
+    expect(last('/api/v1/discover/movies')).toEqual({ from: '1870' })
+  })
+
+  test('an address’s year or network the route would refuse is dropped, not sent', async () => {
+    window.history.replaceState(null, '', '/discover?from=1200&to=2200')
+    await open(<Discover />)
+    expect(last('/api/v1/discover/movies')).toEqual({ to: '2200' })
+    cleanup()
+    window.history.replaceState(null, '', '/discover/shows?network=0')
+    await open(<DiscoverShows />)
+    expect(last('/api/v1/discover/shows')).toEqual({})
+    expect(requests.some((r) => r.path === '/api/v1/discover/networks' && r.params.id)).toBe(false)
+  })
+})
+
+describe('names and searches', () => {
+  test('a person carried in the address is named from TMDB, never shown as an id', async () => {
+    let answer: (r: Response) => void = () => {}
+    personAnswer = () => new Promise<Response>((r) => (answer = r)) as never
+    window.history.replaceState(null, '', '/discover?people=8635')
+    const { page } = await open(<Discover />)
+    const chips = () => within(page.getByRole('group', { name: 'Filters in force' }))
+    expect(chips().queryByText('8635')).toBeNull()
+    expect(chips().getByRole('button', { name: 'Remove Loading name' })).toBeTruthy()
+    await act(async () => answer(json({ id: 8635, name: 'Buster Keaton' })))
+    await settle()
+    expect(chips().getByRole('button', { name: 'Remove Buster Keaton' })).toBeTruthy()
+  })
+
+  test('a person TMDB can’t name says so in words', async () => {
+    window.history.replaceState(null, '', '/discover?people=777')
+    const { page } = await open(<Discover />)
+    const chips = within(page.getByRole('group', { name: 'Filters in force' }))
+    expect(chips.queryByText('777')).toBeNull()
+    expect(chips.getByRole('button', { name: 'Remove Someone on TMDB' })).toBeTruthy()
+  })
+
+  test('the people search waits for a pause, and says nobody only once TMDB has', async () => {
+    const { user, page } = await open(<Discover />)
+    const sheet = await sheetOf(user, page)
+    const people = () => requests.filter((r) => r.path === '/api/v1/discover/people')
+    // one letter: nothing asked, nothing said
+    await user.type(sheet.getByLabelText('Search for a person'), 'm')
+    await pause()
+    expect(people()).toEqual([])
+    expect(sheet.queryByText('No one by that name on TMDB.')).toBeNull()
+    // typing on asks once, for what was typed
+    await user.type(sheet.getByLabelText('Search for a person'), 'iya')
+    await pause()
+    expect(people().map((r) => r.params.query)).toEqual(['miya'])
+    // while an answer is on its way, nothing is said
+    let answer: (r: Response) => void = () => {}
+    peopleAnswer = () => new Promise<Response>((r) => (answer = r))
+    await user.clear(sheet.getByLabelText('Search for a person'))
+    await user.type(sheet.getByLabelText('Search for a person'), 'zzz')
+    await pause()
+    expect(sheet.queryByText('No one by that name on TMDB.')).toBeNull()
+    await act(async () => answer(json({ items: [] })))
+    await settle()
+    expect(sheet.getByText('No one by that name on TMDB.')).toBeTruthy()
+  })
+
+  test('the network search waits for a pause too', async () => {
+    const { user, page } = await open(<DiscoverShows />)
+    const sheet = await sheetOf(user, page)
+    await user.click(sheet.getByRole('button', { name: /^More/ }))
+    await settle()
+    const asked = () =>
+      requests.filter((r) => r.path === '/api/v1/discover/networks' && r.params.query)
+    await user.type(sheet.getByLabelText('Search for a network'), 'xyz')
+    await settle()
+    expect(asked()).toEqual([])
+    expect(sheet.queryByText('No network by that name.')).toBeNull()
+    await pause()
+    expect(asked().map((r) => r.params.query)).toEqual(['xyz'])
+    expect(sheet.getByText('No network by that name.')).toBeTruthy()
   })
 })
 

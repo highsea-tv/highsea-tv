@@ -71,6 +71,10 @@ export const discoverFilters = defineMessages({
   peoplePlaceholder: 'Name',
   peopleMatches: 'People matching “{query}”',
   peopleNone: 'No one by that name on TMDB.',
+  /** A chip's name while the person or network it names is looked up. */
+  nameLoading: 'Loading name',
+  /** A person the address names whom TMDB can't name. */
+  personUnknown: 'Someone on TMDB',
   peoplePick: 'Pick {name}, {detail}',
   /** A person's department and up to three titles they're known for. */
   peopleDetail: '{department} · {titles}',
@@ -93,6 +97,8 @@ export const discoverFilters = defineMessages({
   networkPlaceholder: 'Name',
   networkMatches: 'Networks matching “{query}”',
   networkNone: 'No network by that name.',
+  /** A network the address names that the server can't name. */
+  networkUnknown: 'A network',
   networkPick: 'Pick {name}',
   /** Before the server's first download of TMDB's network list (the owner's answer 13). */
   networksLater: 'More networks appear once highsea has fetched TMDB’s list.',

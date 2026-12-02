@@ -35,7 +35,7 @@
 //   answer of 2026-12-01). No Age rating (the owner's change of 2026-12-02);
 // - no TMDB key says so, and links to Settings › General (checkpoint 4, decision 1).
 import type { DiscoverOptions, DiscoverPerson } from '@highsea-tv/api-contract'
-import { LIBRARY_STATES } from '@highsea-tv/api-contract'
+import { DISCOVER_YEARS, LIBRARY_STATES } from '@highsea-tv/api-contract'
 import { useT } from '@highsea-tv/i18n/react'
 import type { HighseaClient } from '@highsea-tv/sdk'
 import { useQuery } from '@highsea-tv/sdk/react'
@@ -71,6 +71,7 @@ import { DiscoverGrid } from './discover-grid.tsx'
 import { discover as movieMessages } from './discover-messages.ts'
 import { type Answer, type DiscoverPages, useDiscoverPages } from './discover-pages.ts'
 import { Loadable, PosterSkeletons } from './loadable.tsx'
+import { shell } from './messages.ts'
 import { isNoMetadataKey, METADATA_SETTINGS } from './movie-data.ts'
 import { usePathname, useRouter, useSearchParams } from './navigation.tsx'
 import { useServes } from './serves.tsx'
@@ -106,8 +107,15 @@ export type Filters = {
   network: string
 }
 
-const yearOf = (v: string) => (/^\d{4}$/.test(v) ? Number(v) : null)
+/** A year the routes take (the contract's DISCOVER_YEARS), else nothing: kept as typed, not sent. */
+const yearOf = (v: string) => {
+  if (!/^\d{4}$/.test(v)) return null
+  const y = Number(v)
+  return y >= DISCOVER_YEARS.min && y <= DISCOVER_YEARS.max ? y : null
+}
 const isId = (v: string) => /^\d{1,9}$/.test(v)
+/** A TMDB network id, which the shows route takes from 1. */
+const isNetwork = (v: string) => isId(v) && Number(v) >= 1
 const among =
   <T extends string>(values: readonly T[]) =>
   (v: string): v is T =>
@@ -140,7 +148,7 @@ export function paramsOf(kind: Kind, sort: Sort, f: Filters): Record<string, str
   } else {
     put('release', f.release.filter(among(SHOW_WINDOWS)).join(','))
     put('status', f.status.filter(among(STATUSES)).join(','))
-    put('network', isId(f.network) ? Number(f.network) : null)
+    put('network', isNetwork(f.network) ? Number(f.network) : null)
   }
   return q
 }
@@ -386,6 +394,7 @@ function FiltersPage<T>({
   const t = useT(messages)
   const m = useT(movieMessages)
   const sh = useT(showMessages)
+  const sl = useT(shell)
   const compact = useFormFactor().widthClass === 'compact'
   const searching = deferred !== ''
   const [panelShown, showPanel] = useStoredPanel()
@@ -480,7 +489,14 @@ function FiltersPage<T>({
             >
               {t('lookedBody')}
             </EmptyState>
-          ) : pages.done || pages.error ? (
+          ) : pages.error ? (
+            // a read-on that failed: nothing is known to match or not, so it says so, as the grid does
+            <EmptyState
+              icon="discover"
+              title={sl('load.error', { what: m('more.what') })}
+              action={<Button onPress={pages.retry}>{sl('retry')}</Button>}
+            />
+          ) : pages.done ? (
             count > 0 ? (
               <EmptyState
                 icon="filter"
@@ -698,15 +714,45 @@ function SidePanel({ children }: { children: ReactNode }) {
 
 type Setters = ReturnType<typeof useFilters>['set']
 
+/**
+ * The people the address names, by id: those picked this visit as the search found them, the rest
+ * from their TMDB page (`/people/{id}`, as Collections' rules name theirs), so a chip reads as a
+ * name after a reload. While that's on its way the chip says so; if TMDB can't say, it says that.
+ */
+function usePeopleNames(ids: string[]) {
+  const t = useT(messages)
+  const unknown = ids.filter((id) => isId(id) && !knownPeople.has(id))
+  const found = useQuery(`discover-people-names:${unknown.join(',')}`, (c) =>
+    Promise.all(
+      unknown.map((id) =>
+        c.metadata.person({ params: { id: Number(id) } }).then(
+          (p) => [id, p.name] as const,
+          () => [id, null] as const,
+        ),
+      ),
+    ),
+  )
+  const names = new Map(found.data ?? [])
+  return (id: string) =>
+    knownPeople.get(id)?.name ??
+    names.get(id) ??
+    (found.status === 'loading' ? t('nameLoading') : t('personUnknown'))
+}
+
 /** The network the address names, by the network search's `id`. */
 function useNetworkName(kind: Kind, id: string) {
-  const asked = kind === 'shows' && isId(id)
+  const asked = kind === 'shows' && isNetwork(id)
   const found = useQuery(`discover-network:${asked ? id : ''}`, (c) =>
     asked
       ? c.series.discoverNetworks({ query: { id: Number(id) } })
       : Promise.resolve({ items: [], source: 'tmdb' as const }),
   )
-  return found.data?.items[0]?.name ?? null
+  const t = useT(messages)
+  if (!asked) return null
+  return (
+    found.data?.items[0]?.name ??
+    (found.status === 'loading' ? t('nameLoading') : t('networkUnknown'))
+  )
 }
 
 /** The filters in force as chips, each removing its own value, in the panel's order. */
@@ -715,6 +761,7 @@ function useChips(kind: Kind, f: Filters, set: Setters, options: DiscoverOptions
   const names = languageNames(options)
   const genreNames = new Map((options?.genres ?? []).map((g) => [String(g.id), g.name]))
   const network = useNetworkName(kind, f.network)
+  const personName = usePeopleNames(kind === 'movies' ? f.people : [])
   const chip = (key: string, text: string, onRemove: () => void) => ({
     key,
     text,
@@ -748,11 +795,7 @@ function useChips(kind: Kind, f: Filters, set: Setters, options: DiscoverOptions
     ...(films
       ? f.people
           .filter(isId)
-          .map((id) =>
-            chip(`person:${id}`, knownPeople.get(id)?.name ?? id, () =>
-              set.people(toggle(f.people, id)),
-            ),
-          )
+          .map((id) => chip(`person:${id}`, personName(id), () => set.people(toggle(f.people, id))))
       : []),
     ...(films && params.runtime
       ? [
@@ -767,9 +810,7 @@ function useChips(kind: Kind, f: Filters, set: Setters, options: DiscoverOptions
           .filter(among(STATUSES))
           .map((v) => chip(`status:${v}`, t(`status.${v}`), () => set.status(toggle(f.status, v))))
       : []),
-    ...(!films && params.network
-      ? [chip('network', network ?? f.network, () => set.network(''))]
-      : []),
+    ...(!films && params.network ? [chip('network', network ?? '', () => set.network(''))] : []),
   ]
 }
 
@@ -797,16 +838,34 @@ function languageNames(options: DiscoverOptions | null) {
   }
 }
 
+/**
+ * What's typed once typing pauses for `ms`, so a search asks once a pause rather than once a key
+ * (`useDeferredValue` only defers drawing; it doesn't wait, https://react.dev/reference/react/useDeferredValue).
+ */
+function useSettled(value: string, ms = 250) {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    if (value === settled) return
+    const timer = setTimeout(() => setSettled(value), ms)
+    return () => clearTimeout(timer)
+  }, [value, settled, ms])
+  return settled
+}
+
 /** Cast and crew: TMDB's person search, each with their department and titles. */
 function PeopleSection({ f, set }: { f: Filters; set: Setters }) {
   const t = useT(messages)
   const [who, setWho] = useState('')
-  const asked = useDeferredValue(who.trim())
+  const typed = who.trim()
+  const asked = useSettled(typed)
   const found = useQuery(`discover-people:${asked}`, (c) =>
     asked.length >= 2
       ? c.movies.discoverPeople({ query: { query: asked } })
       : Promise.resolve({ items: [] as DiscoverPerson[] }),
   )
+  // the route answers nobody under two letters: until then, and until TMDB answers what's typed,
+  // the list says nothing
+  const answered = typed.length >= 2 && asked === typed && found.status === 'success'
   const asPicked = (p: DiscoverPerson): PickedPerson => ({
     id: String(p.id),
     name: p.name,
@@ -819,9 +878,10 @@ function PeopleSection({ f, set }: { f: Filters; set: Setters }) {
     .filter((p) => !f.people.includes(String(p.id)))
     .slice(0, 8)
     .map(asPicked)
+  const personName = usePeopleNames(f.people)
   const picked = f.people.filter(isId).map((id) => {
     const p = knownPeople.get(id)
-    return p ? asPicked(p) : { id, name: id, photo: null, detail: '' }
+    return p ? asPicked(p) : { id, name: personName(id), photo: null, detail: '' }
   })
   return (
     <FilterSection
@@ -833,6 +893,7 @@ function PeopleSection({ f, set }: { f: Filters; set: Setters }) {
         placeholder={t('peoplePlaceholder')}
         query={who}
         onQueryChange={setWho}
+        answered={answered}
         matches={matches}
         picked={picked}
         onPick={(p) => {
@@ -865,7 +926,8 @@ function PeopleSection({ f, set }: { f: Filters; set: Setters }) {
 function NetworkSection({ f, set }: { f: Filters; set: Setters }) {
   const t = useT(messages)
   const [what, setWhat] = useState('')
-  const asked = useDeferredValue(what.trim())
+  const typed = what.trim()
+  const asked = useSettled(typed)
   // asked from the first draw, so the line shows before anything's typed
   const found = useQuery(`discover-networks:${asked}`, (c) =>
     c.series.discoverNetworks({ query: asked ? { query: asked } : {} }),
@@ -881,8 +943,8 @@ function NetworkSection({ f, set }: { f: Filters; set: Setters }) {
     .filter((n) => String(n.id) !== f.network)
     .slice(0, 8)
     .map(asPicked)
-  const picked = isId(f.network)
-    ? [{ ...asPicked({ id: 0, name: current ?? f.network }), id: f.network }]
+  const picked = isNetwork(f.network)
+    ? [{ ...asPicked({ id: 0, name: current ?? '' }), id: f.network }]
     : []
   return (
     <View role="group" aria-label={t('network')} style={{ gap: s['2'] }}>
@@ -895,6 +957,7 @@ function NetworkSection({ f, set }: { f: Filters; set: Setters }) {
         placeholder={t('networkPlaceholder')}
         query={what}
         onQueryChange={setWhat}
+        answered={asked === typed && found.status === 'success'}
         matches={matches}
         picked={picked}
         // one network: a pick replaces the one before
