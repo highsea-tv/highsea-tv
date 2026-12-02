@@ -145,6 +145,23 @@ export const flows: Flow[] = [
     },
   ),
   admin(
+    'A4f',
+    'Discover: Sort and Filters',
+    '/discover-filters',
+    2,
+    'Discover with Sort apart from its filters, for the owner’s review (HT-150): one Sort choice by the search, and a Filters panel on the right.',
+    {
+      ready: true,
+      spec: 'docs/product/movies.md',
+      hints: [
+        'Sort only reorders; the panel on the right only narrows. The filters in force stand over the grid as chips, and the panel’s heading counts them.',
+        'Cast and crew: type “keaton” or “romero” and pick from the list; pick two and only titles with both stay.',
+        'Try In library off and Not added on, then 1920s: the grid says why it shows what it shows. Back keeps every choice.',
+        'Movies or Shows switches to the shows’ filters: status, network, aired or not yet. A narrow window opens the panel from a Filters button.',
+      ],
+    },
+  ),
+  admin(
     'A5',
     'Movies library',
     '/movies',

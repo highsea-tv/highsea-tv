@@ -41,6 +41,7 @@ import type {
   Torrent,
 } from '../types.ts'
 import { chosenCollectionArt } from './artwork.ts'
+import { filmFacets } from './discover-facets.ts'
 import { type AdminKit, type Answers, type Ctx, refuse } from './kit.ts'
 import { collectionsAnswers } from './movies-collections.ts'
 import { DAY, type MoviesMemory, moviesKit, pageOf, t, titleMatches } from './movies-shared.ts'
@@ -214,7 +215,12 @@ export function moviesAnswers(kit: AdminKit): Answers {
     const now = ctx.srv.clock.now()
     const stateOf = statesOf(ctx.srv.state)
     const all = ctx.api.movies.discover(query ?? '')
-    if (query?.trim()) return all.map((x) => discoverOf(x, stateOf(x.tmdbId)))
+    // with Discover's drafted facets, for the prototype of its filters (HT-150)
+    const of = (x: (typeof all)[number]) => ({
+      ...discoverOf(x, stateOf(x.tmdbId)),
+      ...filmFacets(ctx.srv.state, x, now),
+    })
+    if (query?.trim()) return all.map(of)
     const released = (x: { releaseDate: string }) => Date.parse(x.releaseDate) <= now
     const picked =
       list === 'popular'
@@ -232,7 +238,7 @@ export function moviesAnswers(kit: AdminKit): Answers {
                   .sort((a, b) => b.rating - a.rating)
               : // trending: the newest first, as the week's chart leans
                 [...all].sort((a, b) => Date.parse(b.releaseDate) - Date.parse(a.releaseDate))
-    return picked.map((x) => discoverOf(x, stateOf(x.tmdbId)))
+    return picked.map(of)
   }
 
   const answers: Answers = {

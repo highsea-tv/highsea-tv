@@ -20,6 +20,7 @@ import { PreviewFrame } from '@highsea-tv/admin/curation-frame.tsx'
 import { SectionEditor } from '@highsea-tv/admin/curation-section.tsx'
 import { Dashboard } from '@highsea-tv/admin/dashboard.tsx'
 import { Discover } from '@highsea-tv/admin/discover.tsx'
+import { DiscoverFilters, DiscoverFiltersShows } from '@highsea-tv/admin/discover-filters.tsx'
 import { DiscoverShows } from '@highsea-tv/admin/discover-shows.tsx'
 import { DownloadClient } from '@highsea-tv/admin/download-client.tsx'
 import { Downloads } from '@highsea-tv/admin/downloads.tsx'
@@ -257,6 +258,14 @@ export function SharedAdmin() {
         </Route>
         <Route path="/discover/shows">
           <DiscoverShows />
+        </Route>
+        {/* Discover with Sort apart from its filters (HT-150): the prototype's alone, for the
+            owner's review; the server's Discover keeps its tabs until then */}
+        <Route path="/discover-filters">
+          <DiscoverFilters />
+        </Route>
+        <Route path="/discover-filters/shows">
+          <DiscoverFiltersShows />
         </Route>
         <Route path="/shows">
           <ShowsLibrary />

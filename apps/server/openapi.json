@@ -4583,6 +4583,21 @@
           },
           "libraryState": {
             "$ref": "#/components/schemas/LibraryState"
+          },
+          "originalLanguage": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscoverPerson"
+            }
+          },
+          "certification": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4640,6 +4655,50 @@
           "in-library"
         ]
       },
+      "DiscoverPerson": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "photo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
+          },
+          "department": {
+            "$ref": "#/components/schemas/Department"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "photo",
+          "department"
+        ]
+      },
+      "Department": {
+        "type": "string",
+        "enum": [
+          "Acting",
+          "Directing",
+          "Writing",
+          "Production",
+          "Sound",
+          "Camera",
+          "Editing",
+          "Art",
+          "Costume & Make-Up",
+          "Visual Effects",
+          "Crew",
+          "Lighting"
+        ]
+      },
       "MovieMetadata": {
         "allOf": [
           {
@@ -4648,20 +4707,14 @@
           {
             "type": "object",
             "properties": {
-              "originalTitle": {
-                "type": "string"
-              },
               "originalLanguage": {
                 "type": "string",
                 "example": "en"
               },
-              "tagline": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+              "originalTitle": {
+                "type": "string"
               },
-              "certification": {
+              "tagline": {
                 "type": [
                   "string",
                   "null"
@@ -4730,10 +4783,10 @@
               }
             },
             "required": [
-              "originalTitle",
               "originalLanguage",
-              "tagline",
               "certification",
+              "originalTitle",
+              "tagline",
               "budget",
               "revenue",
               "studios",
@@ -4792,23 +4845,6 @@
           "department",
           "character",
           "job"
-        ]
-      },
-      "Department": {
-        "type": "string",
-        "enum": [
-          "Acting",
-          "Directing",
-          "Writing",
-          "Production",
-          "Sound",
-          "Camera",
-          "Editing",
-          "Art",
-          "Costume & Make-Up",
-          "Visual Effects",
-          "Crew",
-          "Lighting"
         ]
       },
       "Video": {
@@ -6518,6 +6554,25 @@
           },
           "libraryState": {
             "$ref": "#/components/schemas/LibraryState"
+          },
+          "originalLanguage": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscoverPerson"
+            }
+          },
+          "voteCount": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "returning",
+              "ended"
+            ]
           }
         },
         "required": [

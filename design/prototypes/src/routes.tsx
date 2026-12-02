@@ -18,6 +18,8 @@ export const screenRoutes: Record<'admin' | 'web' | 'mobile' | 'tv', string[]> =
     '/admin/setup',
     '/admin/discover',
     '/admin/discover/shows',
+    '/admin/discover-filters',
+    '/admin/discover-filters/shows',
     '/admin/movies',
     '/admin/movies/10000',
     '/admin/movies/10000/cast',
