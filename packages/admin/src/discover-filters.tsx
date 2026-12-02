@@ -640,6 +640,9 @@ function FiltersPage({
   )
 }
 
+/** Room between the panel's content and its scroll bar, so no field or chevron touches it. */
+const SCROLL_INSET = s['6']
+
 /** `position: sticky`, which React Native's style types don't name (./library-grid.tsx's). */
 const STICKY = { position: 'sticky', top: s['4'] } as unknown as ViewStyle
 
@@ -653,7 +656,8 @@ function SidePanel({ children }: { children: ReactNode }) {
   return (
     <View
       style={{
-        width: admin.discoverFilters.panel + s['6'],
+        // the panel's own width, plus the line's gap on the left and the scroll bar's on the right
+        width: admin.discoverFilters.panel + SCROLL_INSET + s['6'],
         flexShrink: 0,
         marginLeft: s['6'],
         paddingLeft: s['6'],
@@ -664,7 +668,7 @@ function SidePanel({ children }: { children: ReactNode }) {
       <View style={STICKY}>
         <ScrollView
           style={{ maxHeight: height - s['16'] }}
-          contentContainerStyle={{ paddingRight: s['3'] }}
+          contentContainerStyle={{ paddingRight: SCROLL_INSET }}
         >
           {children}
         </ScrollView>
