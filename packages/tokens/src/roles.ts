@@ -42,6 +42,10 @@ export const DERIVED_ROLES = [
   'control-overlay',
   'control-overlay-hover',
   ...STATUSES.flatMap((s) => [`badge-${s}`, `badge-${s}-bg`] as const),
+  // the strong status badge (HT-149): a solid fill in the status colour and its dark label, for a
+  // state that must read at a glance (a title's place in the library on Discover's cards)
+  ...STATUSES.map((s) => `badge-${s}-fill` as const),
+  'on-badge',
 ] as const
 export type DerivedRole = (typeof DERIVED_ROLES)[number]
 

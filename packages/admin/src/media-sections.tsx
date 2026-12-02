@@ -41,7 +41,9 @@ import {
   SkeletonText,
   Text,
   TitleLogo,
+  textStyle,
   tokens,
+  useControl,
   useRegularWindow,
   useTheme,
 } from '@highsea-tv/ui/native'
@@ -465,7 +467,8 @@ export const LIBRARY_MARK: Record<
 
 /**
  * A title's library badge that links to its page (Discover's films and shows, a filmography), or
- * nothing when it isn't added.
+ * nothing when it isn't added. Strong, in the colour of its state, and in a small button's
+ * measure, so it reads at a glance and lines up with Add (HT-149, the owner's word of 2026-12-01).
  */
 export function LibraryMark({
   state,
@@ -477,6 +480,7 @@ export function LibraryMark({
   title: string
 }) {
   const t = useT(messages)
+  const m = useControl('sm')
   if (state === 'not-added') return null
   const mark = LIBRARY_MARK[state]
   return (
@@ -484,10 +488,69 @@ export function LibraryMark({
       role="link"
       {...({ href } as object)}
       accessibilityLabel={t(mark.label, { title })}
-      style={{ alignSelf: 'flex-start', borderRadius: tokens.radius.pill }}
+      style={{ alignSelf: 'flex-start', borderRadius: m.radius }}
     >
-      <Badge tone={mark.tone}>{t(mark.text)}</Badge>
+      <Badge tone={mark.tone} strong size="sm">
+        {t(mark.text)}
+      </Badge>
     </Press>
+  )
+}
+
+/**
+ * A card's or a row's library slot: Add while the title isn't added (it acts, so it stays a
+ * button), else its mark. Both are a small button's height and corner with its label, at the
+ * slot's left edge, so a row of cards reads as one line of marks.
+ */
+export function TitleMark({
+  state,
+  href,
+  title,
+  add,
+}: {
+  state: LibraryState
+  href: string
+  title: string
+  /** Add's words, its name for assistive technology, and what it does. */
+  add: { text: string; label: string; onPress: () => void }
+}) {
+  return (
+    <View style={{ alignSelf: 'flex-start' }}>
+      {state === 'not-added' ? (
+        <Button size="sm" icon="add" onPress={add.onPress} accessibilityLabel={add.label}>
+          {add.text}
+        </Button>
+      ) : (
+        <LibraryMark state={state} href={href} title={title} />
+      )}
+    </View>
+  )
+}
+
+/**
+ * A Discover card's line under its title: the year and TMDB's rating, which a Poster's string
+ * caption can't hold. It keeps a caption's height when it has neither, so the mark below sits at
+ * the same place on every card (HT-149).
+ */
+export function PosterCaption({ year, rating }: { year: number | null; rating: number }) {
+  const theme = useTheme()
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: tokens.space['2'],
+        marginTop: tokens.space['0.5'],
+        minHeight: textStyle(theme, 'caption').lineHeight,
+      }}
+    >
+      {year === null ? null : (
+        <Text variant="caption" color="text-3">
+          {String(year)}
+        </Text>
+      )}
+      {rating > 0 && <Rating value={rating} size={tokens.icon.size['2xs']} />}
+    </View>
   )
 }
 

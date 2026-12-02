@@ -55,7 +55,7 @@ export const episodeStatus: Record<
   { label: `status.${EpisodeStatus}`; tone: BadgeTone }
 > = {
   available: { label: 'status.available', tone: 'success' },
-  downloading: { label: 'status.downloading', tone: 'accent' },
+  downloading: { label: 'status.downloading', tone: 'incoming' },
   missing: { label: 'status.missing', tone: 'danger' },
   'cutoff-unmet': { label: 'status.cutoff-unmet', tone: 'warning' },
   unaired: { label: 'status.unaired', tone: 'info' },

@@ -15,16 +15,7 @@
 import { DISCOVER_LISTS, type DiscoverMovie } from '@highsea-tv/api-contract'
 import { useT } from '@highsea-tv/i18n/react'
 import type { HighseaClient } from '@highsea-tv/sdk'
-import {
-  Button,
-  EmptyState,
-  Poster,
-  Rating,
-  SearchField,
-  Tabs,
-  Text,
-  tokens,
-} from '@highsea-tv/ui/native'
+import { Button, EmptyState, Poster, SearchField, Tabs, Text, tokens } from '@highsea-tv/ui/native'
 import { useDeferredValue, useState } from 'react'
 import { View } from 'react-native'
 import { AddMovieDialog, isNoMetadataKey, METADATA_SETTINGS } from './add-dialog.tsx'
@@ -35,7 +26,7 @@ import { useDiscoverPages } from './discover-pages.ts'
 import { FindKind, FindRow, SEARCH } from './discover-shows.tsx'
 import { Loadable, PosterSkeletons } from './loadable.tsx'
 import { moviePath } from './media-links.ts'
-import { LibraryMark } from './media-sections.tsx'
+import { PosterCaption, TitleMark } from './media-sections.tsx'
 import { AdminPage } from './shell.tsx'
 
 type List = (typeof DISCOVER_LISTS)[number]
@@ -62,35 +53,18 @@ function Result({ movie: m, onAdd }: { movie: DiscoverMovie; onAdd: (m: Discover
           showTitle
           titleSize="ui"
         />
-        {/* the caption: the year and TMDB's rating, which a Poster's string caption can't hold */}
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: tokens.space['2'],
-            marginTop: tokens.space['0.5'],
-          }}
-        >
-          {m.year === null ? null : (
-            <Text variant="caption" color="text-3">
-              {String(m.year)}
-            </Text>
-          )}
-          {m.rating > 0 && <Rating value={m.rating} size={tokens.icon.size['2xs']} />}
-        </View>
+        <PosterCaption year={m.year} rating={m.rating} />
       </View>
-      {m.libraryState !== 'not-added' ? (
-        <LibraryMark state={m.libraryState} href={moviePath(m.id)} title={m.title} />
-      ) : (
-        <Button
-          size="sm"
-          icon="add"
-          onPress={() => onAdd(m)}
-          accessibilityLabel={t('add.label', { title: m.title })}
-        >
-          {t('add')}
-        </Button>
-      )}
+      <TitleMark
+        state={m.libraryState}
+        href={moviePath(m.id)}
+        title={m.title}
+        add={{
+          text: t('add'),
+          label: t('add.label', { title: m.title }),
+          onPress: () => onAdd(m),
+        }}
+      />
     </View>
   )
 }

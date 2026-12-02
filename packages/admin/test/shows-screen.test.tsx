@@ -654,6 +654,60 @@ describe('Discover’s shows', () => {
     })
   })
 
+  test('a card’s mark is strong and in Add’s measure, at the same place on every card (HT-149)', async () => {
+    const at = (id: string, title: string, libraryState: string, rating: number) => ({
+      ...harbour(),
+      id,
+      tmdbId: Number(id),
+      title,
+      rating,
+      inLibrary: libraryState !== 'not-added',
+      libraryState,
+    })
+    discovered = [
+      at('301', 'North Light', 'not-added', 4.1),
+      at('302', 'Salt Road', 'missing', 0),
+      at('303', 'Tide Tables', 'downloading', 3.2),
+      at('304', 'Low Water', 'in-library', 0),
+    ]
+    const { page } = await open(<DiscoverShows />)
+    await settle()
+    const { parseColor } = await import('@highsea-tv/tokens')
+    const { nativeTokens } = await import('@highsea-tv/tokens/native')
+    const style = (el: Element) => getComputedStyle(el)
+    const add = page.getByRole('button', { name: 'Add North Light' })
+    const mark = (title: string) =>
+      page.getByRole('link', { name: new RegExp(`: ${title}$`) }).firstElementChild as Element
+    const rgb = (css: string) => {
+      const c = parseColor(css)
+      return [c.r, c.g, c.b].map(Math.round).join(' ')
+    }
+    const colors = nativeTokens.themes.default.colors
+    for (const [title, fill] of [
+      ['Salt Road', 'badge-danger-fill'],
+      ['Tide Tables', 'badge-incoming-fill'],
+      ['Low Water', 'badge-success-fill'],
+    ] as const) {
+      const m = mark(title)
+      // one family: Add's height and corner
+      expect(style(m).minHeight).toBe(style(add).minHeight)
+      expect(style(m).borderTopLeftRadius).toBe(style(add).borderTopLeftRadius)
+      // strong: the state's own solid fill, under the page's dark label
+      expect(rgb(style(m).backgroundColor)).toBe(rgb(colors[fill]))
+      expect(rgb(style(within(m as HTMLElement).getByText(/./)).color)).toBe(
+        rgb(colors['on-badge']),
+      )
+    }
+    // the line under each title keeps a caption's height without a rating, so the marks line up
+    // (a card: the poster and its caption line, then the mark's slot)
+    for (const title of ['Salt Road', 'Low Water']) {
+      const slot = mark(title).parentElement?.parentElement
+      const caption = slot?.previousElementSibling?.lastElementChild as Element
+      const year = within(caption as HTMLElement).getByText(String(harbour().year))
+      expect(style(caption).minHeight).toBe(style(year).lineHeight)
+    }
+  })
+
   test('Add a show sends the dialog’s choices', async () => {
     const { user, page } = await open(<DiscoverShows />)
     await user.click(page.getByRole('button', { name: 'Add Harbour Lights' }))

@@ -4,14 +4,30 @@
 // carries the tone. On the TV both are drawn in the TV's units at its own type (`pill` and
 // `quality`), as the TV prototype's pills and quality tags are: the phone's points times a unit
 // would draw them a screen tall.
-import { badge, type ColorRole, line, tracking, tvText, webText } from '@highsea-tv/tokens'
+// The strong look (HT-149) is for a state that has to read at a glance from across a row: the
+// pill filled in the status colour (`badge-<tone>-fill`) with its label in `on-badge`, the page's
+// dark, as a primary button's label is; the fill itself carries the tone, so it has no dot, and
+// the words still say the state (color.md › Badge recipe, strong). With a `size`, a badge takes
+// that control size's height, corner, inset and label (useControl), so it can stand in a button's
+// slot: a card's library mark beside Add.
+import {
+  badge,
+  type ColorRole,
+  type ControlSize,
+  line,
+  tracking,
+  tvText,
+  webText,
+} from '@highsea-tv/tokens'
 import { View } from 'react-native'
+import { ControlText } from './control.tsx'
 import { glassOf } from './glass.ts'
 import { Icon } from './icon.tsx'
 import type { IconName } from './icons.ts'
+import { centredPadding } from './metrics.ts'
 import { OWN_SIZE } from './own-size.ts'
 import { Text } from './text.tsx'
-import { tokens, useTheme } from './theme.tsx'
+import { tokens, useControl, useTheme } from './theme.tsx'
 
 /** `incoming`: on its way to the library, grabbed or downloading (HT-146, the owner's purple). */
 export type BadgeTone =
@@ -32,6 +48,23 @@ const tones: Record<BadgeTone, { bg: ColorRole; fg: ColorRole }> = {
   info: { bg: 'badge-info-bg', fg: 'badge-info' },
   incoming: { bg: 'badge-incoming-bg', fg: 'badge-incoming' },
 }
+
+/**
+ * The strong look's fill and label: each status's solid fill under `on-badge` (derived in
+ * @highsea-tv/tokens, audited as "… badge, strong"); the accent's own pair; neutral on `s4`.
+ */
+const strongTones: Record<BadgeTone, { bg: ColorRole; fg: ColorRole }> = {
+  neutral: { bg: 's4', fg: 'text' },
+  accent: { bg: 'accent-fill', fg: 'on-accent' },
+  success: { bg: 'badge-success-fill', fg: 'on-badge' },
+  warning: { bg: 'badge-warning-fill', fg: 'on-badge' },
+  danger: { bg: 'badge-danger-fill', fg: 'on-badge' },
+  info: { bg: 'badge-info-fill', fg: 'on-badge' },
+  incoming: { bg: 'badge-incoming-fill', fg: 'on-badge' },
+}
+
+/** A label's weight in a badge: a secondary button's (controls.ts › buttonLooks). */
+const LABEL_WEIGHT = 500
 
 /**
  * The TV's pill, in units: the TV prototype's New mark (px-[0.6cqw] py-[0.1cqw]), its dot and
@@ -63,6 +96,8 @@ export function Badge({
   dot = true,
   overlay,
   icon,
+  strong,
+  size,
 }: {
   children: string
   tone?: BadgeTone
@@ -70,12 +105,18 @@ export function Badge({
   overlay?: boolean
   /** In place of the dot (a smart collection's filter). */
   icon?: IconName
+  /** Filled in the tone, for a state read at a glance (not over artwork, where it's glass). */
+  strong?: boolean
+  /** As tall and round as a button of this size, with its label: it stands in a button's slot. */
+  size?: ControlSize
 }) {
   const theme = useTheme()
-  const t = tones[tone]
+  if (size) return <ControlBadge tone={tone} strong={strong} size={size} label={children} />
+  const t = (strong && !overlay ? strongTones : tones)[tone]
   const tv = theme.formFactor.input === 'tv'
   const u = theme.u
   const dotSize = tv ? TV_BADGE.dot * u : badge.dot
+  const showDot = dot && !(strong && !overlay)
   return (
     <View
       style={{
@@ -96,7 +137,7 @@ export function Badge({
           color={overlay ? 'text' : t.fg}
         />
       ) : (
-        dot && (
+        showDot && (
           <View
             style={{
               width: dotSize,
@@ -107,9 +148,59 @@ export function Badge({
           />
         )
       )}
-      <Text variant={tv ? 'pill' : 'caption'} weight={500} color={overlay ? 'text' : t.fg}>
+      <Text variant={tv ? 'pill' : 'caption'} weight={LABEL_WEIGHT} color={overlay ? 'text' : t.fg}>
         {children}
       </Text>
+    </View>
+  )
+}
+
+/**
+ * A badge in a button's measure: the size's height, `radius-sm` corner and inset, its label at the
+ * button's text and a secondary button's weight, the label centred in the height as a button's is
+ * (centredPadding), so a row of them and a button beside them share their top, edge and baseline.
+ */
+function ControlBadge({
+  tone,
+  strong,
+  size,
+  label,
+}: {
+  tone: BadgeTone
+  strong?: boolean
+  size: ControlSize
+  label: string
+}) {
+  const theme = useTheme()
+  const m = useControl(size)
+  const t = (strong ? strongTones : tones)[tone]
+  return (
+    <View
+      style={{
+        ...OWN_SIZE,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: m.gap,
+        minHeight: m.height,
+        paddingHorizontal: m.pad,
+        paddingVertical: centredPadding(m),
+        borderRadius: m.radius,
+        backgroundColor: theme.colors[t.bg],
+      }}
+    >
+      {strong ? null : (
+        <View
+          style={{
+            width: badge.dot,
+            height: badge.dot,
+            borderRadius: badge.dot / 2,
+            backgroundColor: theme.colors[t.fg],
+          }}
+        />
+      )}
+      <ControlText m={m} weight={LABEL_WEIGHT} color={theme.colors[t.fg]} filled={strong}>
+        {label}
+      </ControlText>
     </View>
   )
 }
