@@ -85,14 +85,18 @@ export function useQualityMenu(p: Playback): QualityMenu | null {
   const busy = failed && p.state.error === TRANSCODE_LIMIT
   const offered = last.current?.quality ?? (busy ? UNSAID : null)
   if (!offered) return null
-  const choice = p.quality
+  // marked: what the session says it was sent as (Original that went as a transcode is
+  // Automatic's), and while the next starts, what it asks for
+  const choice = p.session?.quality.choice ?? p.quality
   const choose = (c: QualityChoice) => {
     // the same choice again only starts again after a failure, as Try again does
     if (c === choice) {
       if (failed) p.retry()
       return
     }
-    p.setQuality(c)
+    // asked for already but sent as another (Original while a slot was free): ask again
+    if (c === p.quality) p.retry()
+    else p.setQuality(c)
   }
   const choices = QUALITY_CHOICES.filter((c) => c === choice || offered.offered.includes(c))
   return {

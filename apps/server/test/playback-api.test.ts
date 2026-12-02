@@ -527,6 +527,15 @@ describe('away from home', () => {
     // the lighter one, so the Quality menu's line says so on every session (part 1b)
     const again = await play({ profile: 'ios', versionId: `ver_${SINTEL}`, quality: '4' })
     expect(again.decision.reasons[0]).toMatchObject({ code: 'version.lighter' })
+    // a version the person picked in Version is theirs, before their pick is saved too: the play
+    // says so, and isn't called lighter whichever reaches the server first
+    const justPicked = await play({
+      profile: 'ios',
+      versionId: `ver_${SINTEL}`,
+      versionPicked: true,
+    })
+    expect(justPicked.decision.reasons.map((r) => r.code)).not.toContain('version.lighter')
+    expect(justPicked.decision.reasons.map((r) => r.code)).not.toContain('version.asIs')
     // at home it isn't said
     const home = await play({ profile: 'ios', versionId: `ver_${SINTEL}` }, '192.168.1.20')
     expect(home.decision.reasons.map((r) => r.code)).not.toContain('version.lighter')
@@ -565,7 +574,40 @@ describe('away from home', () => {
     // Original away is laid under it too while a transcode's slot is free
     const original = await play({ profile: 'ios', quality: 'original' })
     expect(original.decision.video).toMatchObject({ height: 1080, bitrate: 8 * MBIT })
-    expect(original.quality.offered).toEqual(['auto', 'original', '8', '4', '2'])
+    // sent as Automatic would be, it says Automatic, so the menu marks what plays
+    expect(original.quality).toMatchObject({ choice: 'auto', offered: ['auto', '8', '4', '2'] })
+  })
+
+  test('Original with every transcode in use: the file as it is past the ceiling, never a transcode', async () => {
+    const { play, started, runtime } = await away()
+    // every slot held by others (the slots themselves are filled in stream-hls.test.ts)
+    const transcodes = runtime.transcodes as { full: (mine?: (id: string) => boolean) => boolean }
+    transcodes.full = () => true
+    const s = await play({ profile: 'ios', quality: 'original', start: 30 })
+    expect(s.decision.method).toBe('direct-play')
+    expect(s.decision.reasons.map((r) => r.code)).toContain('ceiling.original')
+    expect(started().at(-1)).toMatchObject({
+      quality: 'original',
+      limitedBy: 'original',
+      start: 30,
+    })
+    // with a subtitle drawn into the picture it would be a transcode: that one is laid under the
+    // remote ceiling as any is, not sent at the film's own 25 Mbit/s
+    const burnt = await play({ profile: 'ios', quality: 'original', subtitleId: `fil_${SINTEL}:3` })
+    expect(burnt.decision.method).toBe('transcode')
+    expect(burnt.decision.video).toMatchObject({ height: 1080, bitrate: 8 * MBIT })
+    expect(burnt.decision.reasons.map((r) => r.code)).not.toContain('ceiling.original')
+    expect(started().at(-1)).toMatchObject({ limitedBy: 'remote', ceilingMbps: 8 })
+  })
+
+  test('with No limit away, the original says nothing of a limit it didn’t go past', async () => {
+    const { play, runtime } = await away()
+    runtime.playbackSettings.update({ ...runtime.playbackSettings.get(), remoteMaxMbps: null })
+    const transcodes = runtime.transcodes as { full: (mine?: (id: string) => boolean) => boolean }
+    transcodes.full = () => true
+    const s = await play({ profile: 'ios', quality: 'original' })
+    expect(s.decision.method).toBe('direct-play')
+    expect(s.decision.reasons.map((r) => r.code)).not.toContain('ceiling.original')
   })
 
   test('on mobile data a choice stands in for Automatic’s lower ceiling', async () => {

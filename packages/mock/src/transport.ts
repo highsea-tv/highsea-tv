@@ -1592,8 +1592,10 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
           !!lightest &&
           fileOf(lightest).mbps < fileOf(version).mbps
         const played = swap && lightest ? lightest : version
+        // a version the person picked is theirs, saved yet or not (PlayRequest.versionPicked)
         const lighter =
           state.quality !== 'home' &&
+          !body?.versionPicked &&
           !!own &&
           played.id !== own.id &&
           fileOf(played).mbps < fileOf(own).mbps

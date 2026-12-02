@@ -118,6 +118,14 @@ export const PlayRequest = z
      * version, or away from home the one that needs the least work (`PlaySession.versionId`).
      */
     versionId: z.string().max(64).optional(),
+    /**
+     * The version named is the person's own pick (Version in the player or on the title's page),
+     * not one the server sent and the player follows (streaming-quality.md, part 1b). A version
+     * the person picked is never said to be a lighter one, whether or not their pick has been
+     * saved yet. Left out, a named version away from home that isn't their saved pick is said to
+     * be the lighter one the server sent.
+     */
+    versionPicked: z.boolean().optional(),
     /** A track id from `ClientAudio`; the pick, then the file's default, when absent. */
     audioId: z.string().max(128).nullable().optional(),
     /** A track id from `ClientSubtitle`; null is off; the pick when absent. */
@@ -140,7 +148,8 @@ export const PlayRequest = z
      * (Settings › Playback). A cap stands in for the person's own and for the ceiling on mobile
      * data, and is laid under the server's remote ceiling away from home, so it lowers what's sent
      * but never raises it past that. Original is the file as it is at home; away it's laid under
-     * the remote ceiling too, except when every transcode is in use (`PlayQuality.original`).
+     * the remote ceiling too, except when every transcode is in use by others and the file plays as it
+     * is (`PlayQuality.original`): never a transcode past the ceiling.
      */
     quality: z.enum(QUALITY_CHOICES).optional(),
   })
@@ -170,7 +179,12 @@ export const PlaySubtitle = z
 /** What the player's Quality menu needs of a session (streaming-quality.md, part 1b). */
 export const PlayQuality = z
   .object({
-    /** The choice this session was sent by: the request's, Automatic when it named none. */
+    /**
+     * The choice this session was sent as: the request's, Automatic when it named none. Original
+     * asked for but sent as a transcode (laid under the ceiling once a slot came free, or a codec
+     * the device lacks) is sent as Automatic would be, and says Automatic, so the menu marks what
+     * plays.
+     */
     choice: z.enum(QUALITY_CHOICES),
     /**
      * The choices the menu offers for this play, in its order: Automatic, and each cap at or

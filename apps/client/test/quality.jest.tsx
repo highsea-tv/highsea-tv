@@ -151,12 +151,56 @@ describe('the Quality menu on the phone', () => {
     const body = (q: { body?: unknown }) => JSON.parse(String(q.body ?? '{}'))
     expect(body(sessions()[0] ?? {}).quality).toBeUndefined()
     expect(body(sessions().at(-1) ?? {}).quality).toBe('4')
+    // and it starts where the stream was
+    expect(Math.round(body(sessions().at(-1) ?? {}).start)).toBe(12)
     expect(screen.getByRole('radio', { name: '4 Mbit/s · 720p' }).props.accessibilityState).toEqual(
       { checked: true },
     )
     expect(screen.getByText('Playing 720p at 4 Mbit/s.')).toBeTruthy()
     // the new session began where the old one was
     expect(Math.round(player().currentTime)).toBe(12)
+  })
+
+  test('two choices in quick succession: the first one’s session is stopped, the second plays', async () => {
+    await playing()
+    const posts = () => sent('/play').filter((q) => q.method === 'POST' && q.url.endsWith('/play'))
+    const stops = () =>
+      sent('/playback/sessions/')
+        .filter((q) => q.method === 'DELETE')
+        .map((q) => q.url)
+    const before = { posts: posts().length, stops: stops().length }
+    await openQuality()
+    await fireEvent.press(screen.getByRole('radio', { name: '4 Mbit/s · 720p' }))
+    await fireEvent.press(screen.getByRole('radio', { name: '2 Mbit/s · 480p' }))
+    await flush(4000)
+    expect(posts().length).toBe(before.posts + 2)
+    // the first session, and the one the first choice was answered with, are both stopped
+    expect(stops().length).toBe(before.stops + 2)
+    expect(new Set(stops()).size).toBe(stops().length)
+    expect(screen.getByRole('radio', { name: '2 Mbit/s · 480p' }).props.accessibilityState).toEqual(
+      { checked: true },
+    )
+    expect(screen.getByText('Playing 480p at 2 Mbit/s.')).toBeTruthy()
+  })
+
+  test('a version picked in Version is named as the person’s own, so it’s never called lighter', async () => {
+    await playing({ quality: 'away' }, TWO)
+    const posts = () => sent('/play').filter((q) => q.method === 'POST' && q.url.endsWith('/play'))
+    const body = (q: { body?: unknown }) => JSON.parse(String(q.body ?? '{}'))
+    // the first start names nothing: the server sends its lighter version
+    expect(body(posts().at(-1) ?? {}).versionPicked).toBeUndefined()
+    const show = screen.queryByRole('button', { name: 'Show controls' })
+    if (show) await fireEvent.press(show)
+    await fireEvent.press(screen.getByRole('button', { name: 'Audio and subtitles' }))
+    await flush()
+    const other = screen
+      .getAllByRole('radio')
+      .find((r) => /4K/.test(String(r.props.accessibilityLabel)))
+    if (!other) throw new Error('no 4K version')
+    await fireEvent.press(other)
+    await flush(3000)
+    expect(body(posts().at(-1) ?? {})).toMatchObject({ versionPicked: true })
+    expect(screen.queryByText(/lighter version/)).toBeNull()
   })
 
   test('away: only the choices at or under the ceiling, and it says why', async () => {
@@ -205,6 +249,31 @@ describe('the Quality menu on the phone', () => {
     expect(screen.getByRole('radio', { name: 'Original' }).props.accessibilityState).toEqual({
       checked: true,
     })
+  })
+
+  test('Play original quality starts where the film was, not from the beginning', async () => {
+    await playing({ quality: 'busy' })
+    const posts = () => sent('/play').filter((q) => q.method === 'POST' && q.url.endsWith('/play'))
+    await fireEvent.press(screen.getByRole('button', { name: 'Play original quality' }))
+    await flush(2000)
+    const body = JSON.parse(String(posts().at(-1)?.body ?? '{}'))
+    expect(body.quality).toBe('original')
+    // the refused start never played, so its place is the resume's, as the first start's was
+    expect(body.start).toBeUndefined()
+  })
+
+  test('Original sent as a transcode, a slot having come free, marks Automatic', async () => {
+    await playing({ quality: 'busy' })
+    // a slot frees before the original is asked for: it's laid under the ceiling away
+    server().setState({ quality: 'away' } as never)
+    await fireEvent.press(screen.getByRole('button', { name: 'Play original quality' }))
+    await flush(3000)
+    await openQuality()
+    expect(screen.getByRole('radio', { name: 'Automatic' }).props.accessibilityState).toEqual({
+      checked: true,
+    })
+    expect(screen.queryByRole('radio', { name: 'Original' })).toBeNull()
+    expect(screen.getByText(/^Playing 1080p at 8 Mbit\/s\./)).toBeTruthy()
   })
 
   test('a plain failure offers no original', async () => {

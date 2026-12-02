@@ -536,6 +536,18 @@ describe.skipIf(!hasFfmpeg)('HLS with ffmpeg', () => {
     await set.close()
   })
 
+  test('full: every slot held, leaving out the asker’s own sessions (part 1b)', async () => {
+    const set = limited({ maxTranscodes: 1 })
+    expect(set.full()).toBe(false)
+    await set.open('a', source({ decision: transcode })).segment(0)
+    expect(set.full()).toBe(true)
+    // the account holding the slot itself isn't kept out by it: Original past the ceiling isn't
+    // its to take by filling the slots
+    expect(set.full((id) => id === 'a')).toBe(false)
+    expect(set.full((id) => id === 'b')).toBe(true)
+    await set.close()
+  })
+
   test('a transcode that waits too long gives up with the limit as its reason', async () => {
     const set = limited({ maxTranscodes: 1 }, { waitMs: 200 })
     await set.open('a', source({ decision: transcode })).segment(0)

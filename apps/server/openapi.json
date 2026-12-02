@@ -11065,6 +11065,9 @@
             "type": "string",
             "maxLength": 64
           },
+          "versionPicked": {
+            "type": "boolean"
+          },
           "audioId": {
             "type": [
               "string",

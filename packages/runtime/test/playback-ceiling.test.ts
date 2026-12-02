@@ -160,6 +160,13 @@ describe('a quality chosen in the player (part 1b)', () => {
     expect(play({ choice: '4', full: true }).from).toBe('chosen')
     expect(play({ full: true }).from).toBe('remote')
   })
+
+  test('with No limit away there’s no ceiling to go past, so a full house says nothing of it', () => {
+    expect(play({ choice: 'original', remote: null, full: true })).toEqual({
+      ceiling: null,
+      from: null,
+    })
+  })
 })
 
 describe('the choices the Quality menu offers', () => {

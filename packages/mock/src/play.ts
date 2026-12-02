@@ -318,13 +318,15 @@ export function createPlays(o: {
       }, STOP_AFTER_MS)
     }
     const ceiling = ceilingOf(place)
+    // Original that went as a transcode is what Automatic sends, as the runtime says
+    const sentChoice = choice === 'original' && sent.target ? 'auto' : choice
     return {
       id,
       versionId: v.id,
       decision,
       quality: {
-        choice,
-        offered: qualityChoices(ceiling, choice, file),
+        choice: sentChoice,
+        offered: qualityChoices(ceiling, sentChoice, file),
         ceilingMbps: ceiling?.mbps ?? null,
         // the clip is H.264 and AAC: every device plays the original as it is
         original: true,

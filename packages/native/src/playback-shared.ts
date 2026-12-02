@@ -35,6 +35,8 @@ type Picks = {
  *  this play (streaming-quality.md, part 1b), Automatic when left out. */
 export type Choice = {
   versionId?: string
+  /** The version named is the person's own pick, not one the server sent (part 1b). */
+  versionPicked?: boolean
   audioId?: string | null
   subtitleId: string | null
   quality?: QualityChoice
@@ -128,6 +130,11 @@ export function useChoices(id: number, session: PlaySession | null, type: TitleT
      * Until then the server chooses (the person's pick, else the first, or away a lighter one).
      */
     named: !!picked || !!served.current,
+    /**
+     * The version is the person's own pick: the start says so, so the server never calls it a
+     * lighter version, whether or not the pick has been saved by then (part 1b).
+     */
+    picked: !!picked && picked.id === version?.id,
     audio,
     subtitle,
     offsetMs,
@@ -171,9 +178,14 @@ export function useStarts(
 ) {
   const versionId = c.version?.id
   const audioId = c.audio?.id ?? null
-  const { ready, burnt, subtitleRef, named, quality } = c
+  const { ready, burnt, subtitleRef, named, picked, quality } = c
   const at = useRef(position)
   at.current = position
+  // where a later start begins: where the stream is, or, when it never started (a failure before
+  // it played, every transcode in use), where the first start would have begun
+  const here = () => at.current() || (fromStart ? 0 : undefined)
+  const which = () => (named ? { versionId, ...(picked ? { versionPicked: true } : {}) } : {})
+  // biome-ignore lint/correctness/useExhaustiveDependencies: here and which read this render's values, as their inputs listed do
   useEffect(() => {
     if (!ready || !versionId) return
     const key = `${versionId}|${audioId ?? ''}|${quality}|${burnt ?? ''}`
@@ -184,9 +196,9 @@ export function useStarts(
     // awaited goes out on the next start instead (one extra restart if it needs burning in).
     const subtitleId = subtitleRef.current
     begin(
-      first ? (fromStart ? 0 : undefined) : at.current(),
+      first ? (fromStart ? 0 : undefined) : here(),
       {
-        ...(named ? { versionId } : {}),
+        ...which(),
         audioId,
         subtitleId,
         ...(quality === 'auto' ? {} : { quality }),
@@ -195,8 +207,8 @@ export function useStarts(
     )
   }, [ready, versionId, audioId, quality, burnt, begin, fromStart, started, subtitleRef, named])
   return () =>
-    begin(at.current() || undefined, {
-      ...(named ? { versionId } : {}),
+    begin(here(), {
+      ...which(),
       audioId,
       subtitleId: subtitleRef.current,
       ...(quality === 'auto' ? {} : { quality }),

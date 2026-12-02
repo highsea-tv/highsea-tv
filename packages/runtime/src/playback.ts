@@ -151,8 +151,9 @@ export function under(a: Ceiling | null, b: Ceiling | null): Ceiling | null {
  * and for Automatic's ceiling on mobile data, and away it's laid under the remote ceiling, so it
  * lowers what's sent and never raises it past the server's limit. Original is no cap of its own:
  * the film as it is at home, and away the remote ceiling, except when every transcode is in use
- * (`full`), where the original goes past it, since a file sent as it is holds no transcode's slot
- * (the plan's answer 7; player.md's Play original quality).
+ * by others (`full`), where the original goes past it, since a file sent as it is holds no
+ * transcode's slot (the plan's answer 7; player.md's Play original quality). That's only ever the
+ * file as it is: `play` decides again under the remote ceiling when it would be a transcode.
  */
 export function ceilingFor(o: {
   away: boolean
@@ -168,7 +169,8 @@ export function ceilingFor(o: {
   if (choice !== 'auto') {
     const chosen = choice === 'original' ? null : capOf(choice)
     if (!o.away) return { ceiling: chosen, from: chosen ? 'chosen' : null }
-    if (choice === 'original' && o.full) return { ceiling: null, from: 'original' }
+    // past the ceiling only when there is one: with No limit there's nothing to go past
+    if (choice === 'original' && o.full && o.remote) return { ceiling: null, from: 'original' }
     const ceiling = under(o.remote, chosen)
     const from: CeilingSource | null =
       chosen && ceiling?.bitrate === chosen.bitrate ? 'chosen' : o.remote ? 'remote' : null
@@ -523,14 +525,23 @@ export function createPlayback(deps: {
     const network = request.network ?? null
     const choice = request.quality ?? 'auto'
     const remote = deps.ceiling()
-    const limit = ceilingFor({
+    const limits = {
       away,
       remote,
       mobile: away && network === 'cellular' ? (deps.mobileCeiling?.() ?? null) : null,
       person: mine && capOf(mine[away ? 'playback.qualityAway' : 'playback.qualityHome']),
       choice,
-      // asked only for Play original quality, which goes past the ceiling when no slot is free
-      full: choice === 'original' && away && transcodes.full(),
+    }
+    let limit = ceilingFor({
+      ...limits,
+      // asked only for Play original quality, which goes past the ceiling when no slot is free;
+      // the slots this account holds itself don't count, so it can't fill them to get it
+      full:
+        choice === 'original' &&
+        away &&
+        transcodes.full((id) =>
+          sessions.list().some((s) => s.id === id && s.userId === viewer.userId),
+        ),
     })
 
     /**
@@ -669,11 +680,18 @@ export function createPlayback(deps: {
       }
     }
     const info = src.file.info as MediaInfo
-    const decision = chosen ?? decide(input)
+    let decision = chosen ?? decide(input)
+    // the original past the ceiling is the file as it is, never a transcode: one this device
+    // needs (a codec it lacks, a subtitle drawn in) is laid under the remote ceiling as any is
+    if (limit.from === 'original' && decision.method === 'transcode') {
+      limit = ceilingFor({ ...limits, full: false })
+      ;({ input, subtitleId } = inputFor(src))
+      decision = decide(input)
+    }
     // each later session of a play the server sent a lighter version names that version, so it
     // says so again: the player's Quality menu reads it from every session, not only the first
     // (streaming-quality.md, part 1b). The person's own is their pick, else the first with a file
-    if (away && !chosen && request.versionId !== undefined) {
+    if (away && !chosen && request.versionId !== undefined && !request.versionPicked) {
       const files = side.sources(tmdbId)
       const own = files.find((o) => o.versionId === prefs.versionId) ?? files[0]
       if (own && own.versionId !== src.versionId) {
@@ -793,12 +811,15 @@ export function createPlayback(deps: {
     // the player's Quality menu for this play (part 1b): the remote ceiling counts away only
     const awayCeiling = away ? remote : null
     const asIs = decide({ ...input, ceiling: null, ceilingFrom: null }).method
+    // Original that went as a transcode is what Automatic sends: the menu marks what plays
+    const sentAs: QualityChoice =
+      choice === 'original' && decision.method === 'transcode' ? 'auto' : choice
     const quality: PlayQuality = {
-      choice,
+      choice: sentAs,
       offered: qualityOffered({
         remote: awayCeiling,
         file: { bitrate: decision.bitrate, height: video ? tierHeight(video) : null },
-        current: choice,
+        current: sentAs,
       }),
       ceilingMbps: awayCeiling?.bitrate ? awayCeiling.bitrate / 1_000_000 : null,
       original: asIs === 'direct-play' || asIs === 'direct-stream',

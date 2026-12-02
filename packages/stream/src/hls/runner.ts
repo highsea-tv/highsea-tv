@@ -337,6 +337,8 @@ function createSlots(limit: () => number, waitMs: number) {
     waiting: (id: string) => queue.some((q) => q.id === id),
     holding: (id: string) => holders.has(id),
     count: () => holders.size,
+    /** The sessions holding a slot now. */
+    holders: () => [...holders],
   }
 }
 
@@ -1294,9 +1296,12 @@ export function createTranscodes(options: TranscodesOptions) {
     running: () => slots.count(),
     /**
      * Every slot is held: a new transcode would wait, and past `waitMs` fail with `limit`. The
-     * player then offers the original, which holds none (streaming-quality.md, answer 7).
+     * player then offers the original, which holds none (streaming-quality.md, answer 7). `mine`
+     * leaves out the asker's own sessions: slots someone holds themselves don't make the server
+     * full for them, so they can't fill it to get the original past the ceiling (part 1b).
      */
-    full: () => slots.count() >= limits().maxTranscodes,
+    full: (mine: (session: string) => boolean = () => false) =>
+      slots.holders().filter((id) => !mine(id)).length >= limits().maxTranscodes,
   }
 }
 
