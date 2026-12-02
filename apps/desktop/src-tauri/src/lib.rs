@@ -2,6 +2,7 @@
 // highsea's desktop app (ADR 0058): the client's desktop export (apps/client, ADR 0061) in a Tauri
 // 2 window, with what only an app can do on the Rust side. The page calls these commands through
 // apps/client's `src/desktop/tauri.ts`.
+mod crashes;
 mod discovery;
 mod keychain;
 mod oidc;
@@ -279,10 +280,21 @@ pub fn run() {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn(async move {
                 let servers = app.state::<Servers>();
-                responder.respond(proxy::media(&servers, request).await);
+                let response = proxy::media(&servers, request).await;
+                // Answered on the main thread, where WebKit stops a request the page has dropped
+                // (webView:stopURLSchemeTask:). From a worker, the stop can land between wry's
+                // check that the request is still wanted and its didFinish, which then raises
+                // (Apple's WKURLSchemeTask didFinish docs); on the main thread the check and the
+                // answer can't be split (wry issue #1822, HT-163). If the app is closing, there's
+                // no page left to answer.
+                let _ = app.run_on_main_thread(move || responder.respond(response));
             });
         })
         .setup(|app| {
+            // a panic leaves a line in crashes.log, beside updates.log (crashes.rs)
+            if let Ok(dir) = app.path().app_log_dir() {
+                crashes::install(dir.join("crashes.log"));
+            }
             let file = app.path().app_data_dir()?.join("servers.json");
             // the tokens under the app's identifier, as its data folder is (keychain.rs)
             let tokens = keychain::Keychain::new(&app.config().identifier);
