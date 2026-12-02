@@ -95,7 +95,8 @@ export const drafts = defineMessages({
   'library.tier.720p': '720p',
   'library.tier.sd': 'SD',
   'library.qualityChart': 'Films and episodes by quality: {parts}.',
-  'library.qualityLead': '{share} in {tier}',
+  // the tiers count films and episodes (their best file), not titles: the headline counts titles
+  'library.qualityLead': '{share} of films and episodes in {tier}',
   'library.decadeChart': 'Films and shows by decade: {decades}.',
   'library.decadeLead': 'Mostly from the {decade}',
   'library.decadeLabel': '{decade}s',

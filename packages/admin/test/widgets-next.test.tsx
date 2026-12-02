@@ -92,6 +92,13 @@ async function api(url: string): Promise<Response> {
           message: 'Keel is backing off.',
           since: new Date(Date.now() - 600_000).toISOString(),
         },
+        {
+          id: 'h2',
+          source: 'Downloads',
+          level: 'notice',
+          message: '1 download was blocked because it contained an executable file.',
+          since: new Date(Date.now() - 7_200_000).toISOString(),
+        },
       ])
     case '/api/v1/indexers':
       return json([
@@ -230,11 +237,23 @@ describe('what the drafts say', () => {
     expect(charts().some((l) => l.startsWith('Used over the last 90 days'))).toBe(true)
   })
 
+  test('System health, redrawn, counts every check it lists, a notice included', async () => {
+    const health = REDRAWN_WIDGETS.find((x) => x.kind === 'system-health')
+    if (!health) throw new Error('no health redraw')
+    const { page } = await open(<health.Render frame={frame(2, 3)} />)
+    // a warning and a notice listed: the verdict counts both, as the current widget's "2 to check"
+    expect(page.getByText('2 of 12 checks need a look')).toBeTruthy()
+    expect(page.getByText('Warning')).toBeTruthy()
+    expect(page.getByText('Notice')).toBeTruthy()
+  })
+
   test('Library switches its make-up between quality, decade and genre where it’s wide', async () => {
     const library = NEW_WIDGETS.find((x) => x.id === 'library')
     if (!library) throw new Error('no library draft')
     const { user, page } = await open(<library.Render frame={frame(4, 4)} />)
-    expect(page.getByText('72% in 1080p')).toBeTruthy()
+    // the tiers count films and episodes, under a headline that counts titles: it says which
+    expect(page.getByText('2,246')).toBeTruthy()
+    expect(page.getByText('72% of films and episodes in 1080p')).toBeTruthy()
     await user.click(page.getByRole('radio', { name: 'Decade' }))
     expect(page.getByText('Mostly from the 2010s')).toBeTruthy()
     await user.click(page.getByRole('radio', { name: 'Genre' }))

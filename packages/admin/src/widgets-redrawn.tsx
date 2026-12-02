@@ -275,12 +275,12 @@ export function HealthRedrawn(props: DraftProps) {
       meta={() => t('health.meta', { count: checks.length })}
     >
       {(xs) => {
-        const issues = xs.filter((h) => h.level === 'warning' || h.level === 'error')
-        const worst = xs.some((h) => h.level === 'error')
-          ? 'error'
-          : issues.length
-            ? 'warning'
-            : 'ok'
+        // every check that raised something, a notice included, as the list under it shows them
+        const issues = xs.filter((h) => h.level !== 'ok')
+        const worst =
+          (['error', 'warning', 'notice'] as const).find((l) =>
+            issues.some((h) => h.level === l),
+          ) ?? 'ok'
         const raised = new Set(xs.map((h) => h.source))
         const passing = checks.filter((c) => !raised.has(c))
         const since = (h: HealthCheck) =>
