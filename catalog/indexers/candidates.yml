@@ -7,7 +7,10 @@
 # rung: api, rss, html, none   focus: films, tv, anime, music, general
 # protection: none, cloudflare, ddos-guard, challenge, proof-of-work (what sits in front of the site)
 # held, rejected and gone carry a reason; held says what it waits on. A field the records don't
-# give is left out.
+# give is left out. For a site not in the catalog that the records name only by its host, its
+# address is written https://<host>/: the scheme and the root path are assumed, the host is not.
+# protection is cloudflare where the records say the site is behind Cloudflare, and challenge where
+# they say only that it was challenged.
 
 # In the catalog, on both channels (definitions/)
 
@@ -28,7 +31,6 @@
   rung: api
   documentation: https://yts.pw/api
   focus: films
-  protection: cloudflare
   terms: "Please cache responses where possible and keep request rates reasonable."
   checked: 2026-11-30
   notes: On 2026-11-19 yts.mx no longer resolved and YTS answered at yts.pw.
@@ -40,7 +42,7 @@
   rung: api
   documentation: https://knaben.org/api/v2
   focus: general
-  terms: The operator asks that no one client keep the server busy; no number is given.
+  terms: The page asks clients not to load the server and names no number.
   checked: 2026-11-30
   notes: A meta search over many public trackers, read for films. Its `t` parameter filters by source tracker, which reaches much of 1337x's listing.
 
@@ -90,7 +92,7 @@
   rung: api
   documentation: https://eztvx.to/api/
   focus: tv
-  protection: cloudflare
+  protection: challenge
   checked: 2026-11-30
   notes: Redirected from an older domain on 2026-11-19. Its own site search was challenged on 2026-11-30; its API, which the definition uses, wasn't.
 
@@ -287,7 +289,7 @@
   status: held
   rung: rss
   focus: anime
-  protection: cloudflare
+  protection: challenge
   checked: 2026-12-01
   reason: Plain RSS without docs, but an episode numbered from the show's start can't be placed until anime's own part of shows. Its search was challenged on 2026-11-30.
   waitsOn: Anime's own part of shows, as Nyaa's episodes do (the owner, 2026-11-19).
@@ -298,7 +300,7 @@
   name: anirena.com
   links: [https://anirena.com/]
   status: candidate
-  protection: cloudflare
+  protection: challenge
   checked: 2026-11-30
   notes: Answered 200 with a Turnstile on its search page; the Turnstile's mode is unknown.
 
@@ -364,7 +366,7 @@
   name: Zooqle
   status: rejected
   checked: 2026-11-19
-  reason: The research of 2026-11-19 found only a look-alike clone of it, and clones are never added.
+  reason: The research of 2026-11-19 found look-alike clones of it, and clones are never added as mirrors.
 
 - id: magnetdownload
   name: MagnetDownload
@@ -407,7 +409,7 @@
   links: [https://bt4gprx.com/]
   status: rejected
   focus: general
-  protection: cloudflare
+  protection: challenge
   checked: 2026-12-01
   reason: A DHT index whose categories are kinds of file, so adult video is filed as Video with films and shows.
 

@@ -266,13 +266,14 @@ export function ourSiteIds(): string[] {
 if (import.meta.main) {
   const args = process.argv.slice(2)
   const today = new Date().toISOString().slice(0, 10)
+  // read first: a broken file stops the run before any request, not after
+  const candidates = readCandidates(CANDIDATES_FILE)
   const current: Record<string, { label: string; folder: string; names: string[] }> = {}
   for (const list of LISTS) {
     const { folder, names } = await namesOf(globalThis.fetch, list)
     current[list.key] = { label: list.label, folder, names }
   }
   const previous = readWatch()
-  const candidates = readCandidates(CANDIDATES_FILE)
   console.log(
     watchReport(
       today,

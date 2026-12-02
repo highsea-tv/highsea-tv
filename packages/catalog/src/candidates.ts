@@ -126,6 +126,9 @@ export function candidateProblems(
       problems.push(`${d.id}: marked ${c.status}, but its definition is ${statusFor(d)}.`)
     else if (d.links?.[0] && c.links?.[0] !== d.links[0])
       problems.push(`${d.id}: its first address isn’t its definition’s (${d.links[0]}).`)
+    // a generic definition has no address of its own (the owner gives one), so neither has its entry
+    else if (!d.links?.length && c.links?.length)
+      problems.push(`${d.id}: its definition has no address, so its entry gives none.`)
   }
   for (const c of byId.values())
     if ((c.status === 'in-catalog' || c.status === 'beta') && !defs.has(c.id))

@@ -135,6 +135,15 @@ describe('candidateProblems', () => {
     ).toEqual(['alpha: its first address isn’t its definition’s (https://alpha.test/).'])
   })
 
+  test('a generic definition’s entry gives no address, as its definition has none', () => {
+    expect(
+      candidateProblems(
+        [entry({ id: 'generic', status: 'in-catalog', links: ['https://feed.test/'] })],
+        [{ id: 'generic', from: 'stable' }],
+      ),
+    ).toEqual(['generic: its definition has no address, so its entry gives none.'])
+  })
+
   test('a stable definition replaced on Beta is still in-catalog', () => {
     expect(
       candidateProblems(
@@ -146,15 +155,49 @@ describe('candidateProblems', () => {
 })
 
 describe('it never reaches a bundle', () => {
-  // each reason is prose written only here, so finding one would mean the file was carried
-  const reasons = () => repoCandidates().flatMap((c) => (c.reason ? [c.reason] : []))
+  // the prose written only in this file (reasons, notes, terms): finding any of it would mean the
+  // file was carried
+  const canaries = () =>
+    repoCandidates().flatMap((c) => [c.reason, c.notes, c.terms].filter((t) => t !== undefined))
+
+  /**
+   * Every string a JSON text holds, decoded, so escaping (`\u2019`, `\"`) can't hide a match. A
+   * string that is itself JSON (the envelope's signed manifest) is opened too.
+   */
+  function stringsIn(text: string): string[] {
+    const out: string[] = []
+    const walk = (v: unknown): void => {
+      if (typeof v === 'string') {
+        out.push(v)
+        if (/^\s*[{[]/.test(v))
+          try {
+            walk(JSON.parse(v))
+          } catch {}
+      } else if (Array.isArray(v)) v.forEach(walk)
+      else if (v && typeof v === 'object')
+        for (const [k, x] of Object.entries(v)) {
+          out.push(k)
+          walk(x)
+        }
+    }
+    walk(JSON.parse(text))
+    return out
+  }
+
+  function expectNoneOf(text: string, where: string) {
+    const strings = stringsIn(text)
+    expect(strings.length, where).toBeGreaterThan(0)
+    for (const s of [text, ...strings]) {
+      expect(s, where).not.toContain('candidates.yml')
+      for (const canary of canaries()) expect(s, where).not.toContain(canary)
+    }
+  }
 
   test('the build of the repository’s catalog carries none of it', () => {
-    expect(reasons().length).toBeGreaterThan(0)
+    expect(canaries().length).toBeGreaterThan(40)
     for (const channel of buildCatalog({ root: CATALOG }, keyPair())) {
-      const text = channel.bundle + channel.envelope
-      expect(text).not.toContain('candidates.yml')
-      for (const reason of reasons()) expect(text).not.toContain(reason)
+      expectNoneOf(channel.bundle, `${channel.channel} bundle`)
+      expectNoneOf(channel.envelope, `${channel.channel} manifest`)
     }
   })
 
@@ -163,10 +206,15 @@ describe('it never reaches a bundle', () => {
       statSync(join(SEED, f)).isFile(),
     )
     expect(files.length).toBeGreaterThan(0)
-    for (const file of files) {
-      const text = readFileSync(join(SEED, file), 'utf8')
-      expect(text).not.toContain('candidates.yml')
-      for (const reason of reasons()) expect(text).not.toContain(reason)
-    }
+    for (const file of files) expectNoneOf(readFileSync(join(SEED, file), 'utf8'), file)
+  })
+
+  test('the check would see a carried note, even escaped', () => {
+    const note = repoCandidates().find((c) => c.notes)?.notes as string
+    // JSON may write any character as \uXXXX; escape the first and the text no longer matches
+    const escaped = `\\u${(note.codePointAt(0) as number).toString(16).padStart(4, '0')}`
+    const carried = `{"text":"${escaped}${JSON.stringify(note.slice(1)).slice(1)}}`
+    expect(carried).not.toContain(note)
+    expect(stringsIn(carried)).toContain(note)
   })
 })
