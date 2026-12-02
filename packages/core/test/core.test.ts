@@ -4,6 +4,7 @@ import {
   AppError,
   bytes,
   bytesParts,
+  clock,
   createEventBus,
   createFakeClock,
   createLogger,
@@ -122,6 +123,27 @@ describe('format', () => {
     expect(relative('2026-10-20T11:56:00Z', now)).toBe('4m ago')
     expect(percent(0.426)).toBe('42%')
     expect(shortDate('2026-10-23T12:00:00Z')).toBe('Fri 23')
+  })
+
+  test('a fractional duration rounds to whole seconds', () => {
+    expect(duration(44.6)).toBe('45s')
+    expect(duration(59.6)).toBe('1m')
+  })
+
+  test('clock: a length as minutes and seconds, rounded to the nearest second', () => {
+    // a song's length comes from its file as a fraction of a second (HT-159)
+    expect(clock(173.733333)).toBe('2:54')
+    expect(clock(241.053333)).toBe('4:01')
+    expect(clock(187.88)).toBe('3:08')
+    expect(clock(0)).toBe('0:00')
+    expect(clock(7)).toBe('0:07')
+    expect(clock(65)).toBe('1:05')
+    expect(clock(59.6)).toBe('1:00')
+    expect(clock(119.5)).toBe('2:00')
+    expect(clock(3599.6)).toBe('1:00:00')
+    expect(clock(3723)).toBe('1:02:03')
+    expect(clock(36_000 + 9.2)).toBe('10:00:09')
+    expect(clock(-3)).toBe('0:00')
   })
 })
 
