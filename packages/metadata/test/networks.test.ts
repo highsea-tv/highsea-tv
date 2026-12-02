@@ -60,6 +60,7 @@ describe('the file', () => {
       networks: 0,
       skipped: 0,
       removed: 0,
+      kept: true,
     })
     expect(exportsAsked(none.fetch.requests)).toHaveLength(EXPORT_DAYS_BACK)
     expect(rows(none)).toEqual([])
@@ -74,6 +75,7 @@ describe('the table', () => {
       networks: 29,
       skipped: 1,
       removed: 0,
+      kept: false,
     })
     const first = rows(t)
     expect(first).toHaveLength(29)
@@ -97,6 +99,81 @@ describe('the table', () => {
     lines = '{"id":332,"name":"BBC Two"}\n'
     expect((await t.metadata.jobs.runNetworks()).removed).toBe(1)
     expect(rows(t).map((n) => n.id)).toEqual([332])
+  })
+})
+
+describe('a file that fails or falls short', () => {
+  // the coordinator's review of 2026-12-02: a `.pipe()`d body's error had no listener, so it was
+  // thrown outside the job and ended the process
+  test('a body that drops midway fails the run, nothing uncaught, and the table is kept', async () => {
+    let drop = false
+    const t = await open({
+      onRequest: (url) => {
+        if (url.hostname !== 'files.tmdb.org' || !drop) return undefined
+        const half = gzipSync('{"id":49,"name":"HBO"}\n'.repeat(200)).subarray(0, 40)
+        return new Response(
+          new ReadableStream({
+            pull(c) {
+              c.enqueue(half)
+              c.error(new Error('the connection dropped'))
+            },
+          }),
+        )
+      },
+    })
+    await t.metadata.jobs.runNetworks()
+    const before = rows(t)
+    expect(before).toHaveLength(29)
+    const uncaught: unknown[] = []
+    const listen = (e: unknown) => uncaught.push(e)
+    process.on('uncaughtException', listen)
+    process.on('unhandledRejection', listen)
+    try {
+      drop = true
+      await expect(t.metadata.jobs.runNetworks()).rejects.toThrow()
+      await new Promise((r) => setTimeout(r, 20))
+    } finally {
+      process.off('uncaughtException', listen)
+      process.off('unhandledRejection', listen)
+    }
+    expect(uncaught).toEqual([])
+    expect(rows(t)).toEqual(before)
+  })
+
+  test('a corrupt file fails the run the same way', async () => {
+    const t = await open({
+      onRequest: (url) =>
+        url.hostname === 'files.tmdb.org' ? new Response('not gzip at all') : undefined,
+    })
+    await expect(t.metadata.jobs.runNetworks()).rejects.toThrow()
+    expect(rows(t)).toEqual([])
+  })
+
+  test('a valid file with under half the table’s networks is kept out, for the next run', async () => {
+    let lines: string | null = null
+    const t = await open({
+      onRequest: (url) =>
+        url.hostname === 'files.tmdb.org' && lines !== null
+          ? new Response(gzipSync(lines))
+          : undefined,
+    })
+    await t.metadata.jobs.runNetworks()
+    const before = rows(t)
+    lines = '{"id":49,"name":"HBO"}\n{"id":332,"name":"BBC Two"}\n'
+    expect(await t.metadata.jobs.runNetworks()).toEqual({
+      file: '2026-12-02',
+      networks: 2,
+      skipped: 0,
+      removed: 0,
+      kept: true,
+    })
+    expect(rows(t)).toEqual(before)
+    // half or more is a real file: 15 of the 29 are written, the other 14 removed
+    lines = `${before
+      .slice(0, 15)
+      .map((n) => JSON.stringify({ id: n.id, name: n.name }))
+      .join('\n')}\n`
+    expect((await t.metadata.jobs.runNetworks()).removed).toBe(14)
   })
 })
 
@@ -151,6 +228,7 @@ describe('the search', () => {
         updatedAt: now,
       })
       .run()
+    // the library's networks are kept between searches, and read again once its shows change
     expect(t.metadata.discover.networks.search('').items[0]).toEqual({ id: 49, name: 'HBO' })
     expect(t.metadata.discover.networks.byId(3186)).toEqual({
       items: [{ id: 3186, name: 'HBO Max' }],

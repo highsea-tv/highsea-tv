@@ -19,7 +19,7 @@ import { readSetting, schema, writeSetting } from '@highsea-tv/db'
 import { and, inArray, isNull } from 'drizzle-orm'
 import { DEFAULT_SIZES, imageUrl } from './image-url.ts'
 import { type ArtPick, GENRES, toDiscoverMovie, toPage } from './map.ts'
-import { TV_GENRES, toDiscoverShow } from './map-shows.ts'
+import { showListing, TV_GENRES, toDiscoverShow } from './map-shows.ts'
 import type { TmdbApi } from './tmdb/api.ts'
 import type { Credential } from './tmdb/client.ts'
 import {
@@ -214,6 +214,9 @@ function showPasses(s: TmdbShow, sort: DiscoverSort, f: ShowFilters, today: stri
 
 type Facts = { title: string; date: string | null; popularity: number; rating: number }
 
+/** The most cached titles' summaries kept per kind before the store is emptied and rebuilt. */
+const SUMMARY_LIMIT = 20_000
+
 /** Sort's order over cached facts: undated titles last under Newest and Oldest. */
 function order(sort: DiscoverSort) {
   return (a: Facts, b: Facts) => {
@@ -309,6 +312,135 @@ export function createBrowse(deps: BrowseDeps) {
   }
 
   /**
+   * The facts the filters and the grid read, per cached title, kept in memory and rebuilt only when
+   * the row's `fetched_at` changes (the coordinator's review of 2026-12-02): an added-only answer
+   * reads the cache's ids and stamps, an indexed and JSON-free query, and parses only rows fetched
+   * since the last answer, not each title's whole response (about 56 KB a film) every time. A title
+   * gone from the cache or marked gone isn't in the stamps, so it drops out of the answer.
+   */
+  function summarised<T>(
+    store: Map<number, { fetchedAt: number; value: T }>,
+    table: typeof movieMetadata | typeof showMetadata,
+    ids: readonly number[],
+    build: (data: unknown) => T,
+  ): T[] {
+    const out: T[] = []
+    for (let i = 0; i < ids.length; i += 500) {
+      const chunk = ids.slice(i, i + 500)
+      const stamps = db
+        .select({ id: table.tmdbId, fetchedAt: table.fetchedAt })
+        .from(table)
+        .where(and(inArray(table.tmdbId, chunk), isNull(table.goneAt)))
+        .all()
+      const stale = stamps
+        .filter((r) => store.get(r.id)?.fetchedAt !== r.fetchedAt)
+        .map((r) => r.id)
+      if (stale.length)
+        for (const r of db
+          .select({ id: table.tmdbId, fetchedAt: table.fetchedAt, data: table.data })
+          .from(table)
+          .where(inArray(table.tmdbId, stale))
+          .all())
+          store.set(r.id, { fetchedAt: r.fetchedAt, value: build(r.data) })
+      for (const r of stamps) {
+        const kept = store.get(r.id)
+        if (kept) out.push(kept.value)
+      }
+    }
+    // bounded by the library's size; a library that shrank leaves a few entries, cleared past this
+    if (store.size > SUMMARY_LIMIT) store.clear()
+    return out
+  }
+
+  type MovieSummary = { slim: TmdbMovie; movie: DiscoverMovie; facts: Facts }
+  const movieSummaries = new Map<number, { fetchedAt: number; value: MovieSummary }>()
+  const summariseMovie = (data: unknown): MovieSummary => {
+    const m = data as TmdbMovie
+    // only what `moviePasses` reads: credits come down to their ids
+    const slim = {
+      id: m.id,
+      title: m.title,
+      release_date: m.release_date,
+      release_dates: m.release_dates,
+      vote_average: m.vote_average,
+      vote_count: m.vote_count,
+      genres: m.genres,
+      runtime: m.runtime,
+      original_language: m.original_language,
+      credits: {
+        cast: (m.credits?.cast ?? []).map((c) => ({ id: c.id })),
+        crew: (m.credits?.crew ?? []).map((c) => ({ id: c.id })),
+      },
+    } as TmdbMovie
+    const movie = {
+      ...toDiscoverMovie(
+        { ...m, overview: m.overview ?? undefined, genre_ids: m.genres?.map((g) => g.id) },
+        pick,
+      ),
+      runtimeMinutes: m.runtime ?? null,
+    }
+    return {
+      slim,
+      movie,
+      facts: {
+        title: m.title,
+        date: movie.releaseDate,
+        popularity: m.popularity ?? 0,
+        rating: m.vote_average ?? 0,
+      },
+    }
+  }
+
+  type ShowSummary = { slim: TmdbShow; show: DiscoverShow; facts: Facts }
+  const showSummaries = new Map<number, { fetchedAt: number; value: ShowSummary }>()
+  const summariseShow = (data: unknown): ShowSummary => {
+    const s = data as TmdbShow
+    const slim = {
+      id: s.id,
+      name: s.name,
+      first_air_date: s.first_air_date,
+      vote_average: s.vote_average,
+      vote_count: s.vote_count,
+      genres: s.genres,
+      original_language: s.original_language,
+      status: s.status,
+      networks: s.networks,
+    } as TmdbShow
+    const show = {
+      ...toDiscoverShow(
+        {
+          ...s,
+          overview: s.overview ?? undefined,
+          first_air_date: s.first_air_date ?? undefined,
+          genre_ids: s.genres?.map((g) => g.id),
+        },
+        pick,
+      ),
+      // what the grid's card reads from the cached show, so it isn't parsed a second time
+      listing: showListing(s),
+    }
+    return {
+      slim,
+      show,
+      facts: {
+        title: s.name,
+        date: show.firstAired,
+        popularity: s.popularity ?? 0,
+        rating: s.vote_average ?? 0,
+      },
+    }
+  }
+
+  const answer = <T>(results: T[], inForce: DiscoverSort): Browse<T> => ({
+    page: 1,
+    totalPages: 1,
+    totalResults: results.length,
+    results,
+    nextPage: null,
+    sortInForce: inForce,
+  })
+
+  /**
    * Added films only (the owner's answer 1): `ids` are the library's films in the states picked;
    * their cached facts are filtered and sorted here, complete and in one answer, with no TMDB call.
    * A film whose facts were never fetched can't be filtered, and is left out until they are.
@@ -321,48 +453,14 @@ export function createBrowse(deps: BrowseDeps) {
     const inForce = sortInForce(sort, true)
     const day = today()
     const region = deps.region()
-    const kept: { facts: Facts; movie: DiscoverMovie }[] = []
-    for (let i = 0; i < ids.length; i += 500)
-      for (const r of db
-        .select({ data: movieMetadata.data })
-        .from(movieMetadata)
-        .where(
-          and(inArray(movieMetadata.tmdbId, ids.slice(i, i + 500)), isNull(movieMetadata.goneAt)),
-        )
-        .all()) {
-        const m = r.data as TmdbMovie
-        if (!moviePasses(m, inForce, filters, day, region)) continue
-        const movie = {
-          ...toDiscoverMovie(
-            {
-              ...m,
-              overview: m.overview ?? undefined,
-              genre_ids: m.genres?.map((g) => g.id),
-            },
-            pick,
-          ),
-          runtimeMinutes: m.runtime ?? null,
-        }
-        kept.push({
-          movie,
-          facts: {
-            title: m.title,
-            date: movie.releaseDate,
-            popularity: m.popularity ?? 0,
-            rating: m.vote_average ?? 0,
-          },
-        })
-      }
+    const kept = summarised(movieSummaries, movieMetadata, ids, summariseMovie).filter((k) =>
+      moviePasses(k.slim, inForce, filters, day, region),
+    )
     kept.sort((a, b) => order(inForce)(a.facts, b.facts))
-    const results = kept.map((k) => k.movie)
-    return {
-      page: 1,
-      totalPages: 1,
-      totalResults: results.length,
-      results,
-      nextPage: null,
-      sortInForce: inForce,
-    }
+    return answer(
+      kept.map((k) => k.movie),
+      inForce,
+    )
   }
 
   /** Added shows only, as `cachedMovies`. */
@@ -373,46 +471,14 @@ export function createBrowse(deps: BrowseDeps) {
   ): Browse<DiscoverShow> {
     const inForce = sortInForce(sort, true)
     const day = today()
-    const kept: { facts: Facts; show: DiscoverShow }[] = []
-    for (let i = 0; i < ids.length; i += 500)
-      for (const r of db
-        .select({ data: showMetadata.data })
-        .from(showMetadata)
-        .where(
-          and(inArray(showMetadata.tmdbId, ids.slice(i, i + 500)), isNull(showMetadata.goneAt)),
-        )
-        .all()) {
-        const s = r.data as TmdbShow
-        if (!showPasses(s, inForce, filters, day)) continue
-        const show = toDiscoverShow(
-          {
-            ...s,
-            overview: s.overview ?? undefined,
-            first_air_date: s.first_air_date ?? undefined,
-            genre_ids: s.genres?.map((g) => g.id),
-          },
-          pick,
-        )
-        kept.push({
-          show,
-          facts: {
-            title: s.name,
-            date: show.firstAired,
-            popularity: s.popularity ?? 0,
-            rating: s.vote_average ?? 0,
-          },
-        })
-      }
+    const kept = summarised(showSummaries, showMetadata, ids, summariseShow).filter((k) =>
+      showPasses(k.slim, inForce, filters, day),
+    )
     kept.sort((a, b) => order(inForce)(a.facts, b.facts))
-    const results = kept.map((k) => k.show)
-    return {
-      page: 1,
-      totalPages: 1,
-      totalResults: results.length,
-      results,
-      nextPage: null,
-      sortInForce: inForce,
-    }
+    return answer(
+      kept.map((k) => k.show),
+      inForce,
+    )
   }
 
   // ---------------------------------------------------------------- the panel's options

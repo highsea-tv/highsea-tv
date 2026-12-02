@@ -235,7 +235,12 @@ export type DiscoverShow = {
   rating: number
   voteCount: number
   art: MovieArt
+  /** Discover's added-only answer: the card's facts from the cache, so they aren't read twice. */
+  listing?: ShowListing
 }
+
+/** What a show's card says beside its title (`showListing` in ./map-shows.ts). */
+export type ShowListing = { endYear: number | null; seasons: number; network: string | null }
 
 /** An episode, from its season's answer. */
 export type EpisodeMetadata = {

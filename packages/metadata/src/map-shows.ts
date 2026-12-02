@@ -28,6 +28,7 @@ import {
   type DiscoverShow,
   type EpisodeMetadata,
   type SeasonMetadata,
+  type ShowListing,
   type ShowMetadata,
   VIDEO_KINDS,
   type Video,
@@ -59,6 +60,20 @@ export const TV_GENRES: Record<number, string> = {
 
 /** TMDB's statuses for a show still making episodes; Ended and Canceled are the rest. */
 const AIRING = new Set(['Returning Series', 'Planned', 'In Production', 'Pilot'])
+
+/**
+ * What a show's card says beside its title, from its response alone: the year it ended (none while
+ * it airs), its seasons without the specials, its first network. `toShowMetadata` and Discover's
+ * added-only answer (./browse.ts) both read it, so the two agree.
+ */
+export function showListing(show: TmdbShow): ShowListing {
+  const airing = AIRING.has(show.status ?? 'Returning Series')
+  return {
+    endYear: airing ? null : yearOf(date(show.last_air_date)),
+    seasons: (show.seasons ?? []).filter((s) => s.season_number !== 0).length,
+    network: show.networks?.[0]?.name ?? null,
+  }
+}
 
 /** A season's poster and an episode's still are the show's images, purged with it. */
 const seasonPoster = (show: number, file: string | null | undefined) =>
@@ -227,6 +242,7 @@ export function toShowMetadata(
   }))
   const external = show.external_ids ?? {}
   const networks = (show.networks ?? []).map((n) => n.name)
+  const listing = showListing(show)
   return {
     id: show.id,
     title: show.name,
@@ -242,9 +258,9 @@ export function toShowMetadata(
     tagline: text(show.tagline),
     status,
     airing,
-    endYear: airing ? null : yearOf(lastAired),
+    endYear: listing.endYear,
     lastAired,
-    network: networks[0] ?? null,
+    network: listing.network,
     networks,
     certification: showCertification(show, region),
     runtimeMinutes: runtimeOf(show, seasonList),

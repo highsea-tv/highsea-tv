@@ -4,6 +4,8 @@
 // filters TMDB's pages (and its bound), the added-only answer from the cached facts, the 10-minute
 // cache of list pages, the option lists and the person search, all over the replays.
 import { afterEach, describe, expect, test } from 'bun:test'
+import { schema } from '@highsea-tv/db'
+import { eq } from 'drizzle-orm'
 import {
   movieDiscoverQuery,
   movieQuery,
@@ -244,6 +246,44 @@ describe('browsing TMDB', () => {
     expect(all.sortInForce).toBe('popular')
     expect(all.results).toHaveLength(4)
     expect(t.fetch.requests).toEqual([])
+  })
+
+  test('an added-only answer reads a title’s response once, until its row is fetched again', async () => {
+    const t = await open()
+    for (const id of [961, 992]) await t.metadata.movie(id)
+    const ids = [961, 992]
+    const titles = () =>
+      t.metadata.discover.cachedMovies(ids, 'title', {}).results.map((m) => m.title)
+    expect(titles()).toEqual(['Sherlock Jr.', 'The General'])
+    const { movieMetadata } = schema
+    const row = t.db.select().from(movieMetadata).where(eq(movieMetadata.tmdbId, 961)).get()
+    const data = { ...(row?.data as object), title: 'Renamed' }
+    // the response changes but not its stamp: the kept summary answers, the JSON isn't read again
+    t.db.update(movieMetadata).set({ data }).where(eq(movieMetadata.tmdbId, 961)).run()
+    expect(titles()).toEqual(['Sherlock Jr.', 'The General'])
+    // a refresh stamps the row: read again
+    t.db
+      .update(movieMetadata)
+      .set({ fetchedAt: (row?.fetchedAt ?? 0) + 1 })
+      .where(eq(movieMetadata.tmdbId, 961))
+      .run()
+    expect(titles()).toEqual(['Renamed', 'Sherlock Jr.'])
+    // a title marked gone drops out
+    t.db.update(movieMetadata).set({ goneAt: 1 }).where(eq(movieMetadata.tmdbId, 992)).run()
+    expect(titles()).toEqual(['Renamed'])
+  })
+
+  test('an added-only show carries its card’s facts, as the cached show has them', async () => {
+    const t = await open()
+    await t.metadata.show(87108)
+    const [chernobyl] = t.metadata.discover.cachedShows([87108], 'popular', {}).results
+    const cached = t.metadata.cachedShow(87108)
+    expect(chernobyl?.listing).toEqual({
+      endYear: cached?.endYear ?? null,
+      seasons: cached?.seasons.filter((s) => s.number !== 0).length ?? 0,
+      network: cached?.network ?? null,
+    })
+    expect(chernobyl?.listing).toEqual({ endYear: 2019, seasons: 1, network: 'HBO' })
   })
 
   test('the status codes pin TMDB’s names: Ended holds the shows known to have ended', async () => {

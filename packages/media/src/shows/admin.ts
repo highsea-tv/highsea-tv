@@ -20,7 +20,7 @@ import type {
 } from '@highsea-tv/api-contract'
 import { AppError } from '@highsea-tv/core'
 import { schema } from '@highsea-tv/db'
-import type { ShowMetadata } from '@highsea-tv/metadata'
+import type { ShowListing, ShowMetadata } from '@highsea-tv/metadata'
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { invalid } from '../shared/context.ts'
 import { type DiscoverParams, discoverWith, pagingOf, showFilters } from '../shared/discover.ts'
@@ -31,8 +31,16 @@ import { dayOf } from '../shared/names.ts'
 import { chunks } from '../shared/sql.ts'
 import { versionQuality } from '../shared/tracks.ts'
 import { announce, type ShowsDeps } from './context.ts'
+
 import { keepStatus, type ShowTree, statusOf } from './library.ts'
 import { adminMarks, type ShowMarkers } from './markers.ts'
+
+/** A cached show's card facts, as `showListing` gives them; none when it was never fetched. */
+const listingOf = (cached: ShowMetadata | null): ShowListing => ({
+  endYear: cached?.endYear ?? null,
+  seasons: cached?.seasons.filter((s) => s.number !== 0).length ?? 0,
+  network: cached?.network ?? null,
+})
 
 const {
   mediaItems,
@@ -516,16 +524,17 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
     )
     const stateOf = libraryStates(page.results.map((r) => r.id))
     const items = page.results.map((r): DiscoverSeries => {
-      const cached = metadata.cachedShow(r.id)
+      // an added-only answer carries the card's facts from the cache; TMDB's pages don't
+      const listing = r.listing ?? listingOf(metadata.cachedShow(r.id))
       const art = artOf(r.art)
       return {
         id: String(r.id),
         tmdbId: r.id,
         title: r.title,
         year: r.year ?? 0,
-        endYear: cached?.endYear ?? null,
-        seasons: cached?.seasons.filter((s) => s.number !== 0).length ?? 0,
-        network: cached?.network ?? '',
+        endYear: listing.endYear,
+        seasons: listing.seasons,
+        network: listing.network ?? '',
         genres: r.genres,
         synopsis: r.synopsis,
         rating: stars(r.rating),

@@ -5,8 +5,8 @@
 // they come from its daily network export
 // ([Daily ID exports](https://developer.themoviedb.org/docs/daily-id-exports)):
 // - `https://files.tmdb.org/p/exports/tv_network_ids_MM_DD_YYYY.json.gz`: "These files themselves
-//   are not a valid JSON object. Instead, each line is", so the file is read a line at a time
-//   through `node:zlib`'s gunzip. The page lists no fields; one file read on 2026-12-02 had
+//   are not a valid JSON object. Instead, each line is", so the file is gunzipped with `node:zlib`
+//   and read a line at a time. The page lists no fields; one file read on 2026-12-02 had
 //   `{"id":…,"name":…}` on every one of its 5,816 lines and nothing more (the owner's answer 12), so
 //   there's no country to keep;
 // - "The export job runs every day starting at around 7:00 AM UTC, and all files are available by
@@ -19,10 +19,10 @@
 // `metadata.networks` reads the file weekly. One transaction writes it: each network upserted by
 // id, those gone from the file removed, the file's day kept in settings. The same file twice leaves
 // the same table, so the job is safe to repeat (ADR 0022). A failure is logged and waits for the
-// next run; the table keeps what it had.
-import { createInterface } from 'node:readline'
-import { Readable } from 'node:stream'
-import { createGunzip } from 'node:zlib'
+// next run; the table keeps what it had. So does a file holding under half the table's networks
+// (`KEEP_SHARE`): a short but valid file would otherwise empty the search for a week.
+import { promisify } from 'node:util'
+import { gunzip } from 'node:zlib'
 import { AppError, type Clock, type Fetch, type Logger } from '@highsea-tv/core'
 import { type Db, readSetting, schema, writeSetting } from '@highsea-tv/db'
 import { asc, eq, inArray, sql } from 'drizzle-orm'
@@ -39,6 +39,12 @@ export const EXPORT_READY_HOUR_UTC = 8
 export const EXPORT_DAYS_BACK = 7
 /** The most networks a search answers. */
 export const NETWORK_RESULTS = 20
+/** A file with fewer networks than this share of the table's is kept out, for the next run. */
+export const KEEP_SHARE = 0.5
+/** The most bytes of the gzipped file read: one is about 54 KB (2026-12-02). */
+export const EXPORT_MAX_BYTES = 16 * 1024 * 1024
+
+const gunzipped = promisify(gunzip)
 
 /** One line of the export: the fields it was read to have (the owner's answer 12). */
 export const NetworkLine = z.object({
@@ -95,17 +101,27 @@ export function createNetworks({ db, fetch, clock, logger }: NetworksDeps) {
     return null
   }
 
-  /** Each network in the file once, and how many lines didn't parse. */
+  /**
+   * Each network in the file once, and how many lines didn't parse. The body is read whole (the
+   * file is about 54 KB) and gunzipped with zlib's callback API, promisified as Node's zlib docs
+   * show (https://nodejs.org/api/zlib.html#zlib), so a body that drops midway, the timeout firing
+   * during it, or a corrupt file each rejects into the job's own handling. A stream `.pipe()` into
+   * gunzip doesn't forward the source's errors (https://nodejs.org/api/stream.html#readablepipedestination-options:
+   * "if the Readable stream emits an error during processing, the Writable destination is not
+   * closed automatically"), and an `'error'` with no listener is thrown
+   * (https://nodejs.org/api/events.html#error-events), so that crashed the process
+   * (the coordinator's review of 2026-12-02).
+   */
   async function read(res: Response) {
-    const lines = createInterface({
-      input: Readable.fromWeb(res.body as unknown as Parameters<typeof Readable.fromWeb>[0]).pipe(
-        createGunzip(),
-      ),
-      crlfDelay: Number.POSITIVE_INFINITY,
-    })
+    const body = Buffer.from(await res.arrayBuffer())
+    if (body.byteLength > EXPORT_MAX_BYTES)
+      throw new AppError('unavailable', 'TMDB’s network export is larger than expected.', {
+        reason: 'tmdb-export',
+      })
+    const text = (await gunzipped(body)).toString('utf8')
     const networks = new Map<number, Network>()
     let skipped = 0
-    for await (const line of lines) {
+    for (const line of text.split(/\r?\n/)) {
       if (!line.trim()) continue
       let parsed: z.ZodSafeParseResult<Network>
       try {
@@ -158,17 +174,22 @@ export function createNetworks({ db, fetch, clock, logger }: NetworksDeps) {
     const found = await download()
     if (!found) {
       log.warn('no TMDB network export in the last week')
-      return { file: null, networks: 0, skipped: 0, removed: 0 }
+      return { file: null, networks: 0, skipped: 0, removed: 0, kept: true }
     }
     const { networks, skipped } = await read(found.res)
-    if (!networks.size) {
-      log.warn('TMDB’s network export had no networks; the table is kept', { file: found.day })
-      return { file: found.day, networks: 0, skipped, removed: 0 }
+    const had = db.select({ n: sql<number>`count(*)` }).from(tmdbNetworks).get()?.n ?? 0
+    if (!networks.size || networks.size < had * KEEP_SHARE) {
+      log.warn('TMDB’s network export is far shorter than the table; the table is kept', {
+        file: found.day,
+        networks: networks.size,
+        table: had,
+      })
+      return { file: found.day, networks: networks.size, skipped, removed: 0, kept: true }
     }
     const removed = write(found.day, networks)
     if (skipped) log.warn('lines of TMDB’s network export skipped', { file: found.day, skipped })
     log.info('TMDB networks read', { file: found.day, networks: networks.size, removed })
-    return { file: found.day, networks: networks.size, skipped, removed }
+    return { file: found.day, networks: networks.size, skipped, removed, kept: false }
   }
 
   const state = () => readSetting<State>(db, NETWORKS_KEY, { file: null, count: 0, fetchedAt: 0 })
@@ -179,8 +200,30 @@ export function createNetworks({ db, fetch, clock, logger }: NetworksDeps) {
   /**
    * The networks the cached shows name, by id: the library's shows' first. Before the first
    * download the search answers from these (the owner's answer 13); after it, they rank first.
+   * Reading them parses every cached show, so they're kept until the cached shows or the library's
+   * shows change, told by a stamp of counts, sums and the newest fetch: indexed aggregates, no JSON
+   * read (the coordinator's review of 2026-12-02: not a parse per keystroke).
    */
+  let kept: { stamp: string; all: Map<number, Network>; ofLibrary: Set<number> } | null = null
   function cachedNetworks() {
+    const meta = db
+      .select({
+        n: sql<number>`count(*)`,
+        ids: sql<number>`coalesce(sum(${showMetadata.tmdbId}), 0)`,
+        at: sql<number>`coalesce(max(${showMetadata.fetchedAt}), 0)`,
+      })
+      .from(showMetadata)
+      .get()
+    const shows = db
+      .select({
+        n: sql<number>`count(*)`,
+        ids: sql<number>`coalesce(sum(${mediaItems.tmdbId}), 0)`,
+      })
+      .from(mediaItems)
+      .where(eq(mediaItems.type, 'show'))
+      .get()
+    const stamp = `${meta?.n}:${meta?.ids}:${meta?.at}:${shows?.n}:${shows?.ids}`
+    if (kept?.stamp === stamp) return kept
     const rows = db
       .select({ id: showMetadata.tmdbId, data: showMetadata.data })
       .from(showMetadata)
@@ -203,7 +246,8 @@ export function createNetworks({ db, fetch, clock, logger }: NetworksDeps) {
         if (library.has(r.id)) ofLibrary.add(n.id)
       }
     }
-    return { all, ofLibrary }
+    kept = { stamp, all, ofLibrary }
+    return kept
   }
 
   /**
