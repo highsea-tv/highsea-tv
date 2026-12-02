@@ -25,6 +25,11 @@
 // START_TIMES_GOP is the frames between the film's keyframes (250, about 10 s; 48 is 2 s).
 // START_TIMES_PORT moves it; START_TIMES_BUILT=1 skips the builds. The film is about 190 MB a
 // minute and goes with the server's folder.
+// START_TIMES_AWAY=1 plays from away (streaming-quality.md, part 1a): the link is a trusted proxy
+// that sends `X-Forwarded-For: 203.0.113.9` (TEST-NET-3, RFC 5737, outside `PRIVATE_RANGES`), as
+// DSM's reverse proxy does for a phone on a carrier, so the 25 Mbit/s film is transcoded under the
+// remote ceiling; AVPlayer's plays say they're on mobile data, so they meet its lower ceiling.
+// Run it with START_TIMES_MBIT=6 for the plan's link held at 6 Mbit/s.
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, request as httpRequest } from 'node:http'
@@ -45,6 +50,8 @@ const RESUME = Math.round((MINUTES * 60) / 2) + 4
 /** Frames between the film's keyframes, at 24 a second: 250 is x264's own limit, about 10 s. */
 const GOP = process.env.START_TIMES_GOP ?? '250'
 const MBIT = Number(process.env.START_TIMES_MBIT ?? 40)
+/** The address a play away comes from, through the link as a trusted proxy; null at home. */
+const AWAY = process.env.START_TIMES_AWAY ? '203.0.113.9' : null
 const ffmpeg = process.env.HIGHSEA_FFMPEG ?? 'ffmpeg'
 /** The read after the import has taken the subtitles out, or a minute passed (`forgetSubtitles`). */
 let subtitlesSettled = false
@@ -65,6 +72,21 @@ const link = slowLink(PORT + 5, PORT, MBIT)
 
 try {
   const { token } = await seed(server, OWNER, 'Start times')
+  if (AWAY) {
+    // the link is this machine, trusted as DSM's proxy is on the NAS
+    const network = await server.api<Record<string, unknown>>(
+      'GET',
+      '/settings/network',
+      undefined,
+      token,
+    )
+    await server.api(
+      'PUT',
+      '/settings/network',
+      { ...network, trustedProxies: '127.0.0.1', proxyHeaders: true },
+      token,
+    )
+  }
   const avplayer = buildAvplayer()
   const film = makeFilm()
   console.log(`The film: ${MINUTES} min, ${(statSync(film).size / 1e9).toFixed(1)} GB`)
@@ -145,8 +167,10 @@ function slowLink(port: number, to: number, mbit: number) {
     const m = /\/stream\/(?:hls|subtitles)\/[^/]+\/(.+)$/.exec((req.url ?? '').split('?')[0] ?? '')
     const load = m ? { name: decodeURIComponent(m[1] as string), bytes: 0, at: Date.now() } : null
     if (load) loads.push(load)
+    // away, every request comes from the carrier's address, as through DSM's proxy
+    const headers = AWAY ? { ...req.headers, 'x-forwarded-for': AWAY } : req.headers
     const up = httpRequest(
-      { host: '127.0.0.1', port: to, method: req.method, path: req.url, headers: req.headers },
+      { host: '127.0.0.1', port: to, method: req.method, path: req.url, headers },
       async (answer) => {
         res.writeHead(answer.statusCode ?? 502, answer.headers)
         try {
@@ -268,6 +292,17 @@ type Session = {
   subtitles: { id: string; url: string | null }[]
 }
 
+/** A play asked through the link, so the server sees it from where the link says (`AWAY`). */
+async function playThroughLink(token: string, body: Record<string, unknown>): Promise<Session> {
+  const res = await fetch(`${link.base}/api/v1/items/movie/${FILM}/play`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new Error(`play: ${res.status} ${await res.text()}`)
+  return (await res.json()) as Session
+}
+
 /** Leaves the film at `seconds` for the person, as a player's last report does. */
 async function leaveAt(token: string, seconds: number) {
   const s = await server.api<Session>(
@@ -359,12 +394,15 @@ async function native(
   if (subtitle) await forgetSubtitles(token)
   link.take()
   const from = Date.now()
-  const session = await server.api<Session>(
-    'POST',
-    `/items/movie/${FILM}/play`,
-    { start, profile: 'ios' },
-    token,
-  )
+  // away, the play is asked through the link, as from the phone on mobile data
+  const session = AWAY
+    ? await playThroughLink(token, { start, profile: 'ios', network: 'cellular' })
+    : await server.api<Session>(
+        'POST',
+        `/items/movie/${FILM}/play`,
+        { start, profile: 'ios' },
+        token,
+      )
   const track = session.subtitles.find((t) => t.url)
   const line =
     subtitle === 'app' && track?.url ? appLine(track.url, start).then((at) => at - from) : null

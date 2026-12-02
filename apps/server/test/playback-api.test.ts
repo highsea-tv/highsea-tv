@@ -327,9 +327,11 @@ describe('away from home', () => {
       proxyHeaders: true,
     })
     // Sintel at 25 Mbit/s: over every ceiling away
-    runtime.db.$client
-      .prepare('UPDATE media_files SET size = ? WHERE id = ?')
-      .run((25 * MBIT * 100) / 8, `fil_${SINTEL}`)
+    runtime.database.raw.run(
+      'UPDATE media_files SET size = ? WHERE id = ?',
+      (25 * MBIT * 100) / 8,
+      `fil_${SINTEL}`,
+    )
     const play = async (body: Record<string, unknown>, from = CARRIER) => {
       const res = await fetch(`${url}/api/v1/items/movie/${SINTEL}/play`, {
         method: 'POST',
@@ -484,9 +486,10 @@ describe('away from home', () => {
         addedAt: now,
       } as typeof schema.mediaFiles.$inferInsert)
       .run()
-    runtime.db.$client
-      .prepare("UPDATE versions SET position = 1, label = '1080p' WHERE id = ?")
-      .run(`ver_${SINTEL}`)
+    runtime.database.raw.run(
+      "UPDATE versions SET position = 1, label = '1080p' WHERE id = ?",
+      `ver_${SINTEL}`,
+    )
     runtime.db
       .insert(schema.versions)
       .values({

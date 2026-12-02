@@ -13,6 +13,12 @@ export default {
       crop: (p) => p.getByRole('region', { name: 'Hardware acceleration' }),
     },
     {
+      name: 'away',
+      path: '/settings/playback',
+      height: 1500,
+      crop: (p) => p.getByRole('region', { name: 'Away from home' }),
+    },
+    {
       name: 'cache',
       path: '/settings/playback',
       crop: (p) => p.getByRole('region', { name: 'Cache' }),

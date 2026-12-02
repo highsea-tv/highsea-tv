@@ -3,6 +3,7 @@
 // away the remote ceiling, on mobile data its own ceiling under it, and the person's cap under
 // both, the lowest winning each part on its own, and the limit named for the reasons and the log.
 import { describe, expect, test } from 'bun:test'
+import type { CeilingSource } from '@highsea-tv/stream/decision'
 import { ceilingFor } from '../src/playback.ts'
 import { ceilingOf, defaultPlaybackSettings } from '../src/playback-settings.ts'
 
@@ -48,7 +49,7 @@ describe('the ceiling a play meets', () => {
   })
 
   test('the lowest wins, each part on its own; on a tie the mobile ceiling is named', () => {
-    const cases: [number | null, number | null, number | null, number, string][] = [
+    const cases: [number | null, number | null, number | null, number, CeilingSource][] = [
       // remote, mobile, person: the bitrate and the limit named
       [8, 4, 2, 2, 'person'],
       [8, 4, 4, 4, 'mobile'],
