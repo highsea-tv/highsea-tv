@@ -636,7 +636,10 @@ describe('the choice of address (drafted, HT-164)', () => {
     // the server sends no `addresses` for one: its links are never where it searches
     await same(
       { catalog: [TORZNAB], indexers: [indexer({ local: false })] },
-      { catalog: [{ ...TORZNAB, links: ADDRESSES }], indexers: [indexer({ local: false })] },
+      {
+        catalog: [{ ...TORZNAB, links: ADDRESSES } as never],
+        indexers: [indexer({ local: false })],
+      },
     )
   })
 
