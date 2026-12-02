@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // TMDB over HTTP: Discover, media pages (a movie's metadata, recommendations, collections, people),
 // the image cache, the metadata settings and setup's key check. Thin handlers over
-// @highsea-tv/metadata (ADR 0029, 0030); the library's side (`inLibrary`) comes from the movie service.
+// @highsea-tv/metadata (ADR 0029, 0030); the library's side (`inLibrary`, `libraryState`) comes from the movie service.
 import { readFile } from 'node:fs/promises'
 import { routes } from '@highsea-tv/api-contract'
 import type { OpenAPIHono } from '@hono/zod-openapi'
@@ -30,7 +30,7 @@ export function registerMetadata(app: OpenAPIHono<Env>) {
   const inLibrary =
     (c: Context<Env>): InLibrary =>
     (ids) =>
-      c.get('runtime').movies.inLibrary(ids)
+      c.get('runtime').movies.libraryStates(ids)
   const audit = (c: Context<Env>, action: string) =>
     c.get('runtime').auth.ctx.audit({
       action,

@@ -8,6 +8,7 @@ import type {
   AddMovieInput,
   BulkInput,
   BulkResult,
+  LibraryState,
   Movie,
   MoviePage,
   MovieStatus,
@@ -151,6 +152,40 @@ export function createLibrary(ctx: Ctx, media: Media) {
         .all())
         found.add(r.id)
     return found
+  }
+
+  /**
+   * Where each of `ids` stands (HT-146): the library's titles among them, `in-library` with a file;
+   * `downloading` without one while a grab is on its way (the row's own Downloading, or a download
+   * still downloading, importing or blocked at import, as Shows reads its queue); else `missing`.
+   * An id that isn't there is `not-added`. One read: the movie rows, each with both facts.
+   */
+  function libraryStates(ids: number[]): (id: number) => LibraryState {
+    const found = new Map<number, LibraryState>()
+    const wanted = [...new Set(ids.filter((id) => Number.isSafeInteger(id)))]
+    for (const part of chunks(wanted))
+      for (const r of db
+        .select({
+          id: mediaItems.tmdbId,
+          status: mediaItems.status,
+          // correlated subqueries (https://sqlite.org/lang_expr.html#subq), written out with
+          // their own rows aliased so `media_items.id` is the outer movie: drizzle's `sql` drew
+          // `${mediaItems.id}` as a bare "id" here, which bound to the inner table
+          hasFile: sql<number>`EXISTS (SELECT 1 FROM versions v WHERE v.item_id = media_items.id AND v.file_id IS NOT NULL)`,
+          onItsWay: sql<number>`EXISTS (SELECT 1 FROM downloads q WHERE q.item_id = media_items.id AND q.state IN ('downloading', 'importing', 'import-blocked'))`,
+        })
+        .from(mediaItems)
+        .where(and(eq(mediaItems.type, 'movie'), inArray(mediaItems.tmdbId, part)))
+        .all())
+        found.set(
+          r.id,
+          r.hasFile
+            ? 'in-library'
+            : r.onItsWay || r.status === 'downloading'
+              ? 'downloading'
+              : 'missing',
+        )
+    return (id) => found.get(id) ?? 'not-added'
   }
 
   // ------------------------------------------------------------ status and the cache's columns
@@ -867,6 +902,7 @@ export function createLibrary(ctx: Ctx, media: Media) {
     recent,
     versions: movieVersions,
     inLibrary,
+    libraryStates,
     // for the client API, parse and the jobs
     searchInput,
     internal: {

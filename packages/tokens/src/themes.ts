@@ -52,6 +52,7 @@ export const defaultTheme: ThemeSpec = {
     warning: '#dcb06a',
     danger: '#e88787',
     info: '#8fb0d6',
+    incoming: '#b49ddf',
     'danger-fill': '#a23a3a',
     'on-danger': '#ffffff',
   },

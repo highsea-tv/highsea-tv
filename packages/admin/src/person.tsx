@@ -50,7 +50,7 @@ import { View } from 'react-native'
 import { AddMovieDialog } from './add-dialog.tsx'
 import { moviePath } from './media-links.ts'
 import {
-  InLibraryLink,
+  LibraryMark,
   MetadataError,
   SummaryCard,
   SummarySkeleton,
@@ -213,6 +213,11 @@ function KnownFor({ credits }: { credits: PersonCredit[] }) {
 }
 
 type Filter = 'all' | 'in' | 'out'
+/**
+ * In the library means a file is here, as the green badge says (HT-146): an added film that's
+ * Missing or Downloading counts as not in it yet, the owner's "not in library".
+ */
+const hasFile = (r: { libraryState: string }) => r.libraryState === 'in-library'
 const ALL = 'all'
 
 /** The department filter's width (the web's w-48). */
@@ -235,11 +240,11 @@ function Filmography({
   const rows = byTitle(inDepartment)
   const counts = {
     all: rows.length,
-    in: rows.filter((r) => r.inLibrary).length,
-    out: rows.filter((r) => !r.inLibrary).length,
+    in: rows.filter(hasFile).length,
+    out: rows.filter((r) => !hasFile(r)).length,
   }
   const shown = rows.filter((r) =>
-    filter === 'all' ? true : filter === 'in' ? r.inLibrary : !r.inLibrary,
+    filter === 'all' ? true : filter === 'in' ? hasFile(r) : !hasFile(r),
   )
   // the add dialog takes the movie, without the person's part in it
   const movie = ({ credits: _, ...m }: FilmographyRow): DiscoverMovie => m
@@ -307,12 +312,8 @@ function Filmography({
                     </Text>
                   </TableCell>
                   <TableCell>
-                    {r.inLibrary ? (
-                      <InLibraryLink
-                        href={moviePath(r.id)}
-                        label={t('inLibrary.label', { title: r.title })}
-                        text={t('inLibrary')}
-                      />
+                    {r.libraryState !== 'not-added' ? (
+                      <LibraryMark state={r.libraryState} href={moviePath(r.id)} title={r.title} />
                     ) : (
                       <Button
                         size="sm"

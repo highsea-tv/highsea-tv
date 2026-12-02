@@ -88,6 +88,23 @@ describe('movies', () => {
     expect(gone.message).toBe('That movie isn’t in the library.')
   })
 
+  test('Discover marks each film not added, Missing, Downloading or In library (HT-146)', async () => {
+    const c = await (await setup()).as('ines')
+    const first = await c.movies.discover({ query: {} })
+    const pages = await Promise.all(
+      Array.from({ length: first.totalPages }, (_, i) =>
+        c.movies.discover({ query: { page: i + 1 } }),
+      ),
+    )
+    const items = pages.flatMap((p) => p.items)
+    expect(new Set(items.map((x) => x.libraryState))).toEqual(
+      new Set(['not-added', 'missing', 'downloading', 'in-library']),
+    )
+    // the boolean stays for older readers: added, whatever the file
+    for (const x of items) expect(x.inLibrary).toBe(x.libraryState !== 'not-added')
+    expect(items.find((x) => x.id === FILM)?.libraryState).toBe('in-library')
+  })
+
   test('adding from Discover, then the bulk bar and removing', async () => {
     const c = await (await setup()).as('ines')
     const page = await c.movies.discover({ query: {} })

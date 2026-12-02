@@ -40,6 +40,17 @@ export const VIDEO_KINDS = [
 export const DISCOVER_LISTS = ['trending', 'popular', 'now-playing', 'upcoming'] as const
 
 /**
+ * Where a title TMDB knows stands with the library (HT-146, with the owner's Downloading of
+ * 2026-12-01): `not-added`; `missing`, added with nothing grabbed and no file; `downloading`, a
+ * release grabbed or downloading (or importing) and no file imported yet; `in-library`, at least one
+ * file imported. For a show: `in-library` once any episode has a file, else `downloading` while
+ * any of its episodes is on its way, else `missing`. There's no partial state.
+ */
+export const LIBRARY_STATES = ['not-added', 'missing', 'downloading', 'in-library'] as const
+
+export const LibraryState = z.enum(LIBRARY_STATES).openapi('LibraryState')
+
+/**
  * Why a metadata route couldn't answer, in the error's `details.reason`, as @highsea-tv/metadata
  * throws them:
  * - `no-tmdb-key`: no TMDB key is set and the cache doesn't have it (503 `unavailable`);
@@ -135,7 +146,9 @@ export const DiscoverMovie = z
     /** The primary release date; null when TMDB has none. */
     releaseDate: IsoDay.nullable(),
     art: Art,
+    /** Added: highsea has a record of it, with a file or not. `libraryState` says which. */
     inLibrary: z.boolean(),
+    libraryState: LibraryState,
   })
   .openapi('DiscoverMovie')
 
@@ -362,6 +375,7 @@ export const metadata = {
 
 export type Department = z.infer<typeof Department>
 export type Art = z.infer<typeof Art>
+export type LibraryState = z.infer<typeof LibraryState>
 export type DiscoverMovie = z.infer<typeof DiscoverMovie>
 export type Credit = z.infer<typeof Credit>
 export type Video = z.infer<typeof Video>

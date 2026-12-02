@@ -50,7 +50,8 @@ function CollectionById({ id }: { id: number }) {
   const [changingArt, setChangingArt] = useState(false)
   const ta = useT(artworkMessages)
   const c = collection.data
-  const here = c ? c.parts.filter((p) => p.inLibrary).length : 0
+  // in the library: with a file, as the parts' green badges say (HT-146); Missing and Downloading aren't yet
+  const here = c ? c.parts.filter((p) => p.libraryState === 'in-library').length : 0
 
   return (
     <AdminPage

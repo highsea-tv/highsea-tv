@@ -52,6 +52,7 @@ Dark-first and neutral. All values were measured live on the reference board, us
 | `--danger-fill` | `#a23a3a` | Destructive button fill |
 | `--on-danger` | `#ffffff` | Label on danger fill: Lc 87 |
 | `--info` | `#8fb0d6` | Status |
+| `--incoming` | `#b49ddf` | Status: on its way to the library (the owner's purple, HT-146, 2026-12-01) |
 
 **Rules**
 - **No glows.** Shadows are dark and only express elevation. Nothing emits light.

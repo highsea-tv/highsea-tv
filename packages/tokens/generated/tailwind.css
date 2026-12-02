@@ -38,6 +38,7 @@
   --color-warning: #dcb06a;
   --color-danger: #e88787;
   --color-info: #8fb0d6;
+  --color-incoming: #b49ddf;
   --color-danger-fill: #a23a3a;
   --color-on-danger: #ffffff;
   --color-accent-soft: rgb(214 207 194 / 0.13);
@@ -53,6 +54,8 @@
   --color-badge-danger-bg: rgb(232 135 135 / 0.14);
   --color-badge-info: #a9c1dd;
   --color-badge-info-bg: rgb(143 176 214 / 0.14);
+  --color-badge-incoming: #c3b3e4;
+  --color-badge-incoming-bg: rgb(180 157 223 / 0.14);
   --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, monospace;
   --font-weight-normal: 400;
@@ -163,6 +166,7 @@
   --color-warning: #dcb06a;
   --color-danger: #e88787;
   --color-info: #8fb0d6;
+  --color-incoming: #b49ddf;
   --color-danger-fill: #a23a3a;
   --color-on-danger: #ffffff;
   --color-accent-soft: rgb(214 207 194 / 0.13);
@@ -178,6 +182,8 @@
   --color-badge-danger-bg: rgb(232 135 135 / 0.14);
   --color-badge-info: #a9c1dd;
   --color-badge-info-bg: rgb(143 176 214 / 0.14);
+  --color-badge-incoming: #c3b3e4;
+  --color-badge-incoming-bg: rgb(180 157 223 / 0.14);
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --tv-focus-ring-width: 0.2cqw;
@@ -206,6 +212,7 @@
   --color-warning: #dcb06a;
   --color-danger: #e88787;
   --color-info: #8fb0d6;
+  --color-incoming: #b49ddf;
   --color-danger-fill: #a23a3a;
   --color-on-danger: #ffffff;
   --color-accent-soft: rgb(214 207 194 / 0.13);
@@ -221,6 +228,8 @@
   --color-badge-danger-bg: rgb(232 135 135 / 0.14);
   --color-badge-info: #a9c1dd;
   --color-badge-info-bg: rgb(143 176 214 / 0.14);
+  --color-badge-incoming: #c3b3e4;
+  --color-badge-incoming-bg: rgb(180 157 223 / 0.14);
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --tv-focus-ring-width: 0.2cqw;
@@ -249,6 +258,7 @@
   --color-warning: #dcb06a;
   --color-danger: #e88787;
   --color-info: #8fb0d6;
+  --color-incoming: #b49ddf;
   --color-danger-fill: #a23a3a;
   --color-on-danger: #ffffff;
   --color-accent-soft: rgb(214 207 194 / 0.13);
@@ -264,6 +274,8 @@
   --color-badge-danger-bg: rgb(232 135 135 / 0.14);
   --color-badge-info: #c7d5e5;
   --color-badge-info-bg: rgb(143 176 214 / 0.14);
+  --color-badge-incoming: #d6cde9;
+  --color-badge-incoming-bg: rgb(180 157 223 / 0.14);
   --focus-ring-width: 3px;
   --focus-ring-offset: 2px;
   --tv-focus-ring-width: 0.3cqw;

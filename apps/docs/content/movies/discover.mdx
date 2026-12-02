@@ -8,7 +8,9 @@ description: Find a film on TMDB, from its lists or by title, and add it to the 
   Sources:
   - In highsea: the admin's Discover (packages/admin/src/discover.tsx), the add dialog
     (add-dialog.tsx), and their strings (discover-messages.ts, add-dialog-messages.ts); the command
-    palette (shell.tsx).
+    palette (shell.tsx). The badges: LibraryMark in media-sections.tsx and its strings
+    (media-sections-messages.ts); the state each shows: packages/media/src/movies/library.ts
+    (libraryStates).
   - The product spec docs/product/movies.md, for intent.
 */}
 
@@ -20,7 +22,13 @@ Written for highsea 0.1.0.
 
 Open **Discover**. Before you type, it shows four lists from TMDB as tabs: **Trending**, **Popular**, **Now playing** and **Upcoming**. Type in **Title, year or genre** and the results replace them as you type. **Show more** under the grid loads the next page.
 
-Each result shows its poster, title, year and rating, then either **Add** or an **In library** badge. The poster and title open the film's page.
+Each result shows its poster, title, year and rating, then **Add** for a film that isn't added yet, or a badge for one that is:
+
+- **Missing** (red): added, but nothing has been downloaded or imported yet.
+- **Downloading** (purple): a release is grabbed or downloading, and no file is imported yet.
+- **In library** (green): a file is imported.
+
+The badge links to the film's page, as do the poster and title.
 
 ![Discover's results for "sintel": Sintel, already in the library, shows an In library badge](/images/admin/movies/discover-search.png)
 

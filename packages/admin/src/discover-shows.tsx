@@ -27,7 +27,7 @@ import { useAddressParam } from './address.ts'
 import { DiscoverGrid } from './discover-grid.tsx'
 import { useDiscoverPages } from './discover-pages.ts'
 import { Loadable, PosterSkeletons } from './loadable.tsx'
-import { InLibraryLink } from './media-sections.tsx'
+import { LibraryMark } from './media-sections.tsx'
 import { useRouter } from './navigation.tsx'
 import { Served, useServes } from './serves.tsx'
 import { AdminPage } from './shell.tsx'
@@ -174,12 +174,8 @@ function Result({ show: s, onAdd }: { show: DiscoverSeries; onAdd: (s: DiscoverS
           {s.rating > 0 && <Rating value={s.rating} size={tokens.icon.size['2xs']} />}
         </View>
       </View>
-      {s.inLibrary ? (
-        <InLibraryLink
-          href={showPath(s.id)}
-          label={t('discover.inLibraryLabel', { title: s.title })}
-          text={t('discover.inLibrary')}
-        />
+      {s.libraryState !== 'not-added' ? (
+        <LibraryMark state={s.libraryState} href={showPath(s.id)} title={s.title} />
       ) : (
         <Button
           size="sm"
