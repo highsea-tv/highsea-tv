@@ -1292,6 +1292,11 @@ export function createTranscodes(options: TranscodesOptions) {
     },
     /** The transcodes holding a slot now. */
     running: () => slots.count(),
+    /**
+     * Every slot is held: a new transcode would wait, and past `waitMs` fail with `limit`. The
+     * player then offers the original, which holds none (streaming-quality.md, answer 7).
+     */
+    full: () => slots.count() >= limits().maxTranscodes,
   }
 }
 

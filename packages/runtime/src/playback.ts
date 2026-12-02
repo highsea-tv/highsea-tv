@@ -33,9 +33,11 @@ import type {
   PlaySession as ApiSession,
   ClientSubtitle,
   DeviceReport,
+  PlayQuality,
   PlayRequest,
+  QualityChoice,
 } from '@highsea-tv/api-contract'
-import { SESSIONS_TOPICS } from '@highsea-tv/api-contract'
+import { QUALITY_CHOICES, SESSIONS_TOPICS } from '@highsea-tv/api-contract'
 import { AppError, type Clock, type EventBus, type Logger } from '@highsea-tv/core'
 import { unref } from '@highsea-tv/core/timers'
 import { type Db, schema } from '@highsea-tv/db'
@@ -55,6 +57,7 @@ import {
   type SubtitlePick,
   type SubtitlePlan,
   streamT,
+  tierHeight,
 } from '@highsea-tv/stream/decision'
 import { toneMapOn } from '@highsea-tv/stream/hardware'
 import {
@@ -143,13 +146,34 @@ export function under(a: Ceiling | null, b: Ceiling | null): Ceiling | null {
  * the person's own cap; away, the remote ceiling, the ceiling on mobile data when the phone says
  * it's on it, and the person's cap for away, laid on each other with `under`. The limit named is
  * the one with the lowest bitrate, mobile data first on a tie, so its reason is said.
+ *
+ * A quality chosen in the player (part 1b) is for this play: it stands in for the person's own cap
+ * and for Automatic's ceiling on mobile data, and away it's laid under the remote ceiling, so it
+ * lowers what's sent and never raises it past the server's limit. Original is no cap of its own:
+ * the film as it is at home, and away the remote ceiling, except when every transcode is in use
+ * (`full`), where the original goes past it, since a file sent as it is holds no transcode's slot
+ * (the plan's answer 7; player.md's Play original quality).
  */
 export function ceilingFor(o: {
   away: boolean
   remote: Ceiling | null
   mobile: Ceiling | null
   person: Ceiling | null
+  /** The player's choice; Automatic when absent. */
+  choice?: QualityChoice
+  /** Every transcode's slot is held. */
+  full?: boolean
 }): { ceiling: Ceiling | null; from: CeilingSource | null } {
+  const choice = o.choice ?? 'auto'
+  if (choice !== 'auto') {
+    const chosen = choice === 'original' ? null : capOf(choice)
+    if (!o.away) return { ceiling: chosen, from: chosen ? 'chosen' : null }
+    if (choice === 'original' && o.full) return { ceiling: null, from: 'original' }
+    const ceiling = under(o.remote, chosen)
+    const from: CeilingSource | null =
+      chosen && ceiling?.bitrate === chosen.bitrate ? 'chosen' : o.remote ? 'remote' : null
+    return { ceiling, from }
+  }
   if (!o.away) return { ceiling: o.person, from: o.person ? 'person' : null }
   const ceiling = under(under(o.remote, o.mobile), o.person)
   const order: [CeilingSource, Ceiling | null][] = [
@@ -162,6 +186,38 @@ export function ceilingFor(o: {
     order.find(([, c]) => c)?.[0] ??
     null
   return { ceiling, from }
+}
+
+/**
+ * The choices the player's Quality menu offers for a play (streaming-quality.md › By hand;
+ * player.md › The Quality menu), in its order. Automatic always; away from home only the caps at
+ * or under the remote ceiling (`remote`, null at home or with No limit), and the original only
+ * where there's no ceiling. A cap the film is already under, in its bits and its picture, is left
+ * out: it would send the film as it is (the owner's answer of 2026-12-02 to the prototype's
+ * question 4). The choice the session was sent by is always kept, so Play original quality shows
+ * marked.
+ */
+export function qualityOffered(o: {
+  remote: Ceiling | null
+  /** The file's bits a second and its picture's height (`tierHeight`), when known. */
+  file: { bitrate: number | null; height: number | null }
+  current: QualityChoice
+}): QualityChoice[] {
+  const { remote, file } = o
+  return QUALITY_CHOICES.filter((c) => {
+    if (c === 'auto' || c === o.current) return true
+    if (c === 'original') return !remote
+    const cap = capOf(c)
+    if (!cap) return false
+    if (remote?.bitrate != null && cap.bitrate > remote.bitrate) return false
+    if (remote?.height != null && cap.height > remote.height) return false
+    const asIs =
+      file.bitrate !== null &&
+      file.height !== null &&
+      file.bitrate <= cap.bitrate &&
+      file.height <= cap.height
+    return !asIs
+  })
 }
 
 export function createPlayback(deps: {
@@ -423,12 +479,14 @@ export function createPlayback(deps: {
   const toApiSession = (
     s: PlaySession,
     decision: ApiDecision,
+    quality: PlayQuality,
     start: number,
     delivery: (trackId: string) => SubtitleDelivery,
   ): ApiSession => ({
     id: s.id,
     versionId: s.versionId,
     decision,
+    quality,
     url: urlOf(s),
     subtitles: deps.subtitles(s.file.id).map((t) => ({
       id: t.id,
@@ -463,11 +521,16 @@ export function createPlayback(deps: {
     const profile = profileFor(viewer.deviceId, request.profile)
     const away = !home.has(address)
     const network = request.network ?? null
+    const choice = request.quality ?? 'auto'
+    const remote = deps.ceiling()
     const limit = ceilingFor({
       away,
-      remote: deps.ceiling(),
+      remote,
       mobile: away && network === 'cellular' ? (deps.mobileCeiling?.() ?? null) : null,
       person: mine && capOf(mine[away ? 'playback.qualityAway' : 'playback.qualityHome']),
+      choice,
+      // asked only for Play original quality, which goes past the ceiling when no slot is free
+      full: choice === 'original' && away && transcodes.full(),
     })
 
     /**
@@ -607,6 +670,21 @@ export function createPlayback(deps: {
     }
     const info = src.file.info as MediaInfo
     const decision = chosen ?? decide(input)
+    // each later session of a play the server sent a lighter version names that version, so it
+    // says so again: the player's Quality menu reads it from every session, not only the first
+    // (streaming-quality.md, part 1b). The person's own is their pick, else the first with a file
+    if (away && !chosen && request.versionId !== undefined) {
+      const files = side.sources(tmdbId)
+      const own = files.find((o) => o.versionId === prefs.versionId) ?? files[0]
+      if (own && own.versionId !== src.versionId) {
+        const code = decision.video?.action === 'transcode' ? 'version.lighter' : 'version.asIs'
+        decision.reasons.unshift({
+          kind: 'warning',
+          code,
+          message: streamT(locale)(code, { version: src.label }),
+        })
+      }
+    }
     if (instead)
       decision.reasons.unshift({
         kind: 'warning',
@@ -697,6 +775,8 @@ export function createPlayback(deps: {
       ceilingMbps: limit.ceiling?.bitrate ? limit.ceiling.bitrate / 1_000_000 : null,
       ceilingHeight: limit.ceiling?.height ?? null,
       limitedBy: limit.from,
+      // the player's Quality menu's choice (part 1b): auto unless the person chose
+      quality: choice,
       version: src.versionId,
       sentAs:
         decision.video?.action === 'transcode'
@@ -710,7 +790,20 @@ export function createPlayback(deps: {
       const pick = subtitlePick(src.file.id, trackId)
       return decide({ ...input, subtitle: pick }).subtitle?.delivery ?? 'unavailable'
     }
-    return toApiSession(session, toApi(decision, src.file.id, subtitleId), start, delivery)
+    // the player's Quality menu for this play (part 1b): the remote ceiling counts away only
+    const awayCeiling = away ? remote : null
+    const asIs = decide({ ...input, ceiling: null, ceilingFrom: null }).method
+    const quality: PlayQuality = {
+      choice,
+      offered: qualityOffered({
+        remote: awayCeiling,
+        file: { bitrate: decision.bitrate, height: video ? tierHeight(video) : null },
+        current: choice,
+      }),
+      ceilingMbps: awayCeiling?.bitrate ? awayCeiling.bitrate / 1_000_000 : null,
+      original: asIs === 'direct-play' || asIs === 'direct-stream',
+    }
+    return toApiSession(session, toApi(decision, src.file.id, subtitleId), quality, start, delivery)
   }
 
   /** A report from the player: saves the place every few seconds, and renews the URL. */
