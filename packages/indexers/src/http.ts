@@ -36,21 +36,120 @@ export class IndexerError extends Error {
   readonly retryAfterMs: number | null
   /** With kind `challenge`, which kind of check it was. */
   readonly challenge: ChallengeKind | null
+  /**
+   * With kind `unavailable`, why the address couldn't be reached at all (`unreachableOf`): the
+   * engine then tries the definition's next address (ADR 0033).
+   */
+  readonly unreachable: Unreachable | null
   constructor(
     kind: FailureKind,
     message: string,
     retryAfter: number | null = null,
     challenge: ChallengeKind | null = null,
+    unreachable: Unreachable | null = null,
   ) {
     super(message)
     this.kind = kind
     this.retryAfterMs = retryAfter
     this.challenge = challenge
+    this.unreachable = unreachable
   }
   /** Retrying won't help: a refused credential, or a captcha that waits for a person. */
   get atOnce(): boolean {
     return this.kind === 'auth' || this.challenge === 'captcha'
   }
+}
+
+/**
+ * Why an address couldn't be reached at all: the platform's code, and whether the failure is this
+ * server's own (`here`: its resolver couldn't answer, or it has no route) rather than the site's.
+ */
+export type Unreachable = { code: string; here: boolean }
+
+/**
+ * The codes that mean an address can't be reached at all, so another of the site's addresses may
+ * answer (ADR 0033, 2026-12-02). Node's fetch rejects with a `TypeError` whose `cause` carries the
+ * code (undici's Errors doc: "from `error.code` or (for wrapped fetch errors) from
+ * `error.cause?.code`", https://github.com/nodejs/undici/blob/main/docs/docs/api/Errors.md);
+ * node:http, which the VPN's bound fetch uses, rejects with the code on the error itself.
+ *
+ * - A refused connection: `ECONNREFUSED` from a connect (not from a lookup, below).
+ * - No route: `EHOSTUNREACH`, `ENETUNREACH` (Node's common system errors,
+ *   https://nodejs.org/api/errors.html#common-system-errors). Counted as this server's: it can't
+ *   tell its own missing route from the site's, so it never says the site moved for it alone.
+ * - A TLS failure: the X509 certificate codes (https://nodejs.org/api/tls.html#x509-certificate-error-codes)
+ *   and Node's own `ERR_TLS_*` and OpenSSL's `ERR_SSL_*`.
+ * - A connection that couldn't be made in time: undici's `UND_ERR_CONNECT_TIMEOUT`, its
+ *   `connect.timeout` (10 seconds unless set), which covers only the connection phase. Not
+ *   `ETIMEDOUT`, which Node documents as "a connect or send request" failing, nor a headers or
+ *   body timeout, nor highsea's own timeout: a site that's up but slow isn't hidden.
+ * - A name that couldn't be looked up: any error from a lookup (`syscall` `getaddrinfo`, for
+ *   `dns.lookup`, or `query*`, for a `dns.Resolver`, which the VPN's bound fetch asks). Only an
+ *   answer that the name has no address is the site's: `ENOTFOUND` ("Domain name not found") and
+ *   `ENODATA` ("DNS server returned an answer with no data"), Node's dns error codes
+ *   (https://nodejs.org/api/dns.html#error-codes). Every other lookup failure is the resolver's,
+ *   this server's: `ECONNREFUSED` ("Could not contact DNS servers"), `ETIMEOUT`, `EREFUSED`,
+ *   `ESERVFAIL`, and getaddrinfo's `EAI_AGAIN` ("temporary failure", getaddrinfo(3)). Node warns
+ *   that `ENOTFOUND` from `dns.lookup` may also mean the lookup failed in other ways; it's still
+ *   read as the name's, the likeliest reading.
+ *
+ * Never an HTTP status and never a challenge: those are answers, and a site that answers is up.
+ */
+const CONNECT = new Set([
+  'ECONNREFUSED',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UNABLE_TO_GET_ISSUER_CERT',
+  'UNABLE_TO_GET_CRL',
+  'UNABLE_TO_DECRYPT_CERT_SIGNATURE',
+  'UNABLE_TO_DECRYPT_CRL_SIGNATURE',
+  'UNABLE_TO_DECODE_ISSUER_PUBLIC_KEY',
+  'CERT_SIGNATURE_FAILURE',
+  'CRL_SIGNATURE_FAILURE',
+  'CERT_NOT_YET_VALID',
+  'CERT_HAS_EXPIRED',
+  'CRL_NOT_YET_VALID',
+  'CRL_HAS_EXPIRED',
+  'ERROR_IN_CERT_NOT_BEFORE_FIELD',
+  'ERROR_IN_CERT_NOT_AFTER_FIELD',
+  'ERROR_IN_CRL_LAST_UPDATE_FIELD',
+  'ERROR_IN_CRL_NEXT_UPDATE_FIELD',
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'CERT_CHAIN_TOO_LONG',
+  'CERT_REVOKED',
+  'INVALID_CA',
+  'PATH_LENGTH_EXCEEDED',
+  'INVALID_PURPOSE',
+  'CERT_UNTRUSTED',
+  'CERT_REJECTED',
+  'HOSTNAME_MISMATCH',
+])
+const NO_ROUTE = new Set(['EHOSTUNREACH', 'ENETUNREACH'])
+/** A lookup's answer that the name has no address: the site's, not the resolver's. */
+const NO_SUCH_NAME = new Set(['ENOTFOUND', 'ENODATA'])
+/** getaddrinfo's codes, which come without a `syscall` through some callers. */
+const LOOKUP_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN'])
+
+const isLookup = (syscall: unknown) =>
+  typeof syscall === 'string' && (syscall === 'getaddrinfo' || syscall.startsWith('query'))
+
+/** Why an address couldn't be reached at all, from the error or its causes; null for anything else. */
+export function unreachableOf(e: unknown): Unreachable | null {
+  let at: unknown = e
+  for (let depth = 0; depth < 4 && at instanceof Error; depth++) {
+    const { code, syscall } = at as Error & { code?: unknown; syscall?: unknown }
+    if (typeof code === 'string') {
+      if (isLookup(syscall) || LOOKUP_CODES.has(code))
+        return { code, here: !NO_SUCH_NAME.has(code) }
+      if (NO_ROUTE.has(code)) return { code, here: true }
+      if (CONNECT.has(code) || code.startsWith('ERR_TLS_') || code.startsWith('ERR_SSL_'))
+        return { code, here: false }
+    }
+    at = (at as Error & { cause?: unknown }).cause
+  }
+  return null
 }
 
 /** Never shorter than this, so a secret can't be a common word that redaction would mangle. */
@@ -138,6 +237,9 @@ export async function send(fetch: Fetch, url: URL, options: RequestOptions): Pro
     throw new IndexerError(
       'unavailable',
       `Couldn’t reach the indexer${typeof code === 'string' && /^[\w-]{1,40}$/.test(code) ? ` (${code})` : ''}.`,
+      null,
+      null,
+      unreachableOf(err),
     )
   }
   let text: string
