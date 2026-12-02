@@ -65,7 +65,7 @@ function Player({
   )
   // closing the player ends the shuffle, unless it handed it on to the next item
   useEffect(() => () => releaseShuffle(shuffle), [shuffle])
-  // the Quality menu's prototype (HT-155), in mock mode only; its own panel counts as a panel
+  // the Quality menu (streaming-quality.md, part 1b); its own panel counts as a panel
   const q = useQualityMenu(p)
   const m = usePlayerModel(id, p, panel || !!q?.open, type, shuffle)
   // a play that fails is reported to the server with its profile and decision (ADR 0066)

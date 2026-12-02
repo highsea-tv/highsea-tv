@@ -745,7 +745,7 @@ export function Waiting({ preparing }: { preparing: boolean }) {
 
 /**
  * A stream's message's words: didn't start (or the server's busy), or stopped from Now playing.
- * With the Quality menu's prototype (`q`, HT-155), a busy server offers Play original quality.
+ * With the Quality menu (`q`, part 1b), a busy server offers Play original quality.
  */
 export function useMessageWords(p: Playback, q: QualityMenu | null = null) {
   const t = useT(messages)
@@ -1057,16 +1057,16 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * The Quality menu's list with a pointer and on touch (HT-155, prototyped): the choices as the
- * panel's other groups draw theirs, then what plays now (heard as it changes), the ceiling away
- * from home when it leaves choices out, that a choice is for this play, and Settings › Playback.
+ * The Quality menu's list with a pointer and on touch (streaming-quality.md, part 1b): the choices
+ * as the panel's other groups draw theirs, then what plays now (heard as it changes), the ceiling
+ * away from home, that a choice is for this play, and Settings › Playback.
  */
-export function QualityList({ q, own = false }: { q: QualityMenu; own?: boolean }) {
+export function QualityList({ q }: { q: QualityMenu }) {
   const { t } = q.words
   return (
     <View style={{ gap: space['2'] }}>
-      {/* in its own panel the panel's title says Quality, so the group says what it's for */}
-      <Group title={own ? t('thisPlay') : t('quality')}>
+      {/* the panel's title says Quality, so the group says what it's for */}
+      <Group title={t('thisPlay')}>
         {q.choices.map((c) => (
           <Choice
             key={c.value}
@@ -1085,7 +1085,7 @@ export function QualityList({ q, own = false }: { q: QualityMenu; own?: boolean 
         </Text>
       ) : null}
       <Text variant="caption" color="text-3">
-        {own ? t('settingsHint') : `${t('onlyNow')} ${t('settingsHint')}`}
+        {t('settingsHint')}
       </Text>
       <View style={{ flexDirection: 'row' }}>
         <Button variant="ghost" size="sm" icon="settings" onPress={q.settings}>
@@ -1104,12 +1104,9 @@ export function QualityList({ q, own = false }: { q: QualityMenu; own?: boolean 
 export function TrackLists({
   p,
   speed,
-  quality = null,
 }: {
   p: Playback
   speed?: { rate: number; setRate: (r: number) => void }
-  /** The Quality menu's prototype, as a group here when that's where it opens from (HT-155). */
-  quality?: QualityMenu | null
 }) {
   const t = useT(messages)
   const v = p.version
@@ -1159,7 +1156,6 @@ export function TrackLists({
           </Text>
         ) : null}
       </Group>
-      {quality?.entry === 'panel' ? <QualityList q={quality} /> : null}
       {speed ? (
         <Group title={t('speed')}>
           {SPEEDS.map((x) => (

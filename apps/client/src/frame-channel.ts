@@ -19,27 +19,15 @@ import { mock } from './transport.ts'
 /**
  * The toolbar's states that screens draw by in mock mode: the desktop app (`app`, `os`, `update`;
  * desktop-app.md), the phone's Downloads (`downloads`) and its player on an AirPlay screen
- * (`airplay`, player.md), the music player's song (`music`), and the player's Quality menu's
- * prototype (`quality`, `qualityEntry`; HT-155). From the address at first
+ * (`airplay`, player.md), the music player's song (`music`), and where the player's stream goes,
+ * for its Quality menu (`quality`; HT-155). From the address at first
  * (`mock.query`), then the chrome's state. Every field is undefined outside mock mode.
  */
 export type FrameToolbar = Partial<
-  Pick<
-    FrameState,
-    'app' | 'os' | 'update' | 'downloads' | 'airplay' | 'music' | 'quality' | 'qualityEntry'
-  >
+  Pick<FrameState, 'app' | 'os' | 'update' | 'downloads' | 'airplay' | 'music' | 'quality'>
 >
 
-const TOOLBAR_KEYS = [
-  'app',
-  'os',
-  'update',
-  'downloads',
-  'airplay',
-  'music',
-  'quality',
-  'qualityEntry',
-] as const
+const TOOLBAR_KEYS = ['app', 'os', 'update', 'downloads', 'airplay', 'music', 'quality'] as const
 
 const toolbarOf = (state: Partial<FrameState> | undefined): FrameToolbar => ({
   app: state?.app,
@@ -49,7 +37,6 @@ const toolbarOf = (state: Partial<FrameState> | undefined): FrameToolbar => ({
   airplay: state?.airplay,
   music: state?.music,
   quality: state?.quality,
-  qualityEntry: state?.qualityEntry,
 })
 
 export type FrameChannel = {

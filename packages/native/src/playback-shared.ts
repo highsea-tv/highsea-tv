@@ -6,7 +6,7 @@
 // person's choices of version, sound and subtitle and the rules they follow, when a stream starts
 // again, the reports' timer, and how a session stopped from Now playing is heard. What the
 // player's state does is `@highsea-tv/client/player`'s reducer. Nothing here imports a platform.
-import type { NetworkKind, PlaySession } from '@highsea-tv/api-contract'
+import type { NetworkKind, PlaySession, QualityChoice } from '@highsea-tv/api-contract'
 import { type TitleType, useItem, usePicks } from '@highsea-tv/client/data'
 import {
   type Cue,
@@ -31,8 +31,16 @@ type Picks = {
 }
 
 /** What a start asks for: the version and the sound, and the subtitle, which goes with each start
- *  (the server may need it) but never restarts one. */
-export type Choice = { versionId?: string; audioId?: string | null; subtitleId: string | null }
+ *  (the server may need it) but never restarts one; and the quality chosen in the player, for
+ *  this play (streaming-quality.md, part 1b), Automatic when left out. */
+export type Choice = {
+  versionId?: string
+  /** The version named is the person's own pick, not one the server sent (part 1b). */
+  versionPicked?: boolean
+  audioId?: string | null
+  subtitleId: string | null
+  quality?: QualityChoice
+}
 
 /**
  * The person's choices for this film: the saved picks with this visit's changes over them, and
@@ -42,6 +50,9 @@ export function useChoices(id: number, session: PlaySession | null, type: TitleT
   const detail = useItem(id, type)
   const { picks, save } = usePicks(id, type)
   const [local, setLocal] = useState<Partial<Picks>>({})
+  // the player's Quality menu (part 1b): for this play only, so it's never saved; each player
+  // starts at Automatic, and the person's lasting quality is Settings › Playback's
+  const [quality, setQuality] = useState<QualityChoice>('auto')
 
   const d = detail.data
   const merged: Partial<Picks> = { ...picks.data, ...local }
@@ -119,6 +130,11 @@ export function useChoices(id: number, session: PlaySession | null, type: TitleT
      * Until then the server chooses (the person's pick, else the first, or away a lighter one).
      */
     named: !!picked || !!served.current,
+    /**
+     * The version is the person's own pick: the start says so, so the server never calls it a
+     * lighter version, whether or not the pick has been saved by then (part 1b).
+     */
+    picked: !!picked && picked.id === version?.id,
     audio,
     subtitle,
     offsetMs,
@@ -128,6 +144,8 @@ export function useChoices(id: number, session: PlaySession | null, type: TitleT
     subtitleRef,
     /** The chosen subtitle is a picture the app can't draw yet. */
     pictureTrack: !!subtitle && !burnt && !!session && !subtitlePath,
+    quality,
+    setQuality,
     setVersion: (versionId: string) => set({ versionId }),
     setAudio: (audioId: string) => set({ audioId }),
     setSubtitle: (subtitleId: string | null) => set({ subtitleId }),
@@ -140,45 +158,60 @@ export function useChoices(id: number, session: PlaySession | null, type: TitleT
 
 type Choices = ReturnType<typeof useChoices>
 
+/** A start's options: a later start while the film plays holds its last frame (`holdPicture`). */
+export type StartOptions = { hold?: boolean }
+
 /**
- * Starts once the title and the picks are here, and again when the version, the sound or a
- * burned-in subtitle changes; keyed by their ids, since every progress report refetches the
- * title as new objects. The first start begins where the person left off, or at 0 for Start
- * again; later ones where the stream is. `started` holds the key, which `keepBurns` updates and
- * leaving clears. Returns Try again (or Start again): a new session from where it was.
+ * Starts once the title and the picks are here, and again when the version, the sound, the
+ * quality chosen in the player or a burned-in subtitle changes; keyed by their ids, since every
+ * progress report refetches the title as new objects. The first start begins where the person
+ * left off, or at 0 for Start again; later ones where the stream is, holding its last frame while
+ * the new one starts (part 1b). `started` holds the key, which `keepBurns` updates and leaving
+ * clears. Returns Try again (or Start again): a new session from where it was.
  */
 export function useStarts(
   c: Choices,
   fromStart: boolean,
   position: () => number,
-  begin: (start: number | undefined, choice: Choice) => void,
+  begin: (start: number | undefined, choice: Choice, options?: StartOptions) => void,
   started: RefObject<string | null>,
 ) {
   const versionId = c.version?.id
   const audioId = c.audio?.id ?? null
-  const { ready, burnt, subtitleRef, named } = c
+  const { ready, burnt, subtitleRef, named, picked, quality } = c
   const at = useRef(position)
   at.current = position
+  // where a later start begins: where the stream is, or, when it never started (a failure before
+  // it played, every transcode in use), where the first start would have begun
+  const here = () => at.current() || (fromStart ? 0 : undefined)
+  const which = () => (named ? { versionId, ...(picked ? { versionPicked: true } : {}) } : {})
+  // biome-ignore lint/correctness/useExhaustiveDependencies: here and which read this render's values, as their inputs listed do
   useEffect(() => {
     if (!ready || !versionId) return
-    const key = `${versionId}|${audioId ?? ''}|${burnt ?? ''}`
+    const key = `${versionId}|${audioId ?? ''}|${quality}|${burnt ?? ''}`
     if (started.current === key) return
     const first = started.current === null
     started.current = key
     // Taken as the start begins: on the web a subtitle picked while the device report is
     // awaited goes out on the next start instead (one extra restart if it needs burning in).
     const subtitleId = subtitleRef.current
-    begin(first ? (fromStart ? 0 : undefined) : at.current(), {
-      ...(named ? { versionId } : {}),
-      audioId,
-      subtitleId,
-    })
-  }, [ready, versionId, audioId, burnt, begin, fromStart, started, subtitleRef, named])
+    begin(
+      first ? (fromStart ? 0 : undefined) : here(),
+      {
+        ...which(),
+        audioId,
+        subtitleId,
+        ...(quality === 'auto' ? {} : { quality }),
+      },
+      { hold: !first },
+    )
+  }, [ready, versionId, audioId, quality, burnt, begin, fromStart, started, subtitleRef, named])
   return () =>
-    begin(at.current() || undefined, {
-      ...(named ? { versionId } : {}),
+    begin(here(), {
+      ...which(),
       audioId,
       subtitleId: subtitleRef.current,
+      ...(quality === 'auto' ? {} : { quality }),
     })
 }
 
@@ -205,6 +238,12 @@ export function useSessionStart(o: {
    */
   network?: () => Promise<NetworkKind | undefined>
   clearPicture: () => void
+  /**
+   * Keeps the picture's last frame on screen while a later start loads (the owner's answer of
+   * 2026-12-02 to the prototype's question 6), where the platform can: the web's engine draws it
+   * on a canvas; the phone's and the TV's have no documented way, and leave it out.
+   */
+  holdPicture?: () => void
   attach: (s: PlaySession, current: () => boolean) => void | Promise<void>
 }) {
   const { client, dispatch, started } = o
@@ -219,8 +258,9 @@ export function useSessionStart(o: {
   latest.current = o
 
   const begin = useCallback(
-    async (start: number | undefined, choice: Choice) => {
+    async (start: number | undefined, choice: Choice, options: StartOptions = {}) => {
       const gen = ++generation.current
+      if (options.hold && live.current) latest.current.holdPicture?.()
       latest.current.clearPicture()
       const last = live.current
       live.current = null
@@ -415,6 +455,10 @@ export type PlaybackApi<Player> = {
   seekBy: (by: number) => void
   /** Try again, or Start again: a new session from where it was. */
   retry: () => void
+  /** The quality chosen in the player's Quality menu, for this play; Automatic at first. */
+  quality: QualityChoice
+  /** A new session at the same place, sent as the quality chosen (part 1b). */
+  setQuality: (quality: QualityChoice) => void
   /**
    * The view drew the stream's first frame (HT-64): the phone's and the TV's engine counts it,
    * so a start that plays without a picture fails (`playsWithoutPicture`). The web's does

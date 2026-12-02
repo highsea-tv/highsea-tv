@@ -194,8 +194,6 @@ export function transportModule(options: { media?: Media } = {}) {
       oidc: (address: string) => live.transport.oidc(address),
       setState: (patch: Parameters<MockTransport['setState']>[0]) => live.transport.setState(patch),
       state: () => live.transport.state(),
-      setQuality: (...a: Parameters<MockTransport['setQuality']>) =>
-        live.transport.setQuality(...a),
       dispose: () => live.transport.dispose(),
     },
   )

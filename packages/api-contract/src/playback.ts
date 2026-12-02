@@ -103,6 +103,14 @@ export const PlaybackDecision = z
 /** The connections a device names in a play request; only `cellular` changes the decision. */
 export const NETWORK_KINDS = ['cellular', 'wifi', 'ethernet', 'other'] as const
 
+/**
+ * The player's Quality menu (streaming-quality.md, part 1b; player.md › The Quality menu):
+ * Automatic, then Settings › Playback's own caps (`QUALITY_CAPS` in
+ * `@highsea-tv/personalization/keys`): Original, and 20, 8, 4 and 2 Mbit/s, each with the picture
+ * it allows (`capOf`). In the menu's order.
+ */
+export const QUALITY_CHOICES = ['auto', 'original', '20', '8', '4', '2'] as const
+
 export const PlayRequest = z
   .object({
     /**
@@ -110,6 +118,14 @@ export const PlayRequest = z
      * version, or away from home the one that needs the least work (`PlaySession.versionId`).
      */
     versionId: z.string().max(64).optional(),
+    /**
+     * The version named is the person's own pick (Version in the player or on the title's page),
+     * not one the server sent and the player follows (streaming-quality.md, part 1b). A version
+     * the person picked is never said to be a lighter one, whether or not their pick has been
+     * saved yet. Left out, a named version away from home that isn't their saved pick is said to
+     * be the lighter one the server sent.
+     */
+    versionPicked: z.boolean().optional(),
     /** A track id from `ClientAudio`; the pick, then the file's default, when absent. */
     audioId: z.string().max(128).nullable().optional(),
     /** A track id from `ClientSubtitle`; null is off; the pick when absent. */
@@ -126,6 +142,16 @@ export const PlayRequest = z
      * route alone decides. A fact about this play, not the device (ADR 0052).
      */
     network: z.enum(NETWORK_KINDS).optional(),
+    /**
+     * The quality chosen in the player for this play (streaming-quality.md, part 1b); Automatic
+     * when absent. Automatic is the route, the network kind and the person's own cap for it
+     * (Settings › Playback). A cap stands in for the person's own and for the ceiling on mobile
+     * data, and is laid under the server's remote ceiling away from home, so it lowers what's sent
+     * but never raises it past that. Original is the file as it is at home; away it's laid under
+     * the remote ceiling too, except when every transcode is in use by others and the file plays as it
+     * is (`PlayQuality.original`): never a transcode past the ceiling.
+     */
+    quality: z.enum(QUALITY_CHOICES).optional(),
   })
   .openapi('PlayRequest')
 
@@ -150,6 +176,37 @@ export const PlaySubtitle = z
   })
   .openapi('PlaySubtitle')
 
+/** What the player's Quality menu needs of a session (streaming-quality.md, part 1b). */
+export const PlayQuality = z
+  .object({
+    /**
+     * The choice this session was sent as: the request's, Automatic when it named none. Original
+     * asked for but sent as a transcode (laid under the ceiling once a slot came free, or a codec
+     * the device lacks) is sent as Automatic would be, and says Automatic, so the menu marks what
+     * plays.
+     */
+    choice: z.enum(QUALITY_CHOICES),
+    /**
+     * The choices the menu offers for this play, in its order: Automatic, and each cap at or
+     * under the server's remote ceiling away from home, leaving out a cap that would send the
+     * film as it is anyway (its own bitrate and picture are under it), and the original away
+     * when a ceiling holds. The choice this session was sent by is always in it.
+     */
+    offered: z.array(z.enum(QUALITY_CHOICES)),
+    /**
+     * Away from home, the most this server sends a stream, in Mbit/s: Settings › Playback's
+     * remote ceiling. Null at home, and away with No limit.
+     */
+    ceilingMbps: z.number().nullable(),
+    /**
+     * Whether the original reaches this device without a transcode. When every transcode is in
+     * use, the failed state offers Play original quality (the plan's answer 7), and the server
+     * sends the original past the ceiling, since it holds no transcode's slot.
+     */
+    original: z.boolean(),
+  })
+  .openapi('PlayQuality')
+
 export const PlaySession = z
   .object({
     /** The play session, which the device reports its place to. */
@@ -161,6 +218,7 @@ export const PlaySession = z
      */
     versionId: z.string(),
     decision: PlaybackDecision,
+    quality: PlayQuality,
     /**
      * What the player loads: the file itself for direct play, or an HLS multivariant playlist for
      * a direct stream or a transcode (ADR 0051); null when the device can't play it. It carries a
@@ -441,6 +499,8 @@ export type PlaybackReason = z.infer<typeof PlaybackReason>
 export type PlaybackDecision = z.infer<typeof PlaybackDecision>
 export type PlayRequest = z.infer<typeof PlayRequest>
 export type NetworkKind = (typeof NETWORK_KINDS)[number]
+export type QualityChoice = (typeof QUALITY_CHOICES)[number]
+export type PlayQuality = z.infer<typeof PlayQuality>
 export type PlaySubtitle = z.infer<typeof PlaySubtitle>
 export type Trickplay = z.infer<typeof Trickplay>
 export type TrickplayManifest = z.infer<typeof TrickplayManifest>
