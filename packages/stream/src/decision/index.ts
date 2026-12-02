@@ -23,9 +23,10 @@ export type Ceiling = { bitrate: number | null; height: number | null }
  * Which limit is the tightest, for the reasons and the log (streaming-quality.md, part 1a):
  * Settings › Playback's remote ceiling, its ceiling on mobile data, or the person's own cap; from
  * part 1b, a quality chosen in the player (`chosen`), or Play original quality past the ceiling
- * when every transcode is in use (`original`, with no ceiling).
+ * when every transcode is in use (`original`, with no ceiling); from HT-162, the cap for the kind
+ * of device playing (`device`), which holds Automatic away from home.
  */
-export type CeilingSource = 'remote' | 'mobile' | 'person' | 'chosen' | 'original'
+export type CeilingSource = 'remote' | 'mobile' | 'person' | 'chosen' | 'original' | 'device'
 
 export type SubtitlePick =
   | { kind: 'embedded'; index: number }
@@ -456,6 +457,8 @@ export function decide(input: DecisionInput): PlaybackDecision {
   // a quality chosen in the player that holds the stream down says so (part 1b), for Now playing
   // and the player's own line
   if (input.ceilingFrom === 'chosen' && held) say('warning', 'ceiling.chosen')
+  // the cap for the kind of device (HT-162), when it's the lowest and holds the stream down
+  if (input.ceilingFrom === 'device' && held) say('warning', 'ceiling.device')
   const low = held && ceilingBits !== null && ceilingBits < STEREO_BELOW
   const keep = audioHls && (!low || (picked?.codec === 'aac' && picked.channels <= 2))
   if (low && picked && !keep && picked.channels > 2)
@@ -528,4 +531,63 @@ export function chooseVersion(
     })
   }
   return best
+}
+
+/** How much a method asks of the server, least first; a version may only trade down. */
+const METHOD_RANK: Record<Method, number> = {
+  'direct-play': 0,
+  'direct-stream': 1,
+  transcode: 2,
+  unplayable: 3,
+}
+
+/**
+ * At home, the version that fits the device playing (streaming-quality.md › Caps per device,
+ * HT-162; the coordinator's rule of 2026-12-02). The first option is the person's own version (their
+ * pick, else the first with a file); the rest are the title's other versions, each with its own
+ * input (the person's cap at home as its ceiling, never the device's, so nothing is transcoded
+ * for it). At home the network carries any bitrate, so the picture is what counts:
+ *
+ * - the person's own version is kept when its picture already fits the cap's height, whatever its
+ *   bitrate;
+ * - otherwise a version may be chosen only if its picture fits and it plays as it is (direct
+ *   play), so the device's cap never turns a direct play into a remux or a transcode. When the
+ *   person's own version doesn't play as it is either, a fitting version whose method is no heavier
+ *   than the own version's may be chosen instead (a remux for a remux, say);
+ * - among those, the tallest picture; at that height one under the cap's bitrate, the highest
+ *   such, else the lowest bitrate; then the lighter method, then the title's order.
+ *
+ * Null when the own version is kept or none qualifies: it plays as it would without a cap. Pure.
+ */
+export function fittingVersion(options: VersionOption[], cap: Ceiling): VersionOption | null {
+  const [own, ...others] = options
+  if (!own) return null
+  const heightOf = (o: VersionOption) => {
+    const v = o.input.file.info.video
+    return v ? tierHeight(v) : null
+  }
+  const fits = (h: number | null) => h !== null && (cap.height === null || h <= cap.height)
+  if (fits(heightOf(own))) return null
+  const ownRank = METHOD_RANK[decide(own.input).method]
+  const most = ownRank === 0 ? 0 : Math.min(ownRank, METHOD_RANK.transcode)
+  const under = (b: number | null) => b !== null && (cap.bitrate === null || b <= cap.bitrate)
+  const candidates = others.flatMap((option, order) => {
+    const height = heightOf(option)
+    if (height === null || !fits(height)) return []
+    const d = decide(option.input)
+    const rank = METHOD_RANK[d.method]
+    return rank <= most ? [{ option, height, bitrate: d.bitrate, rank, order }] : []
+  })
+  candidates.sort((a, b) => {
+    if (a.height !== b.height) return b.height - a.height
+    const ua = under(a.bitrate)
+    const ub = under(b.bitrate)
+    if (ua !== ub) return ua ? -1 : 1
+    const ba = a.bitrate ?? Number.POSITIVE_INFINITY
+    const bb = b.bitrate ?? Number.POSITIVE_INFINITY
+    if (ba !== bb) return ua ? bb - ba : ba - bb
+    if (a.rank !== b.rank) return a.rank - b.rank
+    return a.order - b.order
+  })
+  return candidates[0]?.option ?? null
 }

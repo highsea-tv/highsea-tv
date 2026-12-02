@@ -11109,6 +11109,10 @@
               "auto",
               "original"
             ]
+          },
+          "device": {
+            "type": "string",
+            "maxLength": 32
           }
         }
       },

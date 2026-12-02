@@ -68,7 +68,7 @@ const phoneNetwork = async () => networkKind((await getNetworkStateAsync()).type
 /** How near its start a loaded item must be, in seconds, to be left where it is. */
 const START_SLACK = 1
 
-export const usePlayback: UsePlayback<VideoPlayer> = (id, fromStart, type = 'movie') => {
+export const usePlayback: UsePlayback<VideoPlayer> = (id, fromStart, type = 'movie', device) => {
   const client = useClient()
   const media = useMedia()
   const [state, dispatch] = useReducer(playerReducer, undefined, () => initialPlayer(Date.now()))
@@ -124,6 +124,7 @@ export const usePlayback: UsePlayback<VideoPlayer> = (id, fromStart, type = 'mov
     profile: () => playbackProfile,
     // the phone says whether it's on mobile data (./network-kind.ts); the TV is on a fixed network
     network: Platform.isTV ? undefined : phoneNetwork,
+    device,
     clearPicture,
     attach: async (s, current) => {
       const src = s.url ? mediaRef.current(s.url) : undefined

@@ -180,7 +180,7 @@ function leave(host: WebHost, session: PlaySession, position: number, closing: b
  */
 type Engine<Player> = typeof native extends UsePlayback<unknown> ? UsePlayback<Player> : never
 
-export const usePlayback: Engine<WebPlayer> = (id, fromStart, type = 'movie') => {
+export const usePlayback: Engine<WebPlayer> = (id, fromStart, type = 'movie', device) => {
   const client = useClient()
   const host = useWebHost()
   const hostRef = useRef(host)
@@ -220,6 +220,7 @@ export const usePlayback: Engine<WebPlayer> = (id, fromStart, type = 'movie') =>
       await reportDevice(client, base)
       return base
     },
+    device,
     clearPicture,
     holdPicture: () => holdFrame(video.current, still.current),
     attach: async (s, current) => {

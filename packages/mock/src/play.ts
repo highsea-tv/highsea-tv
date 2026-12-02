@@ -28,6 +28,7 @@
 // change of quality is a new session at the same place, answered after SWITCH_MS, about a
 // transcode's first piece after a seek on the owner's NAS (1.4 to 2.6 s, streaming-quality.md ›
 // What transcoding costs), so its loading state shows.
+
 import type {
   ClientItem,
   ClientVersion,
@@ -37,6 +38,7 @@ import type {
   QualityChoice,
   Trickplay,
 } from '@highsea-tv/api-contract'
+import { deviceCap } from '@highsea-tv/api-contract'
 import { NEXT_UP_S, type StreamState } from '@highsea-tv/client/player'
 import {
   type Ceiling,
@@ -79,6 +81,14 @@ export const STOP_AFTER_MS = 800
 export const AWAY_CEILING: Ceiling = { mbps: 8, height: 1080 }
 /** Automatic on mobile data (the plan's answer 4): 4 Mbit/s at 720p. */
 export const MOBILE_CEILING: Ceiling = { mbps: 4, height: 720 }
+/**
+ * Automatic's cap on each kind of device, from the contract's one table (`DEVICE_CAPS`, HT-162),
+ * in the mock's Mbit/s.
+ */
+export const mockDeviceCap = (device: string | undefined): Ceiling | null => {
+  const cap = deviceCap(device)
+  return cap ? { mbps: cap.bitrate / 1_000_000, height: cap.height } : null
+}
 /** How long a new session for another quality takes to answer, in real ms. */
 export const SWITCH_MS = 1800
 /** The player's error when every transcode is in use (@highsea-tv/native/playback's TRANSCODE_LIMIT). */
@@ -110,15 +120,18 @@ export function sentAs(
   place: QualityPlace,
   choice: QualityChoice,
   file: Ceiling,
-): { target: Ceiling | null; why: 'away' | 'mobile' | 'chosen' | 'original' | null } {
+  /** The cap for the kind of device (`mockDeviceCap`): Automatic's, away only (HT-162). */
+  device: Ceiling | null = null,
+): { target: Ceiling | null; why: 'away' | 'mobile' | 'chosen' | 'original' | 'device' | null } {
   const ceiling = ceilingOf(place)
   if (choice === 'original' && (place === 'busy' || !ceiling))
     return { target: null, why: ceiling ? 'original' : null }
   const cap = choice === 'auto' || choice === 'original' ? null : capCeiling(choice)
+  const automatic = under(ceiling, place === 'mobile' ? MOBILE_CEILING : null)
+  // the device's cap holds Automatic away only, named only when it's the lower (HT-162)
+  const held = ceiling && device && (!automatic || device.mbps < automatic.mbps)
   const target =
-    choice === 'auto'
-      ? under(ceiling, place === 'mobile' ? MOBILE_CEILING : null)
-      : under(ceiling, cap)
+    choice === 'auto' ? (ceiling ? under(automatic, device) : automatic) : under(ceiling, cap)
   // under the target already: it plays as it is
   if (!target || (file.mbps <= target.mbps && file.height <= target.height))
     return { target: null, why: null }
@@ -127,9 +140,11 @@ export function sentAs(
     why:
       cap && target.mbps === cap.mbps
         ? 'chosen'
-        : choice === 'auto' && place === 'mobile'
-          ? 'mobile'
-          : 'away',
+        : choice === 'auto' && held
+          ? 'device'
+          : choice === 'auto' && place === 'mobile'
+            ? 'mobile'
+            : 'away',
   }
 }
 
@@ -157,10 +172,15 @@ export type PlayRequest = {
   subtitleId?: string | null
   start?: number
   quality?: QualityChoice
+  /** The kind of device playing (HT-162). */
+  device?: string
 }
 
-/** The film's other version the play used instead, lighter for away from home (HT-155). */
-export type Lighter = { lighter: boolean }
+/**
+ * The film's other version the play used instead, lighter for away from home (HT-155), or at
+ * home one that fits the device (`fits`, HT-162).
+ */
+export type Lighter = { lighter: boolean; fits?: boolean }
 
 export function createPlays(o: {
   media: MockMedia | undefined
@@ -184,13 +204,13 @@ export function createPlays(o: {
     userId: string,
     film: PlayFilm,
     body: PlayRequest,
-    { lighter }: Lighter = { lighter: false },
+    { lighter, fits = false }: Lighter = { lighter: false },
   ): PlaySession {
     const stream = o.stream()
     const place = o.quality?.() ?? 'home'
     const file = fileOf(film.version)
     const choice = body.quality ?? 'auto'
-    const sent = sentAs(place, choice, file)
+    const sent = sentAs(place, choice, file, mockDeviceCap(body.device))
     // every transcode in use: the runtime's wait ends in `limit`, a 503
     if (place === 'busy' && sent.target && stream === 'normal')
       throw Object.assign(new Error(TRANSCODE_LIMIT), { limit: true })
@@ -251,6 +271,15 @@ export function createPlays(o: {
       bitrate: method === 'unplayable' ? null : file.mbps * 1_000_000,
       reasons: [
         // as the runtime's decision says them (@highsea-tv/stream's messages)
+        ...((fits
+          ? [
+              {
+                kind: 'warning' as const,
+                code: QUALITY_REASONS.fits,
+                message: `The ${film.version.label} version plays: it fits this device`,
+              },
+            ]
+          : []) as Reasons),
         ...((lighter
           ? [
               {
@@ -287,16 +316,24 @@ export function createPlays(o: {
                     message: 'Chosen in the player',
                   },
                 ]
-              : sent.why === 'original'
+              : sent.why === 'device'
                 ? [
                     {
                       kind: 'warning' as const,
-                      code: QUALITY_REASONS.original,
-                      message:
-                        'Every transcode is in use, so the original is sent as it is, past the limit away from home',
+                      code: QUALITY_REASONS.device,
+                      message: 'Fits this device',
                     },
                   ]
-                : []) as Reasons),
+                : sent.why === 'original'
+                  ? [
+                      {
+                        kind: 'warning' as const,
+                        code: QUALITY_REASONS.original,
+                        message:
+                          'Every transcode is in use, so the original is sent as it is, past the limit away from home',
+                      },
+                    ]
+                  : []) as Reasons),
         ...((method === 'unplayable'
           ? [
               {

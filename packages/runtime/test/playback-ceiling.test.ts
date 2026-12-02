@@ -3,9 +3,10 @@
 // away the remote ceiling, on mobile data its own ceiling under it, and the person's cap under
 // both, the lowest winning each part on its own, and the limit named for the reasons and the log.
 // Part 1b: a quality chosen in the player, under each ceiling, and the choices its menu offers.
+// HT-162: the cap for the kind of device playing, Automatic's only and away only.
 import { describe, expect, test } from 'bun:test'
 import type { CeilingSource } from '@highsea-tv/stream/decision'
-import { ceilingFor, qualityOffered } from '../src/playback.ts'
+import { ceilingFor, DEVICE_CAPS, deviceCap, qualityOffered } from '../src/playback.ts'
 import { ceilingOf, defaultPlaybackSettings } from '../src/playback-settings.ts'
 
 const mbps = (n: number) => ceilingOf(n as 4)
@@ -166,6 +167,130 @@ describe('a quality chosen in the player (part 1b)', () => {
       ceiling: null,
       from: null,
     })
+  })
+})
+
+describe('caps per device (HT-162)', () => {
+  test('the table: a phone and the web on a phone-sized screen 1080p at 8, a tablet 1080p at 20', () => {
+    expect(DEVICE_CAPS).toEqual({
+      phone: { bitrate: 8_000_000, height: 1080 },
+      'web-small': { bitrate: 8_000_000, height: 1080 },
+      tablet: { bitrate: 20_000_000, height: 1080 },
+    })
+    // a TV, the desktop app, the web on a larger screen, an unknown kind or none: no cap
+    for (const d of ['tv', 'desktop', 'web-large', 'fridge', 'constructor', '', undefined, null])
+      expect(deviceCap(d)).toBeNull()
+  })
+
+  type Place = 'home' | 'away' | 'mobile'
+  type Row = [string, Place, number | null, number | null, number | null, CeilingSource | null]
+  // the kind of device, where, the remote ceiling (Mbps; 20 is 4K): Automatic's bitrate, its
+  // picture and the limit named. A tie is the other limit's; the device's only when it's lower
+  const automatic: Row[] = [
+    // a phone
+    ['phone', 'home', 8, null, null, null],
+    ['phone', 'home', null, null, null, null],
+    ['phone', 'away', 8, 8, 1080, 'remote'],
+    ['phone', 'away', 20, 8, 1080, 'device'],
+    ['phone', 'away', null, 8, 1080, 'device'],
+    ['phone', 'away', 4, 4, 720, 'remote'],
+    ['phone', 'mobile', 8, 4, 720, 'mobile'],
+    ['phone', 'mobile', null, 4, 720, 'mobile'],
+    // the web on a phone-sized screen, the same
+    ['web-small', 'away', 20, 8, 1080, 'device'],
+    ['web-small', 'home', 20, null, null, null],
+    // a tablet: its picture holds under a 4K ceiling, its bits only past 20
+    ['tablet', 'home', null, null, null, null],
+    ['tablet', 'away', 8, 8, 1080, 'remote'],
+    ['tablet', 'away', 20, 20, 1080, 'device'],
+    ['tablet', 'away', 40, 20, 1080, 'device'],
+    ['tablet', 'away', null, 20, 1080, 'device'],
+    ['tablet', 'mobile', 8, 4, 720, 'mobile'],
+    // none for the rest: as before
+    ...(['tv', 'desktop', 'web-large', 'unknown'] as const).flatMap((d): Row[] => [
+      [d, 'home', 8, null, null, null],
+      [d, 'away', 8, 8, 1080, 'remote'],
+      [d, 'away', 40, 40, 2160, 'remote'],
+      [d, 'away', null, null, null, null],
+      [d, 'mobile', 8, 4, 720, 'mobile'],
+    ]),
+  ]
+
+  test('Automatic: at home nothing, away the lowest of the ceilings and the device’s cap', () => {
+    for (const [device, place, remote, bitrate, height, from] of automatic) {
+      const got = ceilingFor({
+        away: place !== 'home',
+        remote: remote === null ? null : mbps(remote),
+        mobile: place === 'mobile' ? MOBILE : null,
+        person: null,
+        device: deviceCap(device),
+      })
+      expect([
+        device,
+        place,
+        remote,
+        got.ceiling?.bitrate ?? null,
+        got.ceiling?.height ?? null,
+        got.from,
+      ]).toEqual([
+        device,
+        place,
+        remote,
+        bitrate === null ? null : bitrate * 1_000_000,
+        height,
+        from,
+      ])
+    }
+  })
+
+  test('the person’s own cap away still holds under it, and is named when it’s the lowest', () => {
+    const phone = deviceCap('phone')
+    expect(
+      ceilingFor({ away: true, remote: null, mobile: null, person: mbps(4), device: phone }),
+    ).toEqual({
+      ceiling: { bitrate: 4_000_000, height: 720 },
+      from: 'person',
+    })
+    expect(
+      ceilingFor({ away: true, remote: null, mobile: null, person: mbps(20), device: phone }),
+    ).toEqual({
+      ceiling: { bitrate: 8_000_000, height: 1080 },
+      from: 'device',
+    })
+  })
+
+  test('a choice in the player isn’t held by it: up to the remote ceiling, as part 1b built it', () => {
+    const cases: [
+      string,
+      number | null,
+      '20' | '8' | 'original',
+      number | null,
+      CeilingSource | null,
+    ][] = [
+      ['phone', 20, '20', 20, 'chosen'],
+      ['phone', null, '20', 20, 'chosen'],
+      ['phone', 8, '20', 8, 'remote'],
+      ['tablet', null, '20', 20, 'chosen'],
+      ['phone', 20, 'original', 20, 'remote'],
+      ['phone', null, 'original', null, null],
+    ]
+    for (const [device, remote, choice, bitrate, from] of cases) {
+      const got = ceilingFor({
+        away: true,
+        remote: remote === null ? null : mbps(remote),
+        mobile: null,
+        person: null,
+        choice,
+        device: deviceCap(device),
+      })
+      expect([device, remote, choice, got.ceiling?.bitrate ?? null, got.from]).toEqual([
+        device,
+        remote,
+        choice,
+        bitrate === null ? null : bitrate * 1_000_000,
+        from,
+      ])
+    }
   })
 })
 

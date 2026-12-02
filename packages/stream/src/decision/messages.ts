@@ -35,11 +35,15 @@ export const streamMessages = defineMessages({
   'ceiling.mobile': 'On mobile data, so it’s sent as {height}p at {bitrate}',
   // The player's Quality menu (streaming-quality.md, part 1b)
   'ceiling.chosen': 'Chosen in the player',
+  // The cap for the kind of device playing (HT-162): away, when it holds the stream down
+  'ceiling.device': 'Fits this device',
   'ceiling.original':
     'Every transcode is in use, so the original is sent as it is, past the limit away from home',
   // A film with more than one version, away from home (streaming-quality.md, answer 5)
   'version.asIs': 'Away from home, so the {version} version plays: it’s sent without a transcode',
   'version.lighter': 'Away from home, so the {version} version plays: it’s quicker to transcode',
+  // At home, a version that fits the device playing (HT-162)
+  'version.device': 'The {version} version plays: it fits this device',
   'version.noFile': 'The {wanted} version has no file yet, so the {version} version plays',
   // Sound
   'audio.supported':

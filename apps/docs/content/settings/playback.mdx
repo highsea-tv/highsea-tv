@@ -10,6 +10,8 @@ description: Hardware acceleration and its checks, how many transcodes run at on
   - The settings and their checks: packages/runtime/src/playback-settings.ts and
     packages/api-contract/src/playback-settings.ts (defaults and ranges).
   - The limits: packages/stream/src/hls/runner.ts (slots, the wait, the cache's limit).
+  - Each kind of device: packages/runtime/src/playback.ts (`DEVICE_CAPS`), the kind from
+    packages/native/src/device-class.ts.
   - Away from home and on mobile data: packages/runtime/src/playback.ts (`ceilingFor`, the
     version away) and packages/stream/src/decision (stereo under 8 Mbps, `chooseVersion`).
   - Hardware acceleration: packages/runtime/src/hardware.ts (detection, the check, Automatic) and
@@ -65,6 +67,18 @@ highsea never uses graphics whose check hasn't passed. If a film's transcode fai
 When one of these limits holds a stream under 8 Mbps, highsea sends its sound as stereo, so more of the stream goes to the picture. At 8 Mbps and above, and whenever no limit holds the stream down, 5.1 sound stays 5.1 for devices that play it.
 
 When a film has more than one version, a play away from home that doesn't name one gets the version that's lightest to send: one that needs no conversion, or else the one that's quickest to convert, such as 1080p rather than 4K HDR. The sound and subtitles the person chose come with it, and a version without them isn't chosen. A version the person picked on the film's page always plays as picked, and while it waits for its file, the first version that has one plays instead. [Now playing](/now-playing/) says when another version was sent.
+
+## On each kind of device
+
+The apps say what kind of device they're on, and highsea holds **Automatic** to what suits its screen. It isn't a setting.
+
+| Device | Most for Automatic |
+| --- | --- |
+| A phone, in the iPhone app or the web app | 1080p at 8 Mbps |
+| A tablet, in the app | 1080p at 20 Mbps |
+| The Apple TV, the desktop app, and the web app on a larger screen | No limit of its own |
+
+At home this never converts a film. When a film has more than one version and the usual one is larger than the screen can show, a phone or a tablet plays one that fits its screen and plays as it is, such as 1080p rather than 4K. A film with one version, or whose usual version already fits, plays as it would anywhere. In a tablet's browser, the web app counts as a larger screen. Away from home it's one more limit beside the ones above, and the lowest wins: with the default 8 Mbps it changes nothing on a phone. A quality the person chooses in the player isn't held to it, and [Now playing](/now-playing/) says **Fits this device** when it's what held a stream.
 
 ## Cache
 

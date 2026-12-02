@@ -6,7 +6,7 @@
 // person's choices of version, sound and subtitle and the rules they follow, when a stream starts
 // again, the reports' timer, and how a session stopped from Now playing is heard. What the
 // player's state does is `@highsea-tv/client/player`'s reducer. Nothing here imports a platform.
-import type { NetworkKind, PlaySession, QualityChoice } from '@highsea-tv/api-contract'
+import type { DeviceClass, NetworkKind, PlaySession, QualityChoice } from '@highsea-tv/api-contract'
 import { type TitleType, useItem, usePicks } from '@highsea-tv/client/data'
 import {
   type Cue,
@@ -237,6 +237,8 @@ export function useSessionStart(o: {
    * data away from home is sent at a lower ceiling (streaming-quality.md, part 1a).
    */
   network?: () => Promise<NetworkKind | undefined>
+  /** The kind of device playing (./device-class.ts): the server caps Automatic by it (HT-162). */
+  device?: DeviceClass
   clearPicture: () => void
   /**
    * Keeps the picture's last frame on screen while a later start loads (the owner's answer of
@@ -281,6 +283,7 @@ export function useSessionStart(o: {
             ...(start === undefined ? {} : { start }),
             profile,
             ...(network ? { network } : {}),
+            ...(latest.current.device ? { device: latest.current.device } : {}),
           },
         })
       } catch (e) {
@@ -293,8 +296,10 @@ export function useSessionStart(o: {
       }
       live.current = s
       setSession(s)
-      // a start that named no version plays what the server sent, without starting again
-      if (!choice.versionId) keepServed(started, s)
+      // the version the server sent plays without starting again, unless the person picked one:
+      // a start that named none, and one whose named version the server weighed again (a device's
+      // cap at home, HT-162), so one choice in the player is one play request
+      if (!choice.versionPicked) keepServed(started, s)
       keepBurns(started, s)
       dispatch({
         type: 'session',
@@ -421,6 +426,8 @@ export type UsePlayback<Player> = (
   id: number,
   fromStart: boolean,
   type?: TitleType,
+  /** The kind of device playing (./device-class.ts), which the server caps Automatic by. */
+  device?: DeviceClass,
 ) => PlaybackApi<Player>
 
 /**

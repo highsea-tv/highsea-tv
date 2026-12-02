@@ -35,12 +35,13 @@ async function at(quality: QualityPlace) {
   if (r.status !== 'signed-in' || !r.token) throw new Error('not signed in')
   const a = createClient({ baseUrl: LAN, fetch, token: r.token })
   return {
-    play: async (choice: QualityChoice = 'auto', film = ONE, versionId?: string) => {
+    play: async (choice: QualityChoice = 'auto', film = ONE, versionId?: string, kind?: string) => {
       const s = await a.playback.play({
         params: film,
         body: {
           start: 12,
           ...(versionId ? { versionId } : {}),
+          ...(kind ? { device: kind } : {}),
           ...(choice === 'auto' ? {} : { quality: choice }),
         },
       })
@@ -71,6 +72,7 @@ describe('the Quality menu’s mock', () => {
       kind: 'original',
       quality: '4K',
       lighter: false,
+      fits: false,
     })
     const four = await home.play('4')
     expect(four.decision.method).toBe('transcode')
@@ -135,6 +137,29 @@ describe('the Quality menu’s mock', () => {
     const named = await away.play('auto', TWO, heavy)
     expect(named.versionId).toBe(heavy as string)
     expect(codes(named)).not.toContain(QUALITY_REASONS.lighter)
+  })
+
+  test('at home on a phone, Automatic plays the 1080p version beside the 4K, as the runtime (HT-162)', async () => {
+    const home = await at('home')
+    const s = await home.play('auto', TWO, undefined, 'phone')
+    expect(s.decision.method).toBe('direct-play')
+    expect(s.decision.bitrate).toBe(9_000_000)
+    expect(codes(s)[0]).toBe(QUALITY_REASONS.fits)
+    // the next session names it back and still says so; a choice by hand plays the 4K
+    expect(codes(await home.play('auto', TWO, s.versionId, 'phone'))[0]).toBe(QUALITY_REASONS.fits)
+    const original = await home.play('original', TWO, s.versionId, 'phone')
+    expect(original.decision.bitrate).toBe(28_000_000)
+    expect(codes(original)).not.toContain(QUALITY_REASONS.fits)
+    // a TV, or one version only: as before
+    expect((await home.play('auto', TWO, undefined, 'tv')).decision.bitrate).toBe(28_000_000)
+    expect(codes(await home.play('auto', ONE, undefined, 'phone'))).not.toContain(
+      QUALITY_REASONS.fits,
+    )
+    // away, its cap ties the mock's 8 Mbit/s ceiling: the ceiling is named, as the runtime's tie
+    const away = await at('away')
+    expect(codes(await away.play('auto', ONE, undefined, 'phone'))).not.toContain(
+      QUALITY_REASONS.device,
+    )
   })
 
   test('with every transcode in use, a transcode fails with the limit and the original plays', async () => {
