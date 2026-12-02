@@ -11,7 +11,8 @@
 // hides by fading what it draws, never the scrubber itself: the focus engine drops focus from a
 // view under 0.01 alpha (Apple's "Supporting focus within your app"), and with nothing focused OK
 // sends nothing. Audio and subtitles is the film page's TvTracks, kept open on a pick, with the
-// subtitle timing under its groups.
+// subtitle timing under its groups. The Quality menu's prototype (HT-155) is the same dialog from
+// its own button beside Audio and subtitles, or a group in it (the toolbar's Quality menu).
 import { OFF, picksOf } from '@highsea-tv/client/films'
 import {
   backStep,
@@ -21,6 +22,7 @@ import {
   SEEK_S,
   titleLines,
 } from '@highsea-tv/client/player'
+import type { QualityChoice } from '@highsea-tv/client/quality'
 import { useT } from '@highsea-tv/i18n/react'
 import { useMedia } from '@highsea-tv/native/media'
 import type { Playback } from '@highsea-tv/native/playback'
@@ -41,11 +43,13 @@ import {
   FocusGuide,
   focusOn,
   TvMessage,
+  TvRadioGroup,
+  TvSideDialog,
   useRemote,
   type ViewHandle,
 } from '@highsea-tv/ui/tv'
 import { Image } from 'expo-image'
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { useBack } from '../back.tsx'
 import { TvTracks, type WatchWith } from '../detail/tracks.tsx'
@@ -64,6 +68,7 @@ import {
   Waiting,
 } from './parts.tsx'
 import { usePicture } from './picture'
+import type { QualityMenu } from './quality.ts'
 
 const tv = tokens.tv
 const ptv = player.tv
@@ -172,16 +177,101 @@ function Ask({ children, style }: { children: ReactNode; style: object }) {
   )
 }
 
-function TvStreamMessage({ p, onBack }: { p: Playback; onBack: () => void }) {
+/**
+ * The Quality menu's choices on the TV (HT-155, prototyped): the panel's radio group, so a choice
+ * keeps the focus on it, then what plays now, the ceiling away from home when it leaves choices
+ * out, and that a choice is for this play.
+ */
+function TvQualityGroup({
+  q,
+  firstRef,
+  own = false,
+}: {
+  q: QualityMenu
+  firstRef?: Ref<ViewHandle>
+  /** In its own dialog, whose title says Quality. */
+  own?: boolean
+}) {
+  const { t } = q.words
+  const theme = useTheme()
+  return (
+    <View style={{ gap: tv.space['3'] * theme.u }}>
+      <TvRadioGroup
+        title={own ? t('thisPlay') : t('quality')}
+        options={q.choices}
+        value={q.choice}
+        onChange={(c) => q.choose(c as QualityChoice)}
+        firstRef={firstRef}
+      />
+      <Text variant="pill" color="text-2" accessibilityLiveRegion="polite">
+        {q.now}
+      </Text>
+      {q.ceiling ? (
+        <Text variant="pill" color="text-3">
+          {q.ceiling}
+        </Text>
+      ) : null}
+      <Text variant="pill" color="text-3">
+        {own ? t('settingsHint') : `${t('onlyNow')} ${t('settingsHint')}`}
+      </Text>
+    </View>
+  )
+}
+
+/**
+ * The Quality menu from its own button on the TV (HT-155): a dialog at the right as Audio and
+ * subtitles is, its first choice focused as it opens, kept open on a choice, closed by Back, with
+ * Playback settings under the choices.
+ */
+function TvQuality({ q, onClose }: { q: QualityMenu; onClose: () => void }) {
   const first = useFirstFocus()
-  const w = useMessageWords(p)
+  useBack(() => {
+    onClose()
+    return true
+  })
+  return (
+    <TvSideDialog label={q.words.t('quality')}>
+      <Text variant="rowTitle" accessibilityRole="header">
+        {q.words.t('quality')}
+      </Text>
+      <TvQualityGroup q={q} firstRef={first} own />
+      <View style={{ flexDirection: 'row' }}>
+        <Button variant="overlay" icon="settings" onPress={q.settings}>
+          {q.words.t('settings')}
+        </Button>
+      </View>
+    </TvSideDialog>
+  )
+}
+
+function TvStreamMessage({
+  p,
+  onBack,
+  q,
+}: {
+  p: Playback
+  onBack: () => void
+  q: QualityMenu | null
+}) {
+  const first = useFirstFocus()
+  const w = useMessageWords(p, q)
   return (
     <Ask style={{ position: 'absolute', inset: 0, backgroundColor: SCRIM }}>
       <TvMessage
         title={w.title}
         actions={
           <>
-            <Button ref={first} variant="primary" icon="refresh" onPress={p.retry}>
+            {w.offer ? (
+              <Button ref={first} variant="primary" icon="play" onPress={w.offer.run}>
+                {w.offer.label}
+              </Button>
+            ) : null}
+            <Button
+              ref={w.offer ? undefined : first}
+              variant={w.offer ? 'overlay' : 'primary'}
+              icon="refresh"
+              onPress={p.retry}
+            >
               {w.again}
             </Button>
             <Button variant="overlay" icon="chevron-left" onPress={onBack}>
@@ -318,18 +408,23 @@ export function TvPlayer({
   id,
   p,
   m,
-  panel,
+  panel: tracks,
   setPanel,
+  q = null,
 }: {
   id: number
   p: Playback
   m: PlayerModel
   panel: boolean
   setPanel: (open: boolean) => void
+  /** The Quality menu's prototype (HT-155), in mock mode. */
+  q?: QualityMenu | null
 }) {
   const t = useT(messages)
   const theme = useTheme()
   const u = theme.u
+  // Audio and subtitles, or the Quality menu from its own button: either is the panel open
+  const panel = tracks || !!q?.open
   const { state, dispatch } = p
   const { picture } = usePicture(p, { dim: false, raised: false })
   // the preview shows while seeking by key, until SCRUB_MS after the last press
@@ -365,6 +460,15 @@ export function TvPlayer({
     return () => clearTimeout(timer)
   }, [scrubAt])
 
+  // a stream that didn't start asks what to do, taking the focus: Audio and subtitles gives way to
+  // it, as the Quality menu's own dialog does (quality.ts), since a choice in its Quality group is
+  // what may fail; left open, the panel would keep the scrubber from taking the focus back after
+  const failed = p.state.phase === 'failed'
+  const quality = !!q
+  useEffect(() => {
+    if (failed && quality) setPanel(false)
+  }, [failed, quality, setPanel])
+
   // the scrubber has focus whenever nothing else asks for it: on arrival, and after the panel or
   // a question closes, whose stops unmount with focus on them
   const ready = p.detail.status === 'success'
@@ -386,8 +490,10 @@ export function TvPlayer({
       shown: chromeShown(state, Date.now(), false),
       playing: state.playing,
     })
-    if (step === 'close-panel') setPanel(false)
-    else if (step === 'hide') dispatch({ type: 'input', at: 0 })
+    if (step === 'close-panel') {
+      setPanel(false)
+      q?.setOpen(false)
+    } else if (step === 'hide') dispatch({ type: 'input', at: 0 })
     else m.leave()
     return true
   })
@@ -401,7 +507,7 @@ export function TvPlayer({
   const safeY = tv.safe.y * u
   const shown = chrome ? 1 : 0
   const muted = { color: theme.colors['text-2'], fontFamily: family(400, 'mono') }
-  const w = panel ? watchWithOf(p) : null
+  const w = tracks ? watchWithOf(p) : null
 
   return (
     <View style={{ flex: 1, backgroundColor: art.black }}>
@@ -604,6 +710,20 @@ export function TvPlayer({
               >
                 {t('tracks')}
               </Button>
+              {/* the Quality menu's prototype from its own button (HT-155) */}
+              {q?.entry === 'button' ? (
+                <Button
+                  variant="overlay"
+                  icon="settings"
+                  disabled={!v}
+                  onPress={() => {
+                    setScrubAt(0)
+                    q.setOpen(true)
+                  }}
+                >
+                  {q.words.t('quality')}
+                </Button>
+              ) : null}
               {/* a shuffle's Previous and Next (player.md › Shuffle), beside Audio and subtitles */}
               {m.shuffle ? (
                 <>
@@ -657,11 +777,22 @@ export function TvPlayer({
             wake()
           }}
         >
+          {q?.entry === 'panel' ? <TvQualityGroup q={q} /> : null}
           {p.subtitle ? <Timing p={p} /> : null}
         </TvTracks>
       ) : null}
+      {q?.open ? (
+        <TvQuality
+          q={q}
+          onClose={() => {
+            // as Audio and subtitles closes: input, so the chrome stays its 3 s
+            q.setOpen(false)
+            wake()
+          }}
+        />
+      ) : null}
       {m.waiting && !m.message ? <Waiting preparing={m.stream === 'preparing'} /> : null}
-      {m.message ? <TvStreamMessage p={p} onBack={m.leave} /> : null}
+      {m.message ? <TvStreamMessage p={p} onBack={m.leave} q={q} /> : null}
       {m.stream === 'next-up' && m.next ? <TvNextUp m={m} /> : null}
       {m.skip ? <TvSkip m={m} /> : null}
     </View>

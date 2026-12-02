@@ -1472,6 +1472,16 @@ function seedBySlug(kind: 'populated' | 'empty', now: number): ServerState {
     files.push(f)
     if (m.year >= 1930) subtitles.push(track(m, f, n))
   })
+  // Sprite Fright plays from two versions, its 4K and a 1080p beside it, so the player's Quality
+  // menu has a lighter version to play away from home (HT-155, streaming-quality.md's answer 5)
+  {
+    const m = byId('sprite-fright')
+    const v = { id: 'sprite-fright-v2', label: '1080p', qualityProfileId: 'qp-hd', fileId: '' }
+    const f = file(m, v.id, false, false)
+    v.fileId = f.id
+    m.versions.push(v)
+    files.push(f)
+  }
   // the 4K HDR versions of Sintel and Spring are the ones in the queue
   for (const m of [byId('sintel'), byId('spring')]) m.status = 'downloading'
 

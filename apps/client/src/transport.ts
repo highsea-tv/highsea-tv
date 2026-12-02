@@ -27,6 +27,11 @@ export type MockMode = {
    * transport. Framed, or off the web, nothing: the chrome's states come over the channel.
    */
   query: Partial<Frame.FrameState>
+  /**
+   * The most a play is sent where the toolbar's Quality puts it (HT-155, the Quality menu's
+   * prototype): none at home. The real menu would read it from the server.
+   */
+  ceilingOf: typeof Play.ceilingOf
 }
 
 /** The page is the top window on the web, not inside the prototypes' chrome. */
@@ -55,6 +60,7 @@ function mockMode(transport: typeof Transport, frame: typeof Frame, play: typeof
       ? {
           clip: `${mediaBase(web)}${play.MOCK_CLIP.clip}`,
           subtitles: `${mediaBase(web)}${play.MOCK_CLIP.subtitles}`,
+          hls: `${mediaBase(web)}${play.MOCK_CLIP.hls}`,
           duration: play.MOCK_CLIP.duration,
         }
       : undefined,
@@ -68,6 +74,7 @@ function mockMode(transport: typeof Transport, frame: typeof Frame, play: typeof
     transport: mock,
     frame,
     query,
+    ceilingOf: play.ceilingOf,
     onRole(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)

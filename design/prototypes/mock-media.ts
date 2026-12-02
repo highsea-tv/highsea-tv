@@ -3,7 +3,9 @@
 // 52 s from the subtitle sync's fixtures (packages/subtitles/test/fixtures/sintel/, CC BY 3.0,
 // © Blender Foundation), its sound over a moving gradient, as H.264 and AAC in an MP4 with its
 // index first, which every browser and the desktop app's webviews play directly, and its English
-// cues as WebVTT, the format a `<track>` takes (https://www.w3.org/TR/webvtt1/). Made with ffmpeg
+// cues as WebVTT, the format a `<track>` takes (https://www.w3.org/TR/webvtt1/), and the same clip
+// cut into 6 s HLS segments, which a session the mock decides to transcode plays through hls.js as
+// a real transcode would (the Quality menu's prototype, HT-155). Made with ffmpeg
 // into node_modules/.cache, never committed: the fixtures are the repository's only copy. Without
 // ffmpeg, nothing is made, and the player says the film didn't start.
 // It's served at /web/mock-media/ beside the export, by byte ranges, as `<video>` asks for a file
@@ -19,6 +21,9 @@ const SINTEL = join(ROOT, 'packages/subtitles/test/fixtures/sintel')
 export const MOCK_MEDIA = join(ROOT, 'node_modules/.cache/highsea/mock-media')
 const CLIP = join(MOCK_MEDIA, basename(MOCK_CLIP.clip))
 const CUES = join(MOCK_MEDIA, basename(MOCK_CLIP.subtitles))
+const HLS = join(MOCK_MEDIA, basename(MOCK_CLIP.hls))
+/** The HLS segments' names, beside the playlist. */
+const SEGMENT = /^sintel-\d+\.ts$/
 const FFMPEG = process.env.HIGHSEA_FFMPEG ?? 'ffmpeg'
 
 /** Runs ffmpeg into a file beside `out` and renames it into place, so a failed run leaves nothing. */
@@ -35,9 +40,9 @@ function make(out: string, args: string[]): boolean {
   return true
 }
 
-/** Makes the clip and its cues when they're missing. Never throws; returns whether both are there. */
+/** Makes the clip, its cues and its HLS cut when they're missing. Never throws; returns whether all are there. */
 export function ensureMockMedia(log: (message: string) => void = console.log): boolean {
-  if (existsSync(CLIP) && existsSync(CUES)) return true
+  if (existsSync(CLIP) && existsSync(CUES) && existsSync(HLS)) return true
   mkdirSync(MOCK_MEDIA, { recursive: true })
   log('Making the mock’s Sintel clip for the player (a few seconds).')
   const seconds = String(MOCK_CLIP.duration)
@@ -77,7 +82,23 @@ export function ensureMockMedia(log: (message: string) => void = console.log): b
         '-movflags',
         '+faststart',
       ])) &&
-    (existsSync(CUES) || make(CUES, ['-i', join(SINTEL, 'sintel.en.srt'), '-c:s', 'webvtt']))
+    (existsSync(CUES) || make(CUES, ['-i', join(SINTEL, 'sintel.en.srt'), '-c:s', 'webvtt'])) &&
+    // the clip as it is, in segments: its keyframes every 2 s fall on each 6 s cut
+    (existsSync(HLS) ||
+      make(HLS, [
+        '-i',
+        CLIP,
+        '-c',
+        'copy',
+        '-f',
+        'hls',
+        '-hls_time',
+        '6',
+        '-hls_playlist_type',
+        'vod',
+        '-hls_segment_filename',
+        join(MOCK_MEDIA, 'sintel-%d.ts'),
+      ]))
   if (!made)
     log('Couldn’t make the mock’s clip with ffmpeg: the player will say the film didn’t start.')
   return made
@@ -86,6 +107,8 @@ export function ensureMockMedia(log: (message: string) => void = console.log): b
 const TYPES: Record<string, string> = {
   '.mp4': 'video/mp4',
   '.vtt': 'text/vtt; charset=utf-8',
+  '.m3u8': 'application/vnd.apple.mpegurl',
+  '.ts': 'video/mp2t',
 }
 
 /** One `bytes=` range of a file `size` long, or null when there's none or it's unsatisfiable. */
@@ -105,7 +128,10 @@ export function rangeOf(header: string | undefined, size: number): [number, numb
 /** Answers /web/mock-media/<file> from the cache, with byte ranges; anything else goes on. */
 export const mockMediaMiddleware: Connect.NextHandleFunction = (req, res, next) => {
   const pathname = (req.url ?? '/').split('?')[0] ?? '/'
-  const name = [MOCK_CLIP.clip, MOCK_CLIP.subtitles].find((f) => pathname === `/web/${f}`)
+  const segment = pathname.startsWith('/web/mock-media/') ? basename(pathname) : ''
+  const name =
+    [MOCK_CLIP.clip, MOCK_CLIP.subtitles, MOCK_CLIP.hls].find((f) => pathname === `/web/${f}`) ??
+    (SEGMENT.test(segment) ? segment : undefined)
   if (!name) return next()
   const file = join(MOCK_MEDIA, basename(name))
   const stat = statSync(file, { throwIfNoEntry: false })

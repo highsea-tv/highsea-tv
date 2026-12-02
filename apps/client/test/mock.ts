@@ -194,6 +194,8 @@ export function transportModule(options: { media?: Media } = {}) {
       oidc: (address: string) => live.transport.oidc(address),
       setState: (patch: Parameters<MockTransport['setState']>[0]) => live.transport.setState(patch),
       state: () => live.transport.state(),
+      setQuality: (...a: Parameters<MockTransport['setQuality']>) =>
+        live.transport.setQuality(...a),
       dispose: () => live.transport.dispose(),
     },
   )
@@ -203,6 +205,7 @@ export function transportModule(options: { media?: Media } = {}) {
       transport,
       frame,
       query: {},
+      ceilingOf: require('@highsea-tv/mock/play').ceilingOf,
       onRole(listener: (role: string) => void) {
         listeners.add(listener)
         return () => listeners.delete(listener)

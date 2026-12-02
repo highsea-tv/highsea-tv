@@ -98,6 +98,7 @@ What stage 2 drew (the bar on the web and desktop, the mini player and Now playi
 | Play / pause | Space, or the button | Tap Play | OK on the scrubber; Play/Pause key anywhere |
 | Seek | ← / → 10 s; drag the scrubber | Skip buttons; drag | ← / → on the scrubber |
 | Tracks | The button, or the panel | The button | ↓ to Audio and subtitles |
+| Quality (prototype, HT-155) | The Quality button; Esc closes its panel | The Quality button | ↓, then → to Quality; Back closes it |
 | Close panel / leave | Esc closes the panel, then leaves | Back | Back closes the panel, hides the chrome, then leaves |
 | Full screen | F, or the button (Exit full screen while it is) | Always | Always |
 | Picture in picture | The button, where the browser has it | — | — |
@@ -126,6 +127,8 @@ What stage 2 drew (the bar on the web and desktop, the mini player and Now playi
 | Next up | Next up · Next episode · Season {n} starts · {title} · Starts in {n} s · Play now · Cancel |
 | More like this | More like this · Close |
 | Picture in picture | Picture in picture · Playing in picture in picture · Back to this tab |
+| Quality (prototype, HT-155) | Quality · For this play · Automatic · Original · {n} Mbit/s · {height}p · Playback settings · Only for this play. · Your usual quality at home and away is in Settings. · Away from home, this server sends up to {n} Mbit/s. · Starting again from here. |
+| Transcodes full (prototype, HT-155) | The server is already converting as many films as it's set to. The original plays as it is, but it may pause on a slow connection. · Play original quality |
 
 ## Data
 
@@ -146,6 +149,22 @@ Shuffle on a show's page or a collection's page plays its episodes or films in a
 - **Previous and Next** show only in a shuffle or a collection's Play: with a pointer after Forward 10 seconds, on touch either side of the centre controls, on the TV as overlay buttons beside Audio and subtitles. Previous is dimmed at the first item, Next at the last.
 - **Leaving the player ends the queue,** however it's left (Back to details, the browser's Back, a swipe). A reload on the web loses it; the item plays on alone.
 - **Where it lives:** on the client, in memory. The video players hold one item at a time (expo-video's `VideoPlayer` swaps sources with `replace()` and has no queue, https://docs.expo.dev/versions/latest/sdk/video/; the web's `<video>` plays one `src`), so each item takes the player's place in the history, as Next up's already does. No server route.
+
+### The Quality menu (HT-155, 2026-12-02, approved by the owner 2026-12-02)
+
+A prototype of [streaming-quality.md](../plans/streaming-quality.md)'s Part 1b, step 1: nothing of it is built in the real play path yet. It draws only in the mock export; a real build has no Quality button until 1b's step 2.
+
+- **The choices:** **Automatic**, **Original**, then **20 Mbit/s · 1080p**, **8 Mbit/s · 1080p**, **4 Mbit/s · 720p** and **2 Mbit/s · 480p**, named as Settings › Playback names its ceilings. Away from home only those at or under the server's ceiling show (Original is left out there), so at 8 Mbit/s: Automatic, 8, 4 and 2. The current choice is always shown and marked with a check, even outside the ceiling (after Play original quality).
+- **What plays now,** a line under the choices, read out as it changes: "Playing the original, 4K." · "Playing 1080p at 8 Mbit/s. That's the most this server sends away from home." · "Playing 720p at 4 Mbit/s. Lower on mobile data, so it starts sooner and uses less." · with a lighter version: "… It's made from a lighter version of this film, which is quicker to send." · while a choice starts: "Starting again from here." Away, a second line: "Away from home, this server sends up to 8 Mbit/s."
+- **For this play:** "Your usual quality at home and away is in Settings.", and a **Playback settings** button that opens Settings › Playback (web, phone and TV all have it).
+- **A choice** is a new session at the same position (ADR 0051), as Try again is: the brief Buffering and Getting it ready, then the new choice marked and its line. A choice can lower what's sent but never raise it past the ceiling.
+- **Where it opens from,** two ways behind the toolbar's **Quality menu** switch, for the owner to pick:
+  - **Its own button** (recommended): a **Quality** button (the settings icon) before Audio and subtitles. With a pointer its own right panel, the Audio and subtitles panel's part and size, titled Quality with the group "For this play"; one panel at a time, Esc closes it. On the phone the same top bar, opening a sheet as Audio and subtitles does. On the TV an overlay button after Audio and subtitles, opening a side dialog (TvSideDialog) with the choices as a TvRadioGroup.
+  - **In Audio and subtitles:** a **Quality** group in that panel after Subtitles and before Speed and Subtitle timing, with "Only for this play." before the Settings line; no button of its own.
+- **TV:** the dialog opens with the focus on its first choice; choosing keeps the focus on the choice; Back closes the dialog first, then hides the chrome, then leaves, as the panel does. A stream that fails closes the dialog, or Audio and subtitles when Quality is a group in it, so its message has the focus (Play original quality); after the original starts, the scrubber takes the focus back.
+- **Every transcode in use** (the plan's answer 7): the failed state says "This film didn't start" · "The server is already converting as many films as it's set to. The original plays as it is, but it may pause on a slow connection." with **Play original quality** first (primary; the TV focuses it), then Try again and Back. Playing it starts the original at the same place and marks Original.
+- **Prototype:** the toolbar's **Quality** (At home; Away (8 Mbit/s); On mobile data; Away, transcodes full) and **Quality menu** (Its own button; In Audio and subtitles) on any `/play/` route, or `?quality=away&qualityEntry=panel`. Sprite Fright (`#/web/play/7`) has a 4K and a 1080p version, so Automatic away plays the lighter one; Tears of Steel (`/play/4`) has one. Routes: `#/web/play/4?quality=away`, `#/web/play/4?quality=busy`, `#/web/play/7?quality=away&qualityEntry=panel`, `#/mobile/play/4?quality=mobile`, `#/mobile/play/4?quality=busy`, `#/tv/play/4?quality=away`, `#/tv/play/4?quality=busy`.
+- **The mock** answers a quality's session with a transcode at the choice's height and bitrate, and plays the clip's HLS cut through hls.js as a real transcode plays. The choice reaches the mock by a side channel (its transport's `setQuality`), not the play request, and the decision's reasons carry draft codes (`quality.away`, `quality.mobile`, `quality.chosen`, `version.lighter`): no contract change. Step 2 puts the choice in the play request.
 
 ## Decisions
 

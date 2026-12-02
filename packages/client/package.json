@@ -16,6 +16,7 @@
     "./player": "./src/player/index.ts",
     "./prefs": "./src/prefs/index.ts",
     "./profiles": "./src/profiles/index.ts",
+    "./quality": "./src/quality/index.ts",
     "./servers": "./src/servers/index.ts",
     "./shows": "./src/shows/index.ts",
     "./shuffle": "./src/shuffle/index.ts"

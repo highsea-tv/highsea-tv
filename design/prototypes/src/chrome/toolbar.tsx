@@ -15,6 +15,8 @@ import {
   type ProtoState,
   phoneDownloads,
   platforms,
+  qualityEntries,
+  qualityPlaces,
   roles,
   streamStates,
   themes,
@@ -459,6 +461,44 @@ export function Toolbar({
               onChange={(e) => update('stream', e.target.value as ProtoState['stream'])}
             >
               {streamStates.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          )}
+        </Group>
+      )}
+
+      {platform !== 'admin' && /\/play\//.test(path) && (
+        <Group label="Quality">
+          {(id) => (
+            <select
+              id={id}
+              className={control}
+              value={state.quality}
+              onChange={(e) => update('quality', e.target.value as ProtoState['quality'])}
+            >
+              {qualityPlaces.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          )}
+        </Group>
+      )}
+
+      {platform !== 'admin' && /\/play\//.test(path) && (
+        <Group label="Quality menu">
+          {(id) => (
+            <select
+              id={id}
+              className={control}
+              value={state.qualityEntry}
+              onChange={(e) => update('qualityEntry', e.target.value as ProtoState['qualityEntry'])}
+            >
+              {qualityEntries.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.label}
                 </option>

@@ -24,6 +24,7 @@ import { useReportFailedPlay } from '../shell/reports.tsx'
 import { mock } from '../transport.ts'
 import { usePlayerModel } from './parts.tsx'
 import { PointerPlayer } from './pointer.tsx'
+import { useQualityMenu } from './quality.ts'
 import { TouchPlayer } from './touch.tsx'
 import { TvPlayer } from './tv.tsx'
 
@@ -64,11 +65,13 @@ function Player({
   )
   // closing the player ends the shuffle, unless it handed it on to the next item
   useEffect(() => () => releaseShuffle(shuffle), [shuffle])
-  const m = usePlayerModel(id, p, panel, type, shuffle)
+  // the Quality menu's prototype (HT-155), in mock mode only; its own panel counts as a panel
+  const q = useQualityMenu(p)
+  const m = usePlayerModel(id, p, panel || !!q?.open, type, shuffle)
   // a play that fails is reported to the server with its profile and decision (ADR 0066)
   useReportFailedPlay(p, id, type)
   if (p.detail.status === 'error') return <FilmMissing error={p.detail.error} />
-  const props = { id, p, m, panel, setPanel }
+  const props = { id, p, m, panel, setPanel, q }
   if (input === 'tv') return <TvPlayer {...props} />
   if (input === 'pointer') return <PointerPlayer {...props} />
   return <TouchPlayer {...props} />

@@ -24,6 +24,8 @@ import {
   NETWORK_LISTS,
   PLATFORMS,
   type ProtoState,
+  QUALITY_ENTRIES,
+  QUALITY_PLACES,
   ROLES,
   type Role,
   STREAMS,
@@ -66,6 +68,8 @@ export type FrameState = Pick<
   | 'airplay'
   | 'music'
   | 'networks'
+  | 'quality'
+  | 'qualityEntry'
 >
 
 /** Chrome → client. `state` goes on `ready` and on every change; `navigate` on the chrome's own. */
@@ -120,7 +124,9 @@ function stateOf(v: unknown): FrameState | null {
     !oneOf(v.stream, STREAMS) ||
     !oneOf(v.airplay, AIRPLAYS) ||
     !oneOf(v.music, MUSIC_STATES) ||
-    !oneOf(v.networks, NETWORK_LISTS)
+    !oneOf(v.networks, NETWORK_LISTS) ||
+    !oneOf(v.quality, QUALITY_PLACES) ||
+    !oneOf(v.qualityEntry, QUALITY_ENTRIES)
   )
     return null
   return {
@@ -141,6 +147,8 @@ function stateOf(v: unknown): FrameState | null {
     airplay: v.airplay,
     music: v.music,
     networks: v.networks,
+    quality: v.quality,
+    qualityEntry: v.qualityEntry,
   }
 }
 
@@ -163,6 +171,8 @@ export const frameStateOf = (state: ProtoState): FrameState => ({
   airplay: state.airplay,
   music: state.music,
   networks: state.networks,
+  quality: state.quality,
+  qualityEntry: state.qualityEntry,
 })
 
 /** What `queryState` reads: `URLSearchParams`, or anything with its `get`. */
@@ -213,6 +223,11 @@ export function queryState(query: Query): Partial<FrameState> {
   // Discover's networks before TMDB's list is fetched (`?networks=before`)
   const networks = pick('networks', NETWORK_LISTS)
   if (networks) out.networks = networks
+  // the player's Quality menu (`?quality=away&qualityEntry=panel`)
+  const quality = pick('quality', QUALITY_PLACES)
+  const qualityEntry = pick('qualityEntry', QUALITY_ENTRIES)
+  if (quality) out.quality = quality
+  if (qualityEntry) out.qualityEntry = qualityEntry
   const sound = query.get('sound')
   if (sound === 'on' || sound === 'off') {
     const on = sound === 'on'
