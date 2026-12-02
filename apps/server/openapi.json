@@ -25268,7 +25268,7 @@
           "Movies"
         ],
         "summary": "Find movies on TMDB",
-        "description": "With a query, TMDB’s search; without one, a list for the server’s region: `trending` (this week, the default), `popular`, `now-playing` or `upcoming`. Library movies are marked `inLibrary`. Answers 503 with `details.reason` `no-tmdb-key` or `tmdb-unreachable`, or 429 with `tmdb-rate-limited`.",
+        "description": "With a query, TMDB’s search; without one, a list for the server’s region: `trending` (this week, the default), `popular`, `now-playing`, `upcoming` or `available` (released digitally or physically in the region by today, the most popular first). Library movies are marked `inLibrary`. Answers 503 with `details.reason` `no-tmdb-key` or `tmdb-unreachable`, or 429 with `tmdb-rate-limited`.",
         "x-highsea-access": "staff",
         "security": [
           {
@@ -25295,7 +25295,8 @@
                 "trending",
                 "popular",
                 "now-playing",
-                "upcoming"
+                "upcoming",
+                "available"
               ]
             },
             "required": false,
@@ -28300,7 +28301,7 @@
           "Series"
         ],
         "summary": "Find shows on TMDB",
-        "description": "With a query, TMDB’s TV search; without one, the shows trending this week. A page at a time, 20 a page. Library shows are marked `inLibrary`.",
+        "description": "With a query, TMDB’s TV search; without one, a list: `trending` (this week, the default) or `available` (at least one episode aired by today, the most popular first). A page at a time, 20 a page. Library shows are marked `inLibrary`.",
         "x-highsea-access": "staff",
         "security": [
           {
@@ -28318,6 +28319,18 @@
             },
             "required": false,
             "name": "query",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "trending",
+                "available"
+              ]
+            },
+            "required": false,
+            "name": "list",
             "in": "query"
           },
           {

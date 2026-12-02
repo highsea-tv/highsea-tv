@@ -32,6 +32,13 @@ import { toDiscoverShow, toShowMetadata } from './map-shows.ts'
 import { createSettings, noKeyError } from './settings.ts'
 import { tmdbApi } from './tmdb/api.ts'
 import { type Credential, createTmdbClient, isTmdbNotFound } from './tmdb/client.ts'
+import {
+  availableMovies,
+  availableShows,
+  localDay,
+  type MovieDiscover,
+  type ShowDiscover,
+} from './tmdb/discover.ts'
 import type {
   TmdbCollection,
   TmdbImage,
@@ -514,13 +521,51 @@ export function createMetadataCore(deps: MetadataDeps) {
         : null
     },
     /**
-     * Trending (this week), Popular, Now playing or Upcoming, for the server's region; Top rated
-     * for import lists.
+     * TMDB's films by a Discover query (filters and a sort, ./tmdb/discover.ts), paged. The
+     * Available tab is one such query; sort and filter options would be others (HT-148).
+     */
+    async movies(query: MovieDiscover, pageNumber?: number): Promise<Page<DiscoverMovie>> {
+      const credential = requireKey()
+      const result = await api.discoverMovies(
+        credential,
+        query,
+        page(pageNumber),
+        settings.language(),
+      )
+      return toPage(result, (m) => toDiscoverMovie(m, pick))
+    },
+    /** TMDB's shows by a Discover query, paged, as `movies`. */
+    async shows(query: ShowDiscover, pageNumber?: number): Promise<Page<DiscoverShow>> {
+      const credential = requireKey()
+      const result = await api.discoverShows(
+        credential,
+        query,
+        page(pageNumber),
+        settings.language(),
+      )
+      return toPage(result, (s) => toDiscoverShow(s, pick))
+    },
+    /**
+     * Shows out to watch: at least one episode aired by the server's today, the most popular
+     * first (HT-148). Writes nothing.
+     */
+    availableShows(pageNumber?: number): Promise<Page<DiscoverShow>> {
+      return discover.shows(availableShows(localDay(clock.now())), pageNumber)
+    },
+    /**
+     * Trending (this week), Popular, Now playing, Upcoming or Available, for the server's region;
+     * Top rated for import lists. Available is TMDB's Discover: released digitally or physically in
+     * the region by the server's today (HT-148).
      */
     async list(
       list: DiscoverList | 'top-rated',
       pageNumber?: number,
     ): Promise<Page<DiscoverMovie>> {
+      if (list === 'available')
+        return discover.movies(
+          availableMovies(localDay(clock.now()), settings.region()),
+          pageNumber,
+        )
       const credential = requireKey()
       const result = await api.list(
         credential,

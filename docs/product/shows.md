@@ -63,7 +63,7 @@ An episode's file gets subtitles as a film's does, from the same service and set
 
 ### Add a show
 
-- **Discover** gains a **Movies / Shows** segmented control before the search field. Shows is its own address, `/discover/shows`, so Back returns to it. Its grid is Movies': poster, title, year and rating, then **Add** or an **In library** badge that links to the show's page. A show not in the library has no page in the admin yet, so its poster doesn't link; Add is its action.
+- **Discover** gains a **Movies / Shows** segmented control before the search field. Shows is its own address, `/discover/shows`, so Back returns to it. With no search, two tabs, drawn as Movies' are, pick the list: **Trending** (this week) and **Available** (at least one episode aired, the most popular first; HT-148, `?list=available`). Its grid is Movies': poster, title, year and rating, then **Add** or an **In library** badge that links to the show's page. A show not in the library has no page in the admin yet, so its poster doesn't link; Add is its action.
 - **Add dialog** (`md`), shared by Discover and person pages: the synopsis, then Folder (full width), Quality profile and Subtitle languages (two columns in a regular window), **Monitor** (All episodes, Future episodes, Missing episodes, First season, None, with a hint for the one chosen), **Season folders** (switch, on) and **Start searching for missing episodes** (checkbox, on; off and disabled with Monitor set to None). The primary button reads **Add and search** or **Add show**.
 
 ### Person page

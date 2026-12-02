@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A4 Discover (ADR 0021): the prototype's copy (docs/product/movies.md › Copy), with the four
-// lists as tabs (checkpoint 4 plan, decision 7).
+// lists as tabs (checkpoint 4 plan, decision 7) and Available beside them (HT-148).
 import { defineMessages } from '@highsea-tv/i18n'
 
 export const discover = defineMessages({
@@ -13,6 +13,8 @@ export const discover = defineMessages({
   'list.popular': 'Popular',
   'list.now-playing': 'Now playing',
   'list.upcoming': 'Upcoming',
+  /** Released digitally or physically: out to watch at home (HT-148). */
+  'list.available': 'Available',
   results: 'Results for “{query}”',
   what: 'results',
   'empty.query': 'Nothing matches “{query}”',

@@ -193,4 +193,5 @@ export {
   NO_TMDB_KEY,
 } from './settings.ts'
 export { credentialOf, TMDB_API } from './tmdb/client.ts'
+export * from './tmdb/discover.ts'
 export * from './types.ts'

@@ -3,6 +3,12 @@
 // (https://developer.themoviedb.org/reference). Query values are always spelled out (page 1
 // included), so a request has one recording key.
 import type { Credential, TmdbClient } from './client.ts'
+import {
+  type MovieDiscover,
+  movieDiscoverQuery,
+  type ShowDiscover,
+  showDiscoverQuery,
+} from './discover.ts'
 import type {
   TmdbCertifications,
   TmdbChanges,
@@ -53,7 +59,7 @@ export const SHOW_APPEND =
 export const SEASON_APPEND = 'external_ids'
 export const PERSON_APPEND = 'movie_credits,external_ids'
 
-/** Discover's lists and their endpoints. Trending takes no region. */
+/** Discover's fixed lists and their endpoints. Trending takes no region; Available is a discover query (./discover.ts). */
 export const LIST_PATHS = {
   trending: '/3/trending/movie/week',
   popular: '/3/movie/popular',
@@ -161,6 +167,23 @@ export function tmdbApi(client: TmdbClient) {
         language,
         page,
         region: list === 'trending' ? undefined : region,
+      }),
+    /**
+     * `GET /3/discover/movie`: films by filters and a sort, 20 a page (HT-148; ./discover.ts has
+     * each parameter with its documentation).
+     */
+    discoverMovies: (c: Credential, query: MovieDiscover, page: number, language: string) =>
+      client.json<TmdbPage<TmdbMovieItem>>(c, '/3/discover/movie', {
+        ...movieDiscoverQuery(query),
+        language,
+        page,
+      }),
+    /** `GET /3/discover/tv`: shows by filters and a sort, 20 a page, as `discoverMovies`. */
+    discoverShows: (c: Credential, query: ShowDiscover, page: number, language: string) =>
+      client.json<TmdbPage<TmdbShowItem>>(c, '/3/discover/tv', {
+        ...showDiscoverQuery(query),
+        language,
+        page,
       }),
     /**
      * `GET /3/list/{list_id}`: a public list's movies, 20 a page (import lists, checkpoint 8a;

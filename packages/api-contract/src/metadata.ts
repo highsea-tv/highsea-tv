@@ -36,8 +36,20 @@ export const VIDEO_KINDS = [
   'Opening Credits',
 ] as const
 
-/** Discover's tabs when there's no query (checkpoint 4, decision 7), each TMDB's list for the region. */
-export const DISCOVER_LISTS = ['trending', 'popular', 'now-playing', 'upcoming'] as const
+/**
+ * Discover's tabs when there's no query (checkpoint 4, decision 7), each TMDB's list for the region,
+ * and `available`: released digitally or physically in the region by today (HT-148).
+ */
+export const DISCOVER_LISTS = [
+  'trending',
+  'popular',
+  'now-playing',
+  'upcoming',
+  'available',
+] as const
+
+/** Discover's tabs of shows when there's no query: trending this week, or `available`, aired (HT-148). */
+export const DISCOVER_SHOW_LISTS = ['trending', 'available'] as const
 
 /**
  * Where a title TMDB knows stands with the library (HT-146, with the owner's Downloading of
