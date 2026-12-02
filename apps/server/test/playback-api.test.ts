@@ -355,8 +355,10 @@ describe('away from home', () => {
           method: string
           video: { height: number; bitrate: number } | null
           audio: { channels: number | null } | null
+          subtitle: { id: string } | null
           reasons: { kind: string; code: string; message: string }[]
         }
+        subtitles: { id: string }[]
       }
     }
     const started = () =>
@@ -638,6 +640,62 @@ describe('away from home', () => {
     // the person's pick for the title plays as it is
     await api.playback.setPrefs({ params: item(SINTEL), body: { versionId: 'ver_4k' } })
     expect((await play({ profile: 'ios', device: 'phone' }, HOME)).versionId).toBe('ver_4k')
+  })
+
+  test('at home on a phone, Original plays the own version even when the chosen track has no match there', async () => {
+    const { play, runtime } = await away()
+    addFourK(runtime)
+    const s = await play({ profile: 'ios', device: 'phone' }, HOME)
+    expect(s.versionId).toBe(`ver_${SINTEL}`)
+    // a subtitle of the 1080p version's: the 4K has none to carry it to
+    const subtitle = s.subtitles[0]?.id
+    expect(subtitle).toBeDefined()
+    const original = await play(
+      {
+        profile: 'ios',
+        device: 'phone',
+        versionId: `ver_${SINTEL}`,
+        subtitleId: subtitle ?? null,
+        quality: 'original',
+      },
+      HOME,
+    )
+    // the person's own version, the 4K, with the subtitle let go as on any change of version
+    expect(original.versionId).toBe('ver_4k')
+    expect(original.decision.subtitle).toBeNull()
+    expect(codesOf(original)).not.toContain('version.device')
+    // Automatic with that subtitle: the 1080p, which fits, keeps it
+    const auto = await play(
+      { profile: 'ios', device: 'phone', versionId: `ver_${SINTEL}`, subtitleId: subtitle ?? null },
+      HOME,
+    )
+    expect(auto.versionId).toBe(`ver_${SINTEL}`)
+    expect(auto.decision.subtitle?.id).toBe(subtitle)
+  })
+
+  test('at home on a phone, a pick waiting for its file still says so on each later session', async () => {
+    const { play, runtime, api } = await away()
+    addFourK(runtime)
+    runtime.db
+      .insert(schema.versions)
+      .values({
+        id: 'ver_waiting',
+        itemId: `itm_${SINTEL}`,
+        label: 'Remux',
+        qualityProfileId: 'qp-hd',
+        fileId: null,
+        position: -1,
+        createdAt: Date.now(),
+      })
+      .run()
+    await api.playback.setPrefs({ params: item(SINTEL), body: { versionId: 'ver_waiting' } })
+    const first = await play({ profile: 'ios', device: 'phone' }, HOME)
+    expect(first.versionId).toBe(`ver_${SINTEL}`)
+    expect(codesOf(first)).toEqual(expect.arrayContaining(['version.noFile', 'version.device']))
+    // the player names the 1080p back: both are said again
+    const again = await play({ profile: 'ios', device: 'phone', versionId: `ver_${SINTEL}` }, HOME)
+    expect(again.versionId).toBe(`ver_${SINTEL}`)
+    expect(codesOf(again)).toEqual(expect.arrayContaining(['version.noFile', 'version.device']))
   })
 
   test('at home on a phone with only a version over its cap, it plays as it would without one', async () => {

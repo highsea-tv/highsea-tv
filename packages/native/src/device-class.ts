@@ -14,7 +14,12 @@
 // tablet's browser): a laptop's window can be as short in CSS pixels (1920 × 1080 at 150% is
 // 1280 × 720 before the browser's bars), and its pointer is fine, so it stays `web-large`. An
 // iPad mini is 744 points on its shorter side, so it counts as a phone, as its portrait layout
-// does.
+// does. Safari on an iPad has a coarse pointer and a window past 768, so it's `web-large`, with no
+// cap where the iPad app has a tablet's: a known difference, left as it is.
+//
+// A window not measured yet (0 by 0) tells nothing: the app on a phone or a tablet names no kind
+// then, so no cap, rather than guessing; the web is `web-large` (no cap) either way. The player
+// reads the class once as a title starts and keeps it, so a resize mid-play changes nothing.
 import type { DeviceClass } from '@highsea-tv/api-contract'
 import { type Input, REGULAR_WIDTH } from '@highsea-tv/tokens'
 
@@ -25,11 +30,11 @@ export function deviceClass(o: {
   app: 'native' | 'web' | 'desktop'
   /** The window's size in points or CSS pixels, either way round. */
   window: { width: number; height: number }
-}): DeviceClass {
+}): DeviceClass | undefined {
   if (o.input === 'tv') return 'tv'
   if (o.app === 'desktop') return 'desktop'
   const short = Math.min(o.window.width, o.window.height)
   const small = short > 0 && short < REGULAR_WIDTH
-  if (o.app === 'native') return small ? 'phone' : 'tablet'
+  if (o.app === 'native') return short > 0 ? (small ? 'phone' : 'tablet') : undefined
   return small && o.input === 'touch' ? 'web-small' : 'web-large'
 }

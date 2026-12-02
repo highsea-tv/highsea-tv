@@ -345,6 +345,64 @@ describe('the apps’ shows', () => {
     expect(marked.show).toMatchObject({ watched: true, unwatched: 0 })
   })
 
+  test('an episode at home on a phone plays its 1080p version beside a 4K, as a film does (HT-162)', async () => {
+    const { runtime, api } = await served()
+    const { db } = runtime
+    const file = db
+      .select()
+      .from(schema.mediaFiles)
+      .all()
+      .find((f) => f.id === `fil_${E1}`)
+    if (!file) throw new Error('no file')
+    const probe = (file.mediaInfo as { probe: { video: object } }).probe
+    db.insert(schema.mediaFiles)
+      .values({
+        ...file,
+        id: 'fil_e1_4k',
+        versionId: null,
+        path: `${file.path}.4k.mp4`,
+        mediaInfo: {
+          ...(file.mediaInfo as object),
+          probe: { ...probe, video: { ...probe.video, width: 3840, height: 2160 } },
+        },
+      } as typeof schema.mediaFiles.$inferInsert)
+      .run()
+    const own = db
+      .select()
+      .from(schema.versions)
+      .all()
+      .find((v) => v.fileId === `fil_${E1}`)
+    if (!own) throw new Error('no version')
+    runtime.database.raw.run(
+      "UPDATE versions SET position = 1, label = '1080p' WHERE id = ?",
+      own.id,
+    )
+    db.insert(schema.versions)
+      .values({
+        id: 'ver_e1_4k',
+        itemId: own.itemId,
+        label: '4K',
+        qualityProfileId: own.qualityProfileId,
+        fileId: 'fil_e1_4k',
+        position: 0,
+        createdAt: Date.now(),
+      })
+      .run()
+    const phone = await api.playback.play({
+      params: episode(E1),
+      body: { profile: 'ios', device: 'phone' },
+    })
+    expect(phone.versionId).toBe(own.id)
+    expect(phone.decision.method).toBe('direct-play')
+    expect(phone.decision.reasons[0]?.code).toBe('version.device')
+    // the TV plays the person's own, the 4K
+    const tv = await api.playback.play({
+      params: episode(E1),
+      body: { profile: 'ios', device: 'tv' },
+    })
+    expect(tv.versionId).toBe('ver_e1_4k')
+  })
+
   test('Search finds the show and its episodes', async () => {
     const { api } = await served()
     const { sections } = await api.library.search({ query: { query: 'chernobyl' } })

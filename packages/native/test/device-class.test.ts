@@ -35,8 +35,13 @@ describe('the kind of device a play names', () => {
     expect(deviceClass({ input: 'touch', app: 'web', window: at(1024, 1300) })).toBe('web-large')
   })
 
-  test('a window not measured yet (0 by 0, a page rendered ahead) is the larger kind', () => {
+  test('a window not measured yet (0 by 0): no kind in the app, so no cap; the web is the larger', () => {
     expect(deviceClass({ input: 'touch', app: 'web', window: at(0, 0) })).toBe('web-large')
-    expect(deviceClass({ input: 'touch', app: 'native', window: at(0, 0) })).toBe('tablet')
+    expect(deviceClass({ input: 'touch', app: 'native', window: at(0, 0) })).toBeUndefined()
+  })
+
+  test('Safari on an iPad is the larger web, unlike the iPad app (a known difference)', () => {
+    expect(deviceClass({ input: 'touch', app: 'web', window: at(820, 1180) })).toBe('web-large')
+    expect(deviceClass({ input: 'touch', app: 'native', window: at(820, 1180) })).toBe('tablet')
   })
 })

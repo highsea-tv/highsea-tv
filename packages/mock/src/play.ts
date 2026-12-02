@@ -28,6 +28,7 @@
 // change of quality is a new session at the same place, answered after SWITCH_MS, about a
 // transcode's first piece after a seek on the owner's NAS (1.4 to 2.6 s, streaming-quality.md ›
 // What transcoding costs), so its loading state shows.
+
 import type {
   ClientItem,
   ClientVersion,
@@ -37,6 +38,7 @@ import type {
   QualityChoice,
   Trickplay,
 } from '@highsea-tv/api-contract'
+import { deviceCap } from '@highsea-tv/api-contract'
 import { NEXT_UP_S, type StreamState } from '@highsea-tv/client/player'
 import {
   type Ceiling,
@@ -80,17 +82,13 @@ export const AWAY_CEILING: Ceiling = { mbps: 8, height: 1080 }
 /** Automatic on mobile data (the plan's answer 4): 4 Mbit/s at 720p. */
 export const MOBILE_CEILING: Ceiling = { mbps: 4, height: 720 }
 /**
- * Automatic's cap on each kind of device, as the runtime's `DEVICE_CAPS` holds it (HT-162): a
- * phone, the app's or the web's on a phone-sized screen, 1080p at 8 Mbit/s; a tablet 1080p at 20.
+ * Automatic's cap on each kind of device, from the contract's one table (`DEVICE_CAPS`, HT-162),
+ * in the mock's Mbit/s.
  */
-export const MOCK_DEVICE_CAPS: Readonly<Record<string, Ceiling>> = {
-  phone: { mbps: 8, height: 1080 },
-  'web-small': { mbps: 8, height: 1080 },
-  tablet: { mbps: 20, height: 1080 },
+export const mockDeviceCap = (device: string | undefined): Ceiling | null => {
+  const cap = deviceCap(device)
+  return cap ? { mbps: cap.bitrate / 1_000_000, height: cap.height } : null
 }
-/** The cap for a kind of device, none for one without, unknown or unnamed. */
-export const mockDeviceCap = (device: string | undefined): Ceiling | null =>
-  device && Object.hasOwn(MOCK_DEVICE_CAPS, device) ? (MOCK_DEVICE_CAPS[device] ?? null) : null
 /** How long a new session for another quality takes to answer, in real ms. */
 export const SWITCH_MS = 1800
 /** The player's error when every transcode is in use (@highsea-tv/native/playback's TRANSCODE_LIMIT). */

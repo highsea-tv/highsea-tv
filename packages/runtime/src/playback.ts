@@ -37,7 +37,7 @@ import type {
   PlayRequest,
   QualityChoice,
 } from '@highsea-tv/api-contract'
-import { QUALITY_CHOICES, SESSIONS_TOPICS } from '@highsea-tv/api-contract'
+import { DEVICE_CAPS, deviceCap, QUALITY_CHOICES, SESSIONS_TOPICS } from '@highsea-tv/api-contract'
 import { AppError, type Clock, type EventBus, type Logger } from '@highsea-tv/core'
 import { unref } from '@highsea-tv/core/timers'
 import { type Db, schema } from '@highsea-tv/db'
@@ -142,24 +142,8 @@ export function under(a: Ceiling | null, b: Ceiling | null): Ceiling | null {
   return { bitrate: least(a.bitrate, b.bitrate), height: least(a.height, b.height) }
 }
 
-/**
- * What Automatic is capped at on each kind of device (streaming-quality.md › Caps per device,
- * HT-162; the owner's ask of 2026-12-02, the values the coordinator's): a phone's screen, the
- * app's or the web's on a phone-sized screen, gains nothing past 1080p at 8 Mbit/s, Apple's own
- * top H.264 variant being 1080p at 7.8 (HLS authoring specification, 1.25); a tablet's larger
- * screen shows more of a higher bitrate, up to 20 Mbit/s at 1080p, the highest of Settings ›
- * Playback's caps at that height. A TV, the desktop app and the web on a larger screen have none.
- * Held here only, so the values change in one place; no setting for now (a later choice).
- */
-export const DEVICE_CAPS: Readonly<Record<string, Ceiling>> = {
-  phone: { bitrate: 8_000_000, height: 1080 },
-  'web-small': { bitrate: 8_000_000, height: 1080 },
-  tablet: { bitrate: 20_000_000, height: 1080 },
-}
-
-/** The cap for a kind of device a play request names; none for one without, unknown or unnamed. */
-export const deviceCap = (device: string | null | undefined): Ceiling | null =>
-  device && Object.hasOwn(DEVICE_CAPS, device) ? (DEVICE_CAPS[device] ?? null) : null
+// Automatic's cap per kind of device is the contract's one table (HT-162)
+export { DEVICE_CAPS, deviceCap }
 
 /**
  * The ceiling a play meets, and which limit it is (streaming-quality.md, part 1a). At home only
@@ -587,10 +571,12 @@ export function createPlayback(deps: {
      * The decision's input for the version that plays: the tracks asked for, which must be its
      * own, else the person's picks for the title, else their languages. Another version the server
      * weighs away (below) is judged with the same tracks, found in its file by what they are.
+     * Without `asked`, the request's tracks (another version's) are left out, as on any change of
+     * version: the person's picks where they're this version's, else their languages.
      */
-    const inputFor = (src: PlaySource) => {
+    const inputFor = (src: PlaySource, asked = true) => {
       const info = src.file.info as MediaInfo
-      const askedAudio = request.audioId
+      const askedAudio = asked ? request.audioId : undefined
       const audioId = askedAudio !== undefined ? askedAudio : prefs.audioId
       let audio = audioId ? trackIndex(src.file.id, audioId) : null
       if (askedAudio && audio === null)
@@ -601,7 +587,7 @@ export function createPlayback(deps: {
         const language = mine['playback.audio']
         if (language !== 'original') audio = audioIn(info, language)
       }
-      const askedSubtitle = request.subtitleId
+      const askedSubtitle = asked ? request.subtitleId : undefined
       const wanted =
         askedSubtitle !== undefined
           ? askedSubtitle
@@ -681,8 +667,9 @@ export function createPlayback(deps: {
     }
 
     // At home on a device with a cap (HT-162), a version the server sent and the player names
-    // back (not the person's pick) is chosen again: Automatic's fits the device, and a choice in
-    // the player, which the device's cap doesn't hold, plays the person's own version
+    // back (not the person's pick) is weighed again from the person's own (their pick, else the
+    // first with a file): Automatic's fits the device, and a choice in the player, which the
+    // device's cap doesn't hold, plays the person's own version
     const ownId = side.sources(tmdbId).find((o) => o.versionId === prefs.versionId)?.versionId
     const resend =
       !away &&
@@ -698,7 +685,7 @@ export function createPlayback(deps: {
     let { input, subtitleId } = inputFor(src)
     let chosen: PlaybackDecision | null = null
     // a pick that waits for its file is no pick for this play: away, the lightest version plays
-    const instead = src.instead
+    let instead = src.instead
     /**
      * The versions to weigh against the first: each other with a file that's been read, judged
      * with the first's sound and subtitle, matched in its own file by what they are; one without
@@ -733,28 +720,40 @@ export function createPlayback(deps: {
         }
       }
     }
+    // a version sent before and named back goes back to the person's own, its tracks carried to
+    // it by what they are, else falling back as on any change of version; the own version's
+    // "no file yet" is said again, as it was on the first session
+    // the version as it was named, with the request's own tracks, for when it's the one that fits
+    const named = { src, input, subtitleId }
+    if (resend) {
+      const own = side.source(tmdbId, viewer, undefined)
+      if (own.versionId !== src.versionId && own.file.info) {
+        const made = carried(own, src, { input, subtitleId }) ?? inputFor(own, false)
+        src = own
+        input = made.input
+        subtitleId = made.subtitleId
+        instead = own.instead
+      }
+    }
     // at home, Automatic on a device with a cap plays a version that fits it where the film has
-    // one, never a transcode for it (HT-162): weighed as `fittingVersion` says; with none, as before
-    // and a version sent before and named back is weighed from the person's own, as a first play
-    // is. The fitting version, else the person's own, with the tracks carried to it
+    // one, never a transcode for it (HT-162), weighed from the person's own as `fittingVersion`
+    // says; a pick for the title plays as it is, unless it waits for its file
     let fits = false
-    const theirs = resend ? side.source(tmdbId, viewer, undefined) : src
-    if (resend || (!away && deviceLimit && request.versionId === undefined)) {
+    if (
+      !away &&
+      deviceLimit &&
+      (request.versionId === undefined || resend) &&
+      (!prefs.versionId || instead)
+    ) {
       const options = versionOptions()
-      const at = options?.findIndex((o) => o.id === theirs.versionId) ?? -1
-      if (options && at >= 0) {
-        const ordered = [options[at], ...options.filter((_, i) => i !== at)].filter((o) => !!o)
-        // the person's pick for the title plays as it is, unless it waits for its file
-        const free = !prefs.versionId || !!theirs.instead
-        const fitId = deviceLimit && free ? fittingVersion(ordered, deviceLimit)?.id : undefined
-        const fit = ordered.find((o) => o.id === fitId)
-        const option = fit ?? (resend ? ordered[0] : null)
-        if (option) {
-          src = option.src
-          input = option.made.input
-          subtitleId = option.made.subtitleId
-          fits = !!fit
-        }
+      const fit = options && fittingVersion(options, deviceLimit)
+      const option = fit && options.find((o) => o.id === fit.id)
+      if (option) {
+        const same = option.id === named.src.versionId
+        src = same ? named.src : option.src
+        input = same ? named.input : option.made.input
+        subtitleId = same ? named.subtitleId : option.made.subtitleId
+        fits = true
       }
     }
     const info = src.file.info as MediaInfo

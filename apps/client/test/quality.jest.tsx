@@ -10,7 +10,7 @@
 import { SEED } from '@highsea-tv/mock/films'
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react-native'
 import { router } from 'expo-router'
-import { BackHandler } from 'react-native'
+import { BackHandler, Dimensions } from 'react-native'
 import type { FakeVideo } from './mock.ts'
 import { flush, fresh, sent, server, signedIn, tvSignedIn } from './mock.ts'
 
@@ -227,11 +227,29 @@ describe('the Quality menu on the phone', () => {
     expect(body(posts()[0] ?? {})).toMatchObject({ device: 'phone' })
     await openQuality()
     expect(screen.getByText('Playing the original, 1080p. Fits this device.')).toBeTruthy()
-    // Original by hand isn't held by the device: the person's own version, the 4K
+    // Original by hand isn't held by the device: the person's own version, the 4K, in one play
+    // request: the version the server sent back isn't started again
+    const before = posts().length
     await fireEvent.press(screen.getByRole('radio', { name: 'Original' }))
     await flush(3000)
+    expect(posts().length).toBe(before + 1)
     expect(body(posts().at(-1) ?? {})).toMatchObject({ device: 'phone', quality: 'original' })
     expect(screen.getByText('Playing the original, 4K.')).toBeTruthy()
+    // and back to Automatic: the 1080p again, one request
+    await fireEvent.press(screen.getByRole('radio', { name: 'Automatic' }))
+    await flush(3000)
+    expect(posts().length).toBe(before + 2)
+    expect(screen.getByText('Playing the original, 1080p. Fits this device.')).toBeTruthy()
+    // a bitrate by hand: a transcode of the person's own version, one request; the kind of
+    // device was read as the title started, so a window grown mid-play (Split View let go) keeps it
+    const grown = jest
+      .spyOn(Dimensions, 'get')
+      .mockReturnValue({ width: 1024, height: 1366, scale: 2, fontScale: 1 })
+    await fireEvent.press(screen.getByRole('radio', { name: '4 Mbit/s · 720p' }))
+    await flush(3000)
+    grown.mockRestore()
+    expect(posts().length).toBe(before + 3)
+    expect(body(posts().at(-1) ?? {})).toMatchObject({ device: 'phone', quality: '4' })
   })
 
   test('away with two versions, Automatic says it plays a lighter one', async () => {

@@ -126,6 +126,30 @@ export const DEVICE_CLASSES = [
   'web-large',
 ] as const
 
+/**
+ * What Automatic is capped at on each kind of device (streaming-quality.md › Caps per device,
+ * HT-162; the owner's ask of 2026-12-02, the values the coordinator's): a phone's screen, the
+ * app's or the web's on a phone-sized screen, gains nothing past 1080p at 8 Mbit/s, Apple's own
+ * top H.264 variant being 1080p at 7.8 (HLS authoring specification, 1.25); a tablet's larger
+ * screen shows more of a higher bitrate, up to 20 Mbit/s at 1080p, the highest of Settings ›
+ * Playback's caps at that height. A TV, the desktop app and the web on a larger screen have none.
+ * The one table: the server applies it (the runtime's play) and the mock answers by it. No setting
+ * for now (a later choice).
+ */
+export const DEVICE_CAPS: Readonly<
+  Partial<Record<DeviceClass, { bitrate: number; height: number }>>
+> = {
+  phone: { bitrate: 8_000_000, height: 1080 },
+  'web-small': { bitrate: 8_000_000, height: 1080 },
+  tablet: { bitrate: 20_000_000, height: 1080 },
+}
+
+/** The cap for a kind of device a play request names; none for one without, unknown or unnamed. */
+export const deviceCap = (
+  device: string | null | undefined,
+): { bitrate: number; height: number } | null =>
+  device && Object.hasOwn(DEVICE_CAPS, device) ? (DEVICE_CAPS[device as DeviceClass] ?? null) : null
+
 export const PlayRequest = z
   .object({
     /**

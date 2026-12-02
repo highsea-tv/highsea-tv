@@ -59,12 +59,16 @@ function Player({
   inQueue: boolean
 }) {
   const input = useFormFactor().input
-  // the kind of device, which the server caps Automatic by (HT-162): read as the play starts
-  const device = deviceClass({
-    input,
-    app: desktop ? 'desktop' : Platform.OS === 'web' ? 'web' : 'native',
-    window: Dimensions.get('window'),
-  })
+  // the kind of device, which the server caps Automatic by (HT-162): read once as the title starts
+  // playing and kept for this player (each item is a new one), so an iPad going into Split View,
+  // or a window resized, mid-play doesn't make it another kind and start the stream again
+  const [device] = useState(() =>
+    deviceClass({
+      input,
+      app: desktop ? 'desktop' : Platform.OS === 'web' ? 'web' : 'native',
+      window: Dimensions.get('window'),
+    }),
+  )
   const p = usePlayback(id, fromStart, type, device)
   const [panel, setPanel] = useState(false)
   // the shuffle this item is part of, read once as it opens: each item is a new player

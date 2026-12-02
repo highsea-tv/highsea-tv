@@ -533,37 +533,61 @@ export function chooseVersion(
   return best
 }
 
+/** How much a method asks of the server, least first; a version may only trade down. */
+const METHOD_RANK: Record<Method, number> = {
+  'direct-play': 0,
+  'direct-stream': 1,
+  transcode: 2,
+  unplayable: 3,
+}
+
 /**
- * At home, a version that fits the device playing (streaming-quality.md › Caps per device,
- * HT-162): the first option that plays without its picture made again under the device's cap,
- * weighed first by its bits and its picture, then by its picture alone. At home the network
- * carries any bitrate, so the picture is what a small screen can't use; between two versions that
- * fit its picture, the one under the bitrate too is the lighter for the device to decode. Null
- * when the first option already fits, or none does: the device's cap never makes a transcode, so
- * the version plays as it would without it. Pure: the runtime gives it the versions with a file
- * that's been read, each with its own input (the person's cap at home as its ceiling).
+ * At home, the version that fits the device playing (streaming-quality.md › Caps per device,
+ * HT-162; the coordinator's rule of 2026-12-02). The first option is the person's own version (their
+ * pick, else the first with a file); the rest are the title's other versions, each with its own
+ * input (the person's cap at home as its ceiling, never the device's, so nothing is transcoded
+ * for it). At home the network carries any bitrate, so the picture is what counts:
+ *
+ * - the person's own version is kept when its picture already fits the cap's height, whatever its
+ *   bitrate;
+ * - otherwise a version may be chosen only if its picture fits and it plays as it is (direct
+ *   play), so the device's cap never turns a direct play into a remux or a transcode. When the
+ *   person's own version doesn't play as it is either, a fitting version whose method is no heavier
+ *   than the own version's may be chosen instead (a remux for a remux, say);
+ * - among those, the tallest picture; at that height one under the cap's bitrate, the highest
+ *   such, else the lowest bitrate; then the lighter method, then the title's order.
+ *
+ * Null when the own version is kept or none qualifies: it plays as it would without a cap. Pure.
  */
 export function fittingVersion(options: VersionOption[], cap: Ceiling): VersionOption | null {
-  const sent = (o: VersionOption, c: Ceiling) => {
-    const ceiling = o.input.ceiling
-    const laid: Ceiling = ceiling
-      ? {
-          bitrate:
-            ceiling.bitrate === null || c.bitrate === null
-              ? (ceiling.bitrate ?? c.bitrate)
-              : Math.min(ceiling.bitrate, c.bitrate),
-          height:
-            ceiling.height === null || c.height === null
-              ? (ceiling.height ?? c.height)
-              : Math.min(ceiling.height, c.height),
-        }
-      : c
-    const d = decide({ ...o.input, ceiling: laid, ceilingFrom: null })
-    return d.method === 'direct-play' || d.method === 'direct-stream'
+  const [own, ...others] = options
+  if (!own) return null
+  const heightOf = (o: VersionOption) => {
+    const v = o.input.file.info.video
+    return v ? tierHeight(v) : null
   }
-  for (const c of [cap, { bitrate: null, height: cap.height }]) {
-    const fits = options.find((o) => sent(o, c))
-    if (fits) return fits === options[0] ? null : fits
-  }
-  return null
+  const fits = (h: number | null) => h !== null && (cap.height === null || h <= cap.height)
+  if (fits(heightOf(own))) return null
+  const ownRank = METHOD_RANK[decide(own.input).method]
+  const most = ownRank === 0 ? 0 : Math.min(ownRank, METHOD_RANK.transcode)
+  const under = (b: number | null) => b !== null && (cap.bitrate === null || b <= cap.bitrate)
+  const candidates = others.flatMap((option, order) => {
+    const height = heightOf(option)
+    if (height === null || !fits(height)) return []
+    const d = decide(option.input)
+    const rank = METHOD_RANK[d.method]
+    return rank <= most ? [{ option, height, bitrate: d.bitrate, rank, order }] : []
+  })
+  candidates.sort((a, b) => {
+    if (a.height !== b.height) return b.height - a.height
+    const ua = under(a.bitrate)
+    const ub = under(b.bitrate)
+    if (ua !== ub) return ua ? -1 : 1
+    const ba = a.bitrate ?? Number.POSITIVE_INFINITY
+    const bb = b.bitrate ?? Number.POSITIVE_INFINITY
+    if (ba !== bb) return ua ? bb - ba : ba - bb
+    if (a.rank !== b.rank) return a.rank - b.rank
+    return a.order - b.order
+  })
+  return candidates[0]?.option ?? null
 }

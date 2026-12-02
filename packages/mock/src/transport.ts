@@ -1609,16 +1609,23 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
           !picks.versionId &&
           !!lightest &&
           fileOf(lightest).mbps < fileOf(version).mbps
-        // at home, Automatic on a device with a cap plays the version that fits it, by its bits
-        // and its picture, else its picture alone, as the runtime's `fittingVersion` (HT-162)
-        const both = (v: ClientVersion) =>
-          !!cap && fileOf(v).mbps <= cap.mbps && fileOf(v).height <= cap.height
+        // at home, Automatic on a device with a cap plays the version that fits it, as the
+        // runtime's `fittingVersion` (HT-162): the person's own kept when its picture fits;
+        // else the tallest that fits, at that height the highest bitrate under the cap, else the
+        // lowest (the mock's versions all play as they are)
         const tall = (v: ClientVersion) => !!cap && fileOf(v).height <= cap.height
+        const below = (v: ClientVersion) => !!cap && fileOf(v).mbps <= cap.mbps
+        const best = [...playable].filter(tall).sort((a, b) => {
+          const [fa, fb] = [fileOf(a), fileOf(b)]
+          if (fa.height !== fb.height) return fb.height - fa.height
+          if (below(a) !== below(b)) return below(a) ? -1 : 1
+          return below(a) ? fb.mbps - fa.mbps : fa.mbps - fb.mbps
+        })[0]
         const fitting =
           home && cap && (body?.versionId === undefined || resend) && !picks.versionId
-            ? both(version)
+            ? tall(version)
               ? version
-              : (playable.find(both) ?? (tall(version) ? version : playable.find(tall)))
+              : best
             : undefined
         const fits = !!fitting && fitting.id !== version.id
         const played = fits && fitting ? fitting : swap && lightest ? lightest : version

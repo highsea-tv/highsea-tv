@@ -296,8 +296,10 @@ export function useSessionStart(o: {
       }
       live.current = s
       setSession(s)
-      // a start that named no version plays what the server sent, without starting again
-      if (!choice.versionId) keepServed(started, s)
+      // the version the server sent plays without starting again, unless the person picked one:
+      // a start that named none, and one whose named version the server weighed again (a device's
+      // cap at home, HT-162), so one choice in the player is one play request
+      if (!choice.versionPicked) keepServed(started, s)
       keepBurns(started, s)
       dispatch({
         type: 'session',
