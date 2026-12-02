@@ -60,6 +60,11 @@ Comfortable spacing comes from grouping, not from padding. Whitespace separates 
 - **Progress:** a bar (accent while downloading, success when complete, warning when stalled) beside a mono percentage.
 - **Status:** a badge per the [status color table](../color.md#status-colors).
 - **Narrow widths:** low-priority columns hide first (upload rate, then ETA). Tables never squeeze text into wrapping.
+- **Live data keeps still:** a table whose rows change while it's open (Activity, Downloads, Now playing's history, Indexers, System's tasks, a film's history, a season's episodes, the Movies table, the dashboard's Activity widget) takes its column widths from its definition and the frame's width, never from its cells, so an update can't move a column or change a row's height. The owner's change of 2026-12-02 (HT-161), to a layout that was locked.
+  - Each column is a width in px or a share of the table; one column, the title or name, takes the rest. The library's `Table` takes them as `columns` and lays them out with CSS's fixed table layout.
+  - Text that doesn't fit is cut to one line with an ellipsis, whole in its tooltip; figures stay at the end. A second line that comes and goes (a stall's reason, a failed task's error, an indexer's notes, a download's bar) is one line in room the row already has.
+  - In a narrower frame, the columns each table names hide in its order (Downloads: upload rate, ratio, source, size; Activity's queue: size, ETA, quality, rate); past those the table scrolls sideways, as every table does at phone width.
+  - Tables of settled data (settings, quality, files) keep sizing their columns to their content.
 - **Row actions:** appear on hover and focus, and are always reachable from a row menu.
 
 ## Status and live data
