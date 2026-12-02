@@ -162,7 +162,7 @@ export const screenRoutes: Record<'admin' | 'web' | 'mobile' | 'tv', string[]> =
     '/web/play/4?stream=next-up',
     '/web/play/4?quality=away',
     '/web/play/4?quality=busy',
-    '/web/play/7?quality=away&qualityEntry=panel',
+    '/web/play/7?quality=away',
     // an episode from its start, inside its intro: Skip intro (ADR 0067)
     '/web/play/episode/7144425/start',
     '/web/nowhere',

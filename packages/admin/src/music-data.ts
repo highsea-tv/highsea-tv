@@ -53,13 +53,7 @@ export const formatDetail = (f: Pick<TrackFile, 'bitDepth' | 'sampleRate' | 'bit
   f.bitDepth ? `${f.bitDepth}-bit · ${kilohertz(f.sampleRate)}` : `${f.bitrate} kbps`
 
 /** "1:02:14" or "4:05": an album's or a track's length. */
-export function clock(seconds: number) {
-  const s = Math.round(seconds)
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const ss = String(s % 60).padStart(2, '0')
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
-}
+export { clock } from '@highsea-tv/core/format'
 
 /** "FLAC", or "MP3 + FLAC" for an album of both. */
 export const formatsLine = (a: Pick<LibraryAlbum, 'formats'>) => a.formats.join(' + ')

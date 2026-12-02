@@ -21,9 +21,11 @@ export type Ceiling = { bitrate: number | null; height: number | null }
 
 /**
  * Which limit is the tightest, for the reasons and the log (streaming-quality.md, part 1a):
- * Settings › Playback's remote ceiling, its ceiling on mobile data, or the person's own cap.
+ * Settings › Playback's remote ceiling, its ceiling on mobile data, or the person's own cap; from
+ * part 1b, a quality chosen in the player (`chosen`), or Play original quality past the ceiling
+ * when every transcode is in use (`original`, with no ceiling).
  */
-export type CeilingSource = 'remote' | 'mobile' | 'person'
+export type CeilingSource = 'remote' | 'mobile' | 'person' | 'chosen' | 'original'
 
 export type SubtitlePick =
   | { kind: 'embedded'; index: number }
@@ -400,7 +402,13 @@ export function decide(input: DecisionInput): PlaybackDecision {
       bitrate: audioBitrate(n, low),
     }
   }
+  // Play original quality past the ceiling, every transcode being in use (part 1b): said when
+  // the original goes as it is, which holds no slot
+  const pastCeiling = () => {
+    if (input.ceilingFrom === 'original') say('warning', 'ceiling.original')
+  }
   if (containerOk && videoCopy && videoAsIs && (audioCopy || !picked) && audioAsIs) {
+    pastCeiling()
     say('accepted', 'method.directPlay')
     return {
       method: 'direct-play',
@@ -420,6 +428,7 @@ export function decide(input: DecisionInput): PlaybackDecision {
   if (subtitle?.delivery === 'embedded') subtitle = { pick: subtitle.pick, delivery: 'unavailable' }
   const audioHls = audioCopy && !!picked && HLS_AUDIO.has(picked.codec)
   if (!v || (videoCopy && HLS_VIDEO.has(v.codec))) {
+    pastCeiling()
     say('accepted', 'method.directStream', { client })
     return {
       method: 'direct-stream',
@@ -444,6 +453,9 @@ export function decide(input: DecisionInput): PlaybackDecision {
   const held =
     (ceilingBits !== null && ceilingBits < transcodeBitrate(height)) ||
     (maxHeight !== null && tierHeight(v) > maxHeight)
+  // a quality chosen in the player that holds the stream down says so (part 1b), for Now playing
+  // and the player's own line
+  if (input.ceilingFrom === 'chosen' && held) say('warning', 'ceiling.chosen')
   const low = held && ceilingBits !== null && ceilingBits < STEREO_BELOW
   const keep = audioHls && (!low || (picked?.codec === 'aac' && picked.channels <= 2))
   if (low && picked && !keep && picked.channels > 2)

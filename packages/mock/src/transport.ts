@@ -121,7 +121,6 @@ import {
   WIDGET_SOURCES,
 } from '@highsea-tv/api-contract'
 import { normalizeCode, PAIRING_INTERVAL, PAIRING_TTL } from '@highsea-tv/auth/codes'
-import type { QualityChoice } from '@highsea-tv/client/quality'
 import type { Nearby } from '@highsea-tv/client/servers'
 import { AppError, ERROR_CODES, type ErrorCode } from '@highsea-tv/core/errors'
 import { type ServerEvent as BusEvent, createEventBus } from '@highsea-tv/core/events'
@@ -286,14 +285,6 @@ export type MockTransport = Fetch & {
    * TypeError when the host can't be reached, as fetch does. The sign-in's own catch handles both.
    */
   oidc(address: string): Promise<{ type: 'success'; url: string }>
-  /**
-   * The player's Quality menu in the prototype (HT-155): the choice its next play session is sent
-   * by, for this play. The real play request carries it (streaming-quality.md › Part 1b); the
-   * prototype's player tells the mock here instead, so the contract's PlayRequest, which part 1a
-   * is changing, isn't drafted twice. `switching` answers the next session after SWITCH_MS, as a
-   * new session at another quality takes.
-   */
-  setQuality(choice: QualityChoice, options?: { switching?: boolean }): void
   mock: Mock
   dispose(): void
 }
@@ -707,16 +698,14 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
     quality: defaultState.quality,
     ...options.state,
   }
-  // the player's Quality choice for its next session, and whether it's a change (HT-155)
-  let qualityChoice: QualityChoice = 'auto'
-  let switching = false
+  // the quality each title's last play asked for: another one is a switch, which takes a moment
+  const lastQuality = new Map<string, string>()
 
   const bus = createEventBus({ now: () => Date.now() })
   const plays = createPlays({
     media: options.media,
     stream: () => state.stream,
     quality: () => state.quality,
-    choice: () => qualityChoice,
     now: () => Date.now(),
     stopped: (id, to) => bus.emit({ topic: SESSIONS_TOPICS.stopped, ids: [id], to: [to] }),
   })
@@ -1573,10 +1562,11 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
       },
       play: async ({ params, body }, ctx) => {
         // a new session at another quality takes a moment, as the server's does (HT-155)
-        if (switching) {
-          switching = false
-          if (latency > 0) await pause(SWITCH_MS, null)
-        }
+        const asked = body?.quality ?? 'auto'
+        const key = `${params.type}:${params.id}`
+        const before = lastQuality.get(key)
+        lastQuality.set(key, asked)
+        if (before !== undefined && before !== asked && latency > 0) await pause(SWITCH_MS, null)
         const d = titleOf(ctx, params.type, params.id)
         const picks = found(() =>
           params.type === 'episode' ? kinds(ctx).prefs(params.id) : films(ctx).prefs(params.id),
@@ -1597,14 +1587,15 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
           (picks.versionId && d.versions.find((v) => v.id === picks.versionId)) || d.versions[0]
         const swap =
           state.quality !== 'home' &&
-          qualityChoice === 'auto' &&
           body?.versionId === undefined &&
           !picks.versionId &&
           !!lightest &&
           fileOf(lightest).mbps < fileOf(version).mbps
         const played = swap && lightest ? lightest : version
+        // a version the person picked is theirs, saved yet or not (PlayRequest.versionPicked)
         const lighter =
           state.quality !== 'home' &&
+          !body?.versionPicked &&
           !!own &&
           played.id !== own.id &&
           fileOf(played).mbps < fileOf(own).mbps
@@ -1616,6 +1607,7 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
               audioId: body?.audioId === undefined ? picks.audioId : body.audioId,
               subtitleId: body?.subtitleId === undefined ? picks.subtitleId : body.subtitleId,
               start: body?.start,
+              quality: body?.quality,
             },
             { lighter },
           )
@@ -2090,10 +2082,6 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
     state: () => state,
     nearby,
     oidc,
-    setQuality: (choice: QualityChoice, o?: { switching?: boolean }) => {
-      qualityChoice = choice
-      switching = !!o?.switching
-    },
     mock,
     // everything it holds lets go: streams end, held requests fail as the network would, and
     // discovery's timers stop

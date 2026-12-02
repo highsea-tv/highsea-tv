@@ -33,6 +33,10 @@ export const streamMessages = defineMessages({
   'bitrate.over': '{bitrate} is over the limit of {limit}',
   'bitrate.height': '{height}p is over the limit of {limit}p',
   'ceiling.mobile': 'On mobile data, so it’s sent as {height}p at {bitrate}',
+  // The player's Quality menu (streaming-quality.md, part 1b)
+  'ceiling.chosen': 'Chosen in the player',
+  'ceiling.original':
+    'Every transcode is in use, so the original is sent as it is, past the limit away from home',
   // A film with more than one version, away from home (streaming-quality.md, answer 5)
   'version.asIs': 'Away from home, so the {version} version plays: it’s sent without a transcode',
   'version.lighter': 'Away from home, so the {version} version plays: it’s quicker to transcode',

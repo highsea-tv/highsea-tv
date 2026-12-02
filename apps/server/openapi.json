@@ -10942,6 +10942,9 @@
           "decision": {
             "$ref": "#/components/schemas/PlaybackDecision"
           },
+          "quality": {
+            "$ref": "#/components/schemas/PlayQuality"
+          },
           "url": {
             "type": [
               "string",
@@ -10974,11 +10977,57 @@
           "id",
           "versionId",
           "decision",
+          "quality",
           "url",
           "subtitles",
           "start",
           "duration",
           "expiresAt"
+        ]
+      },
+      "PlayQuality": {
+        "type": "object",
+        "properties": {
+          "choice": {
+            "type": "string",
+            "enum": [
+              "2",
+              "4",
+              "8",
+              "20",
+              "auto",
+              "original"
+            ]
+          },
+          "offered": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "2",
+                "4",
+                "8",
+                "20",
+                "auto",
+                "original"
+              ]
+            }
+          },
+          "ceilingMbps": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "original": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "choice",
+          "offered",
+          "ceilingMbps",
+          "original"
         ]
       },
       "PlaySubtitle": {
@@ -11016,6 +11065,9 @@
             "type": "string",
             "maxLength": 64
           },
+          "versionPicked": {
+            "type": "boolean"
+          },
           "audioId": {
             "type": [
               "string",
@@ -11045,6 +11097,17 @@
               "wifi",
               "ethernet",
               "other"
+            ]
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "2",
+              "4",
+              "8",
+              "20",
+              "auto",
+              "original"
             ]
           }
         }

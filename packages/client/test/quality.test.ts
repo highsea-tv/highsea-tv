@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The player's Quality menu's model (HT-155, @highsea-tv/client/quality): which choices a play is
-// offered under a ceiling, what the stream playing now is from its decision, and the words, named
-// as Settings › Playback names its caps.
+// The player's Quality menu's model (@highsea-tv/client/quality): which choices a play is offered
+// under a ceiling (the mock's, as the runtime's), what the stream playing now is from its session,
+// and the words, named as Settings › Playback names its caps.
 import { describe, expect, test } from 'bun:test'
-import type { PlaybackDecision } from '@highsea-tv/api-contract'
+import type { PlaybackDecision, PlaySession } from '@highsea-tv/api-contract'
 import { playbackOptions } from '@highsea-tv/client/prefs'
 import {
   capCeiling,
@@ -35,6 +35,14 @@ const sent = (height: number, mbps: number, codes: string[] = []) =>
     { action: 'transcode', codec: 'h264', height, bitrate: mbps * 1_000_000, toSdr: false },
     codes,
   )
+/** A session of the decision, away from home under `ceiling` Mbit/s, or at home. */
+const session = (
+  d: PlaybackDecision,
+  ceiling: number | null = null,
+): Pick<PlaySession, 'decision' | 'quality'> => ({
+  decision: d,
+  quality: { choice: 'auto', offered: ['auto'], ceilingMbps: ceiling, original: true },
+})
 
 describe('the choices', () => {
   test('are Automatic, Original and Settings’ caps, highest first, all offered at home', () => {
@@ -49,6 +57,17 @@ describe('the choices', () => {
 
   test('keep the current choice, so the failed state’s original shows marked', () => {
     expect(qualityChoices(AWAY, 'original')).toEqual(['auto', 'original', '8', '4', '2'])
+  })
+
+  test('leave out a cap the film is already under: it would send it as it is', () => {
+    expect(qualityChoices(null, 'auto', { mbps: 6, height: 1080 })).toEqual([
+      'auto',
+      'original',
+      '4',
+      '2',
+    ])
+    // a 4K film under 20 Mbps is still made 1080p by it
+    expect(qualityChoices(null, 'auto', { mbps: 15, height: 2160 })).toContain('20')
   })
 
   test('each cap allows the picture Settings › Playback names', () => {
@@ -74,38 +93,51 @@ describe('what plays now', () => {
   const v = { quality: '4K HDR', label: 'Ultra HD' }
 
   test('the original as it is, by its file’s quality', () => {
-    const n = qualityNow(decision({ action: 'copy' }), v)
+    const n = qualityNow(session(decision({ action: 'copy' })), v)
     expect(n).toEqual({ kind: 'original', quality: '4K HDR', lighter: false })
     expect(words.now(n)).toBe('Playing the original, 4K HDR.')
   })
 
   test('a transcode by its picture and bitrate, and why', () => {
-    expect(words.now(qualityNow(sent(1080, 8, [QUALITY_REASONS.away]), v))).toBe(
+    // at the ceiling away, chosen by nobody: the ceiling holds it
+    expect(words.now(qualityNow(session(sent(1080, 8, ['bitrate.over']), 8), v))).toBe(
       'Playing 1080p at 8 Mbit/s. That’s the most this server sends away from home.',
     )
-    expect(words.now(qualityNow(sent(720, 4, [QUALITY_REASONS.mobile]), v))).toBe(
+    expect(words.now(qualityNow(session(sent(720, 4, [QUALITY_REASONS.mobile]), 8), v))).toBe(
       'Playing 720p at 4 Mbit/s. Lower on mobile data, so it starts sooner and uses less.',
     )
     // chosen by hand: no reason to give
-    expect(words.now(qualityNow(sent(480, 2, [QUALITY_REASONS.chosen]), v))).toBe(
+    expect(words.now(qualityNow(session(sent(480, 2, [QUALITY_REASONS.chosen]), 8), v))).toBe(
       'Playing 480p at 2 Mbit/s.',
     )
+    // at home, a transcode the device needs has no ceiling to name
+    expect(words.now(qualityNow(session(sent(1080, 12)), v))).toBe('Playing 1080p at 12 Mbit/s.')
   })
 
   test('a lighter version, when one is used', () => {
-    expect(
-      words.now(qualityNow(sent(1080, 8, [QUALITY_REASONS.away, QUALITY_REASONS.lighter]), v)),
-    ).toBe(
+    expect(words.now(qualityNow(session(sent(1080, 8, [QUALITY_REASONS.lighter]), 8), v))).toBe(
       'Playing 1080p at 8 Mbit/s. That’s the most this server sends away from home. It’s made from a lighter version of this film, which is quicker to send.',
     )
-    expect(words.now(qualityNow(decision({ action: 'copy' }, [QUALITY_REASONS.lighter]), v))).toBe(
-      'Playing a lighter version of this film, as it is.',
-    )
+    expect(
+      words.now(qualityNow(session(decision({ action: 'copy' }, [QUALITY_REASONS.asIs]), 8), v)),
+    ).toBe('Playing a lighter version of this film, as it is.')
   })
 
   test('nothing before a session, or when nothing plays', () => {
     expect(qualityNow(null, v)).toBeNull()
-    expect(qualityNow(decision(null, [], 'unplayable'), v)).toBeNull()
+    expect(qualityNow(session(decision(null, [], 'unplayable')), v)).toBeNull()
     expect(words.now(null)).toBe('Starting again from here.')
+  })
+})
+
+describe('the reasons', () => {
+  test('are the server’s codes, as @highsea-tv/stream names them', () => {
+    expect(QUALITY_REASONS).toEqual({
+      mobile: 'ceiling.mobile',
+      chosen: 'ceiling.chosen',
+      original: 'ceiling.original',
+      lighter: 'version.lighter',
+      asIs: 'version.asIs',
+    })
   })
 })

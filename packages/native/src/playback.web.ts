@@ -21,6 +21,16 @@
 // and ends the session, which stops its ffmpeg. The subtitle's cues are loaded in segments around
 // where it's playing (./subtitle-cues.ts), and the screen lays them on the `<video>`'s own text
 // track for the browser to draw.
+//
+// A later start while the film plays (another quality, version or sound) holds the last frame on
+// a canvas over the `<video>` until the new stream plays (the owner's answer of 2026-12-02 to the
+// Quality menu's question 6). Letting go of the old stream empties the element, which then shows
+// "transparent black" with no poster (HTML's video element: "When no video data is available
+// … the video element represents its poster frame, if any, or else transparent black",
+// https://html.spec.whatwg.org/multipage/media.html#the-video-element). A canvas's `drawImage`
+// takes the video as an image source and draws "the frame at the current playback position"
+// (https://html.spec.whatwg.org/multipage/canvas.html#drawing-images), and a frame of another
+// origin only taints the canvas, which is never read back, so it draws whatever the address.
 import type { PlaySession } from '@highsea-tv/api-contract'
 import {
   type Base,
@@ -55,11 +65,33 @@ export { TRANSCODE_LIMIT } from './playback-shared.ts'
 const API = '/api/v1'
 const REPORTED = 'highsea:device-report'
 
-/** The web's handle on the picture: pass `attach` to the `<video>` as its ref. */
+/**
+ * The web's handle on the picture: pass `attach` to the `<video>` as its ref, and `still` to the
+ * canvas laid over it, hidden, which holds the last frame while a later start loads.
+ */
 type WebPlayer = {
   /** The video's events, into the reducer. */
   attach: (v: HTMLVideoElement | null) => (() => void) | undefined
   video: RefObject<HTMLVideoElement | null>
+  still: RefObject<HTMLCanvasElement | null>
+}
+
+/** Draws the video's frame now on the canvas, and shows it; false when there's no frame yet. */
+function holdFrame(v: HTMLVideoElement | null, c: HTMLCanvasElement | null): boolean {
+  // HAVE_CURRENT_DATA: the frame at the current position is there to draw
+  if (!v || !c || v.readyState < 2 || !v.videoWidth || !v.videoHeight) return false
+  const g = c.getContext('2d')
+  if (!g) return false
+  c.width = v.videoWidth
+  c.height = v.videoHeight
+  g.drawImage(v, 0, 0, c.width, c.height)
+  c.style.visibility = 'visible'
+  return true
+}
+
+/** Lets go of a held frame: the new stream's own picture shows. */
+function releaseFrame(c: HTMLCanvasElement | null) {
+  if (c) c.style.visibility = 'hidden'
 }
 
 /**
@@ -155,6 +187,7 @@ export const usePlayback: Engine<WebPlayer> = (id, fromStart, type = 'movie') =>
   hostRef.current = host
   const [state, dispatch] = useReducer(playerReducer, undefined, () => initialPlayer(Date.now()))
   const video = useRef<HTMLVideoElement | null>(null)
+  const still = useRef<HTMLCanvasElement | null>(null)
   const hls = useRef<HlsType | null>(null)
   // true once the current stream plays: until then the video's events (a `pause` from letting go
   // of the last stream, the seek to the start) are about nothing the server should save
@@ -188,6 +221,7 @@ export const usePlayback: Engine<WebPlayer> = (id, fromStart, type = 'movie') =>
       return base
     },
     clearPicture,
+    holdPicture: () => holdFrame(video.current, still.current),
     attach: async (s, current) => {
       const v = video.current
       if (!s.url || !v) return
@@ -263,6 +297,10 @@ export const usePlayback: Engine<WebPlayer> = (id, fromStart, type = 'movie') =>
   })
   // a stream that failed ends its session at once (HT-64)
   useEndOnFailure(client, state.phase, live, clearPicture)
+  // a held frame goes when the stream fails or is stopped: nothing stays under its message
+  useEffect(() => {
+    if (state.phase === 'failed' || state.phase === 'stopped') releaseFrame(still.current)
+  }, [state.phase])
   const c = useChoices(id, session, type)
   // the chosen subtitle's cues, in segments around where it's playing, from the address the page
   // loads the stream from
@@ -337,6 +375,7 @@ export const usePlayback: Engine<WebPlayer> = (id, fromStart, type = 'movie') =>
       on('canplay', () => dispatch({ type: 'ready' }))
       on('playing', () => {
         if (live.current) playingStream.current = true
+        releaseFrame(still.current)
         dispatch({ type: 'ready' })
         dispatch({ type: 'play' })
       })
@@ -374,7 +413,7 @@ export const usePlayback: Engine<WebPlayer> = (id, fromStart, type = 'movie') =>
     detail: c.detail,
     state,
     dispatch,
-    player: { attach, video },
+    player: { attach, video, still },
     session,
     profile,
     version: c.version,
@@ -396,6 +435,8 @@ export const usePlayback: Engine<WebPlayer> = (id, fromStart, type = 'movie') =>
     seekTo,
     seekBy: (by: number) => seekTo((video.current?.currentTime ?? 0) + by),
     retry,
+    quality: c.quality,
+    setQuality: c.setQuality,
     setVersion: c.setVersion,
     setAudio: c.setAudio,
     setSubtitle: c.setSubtitle,

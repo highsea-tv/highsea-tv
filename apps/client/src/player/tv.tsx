@@ -178,26 +178,17 @@ function Ask({ children, style }: { children: ReactNode; style: object }) {
 }
 
 /**
- * The Quality menu's choices on the TV (HT-155, prototyped): the panel's radio group, so a choice
+ * The Quality menu's choices on the TV (part 1b): the panel's radio group, so a choice
  * keeps the focus on it, then what plays now, the ceiling away from home when it leaves choices
  * out, and that a choice is for this play.
  */
-function TvQualityGroup({
-  q,
-  firstRef,
-  own = false,
-}: {
-  q: QualityMenu
-  firstRef?: Ref<ViewHandle>
-  /** In its own dialog, whose title says Quality. */
-  own?: boolean
-}) {
+function TvQualityGroup({ q, firstRef }: { q: QualityMenu; firstRef?: Ref<ViewHandle> }) {
   const { t } = q.words
   const theme = useTheme()
   return (
     <View style={{ gap: tv.space['3'] * theme.u }}>
       <TvRadioGroup
-        title={own ? t('thisPlay') : t('quality')}
+        title={t('thisPlay')}
         options={q.choices}
         value={q.choice}
         onChange={(c) => q.choose(c as QualityChoice)}
@@ -212,7 +203,7 @@ function TvQualityGroup({
         </Text>
       ) : null}
       <Text variant="pill" color="text-3">
-        {own ? t('settingsHint') : `${t('onlyNow')} ${t('settingsHint')}`}
+        {t('settingsHint')}
       </Text>
     </View>
   )
@@ -234,7 +225,7 @@ function TvQuality({ q, onClose }: { q: QualityMenu; onClose: () => void }) {
       <Text variant="rowTitle" accessibilityRole="header">
         {q.words.t('quality')}
       </Text>
-      <TvQualityGroup q={q} firstRef={first} own />
+      <TvQualityGroup q={q} firstRef={first} />
       <View style={{ flexDirection: 'row' }}>
         <Button variant="overlay" icon="settings" onPress={q.settings}>
           {q.words.t('settings')}
@@ -459,15 +450,6 @@ export function TvPlayer({
     const timer = setTimeout(() => setScrubAt(0), SCRUB_MS)
     return () => clearTimeout(timer)
   }, [scrubAt])
-
-  // a stream that didn't start asks what to do, taking the focus: Audio and subtitles gives way to
-  // it, as the Quality menu's own dialog does (quality.ts), since a choice in its Quality group is
-  // what may fail; left open, the panel would keep the scrubber from taking the focus back after
-  const failed = p.state.phase === 'failed'
-  const quality = !!q
-  useEffect(() => {
-    if (failed && quality) setPanel(false)
-  }, [failed, quality, setPanel])
 
   // the scrubber has focus whenever nothing else asks for it: on arrival, and after the panel or
   // a question closes, whose stops unmount with focus on them
@@ -710,8 +692,8 @@ export function TvPlayer({
               >
                 {t('tracks')}
               </Button>
-              {/* the Quality menu's prototype from its own button (HT-155) */}
-              {q?.entry === 'button' ? (
+              {/* the Quality menu, from its own button (streaming-quality.md, part 1b) */}
+              {q ? (
                 <Button
                   variant="overlay"
                   icon="settings"
@@ -777,7 +759,6 @@ export function TvPlayer({
             wake()
           }}
         >
-          {q?.entry === 'panel' ? <TvQualityGroup q={q} /> : null}
           {p.subtitle ? <Timing p={p} /> : null}
         </TvTracks>
       ) : null}
