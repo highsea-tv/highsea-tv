@@ -3,7 +3,9 @@
 // drafted `series` routes: drawn only when public info's `sources` lists `shows`, the not-found
 // page otherwise; the library's bulk bar edits each show in turn; a show's page monitors and
 // searches a season and an episode, and opens Files at its own address; Discover's Shows adds one.
-// The shell and Next's router are stood in for.
+// Since HT-147 every Discover card opens its show's page, and a show not in the library opens one
+// from TMDB's metadata with Add show, which turns it into the library's in place. The shell and
+// Next's router are stood in for.
 import './dom.ts'
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import type { ReactNode } from 'react'
@@ -157,6 +159,42 @@ const UNMATCHED = [
   },
 ]
 let unmatched: typeof UNMATCHED = []
+/** Whether Harbour Lights has been added, and whether Discover lists a library show too. */
+let harbourAdded = false
+let discoverHere = false
+
+/** TMDB's Harbour Lights by its id, for its page before it's added (HT-147). */
+const harbourPreview = () => ({
+  ...harbour(),
+  art: { poster: '', backdrop: '', logo: null },
+  airing: true,
+  certification: '',
+  runtimeMinutes: 45,
+  seasonList: [
+    {
+      number: 1,
+      title: 'Season 1',
+      poster: '',
+      episodes: [
+        {
+          id: 'hl-1',
+          season: 1,
+          number: 1,
+          title: 'Low Tide',
+          aired: '2025-03-01',
+          runtimeMinutes: 45,
+        },
+        { id: 'hl-2', season: 1, number: 2, title: 'Fog Bank', aired: null, runtimeMinutes: 45 },
+      ],
+    },
+  ],
+})
+const harbourHere = () => ({
+  ...lantern(),
+  id: 'harbour-lights',
+  tmdbId: 200,
+  title: 'Harbour Lights',
+})
 
 let sources: string[] = []
 type Request = { method: string; path: string; body: unknown }
@@ -186,6 +224,12 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
       return new Response(null, { status: 204 })
     case 'GET /api/v1/series/the-lantern-keepers':
       return json(lantern())
+    case 'GET /api/v1/series/harbour-lights':
+      return harbourAdded
+        ? json(harbourHere())
+        : json({ error: { code: 'not-found', message: 'That show isn’t in the library.' } }, 404)
+    case 'GET /api/v1/series/harbour-lights/metadata':
+      return json({ ...harbourPreview(), inLibrary: harbourAdded })
     case 'GET /api/v1/series/rootfolders':
       return json(['/data/media/tv'])
     case 'GET /api/v1/qualityprofiles':
@@ -203,12 +247,25 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
         })
       return json({
         page: 1,
-        totalPages: u.searchParams.has('query') ? 1 : 2,
+        totalPages: u.searchParams.has('query') || discoverHere ? 1 : 2,
         totalResults: 1,
-        items: [harbour()],
+        items: [
+          harbour(),
+          ...(discoverHere
+            ? [
+                {
+                  ...harbour(),
+                  id: 'the-lantern-keepers',
+                  title: 'The Lantern Keepers',
+                  inLibrary: true,
+                },
+              ]
+            : []),
+        ],
       })
     case 'POST /api/v1/series':
-      return json({ ...lantern(), id: 'harbour-lights', title: 'Harbour Lights' })
+      harbourAdded = true
+      return json(harbourHere())
     case 'POST /api/v1/series/the-lantern-keepers/search':
       return json({ found: 1 })
   }
@@ -222,6 +279,8 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
 beforeEach(() => {
   requests = []
   unmatched = []
+  harbourAdded = false
+  discoverHere = false
   sources = ['shows', 'music', 'profiles']
   localStorage.setItem('highsea:shows-view', 'table')
 })
@@ -505,6 +564,79 @@ describe('Discover’s shows', () => {
       },
     ])
     expect(page.getByText('Harbour Lights added')).toBeTruthy()
+  })
+
+  test('every show opens its page, in the library or not (HT-147)', async () => {
+    discoverHere = true
+    const { page } = await open(<DiscoverShows />)
+    await settle()
+    const href = (name: string) =>
+      page
+        .getAllByRole('link')
+        .find((a) => a.textContent?.includes(name) && a.getAttribute('href')?.startsWith('/shows/'))
+        ?.getAttribute('href')
+    expect(href('Harbour Lights')).toBe('/shows/harbour-lights')
+    expect(href('The Lantern Keepers')).toBe('/shows/the-lantern-keepers')
+    // the library's show keeps its In library link; the other its Add
+    expect(page.getByRole('link', { name: 'In library: The Lantern Keepers' })).toBeTruthy()
+    expect(page.getByRole('button', { name: 'Add Harbour Lights' })).toBeTruthy()
+  })
+})
+
+describe('a show that isn’t in the library (HT-147)', () => {
+  const at = (path: string) => (
+    <Routed<'files'> base="/shows/harbour-lights" at={path}>
+      {(tab) => <ShowDetail id="harbour-lights" tab={tab} />}
+    </Routed>
+  )
+
+  test('opens TMDB’s show: its seasons and episodes, without the library’s controls', async () => {
+    const { page } = await open(at('/shows/harbour-lights'))
+    expect(page.getByRole('heading', { name: 'Harbour Lights', level: 1 })).toBeTruthy()
+    expect(page.getByText('Not in the library')).toBeTruthy()
+    // the hero's count and the season's
+    expect(page.getAllByText('2 episodes')).toHaveLength(2)
+    expect(page.getByText('Low Tide')).toBeTruthy()
+    expect(page.getByText('Fog Bank')).toBeTruthy()
+    // what only an added show has waits for Add
+    expect(page.queryByRole('switch')).toBeNull()
+    expect(page.queryByRole('tab', { name: 'Files' })).toBeNull()
+    expect(page.queryByRole('button', { name: 'More actions' })).toBeNull()
+    expect(page.queryByRole('button', { name: 'Search' })).toBeNull()
+    expect(sent('GET', '/api/v1/series/harbour-lights/metadata')).toHaveLength(1)
+  })
+
+  test('Files isn’t there before it’s added', async () => {
+    const { page } = await open(<ShowDetail id="harbour-lights" tab="files" />)
+    expect(page.getAllByText('There’s nothing here yet').length).toBeGreaterThan(0)
+  })
+
+  test('Add show adds it with the dialog’s choices and the page becomes the library’s', async () => {
+    const { user, page } = await open(at('/shows/harbour-lights'))
+    await user.click(page.getByRole('button', { name: 'Add show' }))
+    await settle()
+    const dialog = page.getByRole('dialog', { name: /Add Harbour Lights/ })
+    await user.click(within(dialog).getByRole('button', { name: 'Add and search' }))
+    await settle()
+    expect(sent('POST', '/api/v1/series').map((r) => r.body)).toEqual([
+      {
+        tmdbId: 200,
+        title: 'Harbour Lights',
+        year: 2025,
+        rootFolder: '/data/media/tv',
+        qualityProfileId: 'qp-hd',
+        languageProfileId: 'lp-en',
+        monitor: 'all',
+        seasonFolders: true,
+        search: true,
+      },
+    ])
+    await settle()
+    // in place, with no reload: the library's switches and Files tab are there now
+    expect(page.queryByText('Not in the library')).toBeNull()
+    expect(page.getByRole('tab', { name: 'Files' })).toBeTruthy()
+    expect(page.getAllByRole('switch').length).toBeGreaterThan(0)
+    expect(router.history).toEqual([])
   })
 })
 

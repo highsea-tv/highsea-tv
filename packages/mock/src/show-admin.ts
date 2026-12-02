@@ -4,7 +4,7 @@
 // once from the shows library the apps see (shows.ts), so the two agree on what's here; the admin
 // adds what the apps don't show: the episodes still to air, the ones missing or downloading, and
 // files below their profile's cutoff. Every case is seeded so the pages have each to show.
-import type { EpisodeMarkersPatch } from '@highsea-tv/api-contract'
+import type { EpisodeMarkersPatch, SeriesPreview } from '@highsea-tv/api-contract'
 import { backdropArt, posterArt } from '@highsea-tv/fixtures'
 import { mockMarks } from './markers.ts'
 import type { ShowSeed } from './shows.ts'
@@ -115,6 +115,40 @@ const elsewhere: Omit<DiscoverShow, 'inLibrary' | 'art'>[] = [
     rating: 4.0,
   },
 ]
+
+/**
+ * The seasons a show TMDB knows but the library doesn't is made of: eight episodes a season, the
+ * last one still airing for a show that hasn't ended. Add a show and a not-added show's page
+ * (HT-147) both draw them, so the page shows what Add then keeps.
+ */
+function schedule(
+  id: string,
+  title: string,
+  year: number,
+  meta: { seasons: number; endYear: number | null } | undefined,
+  now: number,
+) {
+  const count = meta?.seasons ?? 1
+  return Array.from({ length: count }, (_, i) => {
+    const n = i + 1
+    return {
+      number: n,
+      title: `Season ${n}`,
+      poster: posterArt(`${title} Season ${n}`),
+      episodes: Array.from({ length: 8 }, (_, k) => ({
+        id: `${id}-s${n}e${k + 1}`,
+        season: n,
+        number: k + 1,
+        title: newTitles[(k + n) % newTitles.length] as string,
+        runtimeMinutes: 45,
+        at:
+          meta?.endYear === null && n === count
+            ? now + (k - 3) * 7 * DAY
+            : Date.UTC(year + i, 2, 1) + k * 7 * DAY,
+      })),
+    }
+  })
+}
 
 export function showAdminApi(d: ShowAdminDeps) {
   let kept: Kept[] | undefined
@@ -387,6 +421,64 @@ export function showAdminApi(d: ShowAdminDeps) {
           x.genres.some((g) => g.toLowerCase().includes(q)),
       )
     },
+    /**
+     * A show by its id whether it's here or not (HT-147), as the server's `/series/{id}/metadata`:
+     * a library show from what's kept, another from the catalogue with the seasons Add would make.
+     */
+    preview: (id: string): SeriesPreview => {
+      const here = all().find((s) => s.id === id)
+      if (here) {
+        const r = detail(here)
+        return {
+          id: r.id,
+          tmdbId: r.tmdbId,
+          title: r.title,
+          year: r.year,
+          endYear: r.endYear,
+          seasons: r.seasons,
+          network: r.network,
+          genres: r.genres,
+          synopsis: r.synopsis,
+          rating: r.rating,
+          art: r.art,
+          inLibrary: true,
+          airing: r.airing,
+          certification: r.certification,
+          runtimeMinutes: r.runtimeMinutes,
+          seasonList: r.seasonList.map((season) => ({
+            number: season.number,
+            title: season.title,
+            poster: season.poster,
+            episodes: season.episodes.map((e) => ({
+              id: e.id,
+              season: e.season,
+              number: e.number,
+              title: e.title,
+              aired: e.aired,
+              runtimeMinutes: e.runtimeMinutes,
+            })),
+          })),
+        }
+      }
+      const meta = elsewhere.find((x) => x.id === id)
+      if (!meta) throw d.fail(404, 'not-found', 'TMDB has no show with that id.')
+      const seasonList = schedule(meta.id, meta.title, meta.year, meta, d.now())
+        .map((season) => ({
+          ...season,
+          episodes: season.episodes.map(({ at, ...e }) => ({ ...e, aired: day(at) })),
+        }))
+        // newest first, as a library show's page lists them
+        .reverse()
+      return {
+        ...meta,
+        art: { poster: posterArt(meta.title), backdrop: backdropArt(meta.title) },
+        inLibrary: false,
+        airing: meta.endYear === null,
+        certification: '',
+        runtimeMinutes: 45,
+        seasonList,
+      }
+    },
     add: (input: AddShowInput): AdminShowDetail => {
       d.requireStaff()
       const existing = all().find((s) => s.tmdbId === input.tmdbId)
@@ -398,37 +490,18 @@ export function showAdminApi(d: ShowAdminDeps) {
       const now = d.now()
       const id = meta?.id ?? `added-show-${++added}`
       const path = `${input.rootFolder}/${title} (${year})`
-      const count = meta?.seasons ?? 1
-      const seasonList: AdminSeason[] = Array.from({ length: count }, (_, i) => {
-        const n = i + 1
-        const episodes: AdminEpisode[] = Array.from({ length: 8 }, (_, k) => {
-          // the last season is still airing for a show that hasn't ended
-          const t =
-            meta?.endYear === null && n === count
-              ? now + (k - 3) * 7 * DAY
-              : Date.UTC(year + i, 2, 1) + k * 7 * DAY
-          return {
-            id: `${id}-s${n}e${k + 1}`,
-            show: id,
-            season: n,
-            number: k + 1,
-            title: newTitles[(k + n) % newTitles.length] as string,
-            aired: day(t),
-            runtimeMinutes: 45,
-            monitored: false,
-            status: t > now ? 'unaired' : 'missing',
-            file: null,
-            markers: null,
-          }
-        })
+      const seasonList: AdminSeason[] = schedule(id, title, year, meta, now).map((season) => {
+        const episodes: AdminEpisode[] = season.episodes.map(({ at, ...e }) => ({
+          ...e,
+          aired: day(at),
+          show: id,
+          monitored: false,
+          status: at > now ? 'unaired' : 'missing',
+          file: null,
+          markers: null,
+        }))
         for (const e of episodes) e.monitored = monitorFor(input.monitor, e, now)
-        return {
-          number: n,
-          title: `Season ${n}`,
-          monitored: episodes.some((e) => e.monitored),
-          poster: posterArt(`${title} Season ${n}`),
-          episodes,
-        }
+        return { ...season, monitored: episodes.some((e) => e.monitored), episodes }
       })
       const show: Kept = {
         id,

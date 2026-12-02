@@ -193,6 +193,47 @@ export const DiscoverSeries = z
   })
   .openapi('DiscoverSeries')
 
+/** An episode as TMDB lists it, for the page of a show that isn't in the library (HT-147). */
+export const SeriesPreviewEpisode = z
+  .object({
+    id: z.string(),
+    season: z.number().int().min(0),
+    number: z.number().int().min(0),
+    title: z.string(),
+    /** First aired; null until TMDB has a date. */
+    aired: IsoDay.nullable(),
+    runtimeMinutes: z.number().int().nonnegative(),
+  })
+  .openapi('SeriesPreviewEpisode')
+
+export const SeriesPreviewSeason = z
+  .object({
+    /** 0 for specials. */
+    number: z.number().int().min(0),
+    title: z.string(),
+    poster: z.string(),
+    episodes: z.array(SeriesPreviewEpisode),
+  })
+  .openapi('SeriesPreviewSeason')
+
+/**
+ * A show TMDB knows, by its id, in the library or not (HT-147, ADR 0014): what its page draws
+ * before it's added, as a film's page draws `MovieMetadata`. Seasons are listed as
+ * `SeriesDetail`'s are, specials first and then newest first.
+ */
+export const SeriesPreview = DiscoverSeries.extend({
+  /** Still making episodes, or not. */
+  airing: z.boolean(),
+  certification: z.string(),
+  runtimeMinutes: z.number().int().nonnegative(),
+  art: z.object({
+    poster: z.string(),
+    backdrop: z.string(),
+    logo: z.string().nullable().optional(),
+  }),
+  seasonList: z.array(SeriesPreviewSeason),
+}).openapi('SeriesPreview')
+
 /** A page of TMDB's shows, as `DiscoverPage` is for films: 1-based, 20 a page, at most 500. */
 export const DiscoverSeriesPage = z
   .object({
@@ -448,6 +489,20 @@ export const series = {
       ...errors('invalid', 'unauthorized', 'forbidden'),
     },
   }),
+  metadata: createRoute({
+    method: 'get',
+    path: `${SERIES}/{id}/metadata`,
+    tags: ['Series'],
+    summary: 'A show TMDB knows, in the library or not',
+    description:
+      'By TMDB id, for any show on TMDB, as `/movies/{id}/metadata` is for a film: its facts, seasons and episodes, and whether it’s in the library. Nothing is added. Answers 503 with `details.reason` `no-tmdb-key` or `tmdb-unreachable`, or 429 with `tmdb-rate-limited`, when the cache can’t answer and TMDB is needed.',
+    ...served,
+    request: { params: IdParam },
+    responses: {
+      200: json(SeriesPreview, 'The show'),
+      ...errors('unauthorized', 'forbidden', 'not-found', 'rate-limited', 'unavailable'),
+    },
+  }),
   get: createRoute({
     method: 'get',
     path: `${SERIES}/{id}`,
@@ -635,6 +690,9 @@ export type Series = z.infer<typeof Series>
 export type SeriesDetail = z.infer<typeof SeriesDetail>
 export type DiscoverSeries = z.infer<typeof DiscoverSeries>
 export type DiscoverSeriesPage = z.infer<typeof DiscoverSeriesPage>
+export type SeriesPreview = z.infer<typeof SeriesPreview>
+export type SeriesPreviewSeason = z.infer<typeof SeriesPreviewSeason>
+export type SeriesPreviewEpisode = z.infer<typeof SeriesPreviewEpisode>
 export type UnmatchedShowPath = z.infer<typeof UnmatchedShowPath>
 export type UnmatchedShowMatch = z.infer<typeof UnmatchedMatch>
 export type AddSeriesInput = z.infer<typeof AddSeriesInput>

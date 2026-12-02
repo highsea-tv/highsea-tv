@@ -17,6 +17,7 @@
 //   shows.client.list(profileId) / show(tmdbId, profileId) / item(episodeTmdbId, profileId) / home …
 //   shows.playback.source / position / played / … by the episode's TMDB id, as films' playback
 //   shows.admin.list() / get(id) / update / remove / monitorSeason / monitorEpisode / discover
+//   shows.admin.preview(id)                 a show by its TMDB id, in the library or not (HT-147)
 //   shows.admin.setMarkers / findMarkers   the owner's intro and credits (ADR 0067)
 //   shows.settings.naming() / sizes() / profileUsage(ids)
 //   await shows.migrate.addInPlace(ShowInPlaceInput) → { added, changed, files, unmatched }  (Sonarr)

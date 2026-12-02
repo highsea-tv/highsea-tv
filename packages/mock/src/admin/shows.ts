@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The admin's shows routes (one-client-platform-d.md › D3, the owner's answer 5), drafted in the
 // contract (`series`, api-contract's series.ts) and answered here from the mock's shows as the
-// admin keeps them (show-admin.ts): the library, a show with its seasons and episodes, Edit and
-// the bulk bar, monitoring a season or an episode, Search, Remove, Discover's shows and Add a show,
+// admin keeps them (show-admin.ts): the library, a show with its seasons and episodes, a show by
+// its id whether it's here or not (HT-147), Edit and the bulk bar, monitoring a season or an
+// episode, Search, Remove, Discover's shows and Add a show,
 // and since Phase 5 C1 the release search for a season or an episode and its grab. The real server
 // serves them all.
 //
@@ -334,6 +335,18 @@ export function showsAnswers(kit: AdminKit): Answers {
       list: (_, ctx) => ctx.api.shows.list().map(showOf),
       add: ({ body }, ctx) => changed(detailOf(ctx.api.shows.add(body))),
       get: ({ params }, ctx) => detailOf(ctx.api.shows.get(params.id)),
+      // a show by its id, here or not (HT-147): dated and drawn as `get` dates and draws them
+      metadata: ({ params }, ctx) => {
+        const p = ctx.api.shows.preview(params.id)
+        return {
+          ...p,
+          art: p.inLibrary ? chosenShowArt(kit, p.tmdbId, p.art) : p.art,
+          seasonList: p.seasonList.map((x) => ({
+            ...x,
+            episodes: x.episodes.map((e) => ({ ...e, aired: e.aired && day(e.aired) })),
+          })),
+        }
+      },
       update: ({ params, body }, ctx) => changed(detailOf(ctx.api.shows.edit(params.id, body))),
       remove: ({ params }, ctx) => {
         ctx.api.shows.remove(params.id)
