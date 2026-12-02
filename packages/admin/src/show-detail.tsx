@@ -50,6 +50,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  type TableColumn,
   TableFrame,
   TableHead,
   TableHeader,
@@ -796,26 +797,19 @@ function SeasonSection({
               </Text>
             </View>
           ) : (
-            <Table label={t('episodes.table', { season: season.title })}>
+            <Table
+              label={t('episodes.table', { season: season.title })}
+              columns={sh.readOnly ? EPISODE_COLUMNS_READ : EPISODE_COLUMNS}
+            >
               <TableHeader>
                 <TableRow>
-                  {!sh.readOnly && (
-                    <TableHead width={admin.showDetail.monitoredColumn} hidden>
-                      {t('monitored')}
-                    </TableHead>
-                  )}
-                  <TableHead numeric width={admin.showDetail.numberColumn}>
-                    {t('col.number')}
-                  </TableHead>
+                  {!sh.readOnly && <TableHead hidden>{t('monitored')}</TableHead>}
+                  <TableHead numeric>{t('col.number')}</TableHead>
                   <TableHead>{t('col.title')}</TableHead>
                   <TableHead>{t('col.aired')}</TableHead>
                   <TableHead>{t('col.status')}</TableHead>
                   <TableHead>{t('col.file')}</TableHead>
-                  {!sh.readOnly && (
-                    <TableHead width={admin.showDetail.searchColumn * 2} hidden>
-                      {t('col.search')}
-                    </TableHead>
-                  )}
+                  {!sh.readOnly && <TableHead hidden>{t('col.search')}</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -845,6 +839,23 @@ function SeasonSection({
     </View>
   )
 }
+
+/**
+ * A season's fixed columns (HT-161), so a download's progress or a file arriving never moves them:
+ * the title takes the rest, and in a narrow frame the air date hides first, then the file.
+ */
+const EPISODE_COLUMNS_READ: readonly TableColumn[] = [
+  admin.showDetail.numberColumn,
+  'fill',
+  { width: admin.showDetail.airedColumn, hide: 1 },
+  admin.showDetail.statusColumn,
+  { width: admin.showDetail.titleMaxWidth, hide: 2 },
+]
+const EPISODE_COLUMNS: readonly TableColumn[] = [
+  admin.showDetail.monitoredColumn,
+  ...EPISODE_COLUMNS_READ,
+  admin.showDetail.searchColumn * 2,
+]
 
 function EpisodeRow({
   episode: e,
@@ -879,26 +890,33 @@ function EpisodeRow({
       )}
       <TableCell numeric>{String(e.number)}</TableCell>
       <TableCell>
-        <Text size={tokens.adminText.ui.size} color={e.monitored ? 'text' : 'text-3'}>
-          {e.title}
-        </Text>
+        <Tooltip content={e.title} whenTruncated>
+          <Text
+            size={tokens.adminText.ui.size}
+            color={e.monitored ? 'text' : 'text-3'}
+            numberOfLines={1}
+          >
+            {e.title}
+          </Text>
+        </Tooltip>
       </TableCell>
       <TableCell>
-        <Text size={tokens.adminText.ui.size} color={e.monitored ? 'text-2' : 'text-3'}>
-          {airDate(e.aired, locale)}
-        </Text>
+        <Tooltip content={airDate(e.aired, locale)} whenTruncated>
+          <Text
+            size={tokens.adminText.ui.size}
+            color={e.monitored ? 'text-2' : 'text-3'}
+            numberOfLines={1}
+          >
+            {airDate(e.aired, locale)}
+          </Text>
+        </Tooltip>
       </TableCell>
       <TableCell>
-        <View
-          style={{
-            gap: s['1'],
-            minWidth: admin.showDetail.statusMinWidth,
-            alignItems: 'flex-start',
-          }}
-        >
+        {/* a download's bar beside its badge, not under it, so the row keeps its height (HT-161) */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: s['2'], minWidth: 0 }}>
           <Badge tone={st.tone}>{t(st.label)}</Badge>
           {e.status === 'downloading' && (
-            <View style={{ alignSelf: 'stretch' }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <ProgressBar
                 value={e.progress ?? 0}
                 look="panel"
@@ -908,7 +926,7 @@ function EpisodeRow({
           )}
         </View>
       </TableCell>
-      <TableCell maxWidth={admin.showDetail.titleMaxWidth}>
+      <TableCell>
         <EpisodeFile episode={e} />
       </TableCell>
       {!readOnly && (

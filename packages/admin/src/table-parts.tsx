@@ -3,13 +3,43 @@
 // Small parts the work screens' tables share (Activity, Downloads, Now playing), on the library's
 // native renderer: the line a filter that shows nothing leaves, a toolbar's figure at its end, a
 // row's More menu, and a cell's quieter text.
-import { Button, Menu, type MenuOption, Text, Tooltip, tokens } from '@highsea-tv/ui/native'
+import { admin } from '@highsea-tv/tokens'
+import {
+  Button,
+  Menu,
+  type MenuOption,
+  type TableColumn,
+  Text,
+  Tooltip,
+  tokens,
+} from '@highsea-tv/ui/native'
 import { type ComponentRef, type ReactNode, useRef, useState } from 'react'
 import { View } from 'react-native'
 
 const s = tokens.space
 const ui = tokens.adminText.ui
 const figure = tokens.adminText.figure
+
+const col = admin.table.column
+
+/**
+ * A history's fixed columns (HT-161), Activity's and a film's: a new event or the time ticking
+ * never moves them; the release takes the rest, and in a narrow frame the source hides first, then
+ * Activity's movie.
+ */
+export const HISTORY_COLUMNS: readonly TableColumn[] = [
+  col.event,
+  'fill',
+  { width: col.source, hide: 1 },
+  col.when,
+]
+export const HISTORY_COLUMNS_TITLED: readonly TableColumn[] = [
+  col.event,
+  { width: '20%', hide: 2 },
+  'fill',
+  { width: col.source, hide: 1 },
+  col.when,
+]
 
 /** A line in place of a table whose filter shows nothing (the web's px-3.5 py-8 caption). */
 export function NoneShown({ children }: { children: string }) {
@@ -65,12 +95,22 @@ export function RowMenu({ label, items }: { label: string; items: MenuOption[] }
   )
 }
 
-/** Text in a cell in `text-2` (the web's TableCell className="text-text-2"). */
+/**
+ * Text in a cell in `text-2` (the web's TableCell className="text-text-2"), on one line: a string cut
+ * to fit is whole in a tooltip.
+ */
 export function Muted({ children }: { children: ReactNode }) {
-  return (
+  const text = (
     <Text size={ui.size} leading={ui.leading} color="text-2" numberOfLines={1}>
       {children}
     </Text>
+  )
+  return typeof children === 'string' ? (
+    <Tooltip content={children} whenTruncated>
+      {text}
+    </Tooltip>
+  ) : (
+    text
   )
 }
 

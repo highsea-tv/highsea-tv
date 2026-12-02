@@ -99,3 +99,21 @@ A failed check, download or install is written to `updates.log` in the app's log
 The page only draws, as before: the dot, the menu's Restart to update and About's line read `update_state` at start and hear `highsea://update`, and Restart to update calls `update_restart`, which opens the app again (`AppHandle::restart`) where the page was. Its capability loses `updater:default` and `process:allow-restart`; `tauri-plugin-process` and both JavaScript plugins are removed.
 
 Builds already shipped keep the old logic: 0.4.9 to 0.4.12 install nothing by themselves, so moving off them takes one install by hand of the release with this change. From then on updates land without the page.
+
+## 2026-12-02: the `server` scheme answers on the main thread, and the release build unwinds (HT-163)
+
+0.4.19 aborted on the owner's Mac about halfway through a song. The crash report has `abort()` on a `tokio-rt-worker` thread, under wry's custom-protocol responder calling `didFinish` inside `objc2::exception::catch`. It's wry's open issue [#1822](https://github.com/tauri-apps/wry/issues/1822), reproduced here with wry 0.57.1 alone (a page dropping most of its 8 MB requests aborts within a second, three runs out of three):
+
+- **The exception.** An `<audio>` element drops range requests as it plays and seeks, and WebKit then calls the handler's `webView:stopURLSchemeTask:`, on the main thread. After that, `didReceiveResponse`, `didReceiveData` and `didFinish` raise an exception ([Apple: `webView(_:stop:)`](https://developer.apple.com/documentation/webkit/wkurlschemehandler/webview(_:stop:)), [`didFinish()`](https://developer.apple.com/documentation/webkit/wkurlschemetask/didfinish())). wry checks that a task is still wanted before each call, but `proxy::media`'s answer came from a worker thread, so the stop could land between the check and the call. The checks narrow the window but can't close it.
+- **Why it wasn't caught.** wry wraps each call in `objc2::exception::catch`, which "if your Rust code is compiled with `panic=abort` … cannot catch the exception" ([objc2 0.6.5: `exception::catch`](https://docs.rs/objc2/0.6.5/objc2/exception/fn.catch.html)). Under the release profile's `panic = "abort"`, the exception reached a frame that can't unwind, and Rust aborted ("panic in a function that cannot unwind").
+
+Two changes, each enough on its own in the reproduction:
+
+- `lib.rs` answers the `server` scheme on the main thread (`AppHandle::run_on_main_thread`). That's where WebKit stops a task, so wry's check and its calls run with nothing in between, and a dropped request is left unanswered. This is what wry's open fix, [#1856](https://github.com/tauri-apps/wry/pull/1856), does inside wry. No wry release has it yet: wry's newest, 0.58.2 (2026-11-26), still answers from the caller's thread with the same check-then-call, and is under two weeks old besides.
+- The release profile has `panic = "unwind"`, so wry's `catch` works as its documentation says. Tauri's own `ipc` scheme also answers async commands from worker threads (#1822's first trace is that one), and highsea can't move those to the main thread.
+
+`proxy::media` no longer passes on the server's `Content-Length`. wry sets it from the body it sends, and a copied one replaced that. The one exception is HEAD, which has no body ([RFC 9110 § 9.3.2](https://www.rfc-editor.org/rfc/rfc9110#section-9.3.2)). A body that can't be read whole is now answered 502, where it used to be the server's 206 headers over an empty body.
+
+A panic now leaves a line in `crashes.log` in the app's log folder, beside `updates.log`. The line has the time, the version, the thread, the message and where it happened, with addresses cut at their query and a bearer token's value removed. The hook is installed in `setup` with `std::panic::set_hook` and hands over to the hook it replaced ([std: `set_hook`](https://doc.rust-lang.org/std/panic/fn.set_hook.html), [`take_hook`](https://doc.rust-lang.org/std/panic/fn.take_hook.html)). An Objective-C exception that no frame catches never becomes a Rust panic, so the system's crash report stays the record of that kind of crash.
+
+When a wry release carries #1856, the main-thread answer in `lib.rs` can go. The release profile keeps unwinding.

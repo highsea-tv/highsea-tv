@@ -53,5 +53,10 @@ tempfile = "=3.27.0"
 codegen-units = 1
 lto = true
 opt-level = "s"
-panic = "abort"
+# unwind, not abort: wry answers the page's requests inside objc2's exception::catch, so a request
+# WebKit has stopped ends as an error, and objc2's documentation says that catch can't work under
+# panic = "abort" (https://docs.rs/objc2/0.6.5/objc2/exception/fn.catch.html); there the exception
+# aborts the app (wry issue #1822, HT-163). Tauri's own ipc scheme answers commands from worker
+# threads the same way, so this covers what lib.rs's main-thread answer can't reach.
+panic = "unwind"
 strip = true

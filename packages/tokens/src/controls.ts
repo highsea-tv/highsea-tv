@@ -390,7 +390,36 @@ export const admin = {
   sideColumn: 208,
   search: { basis: 256, maxWidth: 576 },
   summaryPoster: { above: 128, beside: 144 },
-  table: { cellX: 14, checkColumn: 40 },
+  table: {
+    cellX: 14,
+    checkColumn: 40,
+    /**
+     * Fixed columns' widths (HT-161: tables of live data take their columns from these, not their
+     * content), padding included: each fits its longest value at the admin's sizes.
+     */
+    column: {
+      /** An event's icon and words (Subtitles downloaded). */
+      event: 200,
+      /** An indexer's or a source's name. */
+      source: 144,
+      /** A quality (Bluray-2160p). */
+      quality: 128,
+      /** A state's badge (Import blocked). */
+      state: 136,
+      /** A size (1023.9 MB). */
+      size: 96,
+      /** A speed (1023.9 KB/s). */
+      rate: 104,
+      /** Time left (23h 59m). */
+      eta: 88,
+      /** A ratio (12.34). */
+      ratio: 72,
+      /** A count, a percentage or a time in ms, under a header as long as Queries 24h. */
+      count: 96,
+      /** A time ago or ahead (23h 59m ago). */
+      when: 112,
+    },
+  },
   skeleton: {
     block: 96,
     card: 128,
@@ -404,7 +433,14 @@ export const admin = {
     title: 24,
     width: { sm: 96, md: 160, lg: 192, xl: 256 },
   },
-  activity: { blockReasonWidth: 320, reasonWidth: 288 },
+  activity: {
+    blockReasonWidth: 320,
+    /**
+     * The queue's Status (a badge, its reason cut to a line under it) and its actions (Find another
+     * or Replace, Pause, More), and the blocklist's Unblock.
+     */
+    columns: { status: 208, actions: 168, unblock: 104 },
+  },
   appearance: {
     editorFieldsWidth: 320,
     hexWidth: 128,
@@ -448,10 +484,15 @@ export const admin = {
   indexers: {
     bullet: 20,
     healthWidth: 288,
+    /** The installed table's Enabled switch, and its actions (Retry and More). */
+    enabledColumn: 88,
+    actionsColumn: 152,
     languageWidth: 176,
     priorityWidth: 112,
     searchWidth: 256,
   },
+  /** The Movies table's Year, Versions (two quality tags) and Monitored (HT-161). */
+  library: { yearColumn: 72, versionsColumn: 192, monitoredColumn: 104 },
   lists: { codeTracking: 2, profileWidth: 224 },
   mediaSections: {
     crewPhoto: { width: 28 },
@@ -460,7 +501,12 @@ export const admin = {
     sideColumn: 320,
   },
   movieDetail: { factBasis: 96, labelWidth: 64, languageWidth: 224 },
-  nowPlaying: { posterWidth: 64, selectWidth: 176 },
+  nowPlaying: {
+    posterWidth: 64,
+    selectWidth: 176,
+    /** History's device (its icon and name) and how it was sent (a badge and Away). */
+    columns: { device: 176, sentAs: 192 },
+  },
   person: { departmentWidth: 192, libraryColumn: 160 },
   security: { fieldWidth: 192 },
   /**
@@ -482,9 +528,12 @@ export const admin = {
   shell: { skipLinkOffset: 80 },
   showDetail: {
     monitoredColumn: 56,
-    numberColumn: 40,
+    /** An episode's number, three digits (a long season: anime, a daily show). */
+    numberColumn: 48,
     searchColumn: 48,
-    statusMinWidth: 96,
+    /** A season's Aired (Dec 31, 2026) and Status (a badge, a download's bar beside it). */
+    airedColumn: 128,
+    statusColumn: 208,
     titleMaxWidth: 320,
   },
   showsLibrary: { episodesWidth: 144 },
@@ -496,6 +545,8 @@ export const admin = {
     narrow: 640,
     searchWidth: 256,
     stateWidth: 176,
+    /** The tasks' Run now. */
+    runColumn: 136,
   },
   twoFactor: { qr: 176 },
   users: { toolbarField: 224 },
