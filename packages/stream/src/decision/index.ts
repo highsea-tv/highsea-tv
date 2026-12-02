@@ -23,9 +23,10 @@ export type Ceiling = { bitrate: number | null; height: number | null }
  * Which limit is the tightest, for the reasons and the log (streaming-quality.md, part 1a):
  * Settings › Playback's remote ceiling, its ceiling on mobile data, or the person's own cap; from
  * part 1b, a quality chosen in the player (`chosen`), or Play original quality past the ceiling
- * when every transcode is in use (`original`, with no ceiling).
+ * when every transcode is in use (`original`, with no ceiling); from HT-162, the cap for the kind
+ * of device playing (`device`), which holds Automatic away from home.
  */
-export type CeilingSource = 'remote' | 'mobile' | 'person' | 'chosen' | 'original'
+export type CeilingSource = 'remote' | 'mobile' | 'person' | 'chosen' | 'original' | 'device'
 
 export type SubtitlePick =
   | { kind: 'embedded'; index: number }
@@ -456,6 +457,8 @@ export function decide(input: DecisionInput): PlaybackDecision {
   // a quality chosen in the player that holds the stream down says so (part 1b), for Now playing
   // and the player's own line
   if (input.ceilingFrom === 'chosen' && held) say('warning', 'ceiling.chosen')
+  // the cap for the kind of device (HT-162), when it's the lowest and holds the stream down
+  if (input.ceilingFrom === 'device' && held) say('warning', 'ceiling.device')
   const low = held && ceilingBits !== null && ceilingBits < STEREO_BELOW
   const keep = audioHls && (!low || (picked?.codec === 'aac' && picked.channels <= 2))
   if (low && picked && !keep && picked.channels > 2)
@@ -528,4 +531,39 @@ export function chooseVersion(
     })
   }
   return best
+}
+
+/**
+ * At home, a version that fits the device playing (streaming-quality.md › Caps per device,
+ * HT-162): the first option that plays without its picture made again under the device's cap,
+ * weighed first by its bits and its picture, then by its picture alone. At home the network
+ * carries any bitrate, so the picture is what a small screen can't use; between two versions that
+ * fit its picture, the one under the bitrate too is the lighter for the device to decode. Null
+ * when the first option already fits, or none does: the device's cap never makes a transcode, so
+ * the version plays as it would without it. Pure: the runtime gives it the versions with a file
+ * that's been read, each with its own input (the person's cap at home as its ceiling).
+ */
+export function fittingVersion(options: VersionOption[], cap: Ceiling): VersionOption | null {
+  const sent = (o: VersionOption, c: Ceiling) => {
+    const ceiling = o.input.ceiling
+    const laid: Ceiling = ceiling
+      ? {
+          bitrate:
+            ceiling.bitrate === null || c.bitrate === null
+              ? (ceiling.bitrate ?? c.bitrate)
+              : Math.min(ceiling.bitrate, c.bitrate),
+          height:
+            ceiling.height === null || c.height === null
+              ? (ceiling.height ?? c.height)
+              : Math.min(ceiling.height, c.height),
+        }
+      : c
+    const d = decide({ ...o.input, ceiling: laid, ceilingFrom: null })
+    return d.method === 'direct-play' || d.method === 'direct-stream'
+  }
+  for (const c of [cap, { bitrate: null, height: cap.height }]) {
+    const fits = options.find((o) => sent(o, c))
+    if (fits) return fits === options[0] ? null : fits
+  }
+  return null
 }

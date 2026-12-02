@@ -11,13 +11,15 @@
 // the player's own requests on leaving (keepalive fetches outside the SDK) go to the mock too.
 import type { TitleType } from '@highsea-tv/client/data'
 import { releaseShuffle, shuffleFor } from '@highsea-tv/client/shuffle'
+import { deviceClass } from '@highsea-tv/native/device-class'
 import { usePlayback } from '@highsea-tv/native/playback'
 import { useServers } from '@highsea-tv/native/servers'
 import { type WebHost, WebHostProvider } from '@highsea-tv/native/web-host'
 import { ThemeProvider, tokens, useFormFactor } from '@highsea-tv/ui'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import { Platform } from 'react-native'
+import { Dimensions, Platform } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { desktop } from '../desktop/app.ts'
 import { FilmMissing } from '../detail/parts.tsx'
 import { pauseMusic } from '../music-player/store.ts'
 import { useReportFailedPlay } from '../shell/reports.tsx'
@@ -57,7 +59,13 @@ function Player({
   inQueue: boolean
 }) {
   const input = useFormFactor().input
-  const p = usePlayback(id, fromStart, type)
+  // the kind of device, which the server caps Automatic by (HT-162): read as the play starts
+  const device = deviceClass({
+    input,
+    app: desktop ? 'desktop' : Platform.OS === 'web' ? 'web' : 'native',
+    window: Dimensions.get('window'),
+  })
+  const p = usePlayback(id, fromStart, type, device)
   const [panel, setPanel] = useState(false)
   // the shuffle this item is part of, read once as it opens: each item is a new player
   const [shuffle] = useState(() =>

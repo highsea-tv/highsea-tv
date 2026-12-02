@@ -94,7 +94,7 @@ describe('what plays now', () => {
 
   test('the original as it is, by its file’s quality', () => {
     const n = qualityNow(session(decision({ action: 'copy' })), v)
-    expect(n).toEqual({ kind: 'original', quality: '4K HDR', lighter: false })
+    expect(n).toEqual({ kind: 'original', quality: '4K HDR', lighter: false, fits: false })
     expect(words.now(n)).toBe('Playing the original, 4K HDR.')
   })
 
@@ -112,6 +112,24 @@ describe('what plays now', () => {
     )
     // at home, a transcode the device needs has no ceiling to name
     expect(words.now(qualityNow(session(sent(1080, 12)), v))).toBe('Playing 1080p at 12 Mbit/s.')
+  })
+
+  test('held by the device’s cap, or a version that fits it at home: it says it fits (HT-162)', () => {
+    // away with No limit, a phone's cap holds Automatic to 1080p at 8
+    expect(words.now(qualityNow(session(sent(1080, 8, [QUALITY_REASONS.device])), v))).toBe(
+      'Playing 1080p at 8 Mbit/s. Fits this device.',
+    )
+    // under the server's 20 Mbit/s ceiling, the device's 8 is what held it, not the ceiling
+    expect(words.now(qualityNow(session(sent(1080, 8, [QUALITY_REASONS.device]), 20), v))).toBe(
+      'Playing 1080p at 8 Mbit/s. Fits this device.',
+    )
+    // at home, the 1080p version beside the 4K, as it is
+    const home = qualityNow(session(decision({ action: 'copy' }, [QUALITY_REASONS.fits])), {
+      quality: '1080p',
+      label: '1080p',
+    })
+    expect(home).toEqual({ kind: 'original', quality: '1080p', lighter: false, fits: true })
+    expect(words.now(home)).toBe('Playing the original, 1080p. Fits this device.')
   })
 
   test('a lighter version, when one is used', () => {
@@ -135,6 +153,8 @@ describe('the reasons', () => {
     expect(QUALITY_REASONS).toEqual({
       mobile: 'ceiling.mobile',
       chosen: 'ceiling.chosen',
+      device: 'ceiling.device',
+      fits: 'version.device',
       original: 'ceiling.original',
       lighter: 'version.lighter',
       asIs: 'version.asIs',

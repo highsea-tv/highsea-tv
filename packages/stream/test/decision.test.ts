@@ -4,6 +4,7 @@ import { unparsable } from '@highsea-tv/i18n'
 import {
   chooseVersion,
   decide,
+  fittingVersion,
   type Method,
   STEREO_BELOW,
   streamMessages,
@@ -667,6 +668,94 @@ describe('a lighter version away (answer 5)', () => {
 
   test('no versions, no choice', () => {
     expect(chooseVersion([])).toBeNull()
+  })
+})
+
+describe('caps per device (HT-162)', () => {
+  const PHONE = { bitrate: 8_000_000, height: 1080 }
+  const TABLET = { bitrate: 20_000_000, height: 1080 }
+  /** mp4-h264-aac (1080p, 6 Mbit/s) at another bitrate. */
+  const h264At = (mbps: number) => ({
+    ...FILES['mp4-h264-aac'],
+    size: (mbps * 1_000_000 * 6000) / 8,
+  })
+  const option = (id: string, file: (typeof FILES)[FileName], p: DeviceProfile) => ({
+    id,
+    label: id,
+    input: { file, profile: p },
+  })
+
+  test('away, a transcode the device’s cap holds down says it fits this device', () => {
+    for (const p of BUILT_IN) {
+      const d = decide({ file: HDR_4K, profile: p, ceiling: PHONE, ceilingFrom: 'device' })
+      expect(d.method).toBe('transcode')
+      expect(d.video).toMatchObject({ height: 1080, bitrate: 8_000_000 })
+      expect(d.reasons.find((r) => r.code === 'ceiling.device')).toEqual({
+        kind: 'warning',
+        code: 'ceiling.device',
+        message: 'Fits this device',
+      })
+    }
+  })
+
+  test('a cap that holds nothing down says nothing', () => {
+    const d = decide({
+      file: FILES['mkv-h264-hi10p'],
+      profile: profile('ios'),
+      ceiling: { bitrate: 40_000_000, height: 2160 },
+      ceilingFrom: 'device',
+    })
+    expect(d.method).toBe('transcode')
+    expect(codes(d)).not.toContain('ceiling.device')
+  })
+
+  for (const p of BUILT_IN) {
+    test(`${p.id}: at home, a 1080p version under the cap is preferred to the 4K first`, () => {
+      const fit = fittingVersion(
+        [option('4K', HDR_4K, p), option('1080p', FILES['mp4-h264-aac'], p)],
+        PHONE,
+      )
+      expect(fit?.id).toBe('1080p')
+    })
+  }
+
+  test('its bits and its picture first, then its picture alone', () => {
+    const p = profile('ios')
+    // two 1080p versions: the one under 8 Mbit/s wins over the earlier one at 30
+    expect(
+      fittingVersion(
+        [option('4K', HDR_4K, p), option('remux', h264At(30), p), option('web', h264At(6), p)],
+        PHONE,
+      )?.id,
+    ).toBe('web')
+    // none under 8 Mbit/s: the 1080p one still fits the phone's picture, which the 4K doesn't
+    expect(
+      fittingVersion([option('4K', HDR_4K, p), option('remux', h264At(30), p)], PHONE)?.id,
+    ).toBe('remux')
+    // a tablet's 20 Mbit/s takes a 15 Mbit/s 1080p version on both counts
+    expect(fittingVersion([option('4K', HDR_4K, p), option('15', h264At(15), p)], TABLET)?.id).toBe(
+      '15',
+    )
+  })
+
+  test('the first version fitting, or none, leaves it as it is: never a transcode for the cap', () => {
+    const p = profile('ios')
+    expect(
+      fittingVersion([option('1080p', FILES['mp4-h264-aac'], p), option('4K', HDR_4K, p)], PHONE),
+    ).toBeNull()
+    expect(
+      fittingVersion([option('4K', HDR_4K, p), option('4K again', HDR_4K, p)], PHONE),
+    ).toBeNull()
+    expect(fittingVersion([option('4K', HDR_4K, p)], PHONE)).toBeNull()
+    expect(fittingVersion([], PHONE)).toBeNull()
+  })
+
+  test('a version this device would need transcoded doesn’t fit', () => {
+    // 10-bit H.264 plays nowhere as it is, so a 1080p Hi10P version is no better than the 4K
+    const p = profile('ios')
+    expect(
+      fittingVersion([option('4K', HDR_4K, p), option('hi10p', FILES['mkv-h264-hi10p'], p)], PHONE),
+    ).toBeNull()
   })
 })
 

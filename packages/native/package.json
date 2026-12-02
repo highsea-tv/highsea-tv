@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./device": "./src/device.ts",
+    "./device-class": "./src/device-class.ts",
     "./discovery": {
       "react-native": "./src/discovery-entry.ts",
       "default": "./src/discovery.web.ts"

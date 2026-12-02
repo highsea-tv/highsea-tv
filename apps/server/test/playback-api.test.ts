@@ -355,7 +355,7 @@ describe('away from home', () => {
           method: string
           video: { height: number; bitrate: number } | null
           audio: { channels: number | null } | null
-          reasons: { code: string; message: string }[]
+          reasons: { kind: string; code: string; message: string }[]
         }
       }
     }
@@ -445,69 +445,7 @@ describe('away from home', () => {
   test('a film with a lighter version plays it away, unless a version is named or picked', async () => {
     const { play, runtime, api } = await away()
     // a 4K HDR first version, 60 Mbit/s, with 7.1 TrueHD
-    const now = Date.now()
-    runtime.db
-      .insert(schema.mediaFiles)
-      .values({
-        id: 'fil_4k',
-        itemId: `itm_${SINTEL}`,
-        path: '/m/Sintel 4K.mkv',
-        size: (60 * MBIT * 100) / 8,
-        sceneName: null,
-        mediaInfo: {
-          probe: {
-            duration: 100,
-            container: 'matroska,webm',
-            video: {
-              index: 0,
-              codec: 'hevc',
-              codecTag: null,
-              profile: 'Main 10',
-              width: 3840,
-              height: 2160,
-              bitDepth: 10,
-              bitrate: 58 * MBIT,
-              colorPrimaries: 'bt2020',
-              colorTransfer: 'smpte2084',
-              hdr: 'hdr10',
-              dolbyVision: null,
-            },
-            audio: [
-              {
-                index: 1,
-                codec: 'truehd',
-                codecTag: null,
-                profile: null,
-                channels: 8,
-                layout: '7.1',
-                language: 'eng',
-                title: null,
-                default: true,
-                bitrate: 0,
-              },
-            ],
-            subtitles: [],
-          },
-        },
-        addedAt: now,
-      } as typeof schema.mediaFiles.$inferInsert)
-      .run()
-    runtime.database.raw.run(
-      "UPDATE versions SET position = 1, label = '1080p' WHERE id = ?",
-      `ver_${SINTEL}`,
-    )
-    runtime.db
-      .insert(schema.versions)
-      .values({
-        id: 'ver_4k',
-        itemId: `itm_${SINTEL}`,
-        label: '4K',
-        qualityProfileId: 'qp-hd',
-        fileId: 'fil_4k',
-        position: 0,
-        createdAt: now,
-      })
-      .run()
+    addFourK(runtime)
 
     // at home the first version plays, as before
     expect((await play({ profile: 'ios' }, '192.168.1.20')).versionId).toBe('ver_4k')
@@ -646,6 +584,129 @@ describe('away from home', () => {
     expect(s.quality.offered).toContain('2')
   })
 
+  // HT-162: caps per device, for Automatic only
+  const HOME = '192.168.1.20'
+  const codesOf = (s: { decision: { reasons: { code: string }[] } }) =>
+    s.decision.reasons.map((r) => r.code)
+
+  test('at home on a phone, the 1080p version beside the 4K plays, as it is, and says so', async () => {
+    const { play, started, runtime, api } = await away()
+    addFourK(runtime)
+    const s = await play({ profile: 'ios', device: 'phone' }, HOME)
+    expect(s.versionId).toBe(`ver_${SINTEL}`)
+    expect(s.decision.method).toBe('direct-play')
+    expect(s.decision.reasons[0]).toEqual({
+      kind: 'warning',
+      code: 'version.device',
+      message: 'The 1080p version plays: it fits this device',
+    })
+    expect(started().at(-1)).toMatchObject({
+      away: false,
+      device: 'phone',
+      limitedBy: null,
+      version: `ver_${SINTEL}`,
+    })
+    // a tablet's too: 25 Mbit/s is over its 20, but the picture fits, which is what weighs at home
+    expect((await play({ profile: 'ios', device: 'tablet' }, HOME)).versionId).toBe(`ver_${SINTEL}`)
+    // each later session names the version it was sent back, and still says so
+    const again = await play({ profile: 'ios', device: 'phone', versionId: `ver_${SINTEL}` }, HOME)
+    expect(again.versionId).toBe(`ver_${SINTEL}`)
+    expect(codesOf(again)[0]).toBe('version.device')
+    // a choice by hand isn't held by the device: Original is the person's own version, the 4K
+    const original = await play(
+      { profile: 'ios', device: 'phone', versionId: `ver_${SINTEL}`, quality: 'original' },
+      HOME,
+    )
+    expect(original.versionId).toBe('ver_4k')
+    expect(codesOf(original)).not.toContain('version.device')
+    // and Automatic again goes back to the version that fits
+    const auto = await play({ profile: 'ios', device: 'phone', versionId: 'ver_4k' }, HOME)
+    expect(auto.versionId).toBe(`ver_${SINTEL}`)
+    // a version picked in Version is the person's: it plays, and nothing is said
+    const picked = await play(
+      { profile: 'ios', device: 'phone', versionId: 'ver_4k', versionPicked: true },
+      HOME,
+    )
+    expect(picked.versionId).toBe('ver_4k')
+    expect(codesOf(picked)).not.toContain('version.device')
+    // a TV, the desktop app, the web on a larger screen, an unknown kind or none: the 4K, as before
+    for (const device of ['tv', 'desktop', 'web-large', 'fridge', undefined]) {
+      const other = await play({ profile: 'ios', ...(device ? { device } : {}) }, HOME)
+      expect([device, other.versionId]).toEqual([device, 'ver_4k'])
+      expect(codesOf(other)).not.toContain('version.device')
+    }
+    // the person's pick for the title plays as it is
+    await api.playback.setPrefs({ params: item(SINTEL), body: { versionId: 'ver_4k' } })
+    expect((await play({ profile: 'ios', device: 'phone' }, HOME)).versionId).toBe('ver_4k')
+  })
+
+  test('at home on a phone with only a version over its cap, it plays as it would without one', async () => {
+    const { play, started } = await away()
+    // Sintel alone, at 25 Mbit/s: over the phone's 8, and no other version to prefer
+    const s = await play({ profile: 'ios', device: 'phone' }, HOME)
+    expect(s.decision.method).toBe('direct-play')
+    expect(codesOf(s)).not.toContain('version.device')
+    expect(codesOf(s)).not.toContain('ceiling.device')
+    expect(started().at(-1)).toMatchObject({ device: 'phone', ceilingMbps: null, limitedBy: null })
+  })
+
+  test('away, the device’s cap lies under the ceilings: the lowest wins, and it says when it’s the one', async () => {
+    const { play, started, runtime } = await away()
+    // under the default 8 Mbit/s ceiling a phone's cap ties it: the server's limit is named
+    const tie = await play({ profile: 'ios', device: 'phone' })
+    expect(tie.decision.video).toMatchObject({ height: 1080, bitrate: 8 * MBIT })
+    expect(codesOf(tie)).not.toContain('ceiling.device')
+    expect(started().at(-1)).toMatchObject({ device: 'phone', limitedBy: 'remote' })
+    // on mobile data, 720p at 4
+    const mobile = await play({ profile: 'ios', device: 'phone', network: 'cellular' })
+    expect(mobile.decision.video).toMatchObject({ height: 720, bitrate: 4 * MBIT })
+    expect(started().at(-1)).toMatchObject({ limitedBy: 'mobile' })
+    // with No limit away, the phone's cap holds it, and Now playing and the player say so
+    runtime.playbackSettings.update({ ...runtime.playbackSettings.get(), remoteMaxMbps: null })
+    const phone = await play({ profile: 'ios', device: 'phone' })
+    expect(phone.decision.video).toMatchObject({ height: 1080, bitrate: 8 * MBIT })
+    expect(phone.decision.reasons).toContainEqual({
+      kind: 'warning',
+      code: 'ceiling.device',
+      message: 'Fits this device',
+    })
+    expect(started().at(-1)).toMatchObject({
+      device: 'phone',
+      ceilingMbps: 8,
+      ceilingHeight: 1080,
+      limitedBy: 'device',
+      sentAs: '1080p at 8 Mbps',
+    })
+    // a tablet's at 20: a 1080p transcode is made at 12 at most anyway, the decision's own tier
+    const tablet = await play({ profile: 'ios', device: 'tablet' })
+    expect(tablet.decision.video).toMatchObject({ height: 1080, bitrate: 12 * MBIT })
+    expect(started().at(-1)).toMatchObject({ device: 'tablet', limitedBy: 'device' })
+    // the web on a larger screen has none: the film as it is
+    expect((await play({ profile: 'ios', device: 'web-large' })).decision.method).toBe(
+      'direct-play',
+    )
+    // a choice by hand goes past it, up to the remote ceiling (none here)
+    const chosen = await play({ profile: 'ios', device: 'phone', quality: '20' })
+    expect(chosen.decision.video).toMatchObject({ height: 1080, bitrate: 12 * MBIT })
+    expect(codesOf(chosen)).not.toContain('ceiling.device')
+    expect(started().at(-1)).toMatchObject({ limitedBy: 'chosen' })
+    const original = await play({ profile: 'ios', device: 'phone', quality: 'original' })
+    expect(original.decision.method).toBe('direct-play')
+  })
+
+  test('a kind of device this server doesn’t know plays without a cap; a long name is refused', async () => {
+    const { play, url, token, started } = await away()
+    const s = await play({ profile: 'ios', device: 'watch' })
+    expect(s.decision.video).toMatchObject({ height: 1080, bitrate: 8 * MBIT })
+    expect(started().at(-1)).toMatchObject({ device: 'watch', limitedBy: 'remote' })
+    const res = await fetch(`${url}/api/v1/items/movie/${SINTEL}/play`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ device: 'x'.repeat(33) }),
+    })
+    expect(res.status).toBe(400)
+  })
+
   test('a quality the contract doesn’t know is refused', async () => {
     const { url, token } = await away()
     const res = await fetch(`${url}/api/v1/items/movie/${SINTEL}/play`, {
@@ -656,6 +717,76 @@ describe('away from home', () => {
     expect(res.status).toBe(400)
   })
 })
+
+/**
+ * Sintel's 4K HDR version, 60 Mbit/s with 7.1 TrueHD, put first; the fixture's own becomes its
+ * second, labelled 1080p.
+ */
+function addFourK(runtime: Awaited<ReturnType<typeof serve>>['runtime']) {
+  const now = Date.now()
+  runtime.db
+    .insert(schema.mediaFiles)
+    .values({
+      id: 'fil_4k',
+      itemId: `itm_${SINTEL}`,
+      path: '/m/Sintel 4K.mkv',
+      size: (60 * 1_000_000 * 100) / 8,
+      sceneName: null,
+      mediaInfo: {
+        probe: {
+          duration: 100,
+          container: 'matroska,webm',
+          video: {
+            index: 0,
+            codec: 'hevc',
+            codecTag: null,
+            profile: 'Main 10',
+            width: 3840,
+            height: 2160,
+            bitDepth: 10,
+            bitrate: 58_000_000,
+            colorPrimaries: 'bt2020',
+            colorTransfer: 'smpte2084',
+            hdr: 'hdr10',
+            dolbyVision: null,
+          },
+          audio: [
+            {
+              index: 1,
+              codec: 'truehd',
+              codecTag: null,
+              profile: null,
+              channels: 8,
+              layout: '7.1',
+              language: 'eng',
+              title: null,
+              default: true,
+              bitrate: 0,
+            },
+          ],
+          subtitles: [],
+        },
+      },
+      addedAt: now,
+    } as typeof schema.mediaFiles.$inferInsert)
+    .run()
+  runtime.database.raw.run(
+    "UPDATE versions SET position = 1, label = '1080p' WHERE id = ?",
+    `ver_${SINTEL}`,
+  )
+  runtime.db
+    .insert(schema.versions)
+    .values({
+      id: 'ver_4k',
+      itemId: `itm_${SINTEL}`,
+      label: '4K',
+      qualityProfileId: 'qp-hd',
+      fileId: 'fil_4k',
+      position: 0,
+      createdAt: now,
+    })
+    .run()
+}
 
 describe('away, the chosen tracks carried across versions', () => {
   const MBIT = 1_000_000

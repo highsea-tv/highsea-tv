@@ -52,6 +52,7 @@ import {
   chooseVersion,
   type DecisionInput,
   decide,
+  fittingVersion,
   isTextSubtitle,
   type PlaybackDecision,
   type SubtitlePick,
@@ -142,6 +143,25 @@ export function under(a: Ceiling | null, b: Ceiling | null): Ceiling | null {
 }
 
 /**
+ * What Automatic is capped at on each kind of device (streaming-quality.md › Caps per device,
+ * HT-162; the owner's ask of 2026-12-02, the values the coordinator's): a phone's screen, the
+ * app's or the web's on a phone-sized screen, gains nothing past 1080p at 8 Mbit/s, Apple's own
+ * top H.264 variant being 1080p at 7.8 (HLS authoring specification, 1.25); a tablet's larger
+ * screen shows more of a higher bitrate, up to 20 Mbit/s at 1080p, the highest of Settings ›
+ * Playback's caps at that height. A TV, the desktop app and the web on a larger screen have none.
+ * Held here only, so the values change in one place; no setting for now (a later choice).
+ */
+export const DEVICE_CAPS: Readonly<Record<string, Ceiling>> = {
+  phone: { bitrate: 8_000_000, height: 1080 },
+  'web-small': { bitrate: 8_000_000, height: 1080 },
+  tablet: { bitrate: 20_000_000, height: 1080 },
+}
+
+/** The cap for a kind of device a play request names; none for one without, unknown or unnamed. */
+export const deviceCap = (device: string | null | undefined): Ceiling | null =>
+  device && Object.hasOwn(DEVICE_CAPS, device) ? (DEVICE_CAPS[device] ?? null) : null
+
+/**
  * The ceiling a play meets, and which limit it is (streaming-quality.md, part 1a). At home only
  * the person's own cap; away, the remote ceiling, the ceiling on mobile data when the phone says
  * it's on it, and the person's cap for away, laid on each other with `under`. The limit named is
@@ -164,6 +184,12 @@ export function ceilingFor(o: {
   choice?: QualityChoice
   /** Every transcode's slot is held. */
   full?: boolean
+  /**
+   * The cap for the kind of device playing (`deviceCap`, HT-162): Automatic's only, and away
+   * only, laid under the rest; at home it never makes a transcode (`play` prefers a version that
+   * fits instead), and a choice in the player isn't held by it.
+   */
+  device?: Ceiling | null
 }): { ceiling: Ceiling | null; from: CeilingSource | null } {
   const choice = o.choice ?? 'auto'
   if (choice !== 'auto') {
@@ -177,16 +203,25 @@ export function ceilingFor(o: {
     return { ceiling, from }
   }
   if (!o.away) return { ceiling: o.person, from: o.person ? 'person' : null }
-  const ceiling = under(under(o.remote, o.mobile), o.person)
+  const others = under(under(o.remote, o.mobile), o.person)
+  const ceiling = under(others, o.device ?? null)
   const order: [CeilingSource, Ceiling | null][] = [
     ['mobile', o.mobile],
     ['remote', o.remote],
     ['person', o.person],
   ]
-  const from =
-    order.find(([, c]) => c?.bitrate != null && c.bitrate === ceiling?.bitrate)?.[0] ??
-    order.find(([, c]) => c)?.[0] ??
-    null
+  // the device's cap is named when it held something the others didn't, its bits or its picture
+  // (a tablet's 1080p under a 20 Mbps ceiling at 4K): on a tie it's theirs
+  const lower = (a: number | null | undefined, b: number | null | undefined) =>
+    a != null && (b == null || a < b)
+  const device =
+    !!o.device &&
+    (lower(ceiling?.bitrate, others?.bitrate) || lower(ceiling?.height, others?.height))
+  const from: CeilingSource | null = device
+    ? 'device'
+    : (order.find(([, c]) => c?.bitrate != null && c.bitrate === ceiling?.bitrate)?.[0] ??
+      order.find(([, c]) => c)?.[0] ??
+      null)
   return { ceiling, from }
 }
 
@@ -525,12 +560,16 @@ export function createPlayback(deps: {
     const network = request.network ?? null
     const choice = request.quality ?? 'auto'
     const remote = deps.ceiling()
+    // the kind of device playing and its cap for Automatic (HT-162); unknown or unnamed, none
+    const device = request.device ?? null
+    const deviceLimit = choice === 'auto' ? deviceCap(device) : null
     const limits = {
       away,
       remote,
       mobile: away && network === 'cellular' ? (deps.mobileCeiling?.() ?? null) : null,
       person: mine && capOf(mine[away ? 'playback.qualityAway' : 'playback.qualityHome']),
       choice,
+      device: deviceLimit,
     }
     let limit = ceilingFor({
       ...limits,
@@ -641,6 +680,16 @@ export function createPlayback(deps: {
       }
     }
 
+    // At home on a device with a cap (HT-162), a version the server sent and the player names
+    // back (not the person's pick) is chosen again: Automatic's fits the device, and a choice in
+    // the player, which the device's cap doesn't hold, plays the person's own version
+    const ownId = side.sources(tmdbId).find((o) => o.versionId === prefs.versionId)?.versionId
+    const resend =
+      !away &&
+      !!deviceCap(device) &&
+      request.versionId !== undefined &&
+      !request.versionPicked &&
+      request.versionId !== ownId
     let src = side.source(tmdbId, viewer, request.versionId)
     if (!src.file.info)
       throw new AppError('conflict', 'That file hasn’t been read yet. Try again in a minute.', {
@@ -650,25 +699,30 @@ export function createPlayback(deps: {
     let chosen: PlaybackDecision | null = null
     // a pick that waits for its file is no pick for this play: away, the lightest version plays
     const instead = src.instead
-    // away, a play that names no version and has no pick for the title goes to the version that
-    // needs the least work (streaming-quality.md, answer 5), and its reasons say so
-    if (away && request.versionId === undefined && (!prefs.versionId || instead)) {
+    /**
+     * The versions to weigh against the first: each other with a file that's been read, judged
+     * with the first's sound and subtitle, matched in its own file by what they are; one without
+     * a match for a chosen track isn't weighed. Null when there's no other.
+     */
+    const versionOptions = () => {
       const others = side
         .sources(tmdbId)
         .filter((o) => o.file.info && o.versionId !== src.versionId)
-      if (others.length) {
-        // each other version is judged with the first's sound and subtitle, matched in its own
-        // file by what they are; one without a match for a chosen track isn't weighed
-        const first = { input, subtitleId }
-        const options = [
-          { id: src.versionId, label: src.label, input, src, made: first },
-          ...others.flatMap((o) => {
-            const made = carried(o, src, first)
-            return made
-              ? [{ id: o.versionId, label: o.label, input: made.input, src: o, made }]
-              : []
-          }),
-        ]
+      if (!others.length) return null
+      const first = { input, subtitleId }
+      return [
+        { id: src.versionId, label: src.label, input, src, made: first },
+        ...others.flatMap((o) => {
+          const made = carried(o, src, first)
+          return made ? [{ id: o.versionId, label: o.label, input: made.input, src: o, made }] : []
+        }),
+      ]
+    }
+    // away, a play that names no version and has no pick for the title goes to the version that
+    // needs the least work (streaming-quality.md, answer 5), and its reasons say so
+    if (away && request.versionId === undefined && (!prefs.versionId || instead)) {
+      const options = versionOptions()
+      if (options) {
         const best = chooseVersion(options)
         const option = options.find((o) => o.id === best?.option.id)
         if (best && option) {
@@ -679,8 +733,38 @@ export function createPlayback(deps: {
         }
       }
     }
+    // at home, Automatic on a device with a cap plays a version that fits it where the film has
+    // one, never a transcode for it (HT-162): weighed as `fittingVersion` says; with none, as before
+    // and a version sent before and named back is weighed from the person's own, as a first play
+    // is. The fitting version, else the person's own, with the tracks carried to it
+    let fits = false
+    const theirs = resend ? side.source(tmdbId, viewer, undefined) : src
+    if (resend || (!away && deviceLimit && request.versionId === undefined)) {
+      const options = versionOptions()
+      const at = options?.findIndex((o) => o.id === theirs.versionId) ?? -1
+      if (options && at >= 0) {
+        const ordered = [options[at], ...options.filter((_, i) => i !== at)].filter((o) => !!o)
+        // the person's pick for the title plays as it is, unless it waits for its file
+        const free = !prefs.versionId || !!theirs.instead
+        const fitId = deviceLimit && free ? fittingVersion(ordered, deviceLimit)?.id : undefined
+        const fit = ordered.find((o) => o.id === fitId)
+        const option = fit ?? (resend ? ordered[0] : null)
+        if (option) {
+          src = option.src
+          input = option.made.input
+          subtitleId = option.made.subtitleId
+          fits = !!fit
+        }
+      }
+    }
     const info = src.file.info as MediaInfo
     let decision = chosen ?? decide(input)
+    if (fits)
+      decision.reasons.unshift({
+        kind: 'warning',
+        code: 'version.device',
+        message: streamT(locale)('version.device', { version: src.label }),
+      })
     // the original past the ceiling is the file as it is, never a transcode: one this device
     // needs (a codec it lacks, a subtitle drawn in) is laid under the remote ceiling as any is
     if (limit.from === 'original' && decision.method === 'transcode') {
@@ -792,7 +876,11 @@ export function createPlayback(deps: {
       network,
       ceilingMbps: limit.ceiling?.bitrate ? limit.ceiling.bitrate / 1_000_000 : null,
       ceilingHeight: limit.ceiling?.height ?? null,
+      // `device` when the cap for the kind of device held it (HT-162); at home, where that cap
+      // only chooses a version, `version.device` among the reasons says so instead
       limitedBy: limit.from,
+      // the kind of device the request named (HT-162), null when it named none
+      device,
       // the player's Quality menu's choice (part 1b): auto unless the person chose
       quality: choice,
       version: src.versionId,

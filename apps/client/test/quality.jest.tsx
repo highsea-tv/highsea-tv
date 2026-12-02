@@ -220,6 +220,20 @@ describe('the Quality menu on the phone', () => {
     expect(screen.getByText('Away from home, this server sends up to 8 Mbit/s.')).toBeTruthy()
   })
 
+  test('the play request names a phone; at home a film’s 1080p version plays, and it fits (HT-162)', async () => {
+    await playing({}, TWO)
+    const posts = () => sent('/play').filter((q) => q.method === 'POST' && q.url.endsWith('/play'))
+    const body = (q: { body?: unknown }) => JSON.parse(String(q.body ?? '{}'))
+    expect(body(posts()[0] ?? {})).toMatchObject({ device: 'phone' })
+    await openQuality()
+    expect(screen.getByText('Playing the original, 1080p. Fits this device.')).toBeTruthy()
+    // Original by hand isn't held by the device: the person's own version, the 4K
+    await fireEvent.press(screen.getByRole('radio', { name: 'Original' }))
+    await flush(3000)
+    expect(body(posts().at(-1) ?? {})).toMatchObject({ device: 'phone', quality: 'original' })
+    expect(screen.getByText('Playing the original, 4K.')).toBeTruthy()
+  })
+
   test('away with two versions, Automatic says it plays a lighter one', async () => {
     await playing({ quality: 'away' }, TWO)
     await openQuality()
@@ -349,6 +363,14 @@ describe('the Quality menu on the TV', () => {
     const h = focused.at(-1) as { props?: { accessibilityLabel?: string } } | undefined
     return h?.props?.accessibilityLabel ?? null
   }
+
+  test('the play request names the TV, which has no cap (HT-162)', async () => {
+    await playing({}, TWO)
+    const posts = sent('/play').filter((q) => q.method === 'POST' && q.url.endsWith('/play'))
+    expect(JSON.parse(String(posts[0]?.body ?? '{}'))).toMatchObject({ device: 'tv' })
+    await openQuality()
+    expect(screen.getByText('Playing the original, 4K.')).toBeTruthy()
+  })
 
   test('its own dialog: focus on its first choice, kept on a choice, and Back closes it', async () => {
     await playing({ quality: 'away' })

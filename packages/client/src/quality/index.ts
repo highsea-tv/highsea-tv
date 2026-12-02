@@ -62,6 +62,10 @@ export const QUALITY_REASONS = {
   mobile: 'ceiling.mobile',
   /** Sent as the person chose in the player (part 1b). */
   chosen: 'ceiling.chosen',
+  /** Held by the cap for the kind of device playing, away from home (HT-162). */
+  device: 'ceiling.device',
+  /** At home, a version of the film that fits the device playing (HT-162). */
+  fits: 'version.device',
   /** The original past the ceiling, every transcode being in use (part 1b). */
   original: 'ceiling.original',
   /** Played from a lighter version of the film than the person's own, away, transcoded. */
@@ -72,12 +76,18 @@ export const QUALITY_REASONS = {
 
 /** What the stream playing now is, for the menu's line. */
 export type QualityNow =
-  | { kind: 'original'; quality: string | null; lighter: boolean }
+  | {
+      kind: 'original'
+      quality: string | null
+      lighter: boolean
+      /** A version that fits this device, chosen at home (HT-162). */
+      fits: boolean
+    }
   | {
       kind: 'sent'
       height: number
       mbps: number
-      why: 'away' | 'mobile' | 'chosen' | null
+      why: 'away' | 'mobile' | 'chosen' | 'device' | null
       lighter: boolean
     }
 
@@ -105,13 +115,20 @@ export function qualityNow(
         ? 'chosen'
         : has(QUALITY_REASONS.mobile)
           ? 'mobile'
-          : session.quality.ceilingMbps !== null && mbps === session.quality.ceilingMbps
-            ? 'away'
-            : null,
+          : has(QUALITY_REASONS.device)
+            ? 'device'
+            : session.quality.ceilingMbps !== null && mbps === session.quality.ceilingMbps
+              ? 'away'
+              : null,
       lighter,
     }
   }
-  return { kind: 'original', quality: version?.quality ?? version?.label ?? null, lighter }
+  return {
+    kind: 'original',
+    quality: version?.quality ?? version?.label ?? null,
+    lighter,
+    fits: has(QUALITY_REASONS.fits),
+  }
 }
 
 export const qualityMessages = defineMessages({
@@ -126,6 +143,8 @@ export const qualityMessages = defineMessages({
   nowSent: 'Playing {height}p at {mbps} Mbit/s.',
   whyAway: 'That’s the most this server sends away from home.',
   whyMobile: 'Lower on mobile data, so it starts sooner and uses less.',
+  /** Automatic held by the cap for this kind of device, or a version chosen to fit it (HT-162). */
+  whyDevice: 'Fits this device.',
   fromLighter: 'It’s made from a lighter version of this film, which is quicker to send.',
   starting: 'Starting again from here.',
   /** Away from home, when choices are left out. */
@@ -156,13 +175,22 @@ export function createQualityText(
     /** One or two sentences: what plays, then why when there's a reason to say. */
     now(n: QualityNow | null): string {
       if (!n) return t('starting')
-      if (n.kind === 'original')
-        return n.lighter
+      if (n.kind === 'original') {
+        const now = n.lighter
           ? t('nowLighter')
           : n.quality
             ? t('nowOriginal', { quality: n.quality })
             : t('nowOriginalPlain')
-      const why = n.why === 'away' ? t('whyAway') : n.why === 'mobile' ? t('whyMobile') : null
+        return n.fits ? `${now} ${t('whyDevice')}` : now
+      }
+      const why =
+        n.why === 'away'
+          ? t('whyAway')
+          : n.why === 'mobile'
+            ? t('whyMobile')
+            : n.why === 'device'
+              ? t('whyDevice')
+              : null
       return [
         t('nowSent', { height: n.height, mbps: n.mbps }),
         why,

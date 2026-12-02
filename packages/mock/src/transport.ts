@@ -107,6 +107,7 @@
 import {
   accessOf,
   CLIENT_SOURCES,
+  type ClientVersion,
   COLLECTION_TOPICS,
   CURATION_TOPICS,
   FANART_ATTRIBUTION,
@@ -148,7 +149,14 @@ import { type KindRefusal, KindRefused, kindsOf } from './kinds.ts'
 import { clipMarks } from './markers.ts'
 import { createMock, type Mock, userFor } from './mock.ts'
 import { waiting } from './pairing.ts'
-import { createPlays, fileOf, type MockMedia, SWITCH_MS, TRANSCODE_LIMIT } from './play.ts'
+import {
+  createPlays,
+  fileOf,
+  type MockMedia,
+  mockDeviceCap,
+  SWITCH_MS,
+  TRANSCODE_LIMIT,
+} from './play.ts'
 import { MAX_PROFILES, type ProfileRefusal, ProfileRefused, profilesOf } from './profiles.ts'
 import { type Api, ApiError, createApi, type MockServer, type Storage } from './server.ts'
 import { defaultState, type ProtoState, type Role } from './state.ts'
@@ -1571,8 +1579,18 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
         const picks = found(() =>
           params.type === 'episode' ? kinds(ctx).prefs(params.id) : films(ctx).prefs(params.id),
         )
+        // at home on a device with a cap, a version sent before and named back (not picked) is
+        // chosen again from the person's own, as the runtime's play does (HT-162)
+        const home = state.quality === 'home'
+        const cap = (body?.quality ?? 'auto') === 'auto' ? mockDeviceCap(body?.device) : null
+        const resend =
+          home &&
+          !!mockDeviceCap(body?.device) &&
+          body?.versionId !== undefined &&
+          !body?.versionPicked &&
+          body.versionId !== picks.versionId
         // the version asked for, then the pick, then the first, as the runtime's play has it
-        const wanted = body?.versionId ?? picks.versionId
+        const wanted = (resend ? undefined : body?.versionId) ?? picks.versionId
         const version = wanted ? d.versions.find((v) => v.id === wanted) : d.versions[0]
         if (!version) throw refusals.version()
         if (!version.playable) throw refuse('conflict', t('transport.notPlayable'))
@@ -1591,7 +1609,19 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
           !picks.versionId &&
           !!lightest &&
           fileOf(lightest).mbps < fileOf(version).mbps
-        const played = swap && lightest ? lightest : version
+        // at home, Automatic on a device with a cap plays the version that fits it, by its bits
+        // and its picture, else its picture alone, as the runtime's `fittingVersion` (HT-162)
+        const both = (v: ClientVersion) =>
+          !!cap && fileOf(v).mbps <= cap.mbps && fileOf(v).height <= cap.height
+        const tall = (v: ClientVersion) => !!cap && fileOf(v).height <= cap.height
+        const fitting =
+          home && cap && (body?.versionId === undefined || resend) && !picks.versionId
+            ? both(version)
+              ? version
+              : (playable.find(both) ?? (tall(version) ? version : playable.find(tall)))
+            : undefined
+        const fits = !!fitting && fitting.id !== version.id
+        const played = fits && fitting ? fitting : swap && lightest ? lightest : version
         // a version the person picked is theirs, saved yet or not (PlayRequest.versionPicked)
         const lighter =
           state.quality !== 'home' &&
@@ -1608,8 +1638,9 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
               subtitleId: body?.subtitleId === undefined ? picks.subtitleId : body.subtitleId,
               start: body?.start,
               quality: body?.quality,
+              device: body?.device,
             },
-            { lighter },
+            { lighter, fits },
           )
         } catch (e) {
           // every transcode in use: the runtime's 503 after its wait, which the player names

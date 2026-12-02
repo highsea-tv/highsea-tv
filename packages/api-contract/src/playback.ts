@@ -111,6 +111,21 @@ export const NETWORK_KINDS = ['cellular', 'wifi', 'ethernet', 'other'] as const
  */
 export const QUALITY_CHOICES = ['auto', 'original', '20', '8', '4', '2'] as const
 
+/**
+ * The kinds of device a play request names (streaming-quality.md › Caps per device, HT-162): the
+ * app on a phone or a tablet, the Apple TV, the desktop app, and the web on a phone-sized screen
+ * (`web-small`) or a larger one (`web-large`). The server holds what each is capped at for
+ * Automatic; the clients only say which they are.
+ */
+export const DEVICE_CLASSES = [
+  'phone',
+  'tablet',
+  'tv',
+  'desktop',
+  'web-small',
+  'web-large',
+] as const
+
 export const PlayRequest = z
   .object({
     /**
@@ -152,6 +167,16 @@ export const PlayRequest = z
      * is (`PlayQuality.original`): never a transcode past the ceiling.
      */
     quality: z.enum(QUALITY_CHOICES).optional(),
+    /**
+     * The kind of device playing (HT-162): one of `phone`, `tablet`, `tv`, `desktop`, `web-small`
+     * or `web-large` (`DEVICE_CLASSES`), as the client's form factor tells it. The server holds a
+     * cap for some of them and applies it to Automatic only: at home it only prefers a version of
+     * the film that fits, never a transcode; away it's laid under the other ceilings, the lowest
+     * winning. A quality chosen in the player isn't capped by it. Any other name, or none, is no
+     * cap, so a client that knows a kind this server doesn't still plays; hence a string, not an
+     * enum, which would refuse it.
+     */
+    device: z.string().max(32).optional(),
   })
   .openapi('PlayRequest')
 
@@ -500,6 +525,7 @@ export type PlaybackDecision = z.infer<typeof PlaybackDecision>
 export type PlayRequest = z.infer<typeof PlayRequest>
 export type NetworkKind = (typeof NETWORK_KINDS)[number]
 export type QualityChoice = (typeof QUALITY_CHOICES)[number]
+export type DeviceClass = (typeof DEVICE_CLASSES)[number]
 export type PlayQuality = z.infer<typeof PlayQuality>
 export type PlaySubtitle = z.infer<typeof PlaySubtitle>
 export type Trickplay = z.infer<typeof Trickplay>
