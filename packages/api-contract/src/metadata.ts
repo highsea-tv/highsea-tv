@@ -351,7 +351,9 @@ const listOf = (values: readonly string[]) => {
 }
 /** A comma-joined list of TMDB ids, up to 20. */
 const idList = z.string().regex(/^\d{1,9}(,\d{1,9}){0,19}$/)
-const year = z.coerce.number<number>().int().min(1870).max(2200)
+/** The years Discover's `from` and `to` take; the admin keeps what it sends within them. */
+export const DISCOVER_YEARS = { min: 1870, max: 2200 } as const
+const year = z.coerce.number<number>().int().min(DISCOVER_YEARS.min).max(DISCOVER_YEARS.max)
 
 /**
  * The parameters both Discover routes take (HT-152): the names the admin keeps in its address, so

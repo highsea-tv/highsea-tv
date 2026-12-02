@@ -2,7 +2,8 @@
 // Settings › Playback (ADR 0021, checkpoints 4.3a and 4.3b): the prototype's groups, in its words.
 // Real data adds the cache folder's refusals, the checks on the two numbers, a check's refusal, and
 // "a minute ago" where the prototype counted 1 minutes. What a path found and its check's detail
-// come from the server (`@highsea-tv/stream/hardware`'s messages).
+// come from the server (`@highsea-tv/stream/hardware`'s messages). On mobile data, under the remote
+// ceiling, came with the streaming-quality plan's part 1a (HT-154), a change for the owner's approval.
 import { defineMessages } from '@highsea-tv/i18n'
 
 export const playback = defineMessages({
@@ -85,6 +86,13 @@ export const playback = defineMessages({
   'remote.20': '20 Mbps · 4K, compressed',
   'remote.40': '40 Mbps · 4K',
   'remote.none': 'No limit',
+  mobile: 'On mobile data',
+  mobileHint:
+    'When a phone away from home says it’s on mobile data. A lower limit starts films sooner and uses less of their data.',
+  'mobile.2': '2 Mbps · 480p',
+  'mobile.4': '4 Mbps · 720p',
+  'mobile.8': '8 Mbps · 1080p',
+  'mobile.none': 'Same as above',
   'cache.title': 'Cache',
   'cache.description':
     'Transcoded segments are kept while a film plays and a while after, so seeking back is instant.',

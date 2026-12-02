@@ -305,7 +305,8 @@ const audioArgs = (audio: NonNullable<RunInput['audio']>): string[] => {
   return [
     ...['-c:a', 'aac'],
     ...(pan ? ['-af', pan] : ['-ac', String(plan.channels)]),
-    ...['-b:a', plan.channels > 2 ? '384k' : '160k'],
+    // the decision's: 384k for 5.1, 160k for stereo, 128k under 8 Mbit/s (`audioBitrate`)
+    ...['-b:a', `${Math.round(plan.bitrate / 1000)}k`],
   ]
 }
 

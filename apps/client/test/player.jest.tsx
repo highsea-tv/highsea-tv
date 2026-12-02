@@ -48,6 +48,18 @@ jest.mock(
   () => require('./mock.ts').cryptoModule(),
 )
 jest.mock('expo-crypto', () => require('./mock.ts').cryptoModule())
+// the phone's connection (streaming-quality.md, part 1a): expo-network's state, as a test sets it
+jest.mock(
+  require.resolve('expo-network', {
+    paths: [require('node:path').resolve(__dirname, '../../../packages/native')],
+  }),
+  () => ({
+    getNetworkStateAsync: async () => ({
+      type: (globalThis as { __network?: string }).__network ?? 'WIFI',
+      isConnected: true,
+    }),
+  }),
+)
 jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () =>
   require('./mock.ts').swipeable(),
 )
@@ -84,6 +96,7 @@ afterEach(async () => {
   await cleanup()
   global.fetch = realFetch
   delete (globalThis as { __formFactor?: string }).__formFactor
+  delete (globalThis as { __network?: string }).__network
 })
 
 const FILM = SEED.film.id
@@ -229,6 +242,31 @@ describe('the player on the phone', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Back' }))
     await flush(500)
     expect(screen.queryByText('This film didn’t start')).toBeNull()
+  })
+
+  test('the play request says the phone is on mobile data, and names no version until one is sent', async () => {
+    ;(globalThis as { __network?: string }).__network = 'CELLULAR'
+    await playing({ stream: 'failed' })
+    const bodies = () =>
+      sent(`/items/movie/${FILM}/play`).map(
+        (r) => JSON.parse(String(r.body)) as Record<string, unknown>,
+      )
+    expect(bodies()[0]).toMatchObject({ network: 'cellular', profile: 'ios' })
+    // nothing picked and nothing sent yet: the server chooses the version (answer 5)
+    expect(bodies()[0]?.versionId).toBeUndefined()
+    ;(globalThis as { __network?: string }).__network = 'UNKNOWN'
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }))
+    await flush(500)
+    expect(bodies().at(-1)?.network).toBeUndefined()
+  })
+
+  test('on Wi-Fi it says so, and the session sent doesn’t start the film again by itself', async () => {
+    await playing()
+    const plays = () => sent(`/items/movie/${FILM}/play`)
+    expect(plays()).toHaveLength(1)
+    expect(JSON.parse(String(plays()[0]?.body))).toMatchObject({ network: 'wifi' })
+    await flush(1000)
+    expect(plays()).toHaveLength(1)
   })
 
   test('stopped from Now playing, it says who stopped it and why', async () => {

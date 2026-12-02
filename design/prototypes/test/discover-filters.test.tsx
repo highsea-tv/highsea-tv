@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Discover with Sort apart from its filters (HT-150, the prototype for the owner's review): over the
-// mock's routes (HT-152: each filter's narrowing is the mock's, packages/mock/test/admin-discover.test.ts); on the page, the address
-// gives the filters back, a choice writes them to it, a person is found and picked, Clear all
-// empties both, an empty result offers the way out, a search sets them aside, and axe finds nothing.
+// Discover's Sort and Filters (HT-150's prototype, the live page since HT-153) over the mock's
+// routes (each filter's narrowing is the mock's, packages/mock/test/admin-discover.test.ts; each
+// filter reaching the request is packages/admin/test/discover-screen.test.tsx): the address gives
+// the filters back, a choice writes them to it, an old `?list=` address is rewritten to them, a
+// person is found and picked, Clear all empties both, an empty result offers the way out, a search
+// sets them aside, and axe finds nothing.
 // The owner's answers of 2026-12-01: Trending turns to Popular while a filter is on and back once
 // they're cleared, shows have no Cast and crew, and a wide window remembers a hidden panel.
 import './dom.ts'
@@ -30,6 +32,13 @@ const settle = () =>
   act(async () => {
     for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0))
   })
+/** Long enough for a search to ask, after typing pauses (the searches wait 250 ms). */
+const pause = async () => {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 300))
+  })
+  await settle()
+}
 
 /**
  * Opens the page; the address's search is the route's, and the page writes the window's. The test's
@@ -56,7 +65,7 @@ async function open(
     )
   })
   await settle()
-  return { user: userEvent.setup() }
+  return { user: userEvent.setup(), location }
 }
 
 /** Ends the native Modal's fade, which happy-dom never runs (packages/admin/test/modal.ts). */
@@ -134,9 +143,37 @@ describe('Sort', () => {
   })
 })
 
+describe('old addresses', () => {
+  for (const [path, list, now, chip] of [
+    ['/admin/discover', 'popular', 'sort=popular', null],
+    ['/admin/discover', 'now-playing', 'release=cinemas', 'In cinemas'],
+    ['/admin/discover', 'upcoming', 'release=upcoming', 'Coming soon'],
+    ['/admin/discover', 'available', 'release=home', 'At home'],
+    ['/admin/discover', 'trending', '', null],
+    ['/admin/discover/shows', 'available', 'release=aired', 'Aired'],
+  ] as const)
+    test(`${path}?list=${list} is rewritten in place to ${now || 'no filter'}`, async () => {
+      const { location } = await open(path, `list=${list}`)
+      // replaced, not pushed: Back doesn't come back to the old address
+      expect(location.history).toEqual([now ? `${path}?${now}` : path])
+      if (chip) {
+        const chips = within(page().getByRole('group', { name: 'Filters in force' }))
+        expect(chips.getByRole('button', { name: `Remove ${chip}` })).toBeTruthy()
+      } else expect(page().queryByRole('group', { name: 'Filters in force' })).toBeNull()
+      if (list === 'popular')
+        expect(page().getByRole('button', { name: 'Sort by' }).textContent).toContain('Popular')
+    })
+
+  test('the search is kept', async () => {
+    const { location } = await open('/admin/discover', 'list=upcoming&q=nanook')
+    expect(location.history).toEqual(['/admin/discover?q=nanook&release=upcoming'])
+    expect(page().getByRole('heading', { name: 'Results for “nanook”' })).toBeTruthy()
+  })
+})
+
 describe('the page', () => {
   test('the address gives the filters back; a choice writes it; Clear all empties both', async () => {
-    const { user } = await open('/admin/discover-filters', 'have=not-added&from=1920&to=1929')
+    const { user } = await open('/admin/discover', 'have=not-added&from=1920&to=1929')
     const chips = within(page().getByRole('group', { name: 'Filters in force' }))
     expect(chips.getByRole('button', { name: 'Remove Not added' })).toBeTruthy()
     expect(chips.getByRole('button', { name: 'Remove 1920–1929' })).toBeTruthy()
@@ -163,7 +200,7 @@ describe('the page', () => {
   })
 
   test('Sort orders and lands in the address, and narrows nothing', async () => {
-    const { user } = await open('/admin/discover-filters')
+    const { user } = await open('/admin/discover')
     await user.click(page().getByRole('button', { name: 'Sort by' }))
     await settle()
     shown()
@@ -174,10 +211,10 @@ describe('the page', () => {
   })
 
   test('a person is found by name, picked, and narrows the grid', async () => {
-    const { user } = await open('/admin/discover-filters')
+    const { user } = await open('/admin/discover')
     const sheet = await panel(user)
     await user.type(sheet.getByLabelText('Search for a person'), 'keat')
-    await settle()
+    await pause()
     const list = sheet.getByRole('list', { name: 'People matching “keat”' })
     await user.click(within(list).getByRole('button', { name: /^Pick Buster Keaton/ }))
     await settle()
@@ -190,7 +227,7 @@ describe('the page', () => {
   })
 
   test('nothing matches: its own empty state clears them', async () => {
-    const { user } = await open('/admin/discover-filters', 'from=2030')
+    const { user } = await open('/admin/discover', 'from=2030')
     expect(page().getByText('No titles match these filters')).toBeTruthy()
     collect()
     expect(await violations()).toEqual([])
@@ -200,7 +237,7 @@ describe('the page', () => {
   })
 
   test('a search sets Sort and the filters aside, and keeps them', async () => {
-    const { user } = await open('/admin/discover-filters', 'genre=35')
+    const { user } = await open('/admin/discover', 'genre=35')
     await user.type(page().getByLabelText('Search for a movie'), 'night')
     await settle()
     expect(page().queryByRole('group', { name: 'Filters in force' })).toBeNull()
@@ -210,7 +247,7 @@ describe('the page', () => {
   })
 
   test('shows have their own: aired or not, status, network', async () => {
-    const { user } = await open('/admin/discover-filters/shows')
+    const { user } = await open('/admin/discover/shows')
     const sheet = await panel(user)
     expect(sheet.getByRole('checkbox', { name: 'Not aired yet' })).toBeTruthy()
     expect(sheet.queryByRole('checkbox', { name: 'In cinemas' })).toBeNull()
@@ -219,11 +256,11 @@ describe('the page', () => {
   })
 
   test('a network in the address is named; before TMDB’s list, a quiet line says more will come', async () => {
-    await open('/admin/discover-filters/shows', 'network=332')
+    await open('/admin/discover/shows', 'network=332')
     const chips = within(page().getByRole('group', { name: 'Filters in force' }))
     expect(chips.getByRole('button', { name: 'Remove BBC Two' })).toBeTruthy()
     cleanup()
-    const { user } = await open('/admin/discover-filters/shows', '', { networks: 'before' })
+    const { user } = await open('/admin/discover/shows', '', { networks: 'before' })
     const sheet = await panel(user)
     await user.click(sheet.getByRole('button', { name: /^More/ }))
     await settle()
@@ -233,7 +270,7 @@ describe('the page', () => {
   })
 
   test('shows have no Cast and crew, and a person in the address narrows none', async () => {
-    const { user } = await open('/admin/discover-filters/shows', 'people=123')
+    const { user } = await open('/admin/discover/shows', 'people=123')
     expect(page().queryByRole('group', { name: 'Filters in force' })).toBeNull()
     expect(page().getByRole('button', { name: /^Filters$/ })).toBeTruthy()
     const sheet = await panel(user)
@@ -242,7 +279,7 @@ describe('the page', () => {
   })
 
   test('a filter turns Trending to Popular, says so, and clearing brings Trending back', async () => {
-    const { user } = await open('/admin/discover-filters', 'genre=35')
+    const { user } = await open('/admin/discover', 'genre=35')
     const sortBy = () => page().getByRole('button', { name: 'Sort by' })
     expect(sortBy().textContent).toContain('Popular')
     expect(page().getByText(/Sorted by Popular while filters are on/)).toBeTruthy()
@@ -260,20 +297,20 @@ describe('the page', () => {
   })
 
   test('another Sort with a filter on stands without the note, and stays once cleared', async () => {
-    await open('/admin/discover-filters', 'genre=35&sort=title')
+    await open('/admin/discover', 'genre=35&sort=title')
     expect(page().getByRole('button', { name: 'Sort by' }).textContent).toContain('Title')
     expect(page().queryByText(/Sorted by Popular while filters are on/)).toBeNull()
   })
 
   test('a wide window: the panel beside the grid, and Hide filters is remembered', async () => {
-    const { user } = await open('/admin/discover-filters', '', { wide: true })
+    const { user } = await open('/admin/discover', '', { wide: true })
     expect(page().getByRole('region', { name: 'Filters' })).toBeTruthy()
     await user.click(page().getByRole('button', { name: 'Hide filters' }))
     await settle()
     expect(page().queryByRole('region', { name: 'Filters' })).toBeNull()
     expect(localStorage.getItem('highsea:discover-filters-panel')).toBe('hidden')
     cleanup()
-    await open('/admin/discover-filters', '', { wide: true })
+    await open('/admin/discover', '', { wide: true })
     expect(page().queryByRole('region', { name: 'Filters' })).toBeNull()
     expect(page().getByRole('button', { name: 'Show filters' })).toBeTruthy()
   })
@@ -288,7 +325,7 @@ describe('the page', () => {
       throw new Error('blocked')
     }
     try {
-      const { user } = await open('/admin/discover-filters', '', { wide: true })
+      const { user } = await open('/admin/discover', '', { wide: true })
       expect(page().getByRole('region', { name: 'Filters' })).toBeTruthy()
       await user.click(page().getByRole('button', { name: 'Hide filters' }))
       await settle()

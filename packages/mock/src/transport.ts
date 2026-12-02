@@ -1587,18 +1587,31 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
         if (!version) throw refusals.version()
         if (!version.playable) throw refuse('conflict', t('transport.notPlayable'))
         // away from home, Automatic plays a film's lighter version where it has one (the plan's
-        // answer 5): the one with the smallest file, as the seed's are 4K or 1080p
+        // answer 5): the one with the smallest file, as the seed's are 4K or 1080p. As the
+        // runtime's play (part 1a), only a play that names no version and has no pick is sent
+        // another; the player names the one sent from then on, which still says it's the lighter
+        // (the runtime's reason is only on the first session: a question for 1b)
         const playable = d.versions.filter((v) => v.playable)
         const lightest = [...playable].sort((a, b) => fileOf(a).mbps - fileOf(b).mbps)[0]
-        const lighter =
+        const own =
+          (picks.versionId && d.versions.find((v) => v.id === picks.versionId)) || d.versions[0]
+        const swap =
           state.quality !== 'home' &&
           qualityChoice === 'auto' &&
+          body?.versionId === undefined &&
+          !picks.versionId &&
           !!lightest &&
           fileOf(lightest).mbps < fileOf(version).mbps
+        const played = swap && lightest ? lightest : version
+        const lighter =
+          state.quality !== 'home' &&
+          !!own &&
+          played.id !== own.id &&
+          fileOf(played).mbps < fileOf(own).mbps
         try {
           return plays.play(
             ctx.userId,
-            { item: d.item, version: lighter && lightest ? lightest : version },
+            { item: d.item, version: played },
             {
               audioId: body?.audioId === undefined ? picks.audioId : body.audioId,
               subtitleId: body?.subtitleId === undefined ? picks.subtitleId : body.subtitleId,

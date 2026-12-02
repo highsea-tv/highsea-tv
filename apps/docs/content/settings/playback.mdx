@@ -10,6 +10,8 @@ description: Hardware acceleration and its checks, how many transcodes run at on
   - The settings and their checks: packages/runtime/src/playback-settings.ts and
     packages/api-contract/src/playback-settings.ts (defaults and ranges).
   - The limits: packages/stream/src/hls/runner.ts (slots, the wait, the cache's limit).
+  - Away from home and on mobile data: packages/runtime/src/playback.ts (`ceilingFor`, the
+    version away) and packages/stream/src/decision (stereo under 8 Mbps, `chooseVersion`).
   - Hardware acceleration: packages/runtime/src/hardware.ts (detection, the check, Automatic) and
     packages/stream/src/hardware/ (each path's words, tone mapping).
 */}
@@ -55,6 +57,14 @@ highsea never uses graphics whose check hasn't passed. If a film's transcode fai
 ## Away from home
 
 **The most each stream is sent** caps every stream that leaves your network, from 4 Mbps (720p) to 40 Mbps (4K), or **No limit**. The default is 8 Mbps. Set it below your upload speed, which everyone watching at once shares. Streams on your own network are never limited, and people can choose less in their apps.
+
+![The Away from home group: The most each stream is sent at 8 Mbps and 1080p, and On mobile data under it at 4 Mbps and 720p](/images/admin/settings-playback/away.png)
+
+**On mobile data** is a lower limit for a phone away from home on its mobile data: 2 Mbps (480p), 4 Mbps (720p) or 8 Mbps (1080p), or **Same as above**. The default is 4 Mbps. A film starts sooner at a lower bitrate and uses less of the person's data. It never raises the limit above it. The iPhone app says when it's on mobile data; the web app, the desktop app and the Apple TV can't tell, so they get the limit above.
+
+When one of these limits holds a stream under 8 Mbps, highsea sends its sound as stereo, so more of the stream goes to the picture. At 8 Mbps and above, and whenever no limit holds the stream down, 5.1 sound stays 5.1 for devices that play it.
+
+When a film has more than one version, a play away from home that doesn't name one gets the version that's lightest to send: one that needs no conversion, or else the one that's quickest to convert, such as 1080p rather than 4K HDR. The sound and subtitles the person chose come with it, and a version without them isn't chosen. A version the person picked on the film's page always plays as picked, and while it waits for its file, the first version that has one plays instead. [Now playing](/now-playing/) says when another version was sent.
 
 ## Cache
 

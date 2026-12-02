@@ -284,6 +284,7 @@ export function createPlays(o: {
     }
     return {
       id,
+      versionId: v.id,
       decision,
       // buffering: a direct play whose file never comes, so the player waits on it
       // a quality's transcode plays the clip's HLS cut, as the server's would, so it has a picture

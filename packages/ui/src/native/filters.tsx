@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Filters for a grid of titles (HT-150, drafted for the owner's review of Discover's filters): the
-// panel that holds them, beside the grid in a wide window and in a sheet in a narrow one; its
-// sections, each folding; a range of two numbers (years); a picker of people found by a search; and
-// the filters in force as a row of chips that each remove one. Drawn from the library's own parts
-// (Disclosure, Chip, Input, SearchField, Button) and tokens, so nothing here sets a new look.
+// Filters for a grid of titles (HT-150, built for Discover in HT-153): the panel that holds them,
+// beside the grid in a wide window and in a sheet in a narrow one; its sections, each folding; a
+// range of two numbers (years); a picker of people found by a search (and, with no photos, of a
+// network); and the filters in force as a row of chips that each remove one. Drawn from the
+// library's own parts (Disclosure, Chip, Input, SearchField, Button) and tokens, so nothing here
+// sets a new look.
 import { line } from '@highsea-tv/tokens'
 import type { ReactNode } from 'react'
 import { View } from 'react-native'
@@ -189,6 +190,8 @@ export type PickedPerson = {
 /**
  * People found by a search and picked from the list: the field, then the matches as rows to pick,
  * then the people picked as chips that each remove one. The list shows while something's typed.
+ * Without photos it picks anything found by name the same way (a network, HT-153): whether a pick
+ * replaces the one before is the caller's, in `onPick`.
  */
 export function PeoplePicker({
   label,
@@ -203,6 +206,8 @@ export function PeoplePicker({
   noMatches,
   removeLabel,
   pickLabel,
+  photos = true,
+  answered = true,
 }: {
   label: string
   placeholder?: string
@@ -221,6 +226,13 @@ export function PeoplePicker({
   removeLabel: (p: PickedPerson) => string
   /** A match's name ("Pick Buster Keaton, Acting"). */
   pickLabel: (p: PickedPerson) => string
+  /** A round photo beside each match; false for what has none (a network). */
+  photos?: boolean
+  /**
+   * The matches answer what's typed. Until then (a search waiting for a pause, or on its way) the
+   * list says nothing, so "no one" is said only once the search has said it.
+   */
+  answered?: boolean
 }) {
   const { colors } = useTheme()
   return (
@@ -233,7 +245,7 @@ export function PeoplePicker({
         spellCheck={false}
         autoCorrect={false}
       />
-      {query.trim() ? (
+      {query.trim() && answered ? (
         <View
           role="list"
           aria-label={matchesLabel}
@@ -261,7 +273,7 @@ export function PeoplePicker({
                   haptic={false}
                   style={{ paddingHorizontal: s['3'], paddingVertical: s['1.5'] }}
                 >
-                  <PersonLine person={p} />
+                  <PersonLine person={p} photo={photos} />
                 </ControlPress>
               </View>
             ))
@@ -287,13 +299,13 @@ export function PeoplePicker({
   )
 }
 
-/** A match's row: a round photo, the name, and what they're known for. */
-function PersonLine({ person: p }: { person: PickedPerson }) {
+/** A match's row: a round photo, the name, and what they're known for (when there's a word for it). */
+function PersonLine({ person: p, photo }: { person: PickedPerson; photo: boolean }) {
   const { colors } = useTheme()
   const size = s['8']
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: s['3'], flex: 1 }}>
-      {p.photo ? (
+      {!photo ? null : p.photo ? (
         <Image
           source={{ uri: p.photo }}
           aria-hidden
@@ -314,9 +326,11 @@ function PersonLine({ person: p }: { person: PickedPerson }) {
         <Text variant="body" numberOfLines={1}>
           {p.name}
         </Text>
-        <Text variant="caption" color="text-3" numberOfLines={1}>
-          {p.detail}
-        </Text>
+        {p.detail ? (
+          <Text variant="caption" color="text-3" numberOfLines={1}>
+            {p.detail}
+          </Text>
+        ) : null}
       </View>
     </View>
   )

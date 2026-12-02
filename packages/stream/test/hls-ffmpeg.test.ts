@@ -95,7 +95,7 @@ const decision = (video: PlaybackDecision['video']): PlaybackDecision => ({
   method: video?.action === 'copy' ? 'direct-stream' : 'transcode',
   container: 'mkv',
   video,
-  audio: { index: 1, action: 'transcode', codec: 'aac', channels: 2 },
+  audio: { index: 1, action: 'transcode', codec: 'aac', channels: 2, bitrate: 160_000 },
   subtitle: null,
   bitrate: 1_000_000,
   reasons: [],

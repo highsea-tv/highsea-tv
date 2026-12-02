@@ -20,6 +20,8 @@ export default {
     // Discover
     { name: 'discover', path: '/discover' },
     { name: 'discover-search', path: '/discover?q=sintel' },
+    // Sort and Filters (HT-153): Not added and the 1920s, as the replays answer them
+    { name: 'discover-filters', path: '/discover?have=not-added&from=1920&to=1929' },
     {
       name: 'add-dialog',
       path: '/discover',

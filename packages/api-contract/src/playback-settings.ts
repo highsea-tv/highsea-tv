@@ -16,6 +16,11 @@ export const ACCELERATION_PATHS = ['vaapi', 'qsv', 'nvenc', 'videotoolbox'] as c
 export const ENCODER_PRESETS = ['speed', 'balanced', 'quality'] as const
 /** The remote ceilings Settings › Playback offers, in Mbps; null is no limit. */
 export const REMOTE_CEILINGS = [4, 8, 12, 20, 40] as const
+/**
+ * The ceilings on mobile data Settings › Playback offers, in Mbps (streaming-quality.md, part 1a);
+ * null is the same as away from home.
+ */
+export const MOBILE_CEILINGS = [2, 4, 8] as const
 
 export const PlaybackSettings = z
   .object({
@@ -29,6 +34,12 @@ export const PlaybackSettings = z
     preset: z.enum(ENCODER_PRESETS),
     /** The most a stream away from home is sent, in Mbps; null for no limit. */
     remoteMaxMbps: z.literal(REMOTE_CEILINGS).nullable(),
+    /**
+     * The most a stream away from home is sent on a phone's mobile data, in Mbps, laid under the
+     * remote ceiling; null for the remote ceiling alone. The phone says it's on mobile data in
+     * its play request (`PlayRequest.network`).
+     */
+    mobileMaxMbps: z.literal(MOBILE_CEILINGS).nullable(),
     /** The transcode cache’s folder: a full path highsea can write. */
     cachePath: z.string().min(1).max(4000).openapi({ example: '/config/transcodes' }),
     /** The transcode cache’s limit, in GB. Trickplay images aren’t counted. */

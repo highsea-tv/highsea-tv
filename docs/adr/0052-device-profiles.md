@@ -86,3 +86,7 @@ The TV app asks for sessions with the `tvos` built-in profile, as the phone does
 ## 2026-11-19: the audio list decides a song (phase 5 D; HT-101)
 
 A song's decision reads the same profile a film's does, its `audio` list alone (codec by ffprobe's name, and channels), named by the app or found from the device as for films (`profileFor`). No new field was needed: the built-in profiles already say Safari and Apple's apps play ALAC and not Vorbis, and Chromium and Firefox Opus and Vorbis and not ALAC. The reasons a song isn't played directly use the films' words ("This device doesn’t play X audio.").
+
+## 2026-12-02: the network kind beside the profile (streaming quality, part 1a; HT-154)
+
+A play request can say what connection the device is on (`PlayRequest.network`), beside the profile it names. It's a fact about this play, not the device: it isn't kept in `device_profiles` or the report, since the same phone moves between Wi-Fi and mobile data, and it's read only away from home, where `cellular` lays Settings › Playback's ceiling on mobile data under the remote one (ADR 0051's section of today). The iPhone app reads it from expo-network at each start; the profiles themselves are unchanged.

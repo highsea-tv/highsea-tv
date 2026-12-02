@@ -35,12 +35,17 @@ async function at(quality: QualityPlace) {
   if (r.status !== 'signed-in' || !r.token) throw new Error('not signed in')
   const a = createClient({ baseUrl: LAN, fetch, token: r.token })
   return {
-    play: async (choice: QualityChoice = 'auto', film = ONE) => {
+    play: async (choice: QualityChoice = 'auto', film = ONE, versionId?: string) => {
       fetch.setQuality(choice, { switching: true })
-      const s = await a.playback.play({ params: film, body: { start: 12 } })
+      const s = await a.playback.play({
+        params: film,
+        body: { start: 12, ...(versionId ? { versionId } : {}) },
+      })
       expect(parse(routes.playback.play, s)).toStrictEqual(s)
       return s
     },
+    versions: async (film = ONE) =>
+      (await a.library.item({ params: film })).versions.map((v) => v.id),
   }
 }
 
@@ -98,6 +103,20 @@ describe('the Quality menu’s mock', () => {
     // at home, or a choice made by hand, keeps the version picked
     expect(codes(await (await at('home')).play('auto', TWO))).not.toContain(QUALITY_REASONS.lighter)
     expect(codes(await away.play('4', TWO))).not.toContain(QUALITY_REASONS.lighter)
+  })
+
+  test('as part 1a’s runtime: only a play that names no version is sent the lighter one', async () => {
+    const away = await at('away')
+    const first = await away.play('auto', TWO)
+    // the player names the version it was sent from then on: it stays, and still says it's lighter
+    const again = await away.play('4', TWO, first.versionId)
+    expect(again.versionId).toBe(first.versionId)
+    expect(codes(again)).toContain(QUALITY_REASONS.lighter)
+    // naming the other version plays that one, as asked
+    const heavy = (await away.versions(TWO)).find((v) => v !== first.versionId)
+    const named = await away.play('auto', TWO, heavy)
+    expect(named.versionId).toBe(heavy as string)
+    expect(codes(named)).not.toContain(QUALITY_REASONS.lighter)
   })
 
   test('with every transcode in use, a transcode fails with the limit and the original plays', async () => {

@@ -150,7 +150,7 @@ Shuffle on a show's page or a collection's page plays its episodes or films in a
 - **Leaving the player ends the queue,** however it's left (Back to details, the browser's Back, a swipe). A reload on the web loses it; the item plays on alone.
 - **Where it lives:** on the client, in memory. The video players hold one item at a time (expo-video's `VideoPlayer` swaps sources with `replace()` and has no queue, https://docs.expo.dev/versions/latest/sdk/video/; the web's `<video>` plays one `src`), so each item takes the player's place in the history, as Next up's already does. No server route.
 
-### The Quality menu (HT-155, 2026-12-02, waiting for the owner's approval)
+### The Quality menu (HT-155, 2026-12-02, approved by the owner 2026-12-02)
 
 A prototype of [streaming-quality.md](../plans/streaming-quality.md)'s Part 1b, step 1: nothing of it is built in the real play path yet. It draws only in the mock export; a real build has no Quality button until 1b's step 2.
 
