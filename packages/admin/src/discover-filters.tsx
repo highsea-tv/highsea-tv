@@ -1,42 +1,40 @@
 'use client'
 // SPDX-License-Identifier: AGPL-3.0-only
-// Discover with Sort apart from its filters (HT-150): a prototype for the owner's review, drawn only
-// by the prototypes (`#/admin/discover-filters` and `/shows`); the server's Discover keeps its tabs
-// until F2 redraws it (docs/plans/discover-filters.md). Sort only orders, and a Filters panel on the
-// right only narrows: availability (the library's state and the release window), release year,
-// rating, genre, cast and crew, then runtime and language (films) or status, network and language
-// (shows). The filters in force stand over the grid as chips that each remove one, with Clear all,
-// and the panel's heading counts them.
+// A4 Discover (docs/product/movies.md#discover-a4, shows.md › Discover): the page films' and shows'
+// Discover both draw (./discover.tsx, ./discover-shows.tsx), the prototype the owner approved in
+// HT-150 built on the real routes in HT-153 (docs/plans/discover-filters.md, F2). One Sort orders,
+// and a Filters panel on the right narrows: availability (the library's state and the release
+// window), release year, rating, genre, cast and crew (films), then runtime and language (films) or
+// status, network and language (shows). The filters in force stand over the grid as chips that
+// each remove one, with Clear all, and the panel's heading counts them.
 //
-// How the prototype does it (each call is in HT-150's and HT-152's PR bodies):
-// - since HT-152 Sort and the filters go to Discover's routes, which answer them as TMDB's Discover
-//   does (the mock answers the same way, packages/mock/src/admin/discover.ts): the page draws what
-//   comes, reading on with `nextPage`; the panel's genres and languages are the options route's,
-//   Cast and crew is TMDB's person search, and Network the network search, with a quiet line while
-//   the server hasn't fetched TMDB's list yet (the toolbar's Networks);
+// How it does it (each call is in HT-150's, HT-152's and HT-153's PR bodies):
+// - Sort and the filters go to Discover's routes, which ask TMDB's Discover (ADR 0072); the page
+//   draws what comes, reading on with `nextPage`. The panel's genres and languages are the options
+//   route's, Cast and crew TMDB's person search, Network the server's network search, with a quiet
+//   line while the server hasn't fetched TMDB's list yet (the answer's `source`);
 // - Sort and every filter live in the address beside `q`, so Back returns to them (./address.ts);
-//   genres, people and the network by TMDB's ids;
+//   genres, people and the network by TMDB's ids. An old `?list=` address (the tabs before HT-153)
+//   is rewritten in place to the same titles, history replaced so Back doesn't loop;
 // - while a search is typed, Sort and the filters step back: TMDB's search takes neither
 //   (https://developer.themoviedb.org/reference/search-movie), so the results come in its order
 //   and the panel says the filters are kept for after;
 // - Trending can't be narrowed (TMDB's trending takes no filters,
 //   https://developer.themoviedb.org/reference/trending-movies): while a filter is on the answer is
-//   by Popular (`sortInForce`) and a quiet line under the chips says so; the address keeps only the
-//   person's own choice (`sort` absent is Trending), so clearing the filters brings Trending back by
-//   itself (the owner's answer of 2026-12-01);
-// - films' release window and runtime are one at a time, as the route takes them (a second choice
-//   replaces the first); F2 draws them as such;
+//   by Popular and says so (`sortInForce`), and a quiet line under the chips says it too; the
+//   address keeps only the person's own choice (`sort` absent is Trending), so clearing the filters
+//   brings Trending back by itself (the owner's answer of 2026-12-01);
+// - films' release window and runtime are one choice each, since TMDB takes one window's dates and
+//   one runtime range (the owner's answers 2 and 3 of 2026-12-02), so they're radios, not checkboxes;
+// - an answer the library's state narrowed to nothing, with more to read, reads on by itself a few
+//   times, then says how many titles it looked through and offers Keep looking (./discover-pages.ts);
 // - a compact window has no room beside the grid: a Filters button with the count opens the panel
 //   in a sheet; a wider one shows it as a right column beside the grid's, a line between them, and
 //   Hide filters folds it away, remembered in this browser;
 // - films only have Cast and crew: TMDB's Discover for shows can't ask for people (the owner's
-//   answer of 2026-12-01). No Age rating (the owner's answer of 2026-12-02).
-import type {
-  DiscoverMovie,
-  DiscoverOptions,
-  DiscoverPerson,
-  DiscoverSeries,
-} from '@highsea-tv/api-contract'
+//   answer of 2026-12-01). No Age rating (the owner's change of 2026-12-02);
+// - no TMDB key says so, and links to Settings › General (checkpoint 4, decision 1).
+import type { DiscoverOptions, DiscoverPerson } from '@highsea-tv/api-contract'
 import { LIBRARY_STATES } from '@highsea-tv/api-contract'
 import { useT } from '@highsea-tv/i18n/react'
 import type { HighseaClient } from '@highsea-tv/sdk'
@@ -53,9 +51,11 @@ import {
   FilterSection,
   PeoplePicker,
   type PickedPerson,
+  Radio,
   RangeField,
   ScrollView,
   SearchField,
+  SegmentedControl,
   Select,
   Sheet,
   Text,
@@ -65,25 +65,19 @@ import {
 } from '@highsea-tv/ui/native'
 import { type ReactNode, useDeferredValue, useEffect, useState, useSyncExternalStore } from 'react'
 import { useWindowDimensions, View, type ViewStyle } from 'react-native'
-import { AddMovieDialog } from './add-dialog.tsx'
-import { AddShowDialog } from './add-show-dialog.tsx'
 import { useAddressParam } from './address.ts'
-import { MovieResult } from './discover.tsx'
 import { discoverFilters as messages } from './discover-filters-messages.ts'
 import { DiscoverGrid } from './discover-grid.tsx'
 import { discover as movieMessages } from './discover-messages.ts'
-import { type DiscoverPages, useDiscoverPages } from './discover-pages.ts'
-import { FindKind, FindRow, SEARCH, ShowResult } from './discover-shows.tsx'
+import { type Answer, type DiscoverPages, useDiscoverPages } from './discover-pages.ts'
 import { Loadable, PosterSkeletons } from './loadable.tsx'
-import { Served } from './serves.tsx'
+import { isNoMetadataKey, METADATA_SETTINGS } from './movie-data.ts'
+import { usePathname, useRouter, useSearchParams } from './navigation.tsx'
+import { useServes } from './serves.tsx'
 import { AdminPage } from './shell.tsx'
-import { SHOWS_TOPICS } from './shows-library.tsx'
 import { shows as showMessages } from './shows-messages.ts'
 
 const s = tokens.space
-
-/** The page's path; `/shows` beside it for shows. */
-export const DISCOVER_FILTERS = '/discover-filters'
 
 export type Kind = 'movies' | 'shows'
 
@@ -91,7 +85,7 @@ export type Kind = 'movies' | 'shows'
 export const SORTS = ['trending', 'popular', 'rating', 'newest', 'oldest', 'title'] as const
 export type Sort = (typeof SORTS)[number]
 
-const FILM_WINDOWS = ['cinemas', 'upcoming', 'home'] as const
+export const FILM_WINDOWS = ['cinemas', 'upcoming', 'home'] as const
 const SHOW_WINDOWS = ['aired', 'unaired'] as const
 export const RUNTIMES = ['short', 'feature', 'long'] as const
 const STATUSES = ['returning', 'ended'] as const
@@ -261,40 +255,84 @@ function useFilters() {
 
 const toggle = (values: string[], v: string) =>
   values.includes(v) ? values.filter((x) => x !== v) : [...values, v]
-/** One at a time: a second choice replaces the first, the same again clears it. */
-const one = (values: string[], v: string) => (values.includes(v) ? [] : [v])
 
-/** `/discover-filters`: films. */
-export function DiscoverFilters() {
-  return <MoviesPage />
+/**
+ * The tabs before HT-153 (`?list=`), each as the sort and filters that show the same titles
+ * (docs/plans/discover-filters.md › Old addresses): Trending is the default, a list no longer known
+ * is simply dropped.
+ */
+export const OLD_LISTS: Record<Kind, Record<string, Record<string, string>>> = {
+  movies: {
+    trending: {},
+    popular: { sort: 'popular' },
+    'now-playing': { release: 'cinemas' },
+    upcoming: { release: 'upcoming' },
+    available: { release: 'home' },
+  },
+  shows: { trending: {}, available: { release: 'aired' } },
 }
 
-/** `/discover-filters/shows`: shows, when the server serves them. */
-export function DiscoverFiltersShows() {
-  return (
-    <Served source="shows">
-      <ShowsPage />
-    </Served>
-  )
+/** An address with `?list=` as its sort and filters, the rest (`q`) kept; null without one. */
+export function rewriteList(kind: Kind, search: URLSearchParams): string | null {
+  const list = search.get('list')
+  if (list === null) return null
+  const next = new URLSearchParams(search)
+  next.delete('list')
+  for (const [k, v] of Object.entries(OLD_LISTS[kind][list] ?? {})) if (!next.has(k)) next.set(k, v)
+  return next.toString()
 }
 
 type Params = Record<string, string | number>
 
-const fetchMovies = (query: string, params: Params) => (c: HighseaClient, page: number) =>
-  c.movies.discover({ query: query ? { query, page } : { ...params, page } })
-const fetchShows = (query: string, params: Params) => (c: HighseaClient, page: number) =>
-  c.series.discover({ query: query ? { query, page } : { ...params, page } })
-
 /**
- * An answer the library's state filtered to nothing, with more to read, asks for the next: F2 draws
- * Keep looking instead (docs/plans/discover-filters.md).
+ * Discover for a kind: the route's pages for the search or the sort and filters in the address,
+ * each result drawn by `render`; `children` are the page's dialogs (Add). An old `?list=` address
+ * is first rewritten in place: the router's replace, so Back doesn't return to it, and the page is
+ * drawn once the address holds its filters, so each reads its own from there.
  */
-function useReadOnWhileEmpty<T>(pages: DiscoverPages<T>) {
-  const none = pages.query.status === 'success' && pages.query.data.length === 0
+export function DiscoverPage<T>(props: {
+  kind: Kind
+  /** The route's page, for the search or the sort and filters. */
+  ask: (client: HighseaClient, query: Params) => Promise<Answer<T>>
+  keyOf: (item: T) => string
+  /** The live topics that fetch the pages shown again (the library's state flips in place). */
+  live: string[]
+  render: (item: T) => ReactNode
+  children?: ReactNode
+}) {
+  const search = useSearchParams()
+  const pathname = usePathname()
+  const router = useRouter()
+  const rewritten = rewriteList(props.kind, search)
   useEffect(() => {
-    if (none && !pages.done && !pages.loading && !pages.error) pages.more()
-  }, [none, pages])
-  return pages
+    if (rewritten !== null) router.replace(rewritten ? `${pathname}?${rewritten}` : pathname)
+  }, [rewritten, pathname, router])
+  return rewritten === null ? <Page {...props} /> : null
+}
+
+function Page<T>({
+  kind,
+  ask,
+  keyOf,
+  live,
+  render,
+  children,
+}: Parameters<typeof DiscoverPage<T>>[0]) {
+  const q = useSearch()
+  const chosen = useFilters()
+  const { params, key } = asked(kind, q.deferred, chosen)
+  const query = q.deferred
+  const pages = useDiscoverPages<T>(
+    key,
+    (c, page) => ask(c, query ? { query, page } : { ...params, page }),
+    keyOf,
+    live,
+  )
+  return (
+    <FiltersPage kind={kind} page={q} chosen={chosen} pages={pages} keyOf={keyOf} render={render}>
+      {children}
+    </FiltersPage>
+  )
 }
 
 type Search = { query: string; setQuery: (q: string) => void; deferred: string }
@@ -315,34 +353,7 @@ function asked(kind: Kind, deferred: string, { sort, filters }: Chosen) {
   const query = new URLSearchParams(
     Object.entries(params).map(([k, v]) => [k, String(v)]),
   ).toString()
-  return { params, key: `discover-filters:${kind}:${deferred ? `q:${deferred}` : query}` }
-}
-
-function MoviesPage() {
-  const q = useSearch()
-  const chosen = useFilters()
-  const { params, key } = asked('movies', q.deferred, chosen)
-  const pages = useReadOnWhileEmpty(
-    useDiscoverPages<DiscoverMovie>(key, fetchMovies(q.deferred, params), (m) => String(m.id), [
-      'movies.updated',
-    ]),
-  )
-  return <FiltersPage kind="movies" page={q} chosen={chosen} pages={pages} />
-}
-
-function ShowsPage() {
-  const q = useSearch()
-  const chosen = useFilters()
-  const { params, key } = asked('shows', q.deferred, chosen)
-  const pages = useReadOnWhileEmpty(
-    useDiscoverPages<DiscoverSeries>(
-      key,
-      fetchShows(q.deferred, params),
-      (x) => x.id,
-      SHOWS_TOPICS,
-    ),
-  )
-  return <FiltersPage kind="shows" page={q} chosen={chosen} pages={pages} />
+  return { params, key: `discover:${kind}:${deferred ? `q:${deferred}` : query}` }
 }
 
 /** The kind's genres and languages, from the options route. */
@@ -355,18 +366,23 @@ function useOptions(kind: Kind) {
 /** People picked this visit, by id, so a chip names them (the address keeps only the id). */
 const knownPeople = new Map<string, DiscoverPerson>()
 
-function FiltersPage({
+function FiltersPage<T>({
   kind,
   page: { query, setQuery, deferred },
   chosen: { sort, setSort, filters, set, clear },
-  pages: typed,
+  pages,
+  keyOf,
+  render,
+  children,
 }: {
   kind: Kind
   page: Search
   chosen: Chosen
-  pages: DiscoverPages<DiscoverMovie> | DiscoverPages<DiscoverSeries>
+  pages: DiscoverPages<T>
+  keyOf: (item: T) => string
+  render: (item: T) => ReactNode
+  children?: ReactNode
 }) {
-  const pages = typed as DiscoverPages<DiscoverMovie | DiscoverSeries>
   const t = useT(messages)
   const m = useT(movieMessages)
   const sh = useT(showMessages)
@@ -374,14 +390,16 @@ function FiltersPage({
   const searching = deferred !== ''
   const [panelShown, showPanel] = useStoredPanel()
   const [sheet, openSheet] = useState(false)
-  const [addingMovie, setAddingMovie] = useState<DiscoverMovie[]>([])
-  const [addingShow, setAddingShow] = useState<DiscoverSeries | null>(null)
   const options = useOptions(kind)
+  const films = kind === 'movies'
 
   const chips = useChips(kind, filters, set, options.data ?? null)
   const count = chips.length
-  const order = sortInForce(sort, count > 0)
+  // the server's word once it's come; till then what it will be
+  const answered = SORTS.find((x) => x === pages.sortInForce)
+  const order = searching ? sort : (answered ?? sortInForce(sort, count > 0))
   const shown = pages.query.data ?? []
+  const noKey = pages.query.status === 'error' && isNoMetadataKey(pages.query.error)
   const panel = (
     <Panel
       kind={kind}
@@ -412,10 +430,29 @@ function FiltersPage({
     </View>
   )
 
-  const grid = (
+  // the library's state narrowed the answers read so far to nothing: how far it looked, and on
+  const looking =
+    pages.stalled !== null ? (
+      <Text variant="caption" color="text-3">
+        {t('looked', { count: pages.stalled })}
+      </Text>
+    ) : null
+  const keepLooking = (
+    <Button size="sm" onPress={pages.keepLooking}>
+      {t('keepLooking')}
+    </Button>
+  )
+
+  const grid = noKey ? (
+    <EmptyState
+      icon="key"
+      title={films ? m('noKey') : sh('discover.noKey')}
+      action={<Button href={METADATA_SETTINGS}>{m('noKey.link')}</Button>}
+    />
+  ) : (
     <Loadable
       query={pages.query}
-      what={kind === 'movies' ? m('what') : sh('discover.what')}
+      what={films ? m('what') : sh('discover.what')}
       skeleton={<PosterSkeletons />}
     >
       {(items) =>
@@ -424,44 +461,64 @@ function FiltersPage({
             <EmptyState
               icon="search"
               title={
-                kind === 'movies'
+                films
                   ? m('empty.query', { query: deferred })
                   : sh('discover.nothing', { query: deferred })
               }
             >
-              {kind === 'movies' ? m('empty.queryBody') : sh('discover.queryBody')}
+              {films ? m('empty.queryBody') : sh('discover.queryBody')}
             </EmptyState>
-          ) : pages.done || pages.error ? (
+          ) : pages.stalled !== null ? (
             <EmptyState
               icon="filter"
-              title={t('empty.title')}
-              action={count > 0 ? <Button onPress={clear}>{t('empty.clear')}</Button> : undefined}
+              title={t('looked', { count: pages.stalled })}
+              action={
+                <Button variant="primary" onPress={pages.keepLooking}>
+                  {t('keepLooking')}
+                </Button>
+              }
             >
-              {t('empty.body')}
+              {t('lookedBody')}
             </EmptyState>
+          ) : pages.done || pages.error ? (
+            count > 0 ? (
+              <EmptyState
+                icon="filter"
+                title={t('empty.title')}
+                action={<Button onPress={clear}>{t('empty.clear')}</Button>}
+              >
+                {t('empty.body')}
+              </EmptyState>
+            ) : (
+              <EmptyState icon="discover" title={films ? m('empty.list') : sh('discover.empty')}>
+                {films ? m('empty.listBody') : sh('discover.emptyBody')}
+              </EmptyState>
+            )
           ) : (
             <PosterSkeletons />
           )
         ) : (
-          <DiscoverGrid
-            items={items}
-            pages={pages}
-            keyOf={(x) => String(x.id)}
-            label={
-              searching
-                ? kind === 'movies'
-                  ? m('results', { query: deferred })
-                  : sh('discover.results', { query: deferred })
-                : t('gridLabel', { kind: t(`kind.${kind}`), sort: t(`sort.${order}`) })
-            }
-            render={(x) =>
-              kind === 'movies' ? (
-                <MovieResult movie={x as DiscoverMovie} onAdd={(mv) => setAddingMovie([mv])} />
-              ) : (
-                <ShowResult show={x as DiscoverSeries} onAdd={setAddingShow} />
-              )
-            }
-          />
+          <View style={{ gap: s['5'] }}>
+            <DiscoverGrid
+              items={items}
+              pages={pages}
+              keyOf={keyOf}
+              label={
+                searching
+                  ? films
+                    ? m('results', { query: deferred })
+                    : sh('discover.results', { query: deferred })
+                  : t('gridLabel', { kind: t(`kind.${kind}`), sort: t(`sort.${order}`) })
+              }
+              render={render}
+            />
+            {looking ? (
+              <View style={{ alignItems: 'flex-start', gap: s['2'] }}>
+                {looking}
+                {keepLooking}
+              </View>
+            ) : null}
+          </View>
         )
       }
     </Loadable>
@@ -470,9 +527,7 @@ function FiltersPage({
   // over the grid: the search's heading, or the filters in force and why the order changed
   const above = searching ? (
     <Text variant="title" role="heading" aria-level={2}>
-      {kind === 'movies'
-        ? m('results', { query: deferred })
-        : sh('discover.results', { query: deferred })}
+      {films ? m('results', { query: deferred }) : sh('discover.results', { query: deferred })}
     </Text>
   ) : count > 0 ? (
     <View style={{ gap: s['2'] }}>
@@ -482,7 +537,7 @@ function FiltersPage({
         clearLabel={t('clearAll')}
         onClear={clear}
       />
-      {sort === 'trending' ? (
+      {sort === 'trending' && order === 'popular' ? (
         <Text variant="caption" color="text-3">
           {t('trendingFiltered')}
         </Text>
@@ -492,17 +547,18 @@ function FiltersPage({
 
   return (
     <AdminPage
-      title={kind === 'movies' ? m('title') : sh('discover.title')}
-      description={kind === 'movies' ? m('description') : sh('discover.description')}
+      title={films ? m('title') : sh('discover.title')}
+      description={films ? m('description') : sh('discover.description')}
     >
+      {/* Movies or Shows beside the search, only when the server serves shows (D3, answer 5) */}
       <FindRow>
-        <FindKind value={kind} base={DISCOVER_FILTERS} />
+        <FindKind value={kind} />
         <View style={SEARCH}>
           <SearchField
-            label={kind === 'movies' ? m('search') : sh('discover.search')}
+            label={films ? m('search') : sh('discover.search')}
             value={query}
             onChangeText={setQuery}
-            placeholder={kind === 'movies' ? m('placeholder') : sh('discover.placeholder')}
+            placeholder={films ? m('placeholder') : sh('discover.placeholder')}
             spellCheck={false}
             autoCorrect={false}
           />
@@ -555,11 +611,51 @@ function FiltersPage({
           {panelShown ? <SidePanel>{panel}</SidePanel> : null}
         </View>
       )}
-      <AddMovieDialog movies={addingMovie} onOpenChange={(o) => !o && setAddingMovie([])} />
-      <AddShowDialog show={addingShow} onOpenChange={(o) => !o && setAddingShow(null)} />
+      {children}
     </AdminPage>
   )
 }
+
+/** Movies or Shows, beside Discover's search: nothing while the server serves only films. */
+export function FindKind({ value }: { value: Kind }) {
+  const t = useT(showMessages)
+  const router = useRouter()
+  const shows = useServes('shows')
+  if (!shows) return null
+  return (
+    <SegmentedControl
+      aria-label={t('find')}
+      value={value}
+      onValueChange={(v) =>
+        v !== value && router.push(v === 'shows' ? '/discover/shows' : '/discover')
+      }
+      options={[
+        { value: 'movies', label: t('find.movies'), icon: 'movie' },
+        { value: 'shows', label: t('find.shows'), icon: 'tv' },
+      ]}
+    />
+  )
+}
+
+/** The row Discover's choice, search, Sort and Filters share, wrapping on a narrow window. */
+export function FindRow({ children }: { children: ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: s['3'] }}>
+      {children}
+    </View>
+  )
+}
+
+/**
+ * The search beside the choice: it takes the rest of the row up to the web's max-w-xl (576), and
+ * a row of its own below 256 (the prototype's basis-64).
+ */
+export const SEARCH = {
+  flexGrow: 1,
+  flexBasis: admin.search.basis,
+  minWidth: 0,
+  maxWidth: admin.search.maxWidth,
+} as const
 
 /** Room between the panel's content and its scroll bar, so no field or chevron touches it. */
 const SCROLL_INSET = s['6']
@@ -759,28 +855,56 @@ function PeopleSection({ f, set }: { f: Filters; set: Setters }) {
 }
 
 /**
- * Network: the network search's first 20 (the library's shows' first), and the one the address
- * names; a quiet line while the server hasn't fetched TMDB's list yet.
+ * Network: a search of the networks the server knows, picked one at a time (TMDB's `with_networks`
+ * takes one id, https://developer.themoviedb.org/reference/discover-tv), as Cast and crew is
+ * without photos; a quiet line while the server hasn't fetched TMDB's list yet (the owner's
+ * answer 13 of 2026-12-02).
  */
-function NetworkSelect({ f, set }: { f: Filters; set: Setters }) {
+function NetworkSection({ f, set }: { f: Filters; set: Setters }) {
   const t = useT(messages)
-  const found = useQuery('discover-networks:', (c) => c.series.discoverNetworks({ query: {} }))
+  const [what, setWhat] = useState('')
+  const asked = useDeferredValue(what.trim())
+  // asked from the first draw, so the line shows before anything's typed
+  const found = useQuery(`discover-networks:${asked}`, (c) =>
+    c.series.discoverNetworks({ query: asked ? { query: asked } : {} }),
+  )
   const current = useNetworkName('shows', f.network)
-  const items = found.data?.items ?? []
-  const options = [
-    ...items.map((n) => ({ value: String(n.id), label: n.name })),
-    ...(current && !items.some((n) => String(n.id) === f.network)
-      ? [{ value: f.network, label: current }]
-      : []),
-  ]
+  const asPicked = (n: { id: number; name: string }): PickedPerson => ({
+    id: String(n.id),
+    name: n.name,
+    photo: null,
+    detail: '',
+  })
+  const matches = (found.data?.items ?? [])
+    .filter((n) => String(n.id) !== f.network)
+    .slice(0, 8)
+    .map(asPicked)
+  const picked = isId(f.network)
+    ? [{ ...asPicked({ id: 0, name: current ?? f.network }), id: f.network }]
+    : []
   return (
-    <View style={{ gap: s['2'] }}>
-      <OneSelect
-        label={t('network')}
-        any={t('network.any')}
-        value={isId(f.network) ? f.network : ''}
-        onChange={set.network}
-        options={options}
+    <View role="group" aria-label={t('network')} style={{ gap: s['2'] }}>
+      <Text variant="caption" color="text-3">
+        {t('network')}
+      </Text>
+      <PeoplePicker
+        photos={false}
+        label={t('networkSearch')}
+        placeholder={t('networkPlaceholder')}
+        query={what}
+        onQueryChange={setWhat}
+        matches={matches}
+        picked={picked}
+        // one network: a pick replaces the one before
+        onPick={(n) => {
+          set.network(n.id)
+          setWhat('')
+        }}
+        onRemove={() => set.network('')}
+        matchesLabel={t('networkMatches', { query: what.trim() })}
+        noMatches={t('networkNone')}
+        removeLabel={(n) => t('remove', { name: n.name })}
+        pickLabel={(n) => t('networkPick', { name: n.name })}
       />
       {found.data?.source === 'library' ? (
         <Text variant="caption" color="text-3">
@@ -837,10 +961,11 @@ function Panel({
     )
 
   const films = kind === 'movies'
+  // films' one window and one runtime, as the route is asked them (paramsOf)
+  const window = f.release.find(among(FILM_WINDOWS)) ?? ''
+  const runtime = f.runtime.find(among(RUNTIMES)) ?? ''
   const genres = options?.genres ?? []
   const languages = (options?.languages ?? []).map((l) => ({ value: l.code, label: l.name }))
-  const windows = films ? FILM_WINDOWS : SHOW_WINDOWS
-  const pickWindow = (v: string) => set.release(films ? one(f.release, v) : toggle(f.release, v))
 
   const decades = [2020, 2010, 2000, 1990]
   const quick: { key: string; label: string; from: string; to: string }[] = [
@@ -874,7 +999,10 @@ function Panel({
       onClear={onClear}
       hideHeader={inSheet}
     >
-      <FilterSection title={t('availability')} detail={n([...f.library, ...f.release])}>
+      <FilterSection
+        title={t('availability')}
+        detail={n([...f.library, ...(films ? (window ? [window] : []) : f.release)])}
+      >
         <FilterGroup label={t('library')} row={false}>
           {LIBRARY_STATES.map((v) => (
             <Checkbox
@@ -885,16 +1013,32 @@ function Panel({
             />
           ))}
         </FilterGroup>
-        <FilterGroup label={t('release')} row={false}>
-          {windows.map((v) => (
-            <Checkbox
-              key={v}
-              label={t(`release.${v}`)}
-              checked={f.release.includes(v)}
-              onCheckedChange={() => pickWindow(v)}
-            />
-          ))}
-        </FilterGroup>
+        {films ? (
+          // one window at a time: each is its own query of TMDB's (the owner's answer 2)
+          <View role="radiogroup" aria-label={t('release')}>
+            <FilterGroup label={t('release')} row={false}>
+              {['', ...FILM_WINDOWS].map((v) => (
+                <Radio
+                  key={v || 'any'}
+                  label={v ? t(`release.${v}` as 'release.home') : t('release.any')}
+                  checked={window === v}
+                  onCheckedChange={() => set.release(v ? [v] : [])}
+                />
+              ))}
+            </FilterGroup>
+          </View>
+        ) : (
+          <FilterGroup label={t('release')} row={false}>
+            {SHOW_WINDOWS.map((v) => (
+              <Checkbox
+                key={v}
+                label={t(`release.${v}`)}
+                checked={f.release.includes(v)}
+                onCheckedChange={() => set.release(toggle(f.release, v))}
+              />
+            ))}
+          </FilterGroup>
+        )}
       </FilterSection>
 
       <FilterSection title={t('year')} detail={years ?? undefined}>
@@ -974,21 +1118,33 @@ function Panel({
       {films ? (
         <FilterSection
           title={t('more')}
-          detail={n([...f.runtime, ...(f.language ? [f.language] : [])])}
+          detail={n([...(runtime ? [runtime] : []), ...(f.language ? [f.language] : [])])}
           defaultOpen={false}
         >
-          <FilterGroup label={t('runtime')}>
-            {RUNTIMES.map((v) => (
+          {/* one range: TMDB takes one with_runtime.gte and .lte (the owner's answer 3) */}
+          <View role="radiogroup" aria-label={t('runtime')}>
+            <FilterGroup label={t('runtime')}>
               <Chip
-                key={v}
                 size="sm"
-                selected={f.runtime.includes(v)}
-                onPress={() => set.runtime(one(f.runtime, v))}
+                accessibilityRole="radio"
+                selected={runtime === ''}
+                onPress={() => set.runtime([])}
               >
-                {t(`runtime.${v}`)}
+                {t('runtime.any')}
               </Chip>
-            ))}
-          </FilterGroup>
+              {RUNTIMES.map((v) => (
+                <Chip
+                  key={v}
+                  size="sm"
+                  accessibilityRole="radio"
+                  selected={runtime === v}
+                  onPress={() => set.runtime([v])}
+                >
+                  {t(`runtime.${v}`)}
+                </Chip>
+              ))}
+            </FilterGroup>
+          </View>
           {language}
         </FilterSection>
       ) : (
@@ -1013,7 +1169,7 @@ function Panel({
               </Chip>
             ))}
           </FilterGroup>
-          <NetworkSelect f={f} set={set} />
+          <NetworkSection f={f} set={set} />
           {language}
         </FilterSection>
       )}
@@ -1021,7 +1177,7 @@ function Panel({
   )
 }
 
-/** Any, or one value: a language, a network. */
+/** Any, or one value: a language. */
 const ANY = '*'
 
 function OneSelect({

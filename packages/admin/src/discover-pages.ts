@@ -8,6 +8,12 @@
 // for the next as the grid draws its last row (VirtualGrid's `onEnd`, after FlatList's onEndReached). A result TMDB repeats on a later
 // page, as its lists move while they're read, is kept once. Live topics fetch the pages shown
 // again quietly, so In library flips in place, as the single query did.
+//
+// Since HT-153 an answer narrowed by the library's state may add nothing yet have more to read (the
+// server reads on up to 5 of TMDB's pages an answer; docs/plans/discover-filters.md › The library's
+// state). The grid asks for more only as its last row draws, which an answer adding nothing never
+// does, so the hook asks again at once, up to 4 answers in a row (20 of TMDB's pages), then stops
+// and says how many titles it looked through, for the page's Keep looking.
 import { RESET_TOPIC } from '@highsea-tv/api-contract'
 import type { HighseaClient } from '@highsea-tv/sdk'
 import { type Query, useClient } from '@highsea-tv/sdk/react'
@@ -20,7 +26,18 @@ export const TMDB_PAGES = 500
  * One answer: its items and TMDB's next page to read (HT-152). An answer filtered by the library's
  * state may span several of TMDB's pages, so the next is the server's word, not `page + 1`.
  */
-type Answer<T> = { items: T[]; totalPages: number; nextPage?: number | null }
+export type Answer<T> = {
+  items: T[]
+  totalPages: number
+  nextPage?: number | null
+  /** The order the items are in: Popular in Trending's place while a filter is on. */
+  sortInForce?: string
+}
+
+/** Answers in a row that may add nothing before the page asks the person (Keep looking). */
+export const READ_ON = 4
+/** TMDB answers 20 titles a page (https://developer.themoviedb.org/reference/discover-movie). */
+const PER_PAGE = 20
 
 type State<T> = {
   key: string
@@ -31,7 +48,17 @@ type State<T> = {
   /** The next page to ask for; null at the end. */
   next: number | null
   more: { status: 'idle' } | { status: 'loading' } | { status: 'error'; error: Error }
+  /** Answers in a row that added nothing, since the last that did or the last Keep looking. */
+  idle: number
+  /** TMDB's titles read since an answer last added one. */
+  looked: number
+  /** The first answer's order in force. */
+  sortInForce: string | null
 }
+
+/** How many of TMDB's titles an answer read: its pages, from the one asked to the next it names. */
+const readBy = (a: Answer<unknown>, page: number) =>
+  Math.max(1, (a.nextPage ?? page + 1) - page) * PER_PAGE
 
 /** The answer's next page, or the one after when it doesn't say; null past TMDB's last. */
 const nextOf = (a: Answer<unknown>, page: number) => {
@@ -51,6 +78,15 @@ export type DiscoverPages<T> = {
   retry: () => void
   /** Every page TMDB has is read. */
   done: boolean
+  /**
+   * Answers in a row added nothing and there's more to read: the page asks the person. The number
+   * of TMDB's titles looked through since one last matched; null while reading or after a match.
+   */
+  stalled: number | null
+  /** Read on past `stalled`: up to READ_ON more answers. */
+  keepLooking: () => void
+  /** The first answer's order in force (`sortInForce`), once it's come. */
+  sortInForce: string | null
 }
 
 const fresh = <T>(key: string): State<T> => ({
@@ -60,6 +96,9 @@ const fresh = <T>(key: string): State<T> => ({
   starts: [],
   next: null,
   more: { status: 'idle' },
+  idle: 0,
+  looked: 0,
+  sortInForce: null,
 })
 
 export function useDiscoverPages<T>(
@@ -89,6 +128,9 @@ export function useDiscoverPages<T>(
           pages: [a.items],
           starts: [1],
           next: nextOf(a, 1),
+          idle: a.items.length === 0 ? 1 : 0,
+          looked: a.items.length === 0 ? readBy(a, 1) : 0,
+          sortInForce: a.sortInForce ?? null,
         }),
       (error: Error) =>
         current.current === at && setState({ ...fresh<T>(at), first: { status: 'error', error } }),
@@ -106,17 +148,21 @@ export function useDiscoverPages<T>(
     setState((s) => (s.key === at ? { ...s, more: { status: 'loading' } } : s))
     fetchRef.current(client, page).then(
       (a) =>
-        setState((s) =>
-          s.key === at && s.pages.length === count
-            ? {
-                ...s,
-                pages: [...s.pages, a.items],
-                starts: [...s.starts, page],
-                next: nextOf(a, page),
-                more: { status: 'idle' },
-              }
-            : s,
-        ),
+        setState((s) => {
+          if (s.key !== at || s.pages.length !== count) return s
+          // what this answer adds: a title an earlier page had (TMDB's lists move) adds nothing
+          const had = new Set(s.pages.flatMap((p) => p.map(keyOf)))
+          const added = a.items.some((x) => !had.has(keyOf(x)))
+          return {
+            ...s,
+            pages: [...s.pages, a.items],
+            starts: [...s.starts, page],
+            next: nextOf(a, page),
+            more: { status: 'idle' },
+            idle: added ? 0 : s.idle + 1,
+            looked: added ? 0 : s.looked + readBy(a, page),
+          }
+        }),
       (error: Error) =>
         setState((s) => (s.key === at ? { ...s, more: { status: 'error', error } } : s)),
     )
@@ -125,6 +171,30 @@ export function useDiscoverPages<T>(
     setState((s) =>
       s.key === key && s.more.status === 'error' ? { ...s, more: { status: 'idle' } } : s,
     )
+
+  // an answer that added nothing, with more to read: ask again at once, up to READ_ON in a row
+  const reading =
+    shown.idle > 0 &&
+    shown.idle < READ_ON &&
+    shown.more.status === 'idle' &&
+    shown.next !== null &&
+    shown.first.status === 'success'
+  const moreRef = useRef(more)
+  moreRef.current = more
+  // which answer in the row this is, so each one asks once
+  const readOn = reading ? shown.idle : 0
+  useEffect(() => {
+    if (readOn > 0) moreRef.current()
+  }, [readOn])
+  const stalled =
+    shown.idle >= READ_ON && shown.next !== null && shown.more.status === 'idle'
+      ? shown.looked
+      : null
+  const keepLooking = () => {
+    // the next answer counts again from the first of READ_ON
+    setState((s) => (s.key === key ? { ...s, idle: 0 } : s))
+    more()
+  }
 
   // a library change fetches the pages shown again, quietly
   const count = shown.pages.length
@@ -189,5 +259,8 @@ export function useDiscoverPages<T>(
     error: shown.more.status === 'error' ? shown.more.error : null,
     retry,
     done,
+    stalled,
+    keepLooking,
+    sortInForce: shown.sortInForce,
   }
 }
