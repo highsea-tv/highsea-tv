@@ -203,6 +203,52 @@ Where it ran: Docker Desktop 29.8.2 on this Mac (arm64, a home connection), in a
 
 The two defects X3's first read of the NAS found (HT-140) are fixed for the next release, 0.4.16: the first challenged add or search after a start no longer times out (the search's own 30 seconds stop while it waits on the browser, with 3 minutes over the whole), a kernel with no user namespaces starts the browser without the sandbox in one launch, and the idle stop no longer waits on half-closed tunnels. ADR 0071's dated section of 2026-12-01 (HT-142) has why.
 
+### 2026-12-02: X3, the second read of the NAS, on 0.4.16 (HT-145)
+
+**Both browser-check faults are fixed on the DS1520+, and the torrent engine's is unproven.** The owner updated to highsea 0.4.16 from Package Center and ran two searches; this read is of what those left, between 23:59 UTC on 2026-12-01 and 00:12 UTC on 2026-12-02. The first challenged request after the start passed first try, and the browser stopped on its own 5 minutes after its last use. No download ran, so the PEX fix has nothing to show yet. Read only, as in HT-140: `docker logs`, `docker stats`, `docker inspect`, `docker exec` of `ps`, `ls` and `/proc` reads. Nothing on the NAS was changed, and the owner's server wasn't signed in to.
+
+**The install.** `ghcr.io/highsea-tv/highsea:0.4.16`, container created 23:36:42 UTC and started at 23:36:56; the log's `booted` line says version 0.4.16, and Package Center's compose is the same as in HT-140 (no `SecurityOpt`, no memory limit). The Beta catalog (2026.12.1.5, 23 definitions) installed at 23:37:10, and the VPN tunnel came up at 23:37:17 (userspace WireGuard). The log covers everything since the update: 37 lines, 2 of them warnings.
+
+| Fix | What the log shows (UTC) | Holds? |
+| --- | --- | --- |
+| **The first challenged request after a start passes** (#147) | A film added at 23:49:43.4 and searched on 6 indexers. The browser was up by 23:49:49.2 (Chromium's first refused host), UIndex's check passed at 23:50:00.9 in 11.3 s with 1 click, and the search finished at 23:50:01.5, 18.1 s after the add. No timeout, no `challenge.tooLong`, no "an indexer failed". | **Holds.** HT-140's first add failed at 30 s. |
+| **One launch, without the sandbox, in one go** (#147) | One line, 23:49:49.6: "the browser runs without Chromium's sandbox, since this kernel has no user namespaces; its own user and proxy contain it". That is the kernel reason, decided before the launch. No "the browser didn't answer", and the one line is the only one in the log. | **Holds.** HT-140 launched twice (about 2.5 s lost) and logged the failed first launch. |
+| **The solve doesn't count against the search's 30 s** (#147) | A second film added at 23:53:16.4. 1337x's check ran in the browser already up: started about 23:53:19, passed at 23:53:33.2 in 14.0 s with 2 clicks. The search went on to 23:53:47, 30.7 s after the add, and 1337x did not fail. The one failure was The Pirate Bay's own timeout (below), not a challenge. | **Holds.** 14 s of solve sat inside a 30 s search without costing 1337x its turn. |
+| **The idle stop doesn't hang** (#147) | The last use was 1337x's check at 23:53:33.2. "stopped the browser", `why: idle`, `refused: 7`, came at 23:58:33.3: **5 min 0.1 s** after, not 16 minutes late. No "the browser's proxy didn't close in time". At 00:00:09 there was no `/tmp/highsea-browser-*` and the process table held only the server's Node, wireguard-go, avahi-publish and tini. | **Holds.** |
+| **No `ut_pex` exception** (#146) | No `uncaughtException` and no `Unrecognized extension` in the log since 23:36:56. **But no download ran**: the log has no grab (`grabbed: 0` in each search and in the two reads of the newest releases). | **Not proven.** The fault needs a download's peers. |
+
+**The numbers next to HT-140's:**
+
+| | HT-140 (0.4.15) | This read (0.4.16) |
+| --- | --- | --- |
+| 1337x's check | 26.8 s, 2 clicks, with the second launch before it | **14.0 s, 2 clicks**, browser already up |
+| UIndex's check | 7.9 s, 1 click | **11.3 s, 1 click**, first request after the start, browser launched inside the search |
+| The first challenged add or search | Failed at 30 s | **Passed in 18.1 s** |
+| Browser launches per start | 2 (the first without a usable sandbox) | **1** |
+| The idle stop | 16 min late | **5 min 0.1 s** |
+| Memory with the browser gone | 891 MiB (docker stats) | **895 MiB** at 00:00:09, server Node 408 MB RSS, cgroup `total_rss` 339 MB |
+| Memory with the browser up | 1.09 GiB | **Not caught** (below) |
+
+- **Both checks still need two clicks on 1337x,** as on 0.4.15 and unlike the Mac's one (X0, X1). That is now twice on this CPU, so the second click is the NAS's normal, not a slow first launch. UIndex's 11.3 s is a little over HT-140's 7.9 s because the Chromium start and the first plain request came just before it; the check's own number is the same order. Its `ms` starts after the launch: the sandbox line and the end of the solve are 11.304 s apart, matching `ms`. So the launch is the 5.8 s between the add and the browser's first refused host, with the first plain request included.
+- **The clearances were used.** UIndex's second search (23:53:47, a different film) found 0 with no new solve, and 1337x found 0 both times, the second right after its solve. Whether 1337x's clearance returned results isn't shown: a film with nothing on a tracker finds 0 the same way, and HT-140's 7 results came from a film that had releases. Nothing says it failed, since no "a site's searches go through the browser" or challenge failure follows it.
+- **The Pirate Bay timed out twice,** at 23:53:47.1 and 23:53:51.8, "The indexer didn't answer within 30 seconds", from two overlapping searches for the second film. The log's "an indexer failed" line carries the indexer's id, and the search summary names it. Nothing else says why. It isn't behind a browser check, so it isn't this plan's; but it is the one real failure of the owner's new indexers in this read. The other 12 answered in both searches (1337x, Bangumi Moe, BitSearch, Internet Archive, Knaben, LimeTorrents, TheRARBG, Torlock, Torrent Downloads, UIndex, YTS and nekoBT), and had results from BitSearch, LimeTorrents, Torlock, Torrent Downloads and TheRARBG, the last one only for other films).
+- **The proxy's refusals,** once per host, as designed: `clients2.google.com`, `update.googleapis.com`, `accounts.google.com`, `cdnjs.cloudflare.com`, `code.jquery.com`, `static.cloudflareinsights.com` and `content-autofill.googleapis.com`. Seven in all, which is the `refused: 7` of the stop. Both checks passed with them refused.
+- **Half-closed tunnels are still there, and no longer matter.** At 00:00:18, 1.7 minutes after the stop, the container's network namespace held 5 sockets in `FIN_WAIT1` to port 443 with one byte unread, the same shape as HT-140's, plus 39 in `TIME_WAIT`. The stop finished anyway, since #147's proxy closes its side without waiting for the far end. The kernel retries the unacknowledged FINs (`tcp_retries2`) and they left on their own: at 00:08:31 none was in `FIN_WAIT1`. Nothing held the solver's queue.
+- **Everything else in the log** is information: the catalog and VPN providers installed, hardware found (VAAPI and QSV on Intel graphics), mDNS, the VPN server, the listening line, two reads of the indexers' newest releases (303 releases, 2 new; 283, 80 new), and one direct-stream playback at 23:39:04 whose first segment was served 469 ms after play. No error-level line and no `uncaughtException`.
+- **The second look, at 00:08:31 (10 minutes on):** no new line but one more read of the newest releases (7 indexers, 533 releases, 155 new, 0 grabbed) at 00:06:57; no browser launch, no download, no error. The container held 905 MiB at 1.1 % CPU.
+- **Memory.** Only the reading after the stop was caught: the owner's two searches had ended before this read started, so `docker stats` with the browser up (and the peak during a solve) is still unmeasured. That is for the owner (below).
+
+**Not proven:** the PEX fix (no download ran); memory and CPU during a solve; a solve through the VPN as such (the tunnel was up, but nothing in the log says whose address a solve left from); a clearance's life on the NAS; whether 1337x returns results after its solve here.
+
+**For the owner:**
+- Grab a release (a download starts) and leave it running for ten minutes; the next read looks for `uncaughtException` and `Unrecognized extension` in the log. That is the whole PEX proof.
+- Run a search that makes 1337x or UIndex challenge again (about 4 hours after the last solve, by X0's measure) while someone watches `docker stats highsea` for the browser's memory; or ask for a task to do the watching.
+- Look at The Pirate Bay in Settings: if it times out on every search, it is that site or the NAS's way to it, and a `Test` on it would say. Nothing here suggests highsea's fault.
+
+**For the week of use** to watch, in addition to HT-140's list: whether 1337x's clicks stay at 2; whether The Pirate Bay's timeouts repeat; whether `FIN_WAIT1` sockets keep piling up after each idle stop (they should leave in about a quarter of an hour).
+
+**The commands, all read-only,** over SSH as the NAS's admin user, run under `sudo` with the password read from `.env.local` inside the helper and never printed (the SSH askpass way, since `sshpass` isn't on this Mac): `docker ps --format …`; `docker inspect highsea --format …` (created, started, image, security options, memory); `docker logs -t highsea` (all, then `--since 20m`); `docker stats --no-stream --format …`; `docker exec highsea ps -eo user,pid,rss,etime,pcpu,comm --sort=-rss`; `docker exec highsea ls -d /tmp/highsea-browser-*`; `docker exec highsea` with `awk` over `/proc/7/net/tcp` and `/proc/net/tcp` (states and ports only) and `grep` of `/sys/fs/cgroup/memory/memory.stat`; `date -u`. The log was read into this Mac's scratch folder and parsed there; nothing was written on the NAS.
+
 ## What "our own solver" can honestly be
 
 ### What the clearance is tied to
