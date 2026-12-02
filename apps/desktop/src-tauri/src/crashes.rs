@@ -132,7 +132,8 @@ mod tests {
         assert!(caught.is_err());
         let line = seen.lock().unwrap().take().unwrap();
         assert!(line.starts_with("42 highsea "));
-        assert!(line.contains("on thread 'worker' at src/crashes.rs:"));
+        // the location's path as the compiler wrote it: `src\crashes.rs` on Windows
+        assert!(line.contains(&format!("on thread 'worker' at {}:", file!())));
         assert!(line.ends_with("no answer from http://nas.local/api/v1/x"));
         assert!(!line.contains("secret"));
         let written = std::fs::read_to_string(&file).unwrap();
