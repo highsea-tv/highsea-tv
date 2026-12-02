@@ -25,7 +25,8 @@ export type Platform = 'admin' | 'web' | 'mobile' | 'tv'
 export function prototypeRoutes(): Record<Platform, string[]> {
   const src = readFileSync(join(ROOT, 'design/prototypes/src/routes.tsx'), 'utf8')
   const start = src.indexOf('screenRoutes')
-  const block = src.slice(start, src.indexOf('\n}', start))
+  // without its comments, whose words may hold a quote ("isn't") that would pair with a route's
+  const block = src.slice(start, src.indexOf('\n}', start)).replace(/^\s*\/\/.*$/gm, '')
   const out = {} as Record<Platform, string[]>
   for (const p of ['admin', 'web', 'mobile', 'tv'] as const) {
     const m = block.match(new RegExp(`${p}: \\[([\\s\\S]*?)\\]`))
