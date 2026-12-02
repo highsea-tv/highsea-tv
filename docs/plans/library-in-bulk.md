@@ -1,8 +1,8 @@
 # Plan: managing the library in bulk
 
-- **Status:** scoped on 2026-12-02 (HT-166), waiting for the owner's answers. Nothing is built, prototyped or changed in the contract.
+- **Status:** scoped on 2026-12-02 (HT-166); approved the same day with [the owner's answers of 2026-12-02](#the-owners-answers), every recommendation taken except questions 4, 6 and 7 (changed) and 3 (not asked); [the owner's changes](#the-owners-changes). Nothing is built, prototyped or changed in the contract. The new part C2 needs its own short scope before it is built.
 - **Asked for by the owner on 2026-12-02,** in their words: "something that we should consider adding to the admin is the following: 1. the ability to easily merge library folders, choosing the main folder to merge the others into. 2. the ability to easily choose which video file to keep, especially in terms of monitored media that has been upgraded to a higher quality profile. 3. the ability to mass-manage things like: library items, downloads, wanted, etc. 4. the wanted page should allow easy change to unwanted on items."
-- **Gate:** five parts, A to E ([below](#the-parts-and-their-size)); the owner reviews each before the next starts. Every part that draws a page starts from a prototype the owner approves.
+- **Gate:** six parts, A, B, C, C2, D and E ([below](#the-parts-and-their-size)); the owner reviews each before the next starts. Every part that draws a page starts from a prototype the owner approves.
 - **Parent plan:** [phase-5-real-use.md](phase-5-real-use.md) (the owner's real library is what raised it); [phase-3-server.md](phase-3-server.md)'s standing rules apply.
 
 ## Read first
@@ -29,7 +29,8 @@ The owner can run a library of thousands of titles from the admin without openin
 - **Deduplicating by content** (the same film under two TMDB ids, a hash of the bytes). Out; the plan finds duplicates by title and version only.
 - **Changing what a quality profile means** or the decision engine's rules. Only what happens to the file an upgrade replaces changes, behind a setting.
 - **A show's folder moving between roots with the show's own naming changes** beyond what an import does (renaming a whole existing library to a new format stays Library import's `rename`).
-- **The clients** (phone, TV, web). Bulk management is the admin's.
+- **The clients** (phone, TV, web), except C2's players. Bulk management is the admin's.
+- **Merging by copy from a read-only folder.** Out (the owner's answers 2 and 3).
 - **Torrent-level priority and queue order** in Downloads. The engine has none today (only per-file priority, `packages/api-contract/src/downloads.ts:44,206`); a queue order is a feature of the engine, not of bulk selection. See question 9.
 
 ## Where things stand
@@ -94,33 +95,46 @@ Cited for expectations, not copied (ADR 0031's clean-room rule stands).
 
 ## The parts, and their size
 
-The work is medium to large. Part A is tiny, B is the widest, C fixes a gap, D moves files and comes last.
+The work is large. A is small but now has a migration, B is the widest, C fixes a gap, C2 is a feature of its own, D moves files and comes last.
 
 | Part | What | Size | Needs a prototype | Checks |
 |---|---|---|---|---|
-| **A. Unwant from Wanted** | Stop monitoring per row and in bulk, with Undo; the same for a season and a show from an episode's row | about 1 day | yes (one round, below) | contract and server tests for the three levels and undo; the page's DOM test; the Wanted web sweep |
+| **A. Unwant from Wanted** | **Stop monitoring** on Missing and **Stop upgrading** on Cutoff unmet (a new field), per row and in bulk, with Undo; the Unmonitored tab; the switch on the title's page and in the bulk Edit menu | 3 to 4 days | yes (one round, below) | migration test over earlier rows; the decision engine's upgrade check and Wanted's Cutoff list with the field on and off; contract and server tests for the levels and undo; the page's DOM test; the Wanted, Movies and Shows web sweeps |
 | **B. The bulk pattern, then the pages** | **B1:** one `useSelection` and one `BulkBar` in the library, shift-click ranges, all-that-match; Movies and Shows on them, a real `POST /series/bulk`. **B2:** Wanted, Activity's queue, Downloads and the lists that earn it | 3 to 5 days | yes | one-place check; selection unit tests (range, filter, all matching); bulk routes' tests with partial failure; the web sweeps of Movies, Shows, Wanted, Activity, Downloads |
-| **C. Choose the file to keep** | the delete-a-file service (recycle bin, rows, announce), then the Files tab compare and Keep, "More than one file" list, **Keep the old file on upgrade** setting, and the episode halves decision | 4 to 6 days | yes | service tests against a temp folder (recycle, no bin, a hardlinked file, a multi-episode file); a mock of every refusal; the sweep; the NAS check on a copy |
+| **C. Choose the file to keep** | the delete-a-file service (recycle bin, rows, announce), then the Files tab compare and Keep, "More than one file" list, **When a better file arrives** setting, the recycle bin on by default and **Empty the bin** in Settings; the halves listed under More than one file | 4 to 6 days | yes | service tests against a temp folder (recycle, no bin, a hardlinked file, a multi-episode file); a mock of every refusal; the sweep; the NAS check on a copy |
+| **C2. Two files for one episode** | an episode's version holds several files in order, played one after the other: schema, import of `S01E02A`/`B`, streaming, every client's player, watch position across the halves | needs its own short scope first; a large part, likely 1 to 2 weeks | yes, the player's (its own round) | set in its own scope |
 | **D. Merge folders** | the plan job (dry run), the move job, progress, stop and run again, Edit's folder change on the same job; films first, shows second | 5 to 8 days | yes | the job against temp folders with the filesystem injected to force `EXDEV` and a crash at each step; a re-run test; the scan-while-moving test; then the NAS, read-only first |
 | **E. The close** | specs, guides, screenshots, ADR sections, changelog | 1 day | no | `bun run lint`, the docs build, the guide's screenshots |
 
-**One prototype round covers A, B, C and D's screens** ([question 1](#open-questions-for-the-owner)): the selection bar on Movies, Shows, Wanted, Activity and Downloads (A4-style flows in `design/prototypes`), Wanted's row action and undo, the Files tab's compare and the duplicates list, and the merge dialog with its dry run and progress. The owner reviews once; the builds each gate on their own. The merge screen's copy waits on the answers to questions 2, 3 and 5, so if the owner prefers, D's prototype is a second round after those.
+**One prototype round covers A, B, C and D's screens** (decided, [question 1](#open-questions-for-the-owner)): the selection bar on Movies, Shows, Wanted, Activity and Downloads (A4-style flows in `design/prototypes`) and Discover's select-and-add, Wanted's two row actions and undo, the Stop upgrading switch and the Unmonitored tab, the Files tab's compare and the duplicates list, Media management's recycle bin with **Empty the bin**, and the merge dialog with its dry run and progress. The owner reviews once; the builds each gate on their own. C2's player screens are a separate round, after its scope.
 
 ## Part A: unwant from Wanted
 
-**Behaviour.** Each row gets **Stop monitoring** on hover and in its More menu. On an episode's row the menu also offers **Stop monitoring this season** and **Stop monitoring {show}**. On the Cutoff unmet tab the same action reads **Stop upgrading**, since the file stays and the title simply stops looking for better ([question 7](#open-questions-for-the-owner)). The toast names what happened and has **Undo** ("{Title} isn't monitored anymore. Undo").
+Two different things, as the owner decided ([question 7](#open-questions-for-the-owner)): **Stop monitoring** (the title leaves Wanted entirely) and **Stop upgrading** (the title stays monitored for new episodes and a missing file, and stops looking for a better file).
 
-**What it does.**
-- A film: `monitored = false` (the existing bulk `unmonitor`, `movies.ts:150-195`). Status becomes `unmonitored`; if it has a file, the title keeps playing and the library still lists it; `cutoffUnmet` is recomputed as Wanted needs monitored.
-- An episode: the episode's monitored switch off (`series.monitorEpisode`). A season: `monitorSeason` (every episode in it). A show: `update({ monitored: false })`.
-- Nothing is deleted, blocklisted, or removed from the library, and no file moves.
-- **Database:** `media_items.monitored`, `status`, `cutoffUnmet` and the next-search fields of the rows touched (the same update `unmonitor` already makes); `wanted.updated` and `movies.updated` / `shows.updated` are announced so the open tables follow.
+**Behaviour.**
+- **Missing tab:** each row gets **Stop monitoring** on hover and in its More menu. On an episode's row the menu also offers **Stop monitoring this season** and **Stop monitoring {show}**. The toast names what happened and has **Undo**.
+- **Cutoff unmet tab:** each row gets **Stop upgrading**. The file stays, the title stays monitored, and the row leaves Cutoff unmet. On an episode the menu also offers the season and the show.
+- **A new switch, Stop upgrading,** on the film's and the show's page beside Monitored, and in the bulk Edit menu (**Stop upgrading** and **Resume upgrading**, beside Monitor and Stop monitoring). Same words everywhere.
+- **The Unmonitored tab** in Movies and Shows, after Not released, with its count; it is where a title stopped by hand is found and put back. A **Not upgrading** filter chip lists the other.
 
-**Undo:** the toast's Undo calls the same route with `monitor`; after the toast, the film's page, the library's Monitored column and the new **Unmonitored** tab ([question 7](#open-questions-for-the-owner)) put it back. It is not a destructive action, so there is no confirmation for a row; the bulk form confirms past 50 rows.
+**What it does, and what it changes in the data.**
+- **Stop monitoring:** a film `monitored = false` (the existing bulk `unmonitor`, `movies.ts:150-195`); an episode through `series.monitorEpisode`, a season `monitorSeason`, a show `update({ monitored: false })`. Status becomes `unmonitored`; a file keeps playing; `cutoffUnmet` is recomputed.
+- **Stop upgrading (new):** a boolean `stop_upgrading`, default false, on `media_items` (a film, a show and each episode; a show's setting is the default for its episodes, and an episode's own wins), a migration through `bun run generate` (tested over the earlier migrations' rows). Read in three places:
+  1. `unmetVersions` and the `cutoffUnmet` column (`movies/library.ts:640-654`; the shows' counterpart) count a title as unmet only when `stop_upgrading` is false, so Wanted's Cutoff list (which reads that column) drops it, and the profile and import paths that recompute the column keep it dropped;
+  2. the decision engine's import-time specifications `upgradeAllowed`, `cutoff` and `upgrade` (`movies/import.ts:200-203`, ADR 0031): a release for a title with `stop_upgrading` is approved only when the version has **no file**, so a search or the RSS never grabs a replacement; a **manual** grab or a forced import by the owner still can, as for a profile that disallows upgrades;
+  3. the Wanted sweep and the RSS match skip a title whose only reason to look is a better file.
+  A version with no file is still wanted: Stop upgrading never hides a missing file.
+- **Database writes** are the flag, `status` where it changes, `cutoffUnmet` and the next-search fields of the rows touched; `wanted.updated` and `movies.updated` / `shows.updated` are announced so open tables follow.
+- Nothing is deleted, blocklisted or removed, and no file moves.
 
-**What can go wrong.** A season or show unmonitor from an episode's row touches many episodes: its label says how many ("Stop monitoring season 2 · 8 episodes"). A read-only folder's titles aren't on the list, so a row never asks for a write the folder forbids (it's a database change, so ADR 0063 allows it anyway). Racing a search that has just grabbed the film: the grab stands, and the title is then simply not monitored.
+**Undo:** the toast's Undo calls the same route with the opposite value. After the toast, the switches on the title's page, the Unmonitored tab and the bulk **Resume upgrading** put it back. Neither action is destructive, so a row has no confirmation; the bulk form confirms past 50 rows.
 
-**Routes.** None new for films. Shows gain the bulk route in B1; until then A uses the single routes, a loop of at most one season. Wanted's bulk form in B2 sends the bulk action.
+**What can go wrong.** A season or show action from an episode's row touches many rows: its label says how many ("Stop monitoring season 2 · 8 episodes"). A profile change after Stop upgrading: the flag stays, so a title the owner stopped isn't pulled back into Cutoff unmet; the profile's page says how many titles are stopped. A film in a read-only folder is not on the lists, and both are database changes anyway (ADR 0063). A search that has just grabbed the film: the grab stands. A show's flag changed after episodes had their own: the episodes' own values are kept, and the dialog says so.
+
+**Routes.** `MovieUpdate` and `SeriesUpdate` gain `stopUpgrading`; the bulk routes gain `stopUpgrading` and `resumeUpgrading` actions. None new for the film's Stop monitoring. Shows' bulk route comes in B1; until then A uses the single routes (a loop of at most one season). Wanted's own bulk form is B2.
+
+**ADR sections:** 0031 (the cutoff and the upgrade check read the flag) and 0045 (Wanted's lists and sweep, and Stop monitoring and Stop upgrading as its row actions).
 
 ## Part B: the bulk pattern
 
@@ -138,9 +152,9 @@ One library part, `useSelection` and `BulkBar` in `packages/ui/src/native` (besi
 
 | Page | Actions in the bar | Exists | New |
 |---|---|---|---|
-| **Movies** | Search, Edit: Monitor, Stop monitoring, Quality profile (first version; a choice of which version is question 10), Subtitle languages, Add or Remove a tag, **Move to folder** (part D), **Keep one file** (part C, for the selected films with more than one file); Refresh, Remove (library only, or with files) | monitor, unmonitor, profile, language, tags, search, refresh, delete | shift-click, select all that match as a bar line, Move to folder, delete **with files made real** (C), Keep one file |
-| **Shows** | the same as Movies, with Stop monitoring on the show (a season or episode is done on the show's page) | each by a loop | `POST /series/bulk`, tags, Move to folder (D), delete with files (C) |
-| **Wanted** | Search, **Stop monitoring**; on Cutoff unmet **Stop upgrading** | Search all, Search per row | selection, `POST /wanted/bulk` |
+| **Movies** | Search, Edit: Monitor, Stop monitoring, Stop upgrading, Resume upgrading, Quality profile (first version; a choice of which version is question 10), Subtitle languages, Add or Remove a tag, **Move to folder** (part D), **Keep one file** (part C, for the selected films with more than one file); Refresh, Remove (library only, or with files) | monitor, unmonitor, profile, language, tags, search, refresh, delete | shift-click, select all that match as a bar line, Move to folder, delete **with files made real** (C), Keep one file |
+| **Shows** | the same as Movies, with Stop monitoring and Stop upgrading on the show (a season or episode is done on the show's page) | each by a loop | `POST /series/bulk`, tags, Move to folder (D), delete with files (C) |
+| **Wanted** | Search; Missing: **Stop monitoring**; Cutoff unmet: **Stop upgrading** | Search all, Search per row | selection, `POST /wanted/bulk` |
 | **Activity › Queue** | Pause, Resume, **Remove from queue** (with the delete data choice), **Blocklist and search again** | each per row | selection, `POST /queue/bulk` |
 | **Activity › Blocklist** | **Unblock** | per row | selection |
 | **Downloads** | Pause, Resume, Remove (with or without data), **Set category**; change priority only if the engine gains it (question 9) | per torrent, pause all, resume all | selection, `POST /torrents/bulk`, set category |
@@ -162,7 +176,7 @@ Because one version holds one file, the cases are:
 2. **A better file arrived and the old one was kept.** Possible only with the new setting below.
 3. **A stray video in the title's folder** that highsea hasn't recorded (the scan records a new file only against a version without a file, `movies/scan.ts:1-20`). This is "the same film twice on disk". It has no version row, so the tab shows it as **Not in the library** with Add as a version, Open the folder and Delete.
 4. **The same film in another root folder** (the merge case, part D): its folder is the stray, and merge decides.
-5. **The halves of one episode** (`S01E02A`/`B`): [question 6](#open-questions-for-the-owner).
+5. **The halves of one episode** (`S01E02A`/`B`): until C2 lands, listed under More than one file with the B half ignored, as today ([question 6](#open-questions-for-the-owner)).
 
 Told apart by two stored facts: a version row (so deliberate) against none, and the resolution tier of the file (`media_files.resolution`, `:583-608`), so "a 4K and a 1080p" stay quiet and "two 1080p" speak up.
 
@@ -184,16 +198,32 @@ Through one new service, the only way highsea deletes a library file on the owne
 
 `deleteFiles` on Remove and the bulk delete call this service, so those stop promising what they don't do. This is the first thing C builds, and it is a fix to a documented behaviour, not new scope.
 
+### The recycle bin, and emptying it
+
+Decided ([question 4](#open-questions-for-the-owner), changed by the owner: "on 7 days, but with an option in settings to manually empty the bin"). The bin is **on by default**, in the data folder (`recycle/`), kept 7 days (`recycleBinDays` already defaults to 7). Existing installs with no bin set are asked once in Settings, not changed silently. Settings › Media management gains **Empty the bin**: it shows what is in it (**how many files and how much space**, read from the bin's folder), and asks for a confirmation that says it is permanent ("Delete 14 files, 63 GB, for good? This can't be undone."). It deletes through the same `emptyRecycleBin` walk with an age of 0, never outside the bin's folder, and is safe to repeat (a second run finds nothing). Each file's remaining days show in the Files compare's dialog, not here.
+
 ### What an upgrade does from now on
 
-A setting in Media management › Importing: **When a better file arrives:** *Replace the old file* (today) or *Keep both until I choose*. Recommended default for new installs: **Replace, into the recycle bin** (so keep today's behaviour, but offer a bin by default). "Keep both" makes the new file the version's file and leaves the old one as a second `media_files` row on the **same version**, flagged `replaced` (nothing else changes: it stays on disk where it was, not served, not counted against the profile). The title then appears in More than one file with the old and new side by side, and the compare offers **Keep the new** (default) and **Keep the old**. This needs `media_files` to carry more than one row per version (the schema allows it: `versionId` isn't unique; `fs.find` in the Files tab takes the first today) and a flag column on it: a migration through `bun run generate`. Disk use grows until the owner chooses, so Storage says how much is waiting ("14 old files · 63 GB").
+A setting in Media management › Importing: **When a better file arrives:** *Replace the old file* (today) or *Keep both until I choose*. Default: **Replace, into the recycle bin** ([question 12](#open-questions-for-the-owner)); with the bin on by default, an upgraded file is recoverable for 7 days. "Keep both" makes the new file the version's file and leaves the old one as a second `media_files` row on the **same version**, flagged `replaced` (nothing else changes: it stays on disk where it was, not served, not counted against the profile). The title then appears in More than one file with the old and new side by side, and the compare offers **Keep the new** (default) and **Keep the old**. This needs `media_files` to carry more than one row per version (the schema allows it: `versionId` isn't unique; `fs.find` in the Files tab takes the first today) and a flag column on it: a migration through `bun run generate`. Disk use grows until the owner chooses, so Storage says how much is waiting ("14 old files · 63 GB").
 
 ### What can go wrong
 
 - **Deleting the wrong file.** The compare marks the preferred one, preselects nothing for deletion, and the destructive button names the file it removes ("Move `Sintel.2010.Bluray-1080p.mkv` to the recycle bin"). A film whose only file this is cannot reach Delete from the compare (Keep must name one that stays).
-- **No recycle bin set** (the default today). The first time the owner meets a delete, the dialog says plainly that it is permanent, and offers to set a bin. [Question 4](#open-questions-for-the-owner) asks whether the default changes.
+- **No recycle bin set** (an install that predates the default, or one the owner turned off). A dialog says plainly that the delete is permanent and offers to set a bin.
 - **A file with other names:** a hardlinked or still-seeding file. Safe as above; the dialog says "also seeding".
 - **A multi-episode file** held by several episodes: Keep one acts on the file, so it leaves all its episodes (`importing`'s rule that a file still holding another episode stays, `shows/import.ts:344-356`, is kept: the compare lists the episodes it holds).
+
+## Part C2: two files for one episode
+
+The owner chose ([question 6](#open-questions-for-the-owner), their words: "I'm leaning towards 2 because that seems the most 'correct' way to do it") that an episode may hold **two files played one after the other**, and that it be its own gated part after C. It touches the model, the import, streaming and every client's player, so **it needs its own short scope before it is built**; this section says only what the plan can honestly give now.
+
+- **The model.** Today a version holds one file (`versions.fileId`, `media.ts:403-422`) and a multi-episode file is the reverse, one file for several episodes' versions (ADR 0064). C2 adds the other direction: an ordered list of files for one version (a `part` number on `media_files`, or a join table), in a migration through `bun run generate`. C's second flagged file per version (Keep both on upgrade) is a different use of the same table, and the scope must say how the two don't collide.
+- **The import.** The parser reads the part letter (`Invader Zim S01E02A`, `S01E02B`) and the import and the library scan record both against episode 2, in order, instead of ignoring the B half (the case in [phase-5-real-use.md:319](phase-5-real-use.md)). Files in parts for a film already work this way (one version, its parts stacked as Jellyfin's stacking reads them, `library-import` in Phase 5), which is the precedent.
+- **Streaming.** The playback decision treats an episode's files as one timeline: a combined duration, a seek into the right half, one HLS playlist or a switch at the boundary. Direct play of two files needs the client to move to the next at the end.
+- **Every client's player** plays the halves in sequence without the person choosing, and shows one episode: one progress bar, one position, Next up after the last half. Watch position is kept across the halves (ADR 0054's position per title becomes a position on the combined timeline; the scope must decide whether it's stored as an offset or a part and a time).
+- **The admin:** the episode's row and the Files tab show the parts in order; C's compare knows they aren't duplicates.
+- **Prototype:** the player's own round, after its scope.
+- **Open questions it raises** (to be asked when C2 is scoped, not answered here): how a half's own subtitles, intro markers and trickplay combine; whether the parts are one HLS playlist or two; what Next up and Skip intro do at the boundary; whether a film in parts and an episode in parts share one mechanism; whether a TMDB entry that does have two episodes (A and B counted separately) is left as two.
 
 ## Part D: merging folders
 
@@ -212,7 +242,7 @@ It is **per kind** (films into a movies root, shows into a shows root) and refus
 1. **The plan (dry run).** `POST /rootfolders/{id}/merge/plan` with the sources, writing nothing, answers a list of **every move**: title, from, to, size, method (rename, hardlink-preserving copy, or copy), and **every conflict**:
    - a title whose target folder already exists in the main root (the same film in both: the stray copy of case 4 above);
    - two titles that would take the same name;
-   - a title in a read-only source (cannot move; a **copy** may be offered, which leaves the source, so it is the owner's choice and a separate action: [questions 2 and 3](#open-questions-for-the-owner));
+   - a title in a read-only source (it is never moved; the plan says how to switch that folder to managed first, [question 2](#open-questions-for-the-owner));
    - a source and a main on different volumes (the move is a copy, and says how long and how much space);
    - not enough free space on the main's volume (see below);
    - unreadable sources (a disk not mounted: the whole source is refused, as the scan skips an unreadable root so "a missing disk never reads as every file deleted", `scan.ts:1-20`).
@@ -237,7 +267,7 @@ It is **per kind** (films into a movies root, shows into a shows root) and refus
 - **Nothing overwritten:** the target must not exist; a conflict is listed, never resolved by replacing.
 - **Move, verify, then delete the source** across volumes; the source stays until the destination's size matches.
 - **Free space:** needs at least the moved bytes plus a margin on the main's volume (as Radarr's Minimum Free Space idea, above), checked for the whole plan and again before each title.
-- **Read-only sources can't be moved from.** They may only be merged by copy, and only on the owner's separate say, and the source is untouched.
+- **Read-only sources are never moved from, and never copied from in a merge** (decided, questions 2 and 3). The plan lists them and says how to switch the folder to managed (ADR 0063) first.
 - **The scan and the watcher mustn't read a move as a deletion.** The title is marked in work (the library's work in hand, HT-106) and its scope skipped by `library.scan` while its job runs; its database rows are rewritten in the same transaction as the end of its moves (so the scan sees all-or-nothing).
 - **Seeding torrents** keep working on one filesystem (the link survives a rename); across filesystems highsea says so in the plan before it copies.
 - **Subtitles, artwork and NFO beside the files** move with the folder (the folder moves as a whole when it's on one filesystem; across filesystems, file by file in the same job). Anything highsea didn't write and doesn't recognise is moved too, and listed; nothing is left behind by silent filtering.
@@ -266,14 +296,16 @@ Today's Edit › Root folder changes the row only (`library.ts:661-667`), and fo
 - **0074, Merging library folders** (new): the plan then moves, per-title idempotent jobs, the safety rules above, what a conflict does, what it never touches (read-only roots), and Edit's folder change moving files.
 - **0039, a dated section:** the setting for what an upgrade does with the old file (replace into the bin, or keep both until chosen), the recycle bin's default, and a version's file that may now have a flagged second row.
 - **0012, a dated section:** a version may hold an older flagged file besides its current one.
-- **0063, a dated section:** a merge reads from a read-only root only as a copy the owner asks for; never moves from it.
+- **0063, a dated section:** a merge never moves from a read-only root, and says how to switch it to managed first (the owner's answer 2).
 - **0064, a dated section:** a show's Remove with files and a show's folder change are no longer refused, once part C and D land; the halves of an episode, as decided in question 6.
-- **0045, a dated section:** Wanted's bulk actions and Stop monitoring.
+- **0045, a dated section:** Wanted's bulk actions, Stop monitoring and Stop upgrading.
+- **0031, a dated section:** a `stop_upgrading` flag the cutoff and the upgrade check read.
+- **0054, a dated section, at C2:** watch position across the parts of one episode.
 
 ## Risks
 
 - **Data loss is the one that matters, and the plan is built around it:** no delete without the one service; recycle bin offered before any permanent delete; a dry run before any move; never overwrite; verify before unlinking a source across volumes; read-only folders untouched; destructive buttons name the file; bulk confirmations name the count, the size and the bin.
-- **The stub that says it deletes and doesn't.** Today's Remove › Also delete its files tells the owner files were deleted and they weren't (`library.ts:692-701`). Part C makes it true; until then it should stay honest. If the owner wants it sooner, a copy fix to the dialog is a one-line change outside this plan.
+- **The stub that says it deletes and doesn't.** Today's Remove › Also delete its files tells the owner files were deleted and they weren't (`library.ts:692-701`). Part C makes it true. The owner has been told that it deletes nothing today; whether its wording is fixed before part C is their open call (a one-line copy change outside this plan).
 - **The scan reads a move as a deletion** (above). The same applies to the watcher; both are tested between every step of the job.
 - **A mass action on the wrong rows.** Select all that match plus a destructive action is the worst case: the confirmation names the filter, the count, and the first titles.
 - **Upgrade "keep both" fills the disk** quietly. Storage shows what waits, and Health warns past a size the owner sets.
@@ -330,8 +362,25 @@ Docs checks per part, then what CI can't: A, B and C the page sweeps for the pag
 
 ## The owner's changes
 
-None yet.
+On 2026-12-02, reviewing this scope, the owner made 3 changes:
+
+1. **The recycle bin is on by default, with an Empty the bin action** (question 4): "on 7 days, but with an option in settings to manually empty the bin". It shows how many files and how much space, and asks first. See [the recycle bin, and emptying it](#the-recycle-bin-and-emptying-it) (C) and the prototype round.
+2. **Two files for one episode are played one after the other, as their own part C2 after C** (question 6): "I'm leaning towards 2 because that seems the most 'correct' way to do it". It needs its own short scope before it is built. See [Part C2](#part-c2-two-files-for-one-episode); the questions it opens are listed there.
+3. **Stop upgrading is a separate switch, a new field** (question 7): the title stays monitored for new episodes and a missing file, and stops looking for a better file; plus an Unmonitored tab in Movies and Shows. Part A is resized to 3 to 4 days. See [Part A](#part-a-unwant-from-wanted); ADR 0031 and 0045 sections.
 
 ## The owner's answers
 
-None yet.
+On 2026-12-02 the owner took every recommendation for questions 1 to 12 except 4, 6 and 7, and question 3 wasn't asked:
+
+1. One prototype round covering A to D's screens (C2's player is its own round, after its scope).
+2. Merging refuses to move from a read-only folder and says how to switch it to managed.
+3. Not asked: it only applied to the other answer to 2. Merge by copy from a read-only folder is out.
+4. **Changed by the owner:** the recycle bin on by default, 7 days, in the data folder, with **Empty the bin** in Settings › Media management (count, size, a confirmation). In C and the prototype round.
+5. A title in both folders: keep the file the profile prefers and send the other to the recycle bin, each line changeable in the dry run.
+6. **Changed by the owner:** two files for one episode, played one after the other, as a part of its own after C (C2). Until it lands, C lists the halves under More than one file.
+7. **Changed by the owner:** a separate Stop upgrading switch (a new field), plus the Unmonitored tab. Missing says Stop monitoring; Cutoff unmet says Stop upgrading.
+8. Mass delete: the confirmation names the count, size and where files go; past 50 titles the number is typed.
+9. Downloads: no torrent-level priority; bulk pause, resume, remove and set category.
+10. Bulk quality profile changes the first version only, and the bar says so.
+11. Discover's select-and-add: in the prototype round, built last or left for after.
+12. Keep both on upgrade: one global setting in Media management, default Replace into the recycle bin.
