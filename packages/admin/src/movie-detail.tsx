@@ -76,6 +76,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  type TableColumn,
   TableFrame,
   TableHead,
   TableHeader,
@@ -1322,6 +1323,17 @@ const historyIcon: Record<HistoryEvent['type'], IconName> = {
   'subtitle-sync-failed': 'warning',
 }
 
+/**
+ * History's fixed columns (HT-161), as Activity's: a new event or the time ticking never moves them;
+ * the release takes the rest, and in a narrow frame the source hides.
+ */
+const HISTORY_COLUMNS: readonly TableColumn[] = [
+  admin.table.column.event,
+  'fill',
+  { width: admin.table.column.source, hide: 1 },
+  admin.table.column.when,
+]
+
 /** The movie's history, newest first, a page at a time; an event elsewhere asks again. */
 function History({ id }: { id: number }) {
   const t = useT(messages)
@@ -1341,7 +1353,7 @@ function History({ id }: { id: number }) {
           <View style={{ gap: s['3'], alignItems: 'flex-start' }}>
             <View style={{ alignSelf: 'stretch' }}>
               <TableFrame>
-                <Table>
+                <Table columns={HISTORY_COLUMNS}>
                   <TableHeader>
                     <TableRow>
                       <TableHead>{t('history.event')}</TableHead>
@@ -1359,7 +1371,7 @@ function History({ id }: { id: number }) {
                             size={tokens.icon.size.xs}
                             color="text-3"
                           />
-                          <Text size={UI.size} leading={UI.leading}>
+                          <Text size={UI.size} leading={UI.leading} numberOfLines={1}>
                             {t(`history.${e.type}`)}
                           </Text>
                         </TableCell>
@@ -1368,7 +1380,12 @@ function History({ id }: { id: number }) {
                           detail={e.message ? e.sourceTitle : undefined}
                         />
                         <TableCell>
-                          <Text size={UI.size} leading={UI.leading} color="text-2">
+                          <Text
+                            size={UI.size}
+                            leading={UI.leading}
+                            color="text-2"
+                            numberOfLines={1}
+                          >
                             {e.indexer ?? t('search.unknown')}
                           </Text>
                         </TableCell>

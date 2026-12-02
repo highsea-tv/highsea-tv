@@ -528,7 +528,9 @@ export const admin = {
     monitoredColumn: 56,
     numberColumn: 40,
     searchColumn: 48,
-    statusMinWidth: 96,
+    /** A season's Aired (Dec 31, 2026) and Status (a badge, a download's bar under it). */
+    airedColumn: 128,
+    statusColumn: 160,
     titleMaxWidth: 320,
   },
   showsLibrary: { episodesWidth: 144 },
