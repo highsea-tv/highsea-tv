@@ -15,10 +15,13 @@
 // It runs by hand, monthly, and never in tests (no network in tests).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { type Candidate, readCandidates } from '@highsea-tv/catalog'
 import type { Fetch } from '@highsea-tv/core'
 import { CATALOG_DIR, catalogDefinitions } from './catalog-verify.ts'
 
 export const WATCH_FILE = join(CATALOG_DIR, 'watch.json')
+/** Every site already considered (the plan's candidates file), which the report sets apart. */
+export const CANDIDATES_FILE = join(CATALOG_DIR, 'candidates.yml')
 
 export type WatchedList = {
   key: string
@@ -143,7 +146,9 @@ export type Comparison = {
   }[]
   /** highsea's own site definitions and the lists that carry each. */
   ours: { id: string; carriedBy: string[]; droppedBy: string[] }[]
-  /** Names highsea lacks, with the lists carrying each, most carried first. */
+  /** Names in `candidates.yml` but not in the catalog, with their status there. */
+  considered: { name: string; id: string; status: Candidate['status']; carriedBy: string[] }[]
+  /** Names highsea lacks and hasn't considered, with the lists carrying each, most carried first. */
   lacks: { name: string; carriedBy: string[] }[]
 }
 
@@ -151,6 +156,7 @@ export function compare(
   previous: WatchFile | null,
   current: Record<string, { label: string; folder: string; names: string[] }>,
   ourIds: readonly string[],
+  candidates: readonly Pick<Candidate, 'id' | 'name' | 'status'>[] = [],
 ): Comparison {
   const lists = Object.entries(current).map(([key, now]) => {
     const before = previous?.lists[key]
@@ -175,6 +181,12 @@ export function compare(
       carriers.set(n, entry)
     }
   const ours = new Set(ourIds.map(normal))
+  // a candidate is matched by its id or its name, loosely, as the lists' names are
+  const candidateOf = new Map<string, Pick<Candidate, 'id' | 'name' | 'status'>>()
+  for (const c of candidates)
+    if (c.status !== 'in-catalog' && c.status !== 'beta')
+      for (const n of [normal(c.id), normal(c.name)]) if (!candidateOf.has(n)) candidateOf.set(n, c)
+  const notOurs = [...carriers.entries()].filter(([n]) => !ours.has(n))
   const droppedBy = (id: string) =>
     lists.filter((l) => l.dropped.some((d) => normal(d) === normal(id))).map((l) => l.label)
   return {
@@ -184,8 +196,15 @@ export function compare(
       carriedBy: [...(carriers.get(normal(id))?.lists ?? [])],
       droppedBy: droppedBy(id),
     })),
-    lacks: [...carriers.entries()]
-      .filter(([n]) => !ours.has(n))
+    considered: notOurs
+      .filter(([n]) => candidateOf.has(n))
+      .map(([n, e]) => {
+        const c = candidateOf.get(n) as Pick<Candidate, 'id' | 'status'>
+        return { name: e.name, id: c.id, status: c.status, carriedBy: [...e.lists] }
+      })
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    lacks: notOurs
+      .filter(([n]) => !candidateOf.has(n))
       .map(([, e]) => ({ name: e.name, carriedBy: [...e.lists] }))
       .sort((a, b) => b.carriedBy.length - a.carriedBy.length || a.name.localeCompare(b.name)),
   }
@@ -216,6 +235,10 @@ export function watchReport(today: string, c: Comparison, all = false): string {
         `${o.id}: ${o.carriedBy.length ? `carried by ${o.carriedBy.join(', ')}` : 'no list carries it'}${o.droppedBy.length ? `; dropped by ${o.droppedBy.join(', ')} since the last run, so check the site` : ''}`,
     ),
   )
+  listed(
+    'In candidates.yml, not in the catalog',
+    c.considered.map((k) => `${k.name}: ${k.status} (${k.id})`),
+  )
   const everywhere = c.lacks.filter((l) => l.carriedBy.length === c.lists.length)
   listed(
     `highsea lacks, carried by every list (${everywhere.length})`,
@@ -223,7 +246,7 @@ export function watchReport(today: string, c: Comparison, all = false): string {
   )
   lines.push(
     '',
-    `highsea lacks ${c.lacks.length} names in all, many of them private trackers.${all ? '' : ' --all lists them.'}`,
+    `highsea lacks ${c.lacks.length} names in all that candidates.yml doesn’t list, many of them private trackers.${all ? '' : ' --all lists them.'}`,
   )
   if (all) for (const l of c.lacks) lines.push(`- ${l.name} (${l.carriedBy.join(', ')})`)
   return lines.join('\n')
@@ -249,7 +272,14 @@ if (import.meta.main) {
     current[list.key] = { label: list.label, folder, names }
   }
   const previous = readWatch()
-  console.log(watchReport(today, compare(previous, current, ourSiteIds()), args.includes('--all')))
+  const candidates = readCandidates(CANDIDATES_FILE)
+  console.log(
+    watchReport(
+      today,
+      compare(previous, current, ourSiteIds(), candidates),
+      args.includes('--all'),
+    ),
+  )
   if (!args.includes('--dry')) {
     const file: WatchFile = {
       about: ABOUT,
