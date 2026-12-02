@@ -17,7 +17,7 @@ import type {
 } from '@highsea-tv/api-contract'
 import { AppError } from '@highsea-tv/core'
 import { schema } from '@highsea-tv/db'
-import type { ShowMetadata } from '@highsea-tv/metadata'
+import type { DiscoverShowList, ShowMetadata } from '@highsea-tv/metadata'
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { invalid } from '../shared/context.ts'
 import { probeOf } from '../shared/file-facts.ts'
@@ -459,15 +459,22 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
   }
 
   /**
-   * A page of TMDB's shows, those here marked: its search for a query, and with none the shows
-   * trending this week, as Discover's films show TMDB's trending films (HT-115: an empty search
-   * used to answer nothing, so Discover's shows stayed empty on a real server).
+   * A page of TMDB's shows, those here marked: its search for a query, and with none a list, the
+   * shows trending this week as Discover's films show TMDB's trending films (HT-115: an empty
+   * search used to answer nothing, so Discover's shows stayed empty on a real server), or those
+   * with an episode aired (`available`, HT-148).
    */
-  async function discover(query = '', pageNumber = 1): Promise<DiscoverSeriesPage> {
+  async function discover(
+    query = '',
+    pageNumber = 1,
+    list: DiscoverShowList = 'trending',
+  ): Promise<DiscoverSeriesPage> {
     const q = query.trim()
     const page = q
       ? await metadata.discover.searchShows(q, pageNumber)
-      : await metadata.discover.trendingShows(pageNumber)
+      : list === 'available'
+        ? await metadata.discover.availableShows(pageNumber)
+        : await metadata.discover.trendingShows(pageNumber)
     const ids = page.results.map((r) => r.id)
     const here = new Set(
       ids.length

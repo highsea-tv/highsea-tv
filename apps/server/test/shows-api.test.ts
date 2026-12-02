@@ -189,6 +189,24 @@ describe('the admin’s shows', () => {
     ).toBe('invalid')
   })
 
+  test('Discover’s shows’ Available tab: TMDB’s Discover, aired by today, the library’s marked (HT-148)', async () => {
+    const { api } = await served()
+    const available = await api.series.discover({ query: { list: 'available' } })
+    expect(available).toMatchObject({ page: 1, totalPages: 1 })
+    expect(available.items[0]).toMatchObject({ id: '87108', inLibrary: true })
+    expect(available.items.some((s) => s.tmdbId === 2996)).toBe(true)
+    // a search wins over the tab, as on films' Discover
+    const found = await api.series.discover({ query: { query: 'Chernobyl', list: 'available' } })
+    expect(found.totalResults).toBe(18)
+    expect(
+      (
+        await failure(
+          api.series.discover({ query: { list: 'soon' } as unknown as { page: number } }),
+        )
+      ).code,
+    ).toBe('invalid')
+  })
+
   test('a show in a root folder highsea only reads is never searched for (Phase 5 C1)', async () => {
     const { runtime, api } = await served()
     const id = '87108'

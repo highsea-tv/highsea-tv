@@ -154,9 +154,22 @@ export type Person = {
 /** One page of a TMDB list. */
 export type Page<T> = { page: number; totalPages: number; totalResults: number; results: T[] }
 
-/** Discover's lists for an empty query (owner's decision 7). */
-export const DISCOVER_LISTS = ['trending', 'popular', 'now-playing', 'upcoming'] as const
+/**
+ * Discover's lists for an empty query (owner's decision 7), and Available: out to watch at home
+ * (HT-148).
+ */
+export const DISCOVER_LISTS = [
+  'trending',
+  'popular',
+  'now-playing',
+  'upcoming',
+  'available',
+] as const
 export type DiscoverList = (typeof DISCOVER_LISTS)[number]
+
+/** Discover's lists of shows for an empty query: trending this week, or Available (HT-148). */
+export const DISCOVER_SHOW_LISTS = ['trending', 'available'] as const
+export type DiscoverShowList = (typeof DISCOVER_SHOW_LISTS)[number]
 
 /** What the API shows of the metadata settings. The key itself is never returned. */
 export type MetadataSettingsView = {

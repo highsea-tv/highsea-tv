@@ -226,8 +226,13 @@ export function moviesAnswers(kit: AdminKit): Answers {
             ? all
                 .filter((x) => !released(x))
                 .sort((a, b) => Date.parse(a.releaseDate) - Date.parse(b.releaseDate))
-            : // trending: the newest first, as the week's chart leans
-              [...all].sort((a, b) => Date.parse(b.releaseDate) - Date.parse(a.releaseDate))
+            : list === 'available'
+              ? // out at home: the mock's digital date has passed, the most popular first
+                all
+                  .filter((x) => now - Date.parse(x.releaseDate) >= DIGITAL_AFTER_DAYS * DAY)
+                  .sort((a, b) => b.rating - a.rating)
+              : // trending: the newest first, as the week's chart leans
+                [...all].sort((a, b) => Date.parse(b.releaseDate) - Date.parse(a.releaseDate))
     return picked.map((x) => discoverOf(x, here.has(x.tmdbId)))
   }
 

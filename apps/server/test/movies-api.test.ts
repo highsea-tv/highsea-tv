@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createReplayFetch } from '@highsea-tv/metadata/replay'
 import type { Runtime } from '@highsea-tv/runtime'
 import { createApi } from '../src/api/app.ts'
 import { IMAGE_CACHE_CONTROL } from '../src/api/metadata.ts'
@@ -205,6 +206,43 @@ describe('discover and media pages', () => {
     expect(popular.items.length).toBeGreaterThan(0)
     const found = await ownerApi.movies.discover({ query: { query: 'sintel' } })
     expect(found.items.map((m) => m.id)).toContain(SINTEL)
+  })
+
+  test('Available: TMDB’s Discover for the region, a page at a time, library films marked (HT-148)', async () => {
+    // page 1 from the recording; page 2 answered here, to show the page goes through and back
+    const replay = createReplayFetch({
+      onRequest: (url) =>
+        url.pathname === '/3/discover/movie' && url.searchParams.get('page') === '2'
+          ? Response.json({ page: 2, total_pages: 2, total_results: 13, results: [] })
+          : undefined,
+    })
+    const runtime = await bootRuntime({ fetch: replay })
+    const { token } = await withOwner(runtime)
+    await withTmdb(runtime)
+    const api = clientFor(createApi(runtime), { token })
+    const folder = join(runtime.config.dataDir, 'movies')
+    mkdirSync(folder, { recursive: true })
+    await api.rootFolders.add({ body: { path: folder } })
+    await api.movies.add({
+      body: {
+        tmdbId: BUNNY,
+        rootFolder: folder,
+        monitored: true,
+        minimumAvailability: 'released',
+        versions: [version()],
+      },
+    })
+    replay.requests.length = 0
+    const first = await api.movies.discover({ query: { list: 'available' } })
+    expect(first).toMatchObject({ page: 1, totalPages: 1 })
+    expect(first.items[0]).toMatchObject({ id: 597, title: 'Titanic', inLibrary: false })
+    expect(first.items.find((m) => m.id === BUNNY)?.inLibrary).toBe(true)
+    const sent = replay.requests.find((r) => r.startsWith('GET /3/discover/movie?')) as string
+    expect(sent).toContain('region=US')
+    expect(sent).toContain('with_release_type=4%7C5')
+    const second = await api.movies.discover({ query: { list: 'available', page: 2 } })
+    expect(second).toEqual({ page: 2, totalPages: 2, totalResults: 13, items: [] })
+    expect(replay.requests.at(-1)).toContain('page=2')
   })
 
   test('Discover needs Manage the library; media pages need a sign-in', async () => {

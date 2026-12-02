@@ -23,6 +23,7 @@ import {
 } from '../src/recording.ts'
 import { RECORDINGS_DIR } from '../src/replay.ts'
 import { imageLanguages, SEASON_APPEND, SHOW_APPEND } from '../src/tmdb/api.ts'
+import { DATED_PARAMS, localDay } from '../src/tmdb/discover.ts'
 
 if (process.env.CI) {
   console.error('record:tmdb uses a personal TMDB key, so it doesn’t run in CI.')
@@ -76,6 +77,10 @@ let written = 0
 /** Asks TMDB, checks the answer holds no credential, writes it; returns the body. */
 async function record(request: { url: string; credential: RecordedCredential }) {
   const url = new URL(request.url)
+  // a dated parameter (Discover's Available) asks for today, whatever day it was recorded
+  for (const p of DATED_PARAMS)
+    if (url.searchParams.has(p)) url.searchParams.set(p, localDay(Date.now()))
+  request = { ...request, url: canonicalUrl(url) }
   const headers: Record<string, string> = { accept: 'application/json' }
   if (request.credential === 'invalid') url.searchParams.set('api_key', INVALID)
   else if (credential.kind === 'token') headers.authorization = `Bearer ${credential.value}`

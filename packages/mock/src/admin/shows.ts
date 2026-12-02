@@ -304,8 +304,14 @@ export function showsAnswers(kit: AdminKit): Answers {
     },
     series: {
       discover: ({ query }, ctx) => {
-        // a page at a time, 20 a page, as TMDB answers the server
-        const all = ctx.api.shows.discover(query?.query ?? '')
+        // a page at a time, 20 a page, as TMDB answers the server; Available: aired by this year,
+        // the most popular (best rated, the mock's stand-in) first
+        const found = ctx.api.shows.discover(query?.query ?? '')
+        const year = new Date(ctx.srv.clock.now()).getUTCFullYear()
+        const all =
+          !query?.query?.trim() && query?.list === 'available'
+            ? found.filter((s) => s.year <= year).sort((a, b) => b.rating - a.rating)
+            : found
         const page = query?.page ?? 1
         return {
           items: all.slice((page - 1) * DISCOVER_PAGE, page * DISCOVER_PAGE),

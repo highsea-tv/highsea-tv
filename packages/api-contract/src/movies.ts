@@ -301,7 +301,7 @@ export const movies = {
     tags: ['Movies'],
     summary: 'Find movies on TMDB',
     description:
-      'With a query, TMDB’s search; without one, a list for the server’s region: `trending` (this week, the default), `popular`, `now-playing` or `upcoming`. Library movies are marked `inLibrary`. Answers 503 with `details.reason` `no-tmdb-key` or `tmdb-unreachable`, or 429 with `tmdb-rate-limited`.',
+      'With a query, TMDB’s search; without one, a list for the server’s region: `trending` (this week, the default), `popular`, `now-playing`, `upcoming` or `available` (released digitally or physically in the region by today, the most popular first). Library movies are marked `inLibrary`. Answers 503 with `details.reason` `no-tmdb-key` or `tmdb-unreachable`, or 429 with `tmdb-rate-limited`.',
     ...access('staff'),
     request: {
       query: z.object({

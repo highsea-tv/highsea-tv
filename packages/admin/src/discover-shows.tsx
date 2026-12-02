@@ -1,11 +1,12 @@
 'use client'
-import type { DiscoverSeries } from '@highsea-tv/api-contract'
+import { DISCOVER_SHOW_LISTS, type DiscoverSeries } from '@highsea-tv/api-contract'
 import { useT } from '@highsea-tv/i18n/react'
 import type { HighseaClient } from '@highsea-tv/sdk'
 // SPDX-License-Identifier: AGPL-3.0-only
 // Discover's shows (docs/product/shows.md#discover), moved from the prototype with D3 of the one
 // client platform (one-client-platform-d.md, answer 5): a Movies and Shows choice beside the
-// search, and `/discover/shows` with TMDB's trending shows until you type, then results. A show in
+// search, and `/discover/shows` with TMDB's trending shows until you type, then results; with HT-148
+// Trending and Available (an episode aired) are tabs, as films' lists are. A show in
 // the library opens its page; Add a show for the rest. Drawn only when the server serves shows
 // (serves.tsx). TMDB's pages come one at a time into the libraries' windowed grid, as films' do
 // (HT-115, ./discover-grid.tsx).
@@ -17,6 +18,7 @@ import {
   Rating,
   SearchField,
   SegmentedControl,
+  Tabs,
   Text,
   tokens,
 } from '@highsea-tv/ui/native'
@@ -83,22 +85,56 @@ export function DiscoverShows() {
   )
 }
 
-const fetchPage = (query: string) => (c: HighseaClient, page: number) =>
-  c.series.discover({ query: query ? { query, page } : { page } })
+type List = (typeof DISCOVER_SHOW_LISTS)[number]
+
+const fetchPage = (list: List, query: string) => (c: HighseaClient, page: number) =>
+  c.series.discover({ query: query ? { query, page } : { list, page } })
 
 const idOf = (s: DiscoverSeries) => s.id
 
 function Page() {
   const t = useT(messages)
   const [query, setQuery] = useAddressParam<string>('q', '')
+  // the tab, in the address as films' is (`?list=`), so Back returns to it (HT-148)
+  const [list, setList] = useAddressParam<List>('list', 'trending', DISCOVER_SHOW_LISTS)
   const deferred = useDeferredValue(query.trim())
   const pages = useDiscoverPages(
-    `discover-shows:${deferred}`,
-    fetchPage(deferred),
+    `discover-shows:${deferred ? `q:${deferred}` : list}`,
+    fetchPage(list, deferred),
     idOf,
     SHOWS_TOPICS,
   )
   const [adding, setAdding] = useState<DiscoverSeries | null>(null)
+  const listLabel = t(`discover.list.${list}`)
+
+  const results = (
+    <Loadable query={pages.query} what={t('discover.what')} skeleton={<PosterSkeletons />}>
+      {(shows) =>
+        shows.length === 0 ? (
+          deferred ? (
+            <EmptyState icon="search" title={t('discover.nothing', { query: deferred })}>
+              {t('discover.queryBody')}
+            </EmptyState>
+          ) : (
+            <EmptyState
+              icon="discover"
+              title={t(list === 'available' ? 'discover.emptyAvailable' : 'discover.empty')}
+            >
+              {t('discover.emptyBody')}
+            </EmptyState>
+          )
+        ) : (
+          <DiscoverGrid
+            items={shows}
+            pages={pages}
+            keyOf={idOf}
+            label={deferred ? t('discover.results', { query: deferred }) : listLabel}
+            render={(s) => <Result show={s} onAdd={setAdding} />}
+          />
+        )
+      }
+    </Loadable>
+  )
 
   return (
     <AdminPage title={t('discover.title')} description={t('discover.description')}>
@@ -115,32 +151,25 @@ function Page() {
           />
         </View>
       </FindRow>
-      <Text variant="title" role="heading" aria-level={2}>
-        {deferred ? t('discover.results', { query: deferred }) : t('discover.trending')}
-      </Text>
-      <Loadable query={pages.query} what={t('discover.what')} skeleton={<PosterSkeletons />}>
-        {(shows) =>
-          shows.length === 0 ? (
-            deferred ? (
-              <EmptyState icon="search" title={t('discover.nothing', { query: deferred })}>
-                {t('discover.queryBody')}
-              </EmptyState>
-            ) : (
-              <EmptyState icon="discover" title={t('discover.empty')}>
-                {t('discover.emptyBody')}
-              </EmptyState>
-            )
-          ) : (
-            <DiscoverGrid
-              items={shows}
-              pages={pages}
-              keyOf={idOf}
-              label={deferred ? t('discover.results', { query: deferred }) : t('discover.trending')}
-              render={(s) => <Result show={s} onAdd={setAdding} />}
-            />
-          )
-        }
-      </Loadable>
+      {deferred ? (
+        <>
+          <Text variant="title" role="heading" aria-level={2}>
+            {t('discover.results', { query: deferred })}
+          </Text>
+          {results}
+        </>
+      ) : (
+        // Trending and Available as tabs, drawn as films' are (HT-148)
+        <View style={{ gap: tokens.space['5'] }}>
+          <Tabs
+            aria-label={t('discover.lists')}
+            value={list}
+            onValueChange={(v) => setList(v as List)}
+            options={DISCOVER_SHOW_LISTS.map((l) => ({ value: l, label: t(`discover.list.${l}`) }))}
+          />
+          {results}
+        </View>
+      )}
       <AddShowDialog show={adding} onOpenChange={(o) => !o && setAdding(null)} />
     </AdminPage>
   )

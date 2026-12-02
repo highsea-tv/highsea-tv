@@ -22,6 +22,7 @@ import {
 } from './common.ts'
 import { QueueItem } from './downloads.ts'
 import { Release, ReleaseSearch } from './indexers.ts'
+import { DISCOVER_SHOW_LISTS } from './metadata.ts'
 
 /**
  * Which episodes a show added watches, as Sonarr's Monitor choice: every one, only those not yet
@@ -355,11 +356,12 @@ export const series = {
     tags: ['Series'],
     summary: 'Find shows on TMDB',
     description:
-      'With a query, TMDB’s TV search; without one, the shows trending this week. A page at a time, 20 a page. Library shows are marked `inLibrary`.',
+      'With a query, TMDB’s TV search; without one, a list: `trending` (this week, the default) or `available` (at least one episode aired by today, the most popular first). A page at a time, 20 a page. Library shows are marked `inLibrary`.',
     ...served,
     request: {
       query: z.object({
         query: z.string().max(200).optional(),
+        list: z.enum(DISCOVER_SHOW_LISTS).optional(),
         page: z.coerce.number<number>().int().min(1).max(500).optional(),
       }),
     },
