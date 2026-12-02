@@ -16,6 +16,17 @@
 // - stopped: the clip, stopped from Now playing as it starts, by Ines with her message, so the
 //   player hears `playback.stopped` and its report is the 404 that says who and why;
 // - next-up: the clip from its last seconds, where Next up shows.
+//
+// The toolbar's Quality (HT-155, the Quality menu's prototype; streaming-quality.md › Part 1b)
+// picks where the stream goes, and the player's choice what it's sent as: at home the original,
+// away from home under an 8 Mbit/s ceiling at 1080p, on mobile data 4 Mbit/s at 720p for
+// Automatic, and busy, away with every transcode in use, where a play that needs one fails as the
+// runtime's does after its wait (`limit`, which the player shows as TRANSCODE_LIMIT) and the
+// original plays. A transcode still plays the clip, so the prototype has a picture; its decision
+// says what the server would send, with draft reasons (@highsea-tv/client/quality's
+// QUALITY_REASONS). A change of quality is a new session at the same place, answered after
+// SWITCH_MS, about a transcode's first piece after a seek on the owner's NAS (1.4 to 2.6 s,
+// streaming-quality.md › What transcoding costs), so its loading state shows.
 import type {
   ClientItem,
   ClientVersion,
@@ -25,6 +36,13 @@ import type {
   Trickplay,
 } from '@highsea-tv/api-contract'
 import { NEXT_UP_S, type StreamState } from '@highsea-tv/client/player'
+import {
+  type Ceiling,
+  capCeiling,
+  QUALITY_REASONS,
+  type QualityChoice,
+} from '@highsea-tv/client/quality'
+import type { QualityPlace } from './state.ts'
 
 /** The clip the caller serves, as the page loads it: full addresses, or paths on the page's host. */
 export type MockMedia = {
@@ -32,6 +50,8 @@ export type MockMedia = {
   clip: string
   /** The clip's cues as WebVTT. */
   subtitles: string
+  /** The clip in HLS segments, which a transcode plays as the server's would (HT-155). */
+  hls?: string
   /** Its length in seconds. */
   duration: number
 }
@@ -43,6 +63,7 @@ export type MockMedia = {
 export const MOCK_CLIP = {
   clip: 'mock-media/sintel.mp4',
   subtitles: 'mock-media/sintel.en.vtt',
+  hls: 'mock-media/sintel.m3u8',
   duration: 52,
 } as const
 
@@ -51,6 +72,55 @@ export const STOPPED_BY = { by: 'Ines', message: 'The server is restarting in fi
 
 /** How long after a session starts the stopped state's stop comes, in real ms. */
 export const STOP_AFTER_MS = 800
+
+/** The server's ceiling away from home, its default (playback-settings.md): 8 Mbit/s at 1080p. */
+export const AWAY_CEILING: Ceiling = { mbps: 8, height: 1080 }
+/** Automatic on mobile data (the plan's answer 4): 4 Mbit/s at 720p. */
+export const MOBILE_CEILING: Ceiling = { mbps: 4, height: 720 }
+/** How long a new session for another quality takes to answer, in real ms. */
+export const SWITCH_MS = 1800
+/** The player's error when every transcode is in use (@highsea-tv/native/playback's TRANSCODE_LIMIT). */
+export const TRANSCODE_LIMIT = 'transcode-limit'
+
+/** The most a play is sent where it is: none at home. */
+export const ceilingOf = (place: QualityPlace): Ceiling | null =>
+  place === 'home' ? null : AWAY_CEILING
+
+/**
+ * What a version's file is, as the seed makes it (seed.ts's streams): 4K at 28 Mbit/s, or 1080p at
+ * 9 Mbit/s.
+ */
+export const fileOf = (v: Pick<ClientVersion, 'quality' | 'label'>): Ceiling =>
+  (v.quality ?? v.label).startsWith('4K') ? { mbps: 28, height: 2160 } : { mbps: 9, height: 1080 }
+
+/** The lower of two ceilings, part by part, as the runtime's `under` lays them. */
+const under = (a: Ceiling | null, b: Ceiling | null): Ceiling | null =>
+  !a ? b : !b ? a : { mbps: Math.min(a.mbps, b.mbps), height: Math.min(a.height, b.height) }
+
+/**
+ * What a play is sent as, where it is and with the person's choice: the ceiling it's laid under
+ * (null for the original as it is), and why. A choice can lower what's sent, never raise it past
+ * the server's ceiling; Original is the file as it is.
+ */
+export function sentAs(
+  place: QualityPlace,
+  choice: QualityChoice,
+  file: Ceiling,
+): { target: Ceiling | null; why: keyof typeof QUALITY_REASONS | null } {
+  const ceiling = ceilingOf(place)
+  if (choice === 'original') return { target: null, why: null }
+  const target =
+    choice === 'auto'
+      ? under(ceiling, place === 'mobile' ? MOBILE_CEILING : null)
+      : under(ceiling, capCeiling(choice))
+  // under the target already: it plays as it is
+  if (!target || (file.mbps <= target.mbps && file.height <= target.height))
+    return { target: null, why: null }
+  return {
+    target,
+    why: choice !== 'auto' ? 'chosen' : place === 'mobile' ? 'mobile' : 'away',
+  }
+}
 
 /** A session's life: the URL works this long after the last report (the server's TTL). */
 const TTL_MS = 5 * 60_000
@@ -77,9 +147,16 @@ export type PlayRequest = {
   start?: number
 }
 
+/** The film's other version the play used instead, lighter for away from home (HT-155). */
+export type Lighter = { lighter: boolean }
+
 export function createPlays(o: {
   media: MockMedia | undefined
   stream: () => StreamState
+  /** The toolbar's Quality: where the stream goes (HT-155). */
+  quality?: () => QualityPlace
+  /** The player's choice in its Quality menu, for this play (HT-155). */
+  choice?: () => QualityChoice
   now: () => number
   /** `playback.stopped`, to the person whose stream it was. */
   stopped: (id: string, userId: string) => void
@@ -89,9 +166,23 @@ export function createPlays(o: {
   let n = 0
   const expires = () => new Date(o.now() + TTL_MS).toISOString()
 
-  /** POST /items/movie/{id}/play. */
-  function play(userId: string, film: PlayFilm, body: PlayRequest): PlaySession {
+  /**
+   * POST /items/movie/{id}/play. `lighter` says the film's version was swapped for a lighter one
+   * away from home (the transport chooses it, from the title's versions).
+   */
+  function play(
+    userId: string,
+    film: PlayFilm,
+    body: PlayRequest,
+    { lighter }: Lighter = { lighter: false },
+  ): PlaySession {
     const stream = o.stream()
+    const place = o.quality?.() ?? 'home'
+    const file = fileOf(film.version)
+    const sent = sentAs(place, o.choice?.() ?? 'auto', file)
+    // every transcode in use: the runtime's wait ends in `limit`, a 503
+    if (place === 'busy' && sent.target && stream === 'normal')
+      throw Object.assign(new Error(TRANSCODE_LIMIT), { limit: true })
     const media = o.media
     const duration = media?.duration ?? (film.item.runtimeMinutes ?? 0) * 60
     const v = film.version
@@ -113,16 +204,25 @@ export function createPlays(o: {
     const method: PlaybackDecision['method'] =
       stream === 'failed'
         ? 'unplayable'
-        : stream === 'preparing' || !media
+        : stream === 'preparing' || !media || sent.target
           ? 'transcode'
           : 'direct-play'
+    // what a transcode is sent as: the quality's, or the stream state's first transcode
+    const target = sent.target ?? AWAY_CEILING
     const id = `ps-mock-${++n}`
+    type Reasons = PlaybackDecision['reasons']
     const decision: PlaybackDecision = {
       method,
       container: 'mp4',
       video:
         method === 'transcode'
-          ? { action: 'transcode', codec: 'h264', height: 1080, bitrate: 8_000_000, toSdr: false }
+          ? {
+              action: 'transcode',
+              codec: 'h264',
+              height: target.height,
+              bitrate: target.mbps * 1_000_000,
+              toSdr: false,
+            }
           : method === 'unplayable'
             ? null
             : { action: 'copy' },
@@ -137,9 +237,32 @@ export function createPlays(o: {
       subtitle: subtitle
         ? { id: subtitle.id, delivery: text(subtitle) ? 'external' : 'unavailable' }
         : null,
-      bitrate: method === 'unplayable' ? null : 2_000_000,
-      reasons:
-        method === 'unplayable'
+      bitrate: method === 'unplayable' ? null : file.mbps * 1_000_000,
+      reasons: [
+        ...((sent.why
+          ? [
+              {
+                kind: 'warning' as const,
+                code: QUALITY_REASONS[sent.why],
+                message:
+                  sent.why === 'chosen'
+                    ? 'Chosen in the player.'
+                    : sent.why === 'mobile'
+                      ? `On mobile data, so it’s sent as ${target.height}p at ${target.mbps} Mbps.`
+                      : `Away from home, so it’s sent as ${target.height}p at ${target.mbps} Mbps.`,
+              },
+            ]
+          : []) as Reasons),
+        ...((lighter
+          ? [
+              {
+                kind: 'accepted' as const,
+                code: QUALITY_REASONS.lighter,
+                message: `The ${film.version.label} version is lighter to send away from home.`,
+              },
+            ]
+          : []) as Reasons),
+        ...((method === 'unplayable'
           ? [
               {
                 kind: 'rejected',
@@ -149,7 +272,8 @@ export function createPlays(o: {
             ]
           : method === 'transcode'
             ? [{ kind: 'warning', code: 'method.transcode', message: 'Transcoding the video.' }]
-            : [],
+            : []) as Reasons),
+      ],
     }
     sessions.set(id, { id, userId, tmdbId: film.item.id, type: film.item.type, duration })
     if (stream === 'stopped') {
@@ -162,7 +286,15 @@ export function createPlays(o: {
       id,
       decision,
       // buffering: a direct play whose file never comes, so the player waits on it
-      url: method === 'direct-play' && stream !== 'buffering' && media ? media.clip : null,
+      // a quality's transcode plays the clip's HLS cut, as the server's would, so it has a picture
+      url:
+        stream === 'buffering' || !media
+          ? null
+          : method === 'direct-play'
+            ? media.clip
+            : method === 'transcode' && sent.target
+              ? (media.hls ?? null)
+              : null,
       subtitles: subs.map((s) => ({
         id: s.id,
         url: text(s) && media && method !== 'unplayable' ? media.subtitles : null,

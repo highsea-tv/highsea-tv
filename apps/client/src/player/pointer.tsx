@@ -21,7 +21,7 @@ import {
   tokens,
   useTheme,
 } from '@highsea-tv/ui'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { type LayoutChangeEvent, Platform, ScrollView, View } from 'react-native'
 import {
   TITLE_BAR_HEIGHT,
@@ -35,6 +35,7 @@ import {
   clock,
   NextUpCard,
   type PlayerModel,
+  QualityList,
   Round,
   Scrubber,
   ShuffleSteps,
@@ -44,6 +45,7 @@ import {
   Waiting,
 } from './parts.tsx'
 import { DRAWS_CUES, type MediaControls, usePageInput, usePicture } from './picture'
+import type { QualityMenu } from './quality.ts'
 
 const { space } = tokens
 
@@ -108,18 +110,86 @@ function Volume({ c }: { c: MediaControls }) {
 const PANEL_BLUR =
   Platform.OS === 'web' ? ({ backdropFilter: `blur(${blur.scrim.radius}px)` } as object) : null
 
+/**
+ * A panel at the right over the film, Audio and subtitles' and the Quality menu's (HT-155): its
+ * heading and Close, then what it holds, scrolling.
+ */
+function SidePanel({
+  title,
+  onClose,
+  children,
+}: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  const t = useT(messages)
+  const theme = useTheme()
+  const windowChrome = useWindowChrome()
+  return (
+    <View
+      accessibilityRole="complementary"
+      accessibilityLabel={title}
+      aria-label={title}
+      style={{
+        position: 'absolute',
+        top: 0,
+        bottom: 0,
+        right: 0,
+        width: '100%',
+        maxWidth: player.panel.width,
+        borderStartWidth: line.thin,
+        borderColor: theme.colors.line,
+        backgroundColor: alpha(theme.colors.bg, 0.8),
+        zIndex: 20,
+        ...PANEL_BLUR,
+      }}
+    >
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingHorizontal: space['5'],
+          paddingTop: windowChrome === 'bar' ? TITLE_BAR_HEIGHT + space['4'] : space['4'],
+          paddingBottom: space['2'],
+        }}
+      >
+        <Text variant="title" accessibilityRole="header">
+          {title}
+        </Text>
+        <Button
+          variant="ghost"
+          iconOnly
+          icon="close"
+          accessibilityLabel={t('close')}
+          onPress={onClose}
+        />
+      </View>
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: space['5'], paddingBottom: space['5'] }}
+      >
+        {children}
+      </ScrollView>
+    </View>
+  )
+}
+
 export function PointerPlayer({
   id,
   p,
   m,
   panel,
   setPanel,
+  q = null,
 }: {
   id: number
   p: Playback
   m: PlayerModel
   panel: boolean
   setPanel: (open: boolean) => void
+  /** The Quality menu's prototype (HT-155), in mock mode. */
+  q?: QualityMenu | null
 }) {
   const t = useT(messages)
   const theme = useTheme()
@@ -151,6 +221,7 @@ export function PointerPlayer({
       else if ((e.key === 'f' || e.key === 'F') && !within('input')) c.fullScreen?.toggle()
       else if (e.key === 'Escape') {
         if (panel) setPanel(false)
+        else if (q?.open) q.setOpen(false)
         else m.leave()
       }
     },
@@ -320,13 +391,28 @@ export function PointerPlayer({
             >
               {`${clock(state.position)} / ${clock(state.duration)}`}
             </Text>
-            <View style={{ marginStart: 'auto' }}>
+            <View style={{ marginStart: 'auto', flexDirection: 'row', gap: space['1'] }}>
+              {q?.entry === 'button' ? (
+                <Round
+                  icon="settings"
+                  iconSize={tokens.icon.size.md}
+                  label={q.words.t('quality')}
+                  expanded={q.open}
+                  onPress={() => {
+                    setPanel(false)
+                    q.setOpen(!q.open)
+                  }}
+                />
+              ) : null}
               <Round
                 icon="subtitles"
                 iconSize={tokens.icon.size.md}
                 label={t('tracks')}
                 expanded={panel}
-                onPress={() => setPanel(!panel)}
+                onPress={() => {
+                  q?.setOpen(false)
+                  setPanel(!panel)
+                }}
               />
             </View>
             {c.pip.available ? (
@@ -351,54 +437,17 @@ export function PointerPlayer({
       </View>
 
       {panel ? (
-        <View
-          accessibilityRole="complementary"
-          accessibilityLabel={t('tracks')}
-          aria-label={t('tracks')}
-          style={{
-            position: 'absolute',
-            top: 0,
-            bottom: 0,
-            right: 0,
-            width: '100%',
-            maxWidth: player.panel.width,
-            borderStartWidth: line.thin,
-            borderColor: theme.colors.line,
-            backgroundColor: alpha(theme.colors.bg, 0.8),
-            zIndex: 20,
-            ...PANEL_BLUR,
-          }}
-        >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              paddingHorizontal: space['5'],
-              paddingTop: windowChrome === 'bar' ? TITLE_BAR_HEIGHT + space['4'] : space['4'],
-              paddingBottom: space['2'],
-            }}
-          >
-            <Text variant="title" accessibilityRole="header">
-              {t('tracks')}
-            </Text>
-            <Button
-              variant="ghost"
-              iconOnly
-              icon="close"
-              accessibilityLabel={t('close')}
-              onPress={() => setPanel(false)}
-            />
-          </View>
-          <ScrollView
-            contentContainerStyle={{ paddingHorizontal: space['5'], paddingBottom: space['5'] }}
-          >
-            <TrackLists p={p} speed={{ rate: c.rate, setRate: c.setRate }} />
-          </ScrollView>
-        </View>
+        <SidePanel title={t('tracks')} onClose={() => setPanel(false)}>
+          <TrackLists p={p} speed={{ rate: c.rate, setRate: c.setRate }} quality={q} />
+        </SidePanel>
+      ) : null}
+      {q?.open ? (
+        <SidePanel title={q.words.t('quality')} onClose={() => q.setOpen(false)}>
+          <QualityList q={q} own />
+        </SidePanel>
       ) : null}
       {m.waiting && !m.message ? <Waiting preparing={m.stream === 'preparing'} /> : null}
-      {m.message ? <StreamMessage p={p} onBack={m.leave} /> : null}
+      {m.message ? <StreamMessage p={p} onBack={m.leave} q={q} /> : null}
       <NextUpCard m={m} place={{ right: 32, bottom: 112, part: 320, choices: 512 }} />
       <SkipButton m={m} place={{ right: 32, bottom: 112 }} />
       {/* the desktop app's window chrome over the film: a title bar on Windows and Linux, macOS's

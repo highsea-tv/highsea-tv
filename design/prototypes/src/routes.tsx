@@ -162,6 +162,9 @@ export const screenRoutes: Record<'admin' | 'web' | 'mobile' | 'tv', string[]> =
     '/web/connect?app=desktop&lan=refused',
     '/web/play/4?stream=failed',
     '/web/play/4?stream=next-up',
+    '/web/play/4?quality=away',
+    '/web/play/4?quality=busy',
+    '/web/play/7?quality=away&qualityEntry=panel',
     // an episode from its start, inside its intro: Skip intro (ADR 0067)
     '/web/play/episode/7144425/start',
     '/web/nowhere',
@@ -173,6 +176,8 @@ export const screenRoutes: Record<'admin' | 'web' | 'mobile' | 'tv', string[]> =
     '/mobile/movies/4',
     '/mobile/play/4',
     '/mobile/play/4?stream=stopped',
+    '/mobile/play/4?quality=mobile',
+    '/mobile/play/4?quality=busy',
     // an episode from its start, inside its intro: Skip intro (ADR 0067)
     '/mobile/play/episode/7144425/start',
     '/mobile/search',
@@ -224,6 +229,8 @@ export const screenRoutes: Record<'admin' | 'web' | 'mobile' | 'tv', string[]> =
     '/tv/play/4',
     '/tv/play/4?stream=failed',
     '/tv/play/4?stream=next-up',
+    '/tv/play/4?quality=away',
+    '/tv/play/4?quality=busy',
     // an episode from its start, inside its intro: Skip intro (ADR 0067)
     '/tv/play/episode/7144425/start',
     '/tv/search',

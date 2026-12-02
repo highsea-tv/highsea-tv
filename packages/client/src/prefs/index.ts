@@ -19,6 +19,9 @@ import {
   shellMessages,
   signInMessages,
 } from '../gate/index.ts'
+import { QUALITY_CAPS, type QualityCap } from './caps.ts'
+
+export { QUALITY_CAPS, type QualityCap }
 
 /** The device's own theme before it chose one, as the server's default is named in the picker. */
 export const SERVER_THEME = 'server'
@@ -120,8 +123,6 @@ export type PlaybackPrefs = {
   qualityAway: QualityCap
 }
 
-export type QualityCap = Preferences['values']['playback.qualityHome']
-
 /** Each setting's key in ADR 0027's layers. */
 const PLAYBACK_KEYS = {
   audio: 'playback.audio',
@@ -182,15 +183,6 @@ export const playbackMessages = defineMessages({
 
 /** The languages Settings › Playback offers, as the prototype lists them. */
 export const PLAYBACK_LANGUAGES = ['en', 'de', 'fr', 'es', 'ja'] as const
-
-/** The caps, highest first, with the picture each allows (`capOf` in the server's keys). */
-export const QUALITY_CAPS: readonly { value: QualityCap; height: number | null }[] = [
-  { value: 'original', height: null },
-  { value: '20', height: 1080 },
-  { value: '8', height: 1080 },
-  { value: '4', height: 720 },
-  { value: '2', height: 480 },
-]
 
 export type PlaybackOption<V extends string = string> = { value: V; label: string; short?: string }
 

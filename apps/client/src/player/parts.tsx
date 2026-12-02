@@ -73,6 +73,7 @@ import {
   View,
 } from 'react-native'
 import { playerScreenMessages as messages } from './messages.ts'
+import type { QualityMenu } from './quality.ts'
 
 const { space, radius } = tokens
 const tvSpace = tokens.tv.space
@@ -742,29 +743,45 @@ export function Waiting({ preparing }: { preparing: boolean }) {
   )
 }
 
-/** A stream's message's words: didn't start (or the server's busy), or stopped from Now playing. */
-export function useMessageWords(p: Playback) {
+/**
+ * A stream's message's words: didn't start (or the server's busy), or stopped from Now playing.
+ * With the Quality menu's prototype (`q`, HT-155), a busy server offers Play original quality.
+ */
+export function useMessageWords(p: Playback, q: QualityMenu | null = null) {
   const t = useT(messages)
   const failed = p.state.phase === 'failed'
   const by = p.state.stoppedBy
+  const offer = failed ? (q?.offer ?? null) : null
   return {
     failed,
     title: failed ? t('failed') : t('stopped', { name: by?.name ?? '' }),
     quote: !failed && by?.message ? `“${by.message}”` : null,
     body: failed
-      ? p.state.error === TRANSCODE_LIMIT
-        ? t('failedLimit')
-        : t('failedBody')
+      ? offer && q
+        ? q.words.t('busyBody')
+        : p.state.error === TRANSCODE_LIMIT
+          ? t('failedLimit')
+          : t('failedBody')
       : t('stoppedBody'),
     again: failed ? t('tryAgain') : t('startAgain'),
     back: t('back'),
+    /** Play original quality, when every transcode is in use. */
+    offer: offer && q ? { label: q.words.t('playOriginal'), run: offer } : null,
   }
 }
 
 /** Didn't start, or stopped from Now playing, with a pointer or on touch: over a scrim. */
-export function StreamMessage({ p, onBack }: { p: Playback; onBack: () => void }) {
+export function StreamMessage({
+  p,
+  onBack,
+  q = null,
+}: {
+  p: Playback
+  onBack: () => void
+  q?: QualityMenu | null
+}) {
   const theme = useTheme()
-  const w = useMessageWords(p)
+  const w = useMessageWords(p, q)
   return (
     <View
       accessibilityViewIsModal
@@ -803,7 +820,12 @@ export function StreamMessage({ p, onBack }: { p: Playback; onBack: () => void }
         <View
           style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space['2'], marginTop: space['2'] }}
         >
-          <Button variant="primary" onPress={p.retry}>
+          {w.offer ? (
+            <Button variant="primary" onPress={w.offer.run}>
+              {w.offer.label}
+            </Button>
+          ) : null}
+          <Button variant={w.offer ? 'secondary' : 'primary'} onPress={p.retry}>
             {w.again}
           </Button>
           <Button onPress={onBack}>{w.back}</Button>
@@ -1035,6 +1057,46 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
+ * The Quality menu's list with a pointer and on touch (HT-155, prototyped): the choices as the
+ * panel's other groups draw theirs, then what plays now (heard as it changes), the ceiling away
+ * from home when it leaves choices out, that a choice is for this play, and Settings › Playback.
+ */
+export function QualityList({ q, own = false }: { q: QualityMenu; own?: boolean }) {
+  const { t } = q.words
+  return (
+    <View style={{ gap: space['2'] }}>
+      {/* in its own panel the panel's title says Quality, so the group says what it's for */}
+      <Group title={own ? t('thisPlay') : t('quality')}>
+        {q.choices.map((c) => (
+          <Choice
+            key={c.value}
+            label={c.label}
+            chosen={c.value === q.choice}
+            onPress={() => q.choose(c.value)}
+          />
+        ))}
+      </Group>
+      <Text variant="caption" color="text-2" accessibilityLiveRegion="polite">
+        {q.now}
+      </Text>
+      {q.ceiling ? (
+        <Text variant="caption" color="text-3">
+          {q.ceiling}
+        </Text>
+      ) : null}
+      <Text variant="caption" color="text-3">
+        {own ? t('settingsHint') : `${t('onlyNow')} ${t('settingsHint')}`}
+      </Text>
+      <View style={{ flexDirection: 'row' }}>
+        <Button variant="ghost" size="sm" icon="settings" onPress={q.settings}>
+          {t('settings')}
+        </Button>
+      </View>
+    </View>
+  )
+}
+
+/**
  * Audio and subtitles' lists with a pointer and on touch: the version (when there are several),
  * the audio, the subtitles with Off first, the speed where it's offered (a pointer's), and the
  * subtitle's timing with its live preview, saved for the film.
@@ -1042,9 +1104,12 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 export function TrackLists({
   p,
   speed,
+  quality = null,
 }: {
   p: Playback
   speed?: { rate: number; setRate: (r: number) => void }
+  /** The Quality menu's prototype, as a group here when that's where it opens from (HT-155). */
+  quality?: QualityMenu | null
 }) {
   const t = useT(messages)
   const v = p.version
@@ -1094,6 +1159,7 @@ export function TrackLists({
           </Text>
         ) : null}
       </Group>
+      {quality?.entry === 'panel' ? <QualityList q={quality} /> : null}
       {speed ? (
         <Group title={t('speed')}>
           {SPEEDS.map((x) => (

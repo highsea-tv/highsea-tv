@@ -63,6 +63,20 @@ export type MusicState = 'none' | 'playing'
  */
 export const NETWORK_LISTS = ['fetched', 'before'] as const
 export type NetworkList = (typeof NETWORK_LISTS)[number]
+/**
+ * Where the player's stream is sent, for the Quality menu's prototype (HT-155, streaming-quality.md
+ * › Part 1b): at home (every choice, the original by default), away from home under an 8 Mbit/s
+ * ceiling, on mobile data (Automatic at 4 Mbit/s, 720p), or away with every transcode in use, where
+ * a transcode fails and the original is offered.
+ */
+export const QUALITY_PLACES = ['home', 'away', 'mobile', 'busy'] as const
+export type QualityPlace = (typeof QUALITY_PLACES)[number]
+/**
+ * Where the player's Quality menu opens from, both offered for the owner's review (HT-155): its
+ * own button beside Audio and subtitles, or a group inside Audio and subtitles.
+ */
+export const QUALITY_ENTRIES = ['button', 'panel'] as const
+export type QualityEntry = (typeof QUALITY_ENTRIES)[number]
 
 export type ProtoState = {
   width: Width
@@ -85,6 +99,8 @@ export type ProtoState = {
   downloads: PhoneDownloads
   music: MusicState
   networks: NetworkList
+  quality: QualityPlace
+  qualityEntry: QualityEntry
   /** A client preview inside the admin (`?preview`): no prototype affordances. */
   preview: boolean
 }
@@ -108,5 +124,7 @@ export const defaultState: ProtoState = {
   downloads: 'built',
   music: 'none',
   networks: 'fetched',
+  quality: 'home',
+  qualityEntry: 'button',
   preview: false,
 }

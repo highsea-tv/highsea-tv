@@ -121,6 +121,7 @@ import {
   WIDGET_SOURCES,
 } from '@highsea-tv/api-contract'
 import { normalizeCode, PAIRING_INTERVAL, PAIRING_TTL } from '@highsea-tv/auth/codes'
+import type { QualityChoice } from '@highsea-tv/client/quality'
 import type { Nearby } from '@highsea-tv/client/servers'
 import { AppError, ERROR_CODES, type ErrorCode } from '@highsea-tv/core/errors'
 import { type ServerEvent as BusEvent, createEventBus } from '@highsea-tv/core/events'
@@ -148,7 +149,7 @@ import { type KindRefusal, KindRefused, kindsOf } from './kinds.ts'
 import { clipMarks } from './markers.ts'
 import { createMock, type Mock, userFor } from './mock.ts'
 import { waiting } from './pairing.ts'
-import { createPlays, type MockMedia } from './play.ts'
+import { createPlays, fileOf, type MockMedia, SWITCH_MS, TRANSCODE_LIMIT } from './play.ts'
 import { MAX_PROFILES, type ProfileRefusal, ProfileRefused, profilesOf } from './profiles.ts'
 import { type Api, ApiError, createApi, type MockServer, type Storage } from './server.ts'
 import { defaultState, type ProtoState, type Role } from './state.ts'
@@ -215,7 +216,16 @@ type Method = Output<Routes['me']['devices']>[number]['method']
 /** What the toolbar sets that the transport reads: the rest of ProtoState is the chrome's. */
 export type TransportState = Pick<
   ProtoState,
-  'data' | 'role' | 'theme' | 'sound' | 'connection' | 'lan' | 'stream' | 'airplay' | 'networks'
+  | 'data'
+  | 'role'
+  | 'theme'
+  | 'sound'
+  | 'connection'
+  | 'lan'
+  | 'stream'
+  | 'airplay'
+  | 'networks'
+  | 'quality'
 >
 
 export type TransportOptions = {
@@ -276,6 +286,14 @@ export type MockTransport = Fetch & {
    * TypeError when the host can't be reached, as fetch does. The sign-in's own catch handles both.
    */
   oidc(address: string): Promise<{ type: 'success'; url: string }>
+  /**
+   * The player's Quality menu in the prototype (HT-155): the choice its next play session is sent
+   * by, for this play. The real play request carries it (streaming-quality.md › Part 1b); the
+   * prototype's player tells the mock here instead, so the contract's PlayRequest, which part 1a
+   * is changing, isn't drafted twice. `switching` answers the next session after SWITCH_MS, as a
+   * new session at another quality takes.
+   */
+  setQuality(choice: QualityChoice, options?: { switching?: boolean }): void
   mock: Mock
   dispose(): void
 }
@@ -686,13 +704,19 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
     stream: defaultState.stream,
     airplay: defaultState.airplay,
     networks: defaultState.networks,
+    quality: defaultState.quality,
     ...options.state,
   }
+  // the player's Quality choice for its next session, and whether it's a change (HT-155)
+  let qualityChoice: QualityChoice = 'auto'
+  let switching = false
 
   const bus = createEventBus({ now: () => Date.now() })
   const plays = createPlays({
     media: options.media,
     stream: () => state.stream,
+    quality: () => state.quality,
+    choice: () => qualityChoice,
     now: () => Date.now(),
     stopped: (id, to) => bus.emit({ topic: SESSIONS_TOPICS.stopped, ids: [id], to: [to] }),
   })
@@ -1547,7 +1571,12 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
         announce(ctx, params.id, params.type)
         return undefined
       },
-      play: ({ params, body }, ctx) => {
+      play: async ({ params, body }, ctx) => {
+        // a new session at another quality takes a moment, as the server's does (HT-155)
+        if (switching) {
+          switching = false
+          if (latency > 0) await pause(SWITCH_MS, null)
+        }
         const d = titleOf(ctx, params.type, params.id)
         const picks = found(() =>
           params.type === 'episode' ? kinds(ctx).prefs(params.id) : films(ctx).prefs(params.id),
@@ -1557,15 +1586,31 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
         const version = wanted ? d.versions.find((v) => v.id === wanted) : d.versions[0]
         if (!version) throw refusals.version()
         if (!version.playable) throw refuse('conflict', t('transport.notPlayable'))
-        return plays.play(
-          ctx.userId,
-          { item: d.item, version },
-          {
-            audioId: body?.audioId === undefined ? picks.audioId : body.audioId,
-            subtitleId: body?.subtitleId === undefined ? picks.subtitleId : body.subtitleId,
-            start: body?.start,
-          },
-        )
+        // away from home, Automatic plays a film's lighter version where it has one (the plan's
+        // answer 5): the one with the smallest file, as the seed's are 4K or 1080p
+        const playable = d.versions.filter((v) => v.playable)
+        const lightest = [...playable].sort((a, b) => fileOf(a).mbps - fileOf(b).mbps)[0]
+        const lighter =
+          state.quality !== 'home' &&
+          qualityChoice === 'auto' &&
+          !!lightest &&
+          fileOf(lightest).mbps < fileOf(version).mbps
+        try {
+          return plays.play(
+            ctx.userId,
+            { item: d.item, version: lighter && lightest ? lightest : version },
+            {
+              audioId: body?.audioId === undefined ? picks.audioId : body.audioId,
+              subtitleId: body?.subtitleId === undefined ? picks.subtitleId : body.subtitleId,
+              start: body?.start,
+            },
+            { lighter },
+          )
+        } catch (e) {
+          // every transcode in use: the runtime's 503 after its wait, which the player names
+          if ((e as { limit?: boolean }).limit) throw refuse('unavailable', TRANSCODE_LIMIT)
+          throw e
+        }
       },
       progress: ({ params, body }, ctx) => {
         const s = session(ctx, params.id)
@@ -2001,6 +2046,7 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
       'stream',
       'airplay',
       'networks',
+      'quality',
     ] as const)
       if (patch[k] !== undefined) (next as Record<string, unknown>)[k] = patch[k]
     state = next
@@ -2031,6 +2077,10 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
     state: () => state,
     nearby,
     oidc,
+    setQuality: (choice: QualityChoice, o?: { switching?: boolean }) => {
+      qualityChoice = choice
+      switching = !!o?.switching
+    },
     mock,
     // everything it holds lets go: streams end, held requests fail as the network would, and
     // discovery's timers stop

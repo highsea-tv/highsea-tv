@@ -6,7 +6,7 @@
 // picture in picture and Audio and subtitles sit at the top, Back 10, Play and Forward 10 in the middle, the
 // times and the scrubber at the bottom. AirPlay is iOS's own picker (./picture.tsx); while the film
 // plays on another screen, the controls stay up over the dimmed picture and say so. Audio and
-// subtitles is a sheet.
+// subtitles is a sheet, and so is the Quality menu's prototype (HT-155) from its own button.
 import { SEEK_S, titleLines } from '@highsea-tv/client/player'
 import { useT } from '@highsea-tv/i18n/react'
 import { useMedia } from '@highsea-tv/native/media'
@@ -22,6 +22,7 @@ import {
   clock,
   NextUpCard,
   type PlayerModel,
+  QualityList,
   Round,
   Scrubber,
   ShuffleStep,
@@ -31,6 +32,7 @@ import {
   Waiting,
 } from './parts.tsx'
 import { airPlayButton, DRAWS_CUES, HAS_AIRPLAY, useExternal, usePicture } from './picture'
+import type { QualityMenu } from './quality.ts'
 
 const { space } = tokens
 
@@ -43,12 +45,15 @@ export function TouchPlayer({
   m,
   panel,
   setPanel,
+  q = null,
 }: {
   id: number
   p: Playback
   m: PlayerModel
   panel: boolean
   setPanel: (open: boolean) => void
+  /** The Quality menu's prototype (HT-155), in mock mode. */
+  q?: QualityMenu | null
 }) {
   const t = useT(messages)
   const theme = useTheme()
@@ -165,6 +170,17 @@ export function TouchPlayer({
             {controls.pip.available ? (
               <Round icon="picture-in-picture" label={t('pip')} onPress={controls.pip.toggle} />
             ) : null}
+            {q?.entry === 'button' ? (
+              <Round
+                icon="settings"
+                label={q.words.t('quality')}
+                expanded={q.open}
+                onPress={() => {
+                  q.setOpen(true)
+                  wake()
+                }}
+              />
+            ) : null}
             <Round
               icon="subtitles"
               label={t('tracks')}
@@ -252,7 +268,7 @@ export function TouchPlayer({
       ) : null}
 
       {m.waiting && !m.message ? <Waiting preparing={m.stream === 'preparing'} /> : null}
-      {m.message ? <StreamMessage p={p} onBack={m.leave} /> : null}
+      {m.message ? <StreamMessage p={p} onBack={m.leave} q={q} /> : null}
       {!pip ? (
         <>
           <NextUpCard
@@ -274,8 +290,13 @@ export function TouchPlayer({
         </>
       ) : null}
       <Sheet open={panel} onClose={() => setPanel(false)} title={t('tracks')} turns>
-        <TrackLists p={p} />
+        <TrackLists p={p} quality={q} />
       </Sheet>
+      {q ? (
+        <Sheet open={q.open} onClose={() => q.setOpen(false)} title={q.words.t('quality')} turns>
+          <QualityList q={q} own />
+        </Sheet>
+      ) : null}
     </View>
   )
 }
