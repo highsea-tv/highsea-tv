@@ -32,6 +32,7 @@ export const workMessages = defineMessages({
   'work.noMatch': 'No match on TMDB. Pick the movie to import it.',
   'work.indexerUnknown': 'That indexer isn’t installed.',
   'work.definitionUnknown': 'That indexer isn’t in the catalog.',
+  'work.addressUnknown': 'That address isn’t one its definition lists.',
   'work.neitherUnknown': 'That indexer isn’t installed or in the catalog.',
 })
 

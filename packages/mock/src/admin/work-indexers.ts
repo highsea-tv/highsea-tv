@@ -11,7 +11,7 @@ import {
   INDEXER_TOPICS,
   type Indexer,
 } from '@highsea-tv/api-contract'
-import type { ServerState } from '../seed.ts'
+import { pinnedUnreachable, type ServerState } from '../seed.ts'
 import type { CatalogDefinition, Indexer as MockIndexer } from '../types.ts'
 import { type AdminKit, type Answers, type Ctx, refuse } from './kit.ts'
 import { tw } from './work-shared.ts'
@@ -64,6 +64,18 @@ const CHECKS: Record<
   shanaproject: { verified: 2, stage: 'beta' },
   pandacd: { verified: 2, stage: 'beta' },
   etree: { verified: 4, stage: 'beta' },
+}
+
+/** A definition's addresses, first the default: its own, or one on the reserved example domain. */
+const linksOf = (d: CatalogDefinition) => d.links ?? [`https://${d.id}.example`]
+
+/**
+ * The addresses the owner can choose between (part D, HT-164, drafted): every one, when there's
+ * more than one. The mock's definitions are none of them generic or Local, which keep to one.
+ */
+const choiceOf = (d: CatalogDefinition | undefined) => {
+  const links = d ? linksOf(d) : []
+  return links.length > 1 ? links : null
 }
 
 /** A definition's settings as the mock's test reads them: strings, nulls left out. */
@@ -148,7 +160,35 @@ export function indexerAnswers(kit: AdminKit): Answers {
       addedAt: wallMs(ctx.srv.clock.now() - 60 * DAY),
       ...(upkeep ? { check: upkeep } : {}),
       ...(ix.browserCheck ? { browserCheck: ix.browserCheck } : {}),
+      ...(choiceOf(def) ? { address: ix.address ?? null, answeredAt: ix.answeredAt ?? null } : {}),
     }
+  }
+
+  /**
+   * Where an indexer answers once the owner chooses (HT-164, drafted), as the engine would: a
+   * chosen address it can reach answers there, one it can't fails with nothing else tried;
+   * Automatic answers at the first it can reach. A new choice starts over, as new settings do.
+   */
+  const choose = (ctx: Ctx, ix: MockIndexer, address: string | null) => {
+    const def = ctx.srv.state.catalog.find((d) => d.id === ix.definitionId)
+    const links = choiceOf(def)
+    if (!def || !links) return
+    if (address !== null && !links.includes(address))
+      throw refuse('invalid', tw('work.addressUnknown'), { field: 'address' })
+    const down = new Set(def.unreachable ?? [])
+    const reached = address === null ? (links.find((a) => !down.has(a)) ?? null) : address
+    const failing = reached === null || down.has(reached)
+    ctx.api.indexers.update(ix.id, {
+      address,
+      answeredAt: failing ? null : reached,
+      health: failing ? 'failing' : 'healthy',
+      backoffUntil: null,
+      lastError: failing
+        ? address === null
+          ? `None of the indexer’s ${links.length} addresses could be reached. The site may be down, or it may have moved.`
+          : pinnedUnreachable(address, links.length - 1)
+        : null,
+    })
   }
 
   /** A day `days` before the mock's now, on the wall clock (YYYY-MM-DD). */
@@ -198,7 +238,8 @@ export function indexerAnswers(kit: AdminKit): Answers {
       license: d.source.license,
       minEngineVersion: d.minEngineVersion,
       starter: d.starter,
-      links: [`https://${d.id}.example`],
+      links: linksOf(d),
+      ...(choiceOf(d) ? { addresses: linksOf(d) } : {}),
       logo: null,
       local: false,
       origin: 'main',
@@ -267,6 +308,8 @@ export function indexerAnswers(kit: AdminKit): Answers {
         if (body.settings) keep(ctx, ix, body.settings)
         if (body.seeding) keptOf(ctx.srv.state, ix).seeding = { ...body.seeding }
         if (body.tags) keptOf(ctx.srv.state, ix).tags = [...body.tags]
+        if (body.address !== undefined && body.address !== (ix.address ?? null))
+          choose(ctx, ix, body.address)
         emit(INDEXER_TOPICS.indexers)
         return indexerOf(ctx, ix)
       },

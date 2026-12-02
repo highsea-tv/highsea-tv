@@ -133,6 +133,14 @@ export const CatalogIndexer = z
      * definition's `challenge` field (engine 1.6, indexer-challenges.md › X2); absent means none.
      */
     browserCheck: z.boolean().optional(),
+    /**
+     * Drafted for the owner's review (indexer-catalog-upkeep.md, part D; HT-164), served by the
+     * mock only: the addresses the owner can choose between in Edit, in the definition's order,
+     * first the default. The engine's own list (`addressesOf`): the definition's `links` when it
+     * lists more than one and the owner types no address (not a generic one), and not a Local
+     * one, which keeps to its one address; absent otherwise, and the Edit dialog draws no choice.
+     */
+    addresses: z.array(z.string()).optional(),
   })
   .openapi('CatalogIndexer')
 
@@ -212,6 +220,19 @@ export const Indexer = z
      * `challenge`, the solver and Settings' "Pass browser checks"; absent when the site has none.
      */
     browserCheck: z.enum(BROWSER_CHECK_STATES).optional(),
+    /**
+     * Drafted for the owner's review (part D; HT-164), served by the mock only: the one address
+     * the owner chose from its definition's `addresses`, which turns the fallback off for it; null
+     * for Automatic (the first, then the next when one can't be reached). Absent when its
+     * definition offers no choice.
+     */
+    address: z.string().nullable().optional(),
+    /**
+     * Drafted (part D; HT-164): the address it last answered at, which the service keeps in memory
+     * until a restart (ADR 0033, 2026-12-02); null before it has answered since. Absent when its
+     * definition offers no choice.
+     */
+    answeredAt: z.string().nullable().optional(),
   })
   .openapi('Indexer')
 
@@ -249,6 +270,11 @@ export const IndexerPatch = z
     settings: Settings.optional(),
     seeding: IndexerSeeding.optional(),
     tags: TagIds.optional(),
+    /**
+     * Drafted (part D; HT-164), kept by the mock only: one of the definition's `addresses`, or
+     * null for Automatic. The server doesn't read it yet.
+     */
+    address: z.string().nullable().optional(),
   })
   .openapi('IndexerPatch')
 

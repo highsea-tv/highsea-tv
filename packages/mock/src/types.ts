@@ -1011,6 +1011,13 @@ export type CatalogDefinition = {
   starter: boolean
   /** The site asks browsers to pass a check first, which highsea passes (HT-136, drafted). */
   browserCheck?: boolean
+  /**
+   * Every address the site answers at, first the default (the definition's `links`); one,
+   * `https://{id}.example`, when absent. Drafted for part D's choice of address (HT-164).
+   */
+  links?: string[]
+  /** Which of `links` can't be reached at all, as the engine finds it (HT-164, drafted). */
+  unreachable?: string[]
 }
 
 export type IndexerHealth = 'healthy' | 'backoff' | 'failing' | 'disabled'
@@ -1028,6 +1035,10 @@ export type Indexer = {
   stats: { queries24h: number; grabs24h: number; avgResponseMs: number; successRate: number }
   /** Where its site's browser check stands, when it has one (HT-136, drafted). */
   browserCheck?: 'solving' | 'cleared' | 'refused' | 'captcha' | 'off'
+  /** The one address the owner chose; null or absent for Automatic (HT-164, drafted). */
+  address?: string | null
+  /** The address it last answered at, kept until a restart (HT-164, drafted). */
+  answeredAt?: string | null
 }
 
 // ---------------------------------------------------------------- subtitles
