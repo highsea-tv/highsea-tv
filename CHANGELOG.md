@@ -7,6 +7,16 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.19] - 2026-12-02
+
+### Changed
+
+- HT-157 Indexer catalog: the candidates file and its test ([#161](https://github.com/highsea-tv/highsea-tv/pull/161))
+- HT-153 Discover's Sort and Filters, F2: the live screens ([#157](https://github.com/highsea-tv/highsea-tv/pull/157))
+- HT-154 Streaming quality, stage 1a: mobile data, stereo and a lighter version away ([#158](https://github.com/highsea-tv/highsea-tv/pull/158))
+- HT-156 Indexers: try a definition's next address when the first can't be reached ([#160](https://github.com/highsea-tv/highsea-tv/pull/160))
+- HT-155 Prototype: the player's Quality menu ([#159](https://github.com/highsea-tv/highsea-tv/pull/159))
+
 ## [0.4.18] - 2026-12-02
 
 ### Changed
@@ -340,7 +350,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.18...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.19...HEAD
+[0.4.19]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.18...v0.4.19
 [0.4.18]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.17...v0.4.18
 [0.4.17]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.16...v0.4.17
 [0.4.16]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.15...v0.4.16
