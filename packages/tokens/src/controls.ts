@@ -339,6 +339,34 @@ export const sortableList = { row: 56 } as const
 /** Sparkline's height and stroke. */
 export const sparkline = { height: 48, stroke: 1.5 } as const
 
+/**
+ * The dashboard's charts (HT-165, a prototype round): bars, a split bar, a ring, a heat strip and a
+ * trend line. New sizes for new parts; no existing token changes.
+ */
+export const chart = {
+  /** Between bars, a split bar's parts, a stack's parts and a heat strip's cells. */
+  gap: 2,
+  /** A bar's and a heat cell's corner. */
+  corner: 2,
+  /** The least a bar or a part is drawn, so a little still shows. */
+  least: 2,
+  /** A split bar's height. */
+  split: 8,
+  /** A ring's stroke, and its sizes. */
+  ringStroke: 6,
+  ring: { sm: 44, md: 64, lg: 88 },
+  /** A heat strip's cell, at its smallest and largest. */
+  cell: { min: 8, max: 20 },
+  /** The steps of a heat strip, as the accent's opacity over `s3`. */
+  heat: [0.3, 0.5, 0.75, 1],
+  /** A trend's area fill at the line, fading to none (color.md › Data visualization). */
+  areaOpacity: 0.3,
+  /** A legend's mark. */
+  swatch: 8,
+  /** The mono labels under bars: a row's height. */
+  axis: 16,
+} as const
+
 /** The status bar's item basis. */
 export const statusBar = { itemBasis: 160 } as const
 
@@ -563,5 +591,8 @@ export const admin = {
     progressColumn: 160,
     speedColumn: 64,
     storageBar: 8,
+    /** HT-165's drafts: Pick for tonight's poster, small and large, and a list's figure column. */
+    pickPoster: { sm: 56, lg: 96 },
+    figureColumn: 72,
   },
 } as const

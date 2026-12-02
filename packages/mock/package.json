@@ -9,6 +9,7 @@
     "./clock": "./src/clock.ts",
     "./collections": "./src/collections.ts",
     "./connections": "./src/connections.ts",
+    "./dashboard-drafts": "./src/dashboard-drafts.ts",
     "./films": "./src/films.ts",
     "./frame": "./src/frame.ts",
     "./kinds": "./src/kinds.ts",
