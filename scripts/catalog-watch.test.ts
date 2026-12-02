@@ -130,7 +130,26 @@ describe('the comparison', () => {
     )
     expect(text).toContain('highsea lacks, carried by every list (1):\n- eztv')
     expect(text).toContain(
-      'highsea lacks 2 names in all, many of them private trackers. --all lists them.',
+      'highsea lacks 2 names in all that candidates.yml doesn’t list, many of them private trackers. --all lists them.',
+    )
+  })
+
+  test('a name candidates.yml already lists is set apart from what highsea lacks', () => {
+    const c = compare(
+      previous,
+      current,
+      ['knaben', 'yts'],
+      [
+        { id: 'newsite', name: 'New Site', status: 'rejected' },
+        { id: 'yts', name: 'YTS', status: 'in-catalog' },
+      ],
+    )
+    expect(c.considered).toEqual([
+      { name: 'newsite', id: 'newsite', status: 'rejected', carriedBy: ['Prowlarr'] },
+    ])
+    expect(c.lacks).toEqual([{ name: 'eztv', carriedBy: ['Prowlarr', 'Jackett'] }])
+    expect(watchReport('2026-11-19', c)).toContain(
+      'In candidates.yml, not in the catalog:\n- newsite: rejected (newsite)',
     )
   })
 
