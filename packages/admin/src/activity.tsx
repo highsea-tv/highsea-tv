@@ -18,6 +18,7 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  columnFor,
   EmptyState,
   Icon,
   type IconName,
@@ -48,7 +49,14 @@ import { type QueueFilter, queueFilters, torrentTone } from './downloads-status.
 import { Loadable } from './loadable.tsx'
 import { titleOf, titlePath } from './media-links.ts'
 import { AdminPage } from './shell.tsx'
-import { Muted, NoneShown, RowMenu, ToolbarFigure } from './table-parts.tsx'
+import {
+  HISTORY_COLUMNS,
+  HISTORY_COLUMNS_TITLED,
+  Muted,
+  NoneShown,
+  RowMenu,
+  ToolbarFigure,
+} from './table-parts.tsx'
 import { useTabAddress } from './tabs.ts'
 import { useRelative } from './time.ts'
 
@@ -375,25 +383,11 @@ const QUEUE_COLUMNS: readonly TableColumn[] = [
   'fill',
   { width: col.quality, hide: 3 },
   { width: col.size, hide: 1 },
-  PROGRESS_WIDTH + s['3'] * 2,
+  columnFor(PROGRESS_WIDTH),
   { width: col.rate, hide: 4 },
   { width: col.eta, hide: 2 },
   admin.activity.columns.status,
   admin.activity.columns.actions,
-]
-/** History's: the release takes the rest; Source hides first, then the movie. */
-const HISTORY_COLUMNS_TITLED: readonly TableColumn[] = [
-  col.event,
-  { width: '20%', hide: 2 },
-  'fill',
-  { width: col.source, hide: 1 },
-  col.when,
-]
-const HISTORY_COLUMNS: readonly TableColumn[] = [
-  col.event,
-  'fill',
-  { width: col.source, hide: 1 },
-  col.when,
 ]
 /** The blocklist's (the reason the web's max-w-80): the indexer hides first. */
 const BLOCKLIST_COLUMNS: readonly TableColumn[] = [

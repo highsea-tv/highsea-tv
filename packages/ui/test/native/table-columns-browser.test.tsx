@@ -13,7 +13,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator'
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register({ url: 'http://localhost/' })
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import type { Browser } from 'playwright-core'
 import { drawWithReactNativeWeb } from '../../src/testing/react-native-web.ts'
 
@@ -122,19 +122,18 @@ function page(rows: Row[], columns?: readonly TableColumn[]): string {
   return `<!doctype html><style>${css} body{margin:0}</style><div style="width:${WIDTH}px">${html}</div>`
 }
 
+// Chromium, launched before the tests are declared, so they skip, and say so, without it
 let browser: Browser | null = null
-let why = ''
-beforeAll(async () => {
-  try {
-    const { chromium } = await import('playwright-core')
-    browser = await chromium.launch(
-      process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
-    )
-  } catch (e) {
-    why = (e as Error).message.split('\n')[0] ?? 'no Chromium'
-    console.warn(`table-columns-browser: skipped, no Chromium (${why})`)
-  }
-})
+try {
+  const { chromium } = await import('playwright-core')
+  browser = await chromium.launch(
+    process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
+  )
+} catch (e) {
+  const why = (e as Error).message.split('\n')[0] ?? 'no Chromium'
+  console.warn(`table-columns-browser: skipped, no Chromium (${why})`)
+}
+const inChromium = test.skipIf(browser === null)
 afterAll(() => browser?.close())
 
 /** Each header cell's width and each body row's height, in CSS px. */
@@ -162,8 +161,7 @@ async function measure(html: string) {
 }
 
 describe('a table with fixed columns, in Chromium', () => {
-  test('an update with longer values moves no column and no row', async () => {
-    if (!browser) return void console.warn(`skipped: ${why}`)
+  inChromium('an update with longer values moves no column and no row', async () => {
     const a = await measure(page(before, COLUMNS))
     const b = await measure(page(after, COLUMNS))
     expect(a.columns.length).toBe(4)
@@ -176,8 +174,7 @@ describe('a table with fixed columns, in Chromium', () => {
     expect(b.rows).toEqual(a.rows)
   })
 
-  test('without them the same update moves the columns, so the check can tell', async () => {
-    if (!browser) return void console.warn(`skipped: ${why}`)
+  inChromium('without them the same update moves the columns, so the check can tell', async () => {
     const a = await measure(page(before))
     const b = await measure(page(after))
     expect(b.columns).not.toEqual(a.columns)

@@ -21,12 +21,34 @@ export const ROOT = join(import.meta.dir, '..', '..')
 
 export type Platform = 'admin' | 'web' | 'mobile' | 'tv'
 
+/**
+ * Source lines without their `//` comments, whole-line or trailing: a `//` inside a quoted string
+ * (a URL) is kept, and a comment's own quotes don't count.
+ */
+export function withoutComments(src: string): string {
+  return src
+    .split('\n')
+    .map((line) => {
+      let quote: string | null = null
+      for (let i = 0; i < line.length; i++) {
+        const c = line[i]
+        if (quote) {
+          if (c === '\\') i++
+          else if (c === quote) quote = null
+        } else if (c === "'" || c === '"' || c === '`') quote = c
+        else if (c === '/' && line[i + 1] === '/') return line.slice(0, i)
+      }
+      return line
+    })
+    .join('\n')
+}
+
 /** `screenRoutes` from the prototypes, by platform. */
 export function prototypeRoutes(): Record<Platform, string[]> {
   const src = readFileSync(join(ROOT, 'design/prototypes/src/routes.tsx'), 'utf8')
   const start = src.indexOf('screenRoutes')
   // without its comments, whose words may hold a quote ("isn't") that would pair with a route's
-  const block = src.slice(start, src.indexOf('\n}', start)).replace(/^\s*\/\/.*$/gm, '')
+  const block = withoutComments(src.slice(start, src.indexOf('\n}', start)))
   const out = {} as Record<Platform, string[]>
   for (const p of ['admin', 'web', 'mobile', 'tv'] as const) {
     const m = block.match(new RegExp(`${p}: \\[([\\s\\S]*?)\\]`))

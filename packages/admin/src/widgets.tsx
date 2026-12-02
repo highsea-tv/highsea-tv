@@ -30,6 +30,7 @@ import { admin, line } from '@highsea-tv/tokens'
 import {
   Badge,
   Button,
+  columnFor,
   Icon,
   Poster,
   ProgressBar,
@@ -860,7 +861,7 @@ function QueueRows({ items, layout }: { items: QueueItem[]; layout: 'table' | 'm
 }
 
 const col = admin.table.column
-const progressColumn = admin.widgets.progressColumn + s['3'] * 2
+const progressColumn = columnFor(admin.widgets.progressColumn)
 /**
  * The Activity widget's fixed columns (HT-161), so a live update never moves them: the title takes
  * the rest, and in a narrow widget the upload rate hides first, then Size, ETA and the source.

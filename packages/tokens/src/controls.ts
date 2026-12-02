@@ -528,11 +528,12 @@ export const admin = {
   shell: { skipLinkOffset: 80 },
   showDetail: {
     monitoredColumn: 56,
-    numberColumn: 40,
+    /** An episode's number, three digits (a long season: anime, a daily show). */
+    numberColumn: 48,
     searchColumn: 48,
-    /** A season's Aired (Dec 31, 2026) and Status (a badge, a download's bar under it). */
+    /** A season's Aired (Dec 31, 2026) and Status (a badge, a download's bar beside it). */
     airedColumn: 128,
-    statusColumn: 160,
+    statusColumn: 208,
     titleMaxWidth: 320,
   },
   showsLibrary: { episodesWidth: 144 },

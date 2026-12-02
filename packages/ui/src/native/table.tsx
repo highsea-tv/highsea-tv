@@ -60,7 +60,9 @@ import {
   Children,
   type ComponentRef,
   createContext,
+  Fragment,
   isValidElement,
+  type ReactElement,
   type ReactNode,
   type Ref,
   useCallback,
@@ -120,6 +122,24 @@ const columnOf = (c: TableColumn): Column => (typeof c === 'object' ? c : { widt
 /** What a column needs at least: its px, or TRUNCATE_MIN for the one that takes the rest. */
 const needOf = (c: Column) =>
   typeof c.width === 'number' ? c.width : c.width === 'fill' ? TRUNCATE_MIN : 0
+/** A share's part of the table, 0 to 1 (`'20%'` is 0.2). */
+const shareOf = (c: Column) =>
+  typeof c.width === 'string' && c.width.endsWith('%') ? Number.parseFloat(c.width) / 100 : 0
+/**
+ * The least width a table of these columns needs: its px and the fill's TRUNCATE_MIN, which are
+ * what's left once the shares have theirs, so the shares count as their part of the whole.
+ */
+function needOfAll(columns: readonly Column[]): number {
+  const fixed = columns.reduce((n, c) => n + needOf(c), 0)
+  const shares = Math.min(
+    columns.reduce((n, c) => n + shareOf(c), 0),
+    0.9,
+  )
+  return Math.ceil(fixed / (1 - shares))
+}
+
+/** The px a column needs for content `content` wide: the content and the cell's padding. */
+export const columnFor = (content: number) => content + s['3'] * 2
 
 /**
  * Which columns hide in a frame `room` wide: the lowest `hide` first, until the rest fit. Nothing
@@ -133,11 +153,10 @@ export function hiddenColumns(columns: readonly TableColumn[], room: number): Se
     .map((c, i) => ({ i, hide: c.hide }))
     .filter((c): c is { i: number; hide: number } => c.hide !== undefined)
     .sort((a, b) => a.hide - b.hide || b.i - a.i)
-  let need = all.reduce((n, c) => n + needOf(c), 0)
+  const shown = () => all.filter((_, i) => !hidden.has(i))
   for (const { i } of order) {
-    if (need <= room) break
+    if (needOfAll(shown()) <= room) break
     hidden.add(i)
-    need -= needOf(all[i] as Column)
   }
   return hidden
 }
@@ -234,9 +253,7 @@ export function Table({ children, label, labelledBy, minWidth, columns }: TableP
     [columns, outer],
   )
   // the fixed columns' own width, under which the table scrolls rather than squeeze them
-  const need = fixed
-    ? fixed.columns.reduce((n, c, i) => n + (fixed.hidden.has(i) ? 0 : needOf(c)), 0)
-    : 0
+  const need = fixed ? needOfAll(fixed.columns.filter((_, i) => !fixed.hidden.has(i))) : 0
   return (
     <View
       onLayout={(e) => setOuter(e.nativeEvent.layout.width)}
@@ -347,6 +364,18 @@ export function TableRow({ children, selected, testID }: TableRowProps) {
   const tint = selected ? theme.colors['accent-soft'] : active ? theme.colors.s2 : 'transparent'
   const [spanned, setSpanned] = useState(false)
   const spans = useCallback(() => setSpanned(true), [])
+  const fixed = useContext(FixedContext)
+  const cells = cellsOf(children)
+  if (
+    fixed &&
+    dev() &&
+    cells.length !== fixed.columns.length &&
+    !cells.some((c) => (c.props as { span?: number }).span)
+  )
+    // a cell finds its column by its place, so a row with more or fewer goes wrong quietly
+    console.warn(
+      `TableRow: ${cells.length} cells in a table of ${fixed.columns.length} columns; each row needs one cell a column, in the columns' order`,
+    )
   const state = useMemo(() => ({ active, last, tint, spans }), [active, last, tint, spans])
   // react-native-web forwards pointer and focus events, which bubble as React's do
   // (react-native-web's modules/forwardedProps)
@@ -374,15 +403,35 @@ export function TableRow({ children, selected, testID }: TableRowProps) {
         ]}
       >
         {/* each cell's place, which a fixed table's columns go by */}
-        {Children.toArray(children)
-          .filter(isValidElement)
-          .map((cell, i) => (
-            <ColumnContext.Provider key={cell.key ?? i} value={i}>
-              {cell}
-            </ColumnContext.Provider>
-          ))}
+        {cells.map((cell, i) => (
+          <ColumnContext.Provider key={cell.key ?? i} value={i}>
+            {cell}
+          </ColumnContext.Provider>
+        ))}
       </View>
     </RowContext.Provider>
+  )
+}
+
+/**
+ * Whether this is a development build: `__DEV__` where the bundler defines it (Metro, and the
+ * admin's and the prototypes' builds, as Metro does), else Node's NODE_ENV (the test runner).
+ */
+const dev = () =>
+  typeof __DEV__ !== 'undefined' ? __DEV__ : globalThis.process?.env.NODE_ENV !== 'production'
+
+/**
+ * A row's cells in order: its elements, a fragment's own included (Children.toArray keeps a
+ * fragment whole, https://react.dev/reference/react/Children#children-toarray), without the
+ * `false` and `null` a conditional cell leaves.
+ */
+function cellsOf(children: ReactNode): ReactElement[] {
+  return Children.toArray(children).flatMap((c) =>
+    !isValidElement(c)
+      ? []
+      : c.type === Fragment
+        ? cellsOf((c.props as { children?: ReactNode }).children)
+        : [c],
   )
 }
 
@@ -522,17 +571,20 @@ export function TableCell({
       </Tooltip>
     ) : typeof children === 'string' || typeof children === 'number' ? (
       numeric ? (
-        <Text
-          size={figure.size}
-          leading={figure.leading}
-          mono
-          color="text-2"
-          align={textAlign({ numeric, align })}
-          numberOfLines={1}
-          style={web ? ({ fontVariantNumeric: 'tabular-nums' } as object) : undefined}
-        >
-          {children}
-        </Text>
+        // a figure a fixed column cuts is whole in a tooltip, as a cut word is
+        <Tooltip content={String(children)} whenTruncated disabled={!column}>
+          <Text
+            size={figure.size}
+            leading={figure.leading}
+            mono
+            color="text-2"
+            align={textAlign({ numeric, align })}
+            numberOfLines={1}
+            style={web ? ({ fontVariantNumeric: 'tabular-nums' } as object) : undefined}
+          >
+            {children}
+          </Text>
+        </Tooltip>
       ) : (
         <Text
           size={ui.size}

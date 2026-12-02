@@ -901,21 +901,22 @@ function EpisodeRow({
         </Tooltip>
       </TableCell>
       <TableCell>
-        <Text
-          size={tokens.adminText.ui.size}
-          color={e.monitored ? 'text-2' : 'text-3'}
-          numberOfLines={1}
-        >
-          {airDate(e.aired, locale)}
-        </Text>
+        <Tooltip content={airDate(e.aired, locale)} whenTruncated>
+          <Text
+            size={tokens.adminText.ui.size}
+            color={e.monitored ? 'text-2' : 'text-3'}
+            numberOfLines={1}
+          >
+            {airDate(e.aired, locale)}
+          </Text>
+        </Tooltip>
       </TableCell>
       <TableCell>
-        <View style={{ gap: s['1'], minWidth: 0 }}>
-          <View style={{ flexDirection: 'row' }}>
-            <Badge tone={st.tone}>{t(st.label)}</Badge>
-          </View>
+        {/* a download's bar beside its badge, not under it, so the row keeps its height (HT-161) */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: s['2'], minWidth: 0 }}>
+          <Badge tone={st.tone}>{t(st.label)}</Badge>
           {e.status === 'downloading' && (
-            <View style={{ alignSelf: 'stretch' }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <ProgressBar
                 value={e.progress ?? 0}
                 look="panel"

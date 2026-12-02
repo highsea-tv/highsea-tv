@@ -27,6 +27,7 @@ import {
   Button,
   Checkbox,
   ConfirmDialog,
+  columnFor,
   Details,
   Dialog,
   EmptyState,
@@ -88,7 +89,7 @@ const col = admin.table.column
 const COLUMNS: readonly TableColumn[] = [
   'fill',
   { width: col.size, hide: 4 },
-  PROGRESS_WIDTH + sp['3'] * 2,
+  columnFor(PROGRESS_WIDTH),
   col.rate,
   { width: col.rate, hide: 1 },
   { width: col.source, hide: 3 },
