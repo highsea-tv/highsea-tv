@@ -6,10 +6,10 @@
 // The contract addresses a title by TMDB's id, where the mock keeps its own (films.ts's `tmdbId`).
 // Dates go out on the wall clock (`wall`), days included, so Upcoming, Wanted and the calendar line
 // up with the admin's today; the films apps' answers (films.ts) keep the seed's days as they are.
-import type { DiscoverMovie, Movie, MoviePage } from '@highsea-tv/api-contract'
+import type { DiscoverMovie, LibraryState, Movie, MoviePage } from '@highsea-tv/api-contract'
 import { createT, defineMessages } from '@highsea-tv/i18n'
 import { fold } from '@highsea-tv/media/search'
-import { art, dayOf, votesOf } from '../films.ts'
+import { art, dayOf, libraryStatesOf, votesOf } from '../films.ts'
 import { knownTitles } from '../metadata.ts'
 import type { ServerState } from '../seed.ts'
 import type { MediaItem, DiscoverMovie as MockDiscover } from '../types.ts'
@@ -133,7 +133,10 @@ export function moviesKit(kit: AdminKit, memory: MoviesMemory) {
     tags: memory.tags.get(m.tmdbId) ?? [],
   })
 
-  const discoverOf = (x: MockDiscover, inLib: boolean): DiscoverMovie => ({
+  /** Where each film stands with the library (HT-146): `libraryStatesOf` over the mock's items. */
+  const statesOf = (state: ServerState) => libraryStatesOf(state.items)
+
+  const discoverOf = (x: MockDiscover, libraryState: LibraryState): DiscoverMovie => ({
     id: x.tmdbId,
     title: x.title,
     year: x.year || null,
@@ -144,10 +147,11 @@ export function moviesKit(kit: AdminKit, memory: MoviesMemory) {
     voteCount: votesOf(x.title),
     releaseDate: day(x.releaseDate),
     art: art(x.art),
-    inLibrary: inLib,
+    inLibrary: libraryState !== 'not-added',
+    libraryState,
   })
 
-  return { day, libraryOf, inLibrary, known, mockIdOf, tmdbIdOf, movieOf, discoverOf }
+  return { day, libraryOf, inLibrary, known, mockIdOf, tmdbIdOf, movieOf, discoverOf, statesOf }
 }
 
 export type MoviesKit = ReturnType<typeof moviesKit>

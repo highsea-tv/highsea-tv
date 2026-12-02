@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A movie's shapes in the API's (@highsea-tv/api-contract): a TMDB list entry, a library movie and a
 // client item. The conversions every media type makes alike are @highsea-tv/media/shared's (map.ts).
-import type { DiscoverMovie as ApiDiscoverMovie, ClientItem, Movie } from '@highsea-tv/api-contract'
+import type {
+  DiscoverMovie as ApiDiscoverMovie,
+  ClientItem,
+  LibraryState,
+  Movie,
+} from '@highsea-tv/api-contract'
 import type { DiscoverMovie, MovieMetadata } from '@highsea-tv/metadata'
 import {
   artOf,
@@ -14,7 +19,8 @@ import {
   type WatchState,
 } from '../shared/map.ts'
 
-export function toApiDiscoverMovie(m: DiscoverMovie, inLibrary: boolean): ApiDiscoverMovie {
+/** A TMDB title in the API's shape, with where it stands in the library (HT-146). */
+export function toApiDiscoverMovie(m: DiscoverMovie, state: LibraryState): ApiDiscoverMovie {
   return {
     id: m.id,
     title: m.title,
@@ -26,7 +32,8 @@ export function toApiDiscoverMovie(m: DiscoverMovie, inLibrary: boolean): ApiDis
     voteCount: m.voteCount,
     releaseDate: m.releaseDate,
     art: artOf(m.art),
-    inLibrary,
+    inLibrary: state !== 'not-added',
+    libraryState: state,
   }
 }
 

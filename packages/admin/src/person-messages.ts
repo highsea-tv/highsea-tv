@@ -24,8 +24,6 @@ export const person = defineMessages({
   title: 'Title',
   role: 'Role',
   library: 'Library',
-  inLibrary: 'In library',
-  'inLibrary.label': 'In library: {title}',
   add: 'Add',
   'add.label': 'Add {title}',
   'unknown.title': 'TMDB doesn’t know that person',

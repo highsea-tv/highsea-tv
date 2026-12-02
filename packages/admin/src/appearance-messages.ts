@@ -83,6 +83,7 @@ export const appearance = defineMessages({
   'check.badge-warning': 'Warning badge',
   'check.badge-danger': 'Danger badge',
   'check.badge-info': 'Info badge',
+  'check.badge-incoming': 'Incoming badge',
 
   'sample.badge': 'New',
   'sample.play': 'Play',

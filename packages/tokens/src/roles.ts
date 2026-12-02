@@ -22,12 +22,14 @@ export const BASE_ROLES = [
   'warning',
   'danger',
   'info',
+  // on its way: grabbed or downloading, not yet in the library (HT-146, the owner's purple)
+  'incoming',
   'danger-fill',
   'on-danger',
 ] as const
 export type BaseRole = (typeof BASE_ROLES)[number]
 
-export const STATUSES = ['success', 'warning', 'danger', 'info'] as const
+export const STATUSES = ['success', 'warning', 'danger', 'info', 'incoming'] as const
 export type Status = (typeof STATUSES)[number]
 
 /** Roles computed from the base roles, so every platform gets identical values. */

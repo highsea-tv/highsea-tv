@@ -13,7 +13,15 @@ import { OWN_SIZE } from './own-size.ts'
 import { Text } from './text.tsx'
 import { tokens, useTheme } from './theme.tsx'
 
-export type BadgeTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'info'
+/** `incoming`: on its way to the library, grabbed or downloading (HT-146, the owner's purple). */
+export type BadgeTone =
+  | 'neutral'
+  | 'accent'
+  | 'success'
+  | 'warning'
+  | 'danger'
+  | 'info'
+  | 'incoming'
 
 const tones: Record<BadgeTone, { bg: ColorRole; fg: ColorRole }> = {
   neutral: { bg: 's3', fg: 'text-2' },
@@ -22,6 +30,7 @@ const tones: Record<BadgeTone, { bg: ColorRole; fg: ColorRole }> = {
   warning: { bg: 'badge-warning-bg', fg: 'badge-warning' },
   danger: { bg: 'badge-danger-bg', fg: 'badge-danger' },
   info: { bg: 'badge-info-bg', fg: 'badge-info' },
+  incoming: { bg: 'badge-incoming-bg', fg: 'badge-incoming' },
 }
 
 /**

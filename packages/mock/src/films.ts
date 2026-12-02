@@ -38,6 +38,7 @@ import type {
   HomeSection,
   LibraryCollection,
   LibraryCollectionPage,
+  LibraryState,
   Person,
   PersonCredit,
   PlaybackPrefs,
@@ -181,6 +182,21 @@ const yearsOf = (years: number[]) => {
 const like = (hay: string | null | undefined, query: string) =>
   !!hay && hay.toLowerCase().includes(query.toLowerCase())
 
+/**
+ * Where each film TMDB knows stands with the library, as the server's `libraryStates` (HT-146): a
+ * version with a file is In library; grabbed (queued) or downloading is Downloading; else Missing;
+ * a title that isn't here is not added.
+ */
+export function libraryStatesOf(items: readonly MediaItem[]): (tmdbId: number) => LibraryState {
+  const films = new Map(items.filter((m) => m.type === 'movie').map((m) => [m.tmdbId, m]))
+  return (tmdbId) => {
+    const m = films.get(tmdbId)
+    if (!m) return 'not-added'
+    if (m.versions.some((v) => v.fileId)) return 'in-library'
+    return m.status === 'downloading' || m.status === 'queued' ? 'downloading' : 'missing'
+  }
+}
+
 export const art = (a: { poster: string; backdrop: string; logo?: string }) => ({
   poster: a.poster || null,
   backdrop: a.backdrop || null,
@@ -220,7 +236,7 @@ export const video = (v: Video): ApiVideo => ({
   still: v.still || null,
 })
 
-const discover = (t: MockDiscover, here: boolean): DiscoverMovie => ({
+const discover = (t: MockDiscover, state: LibraryState): DiscoverMovie => ({
   id: t.tmdbId,
   title: t.title,
   year: t.year,
@@ -231,7 +247,8 @@ const discover = (t: MockDiscover, here: boolean): DiscoverMovie => ({
   voteCount: votesOf(t.title),
   releaseDate: dayOf(t.releaseDate),
   art: art(t.art),
-  inLibrary: here,
+  inLibrary: state !== 'not-added',
+  libraryState: state,
 })
 
 /** "5.1" as six channels, "Stereo" as two. */
@@ -925,7 +942,7 @@ export function filmsOf({ srv, api, userId }: FilmsCtx) {
     const slug = knownPeople(state).get(id)
     const p = slug ? metadataPerson(state, slug) : null
     if (!slug || !p) throw new FilmRefused('person')
-    const here = new Set(films().map((m) => m.tmdbId))
+    const stateOf = libraryStatesOf(state.items)
     const titles = knownTitles(state).map((t) => ({ t, meta: movieMetadata(state, t.id, now) }))
     const credits = filmography([
       ...titles.flatMap(({ t, meta }) =>
@@ -933,7 +950,7 @@ export function filmsOf({ srv, api, userId }: FilmsCtx) {
           c.personId === slug
             ? [
                 {
-                  title: discover(t, here.has(t.tmdbId)),
+                  title: discover(t, stateOf(t.tmdbId)),
                   cast: true,
                   department: 'Acting' as const,
                   role: c.character,
@@ -947,7 +964,7 @@ export function filmsOf({ srv, api, userId }: FilmsCtx) {
           c.personId === slug
             ? [
                 {
-                  title: discover(t, here.has(t.tmdbId)),
+                  title: discover(t, stateOf(t.tmdbId)),
                   cast: false,
                   department: c.department,
                   role: c.job,
