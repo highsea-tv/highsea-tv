@@ -6,6 +6,7 @@
 // the A–Z index shows. Playlists are the person's own, the most recently changed first. React
 // without the DOM; the words come from `createMusicText(locale)`. Each function takes only the
 // fields it reads, so the prototype's mock types and the contract's both fit.
+import { clock } from '@highsea-tv/core/format'
 import { createT, defineMessages } from '@highsea-tv/i18n'
 
 export const MUSIC_VIEWS = ['albums', 'artists', 'songs', 'playlists'] as const
@@ -115,9 +116,8 @@ export function arrangeArtists<A extends Artist>(artists: A[], sort: ArtistSort)
 export const albumIndexKey = (a: Pick<Album, 'sortTitle' | 'artist'> | null, sort: AlbumSort) =>
   sort === 'title' ? (a?.sortTitle ?? '') : sort === 'artist' ? (a ? artistKey(a) : '') : null
 
-/** "3:42": a song's length, as every music app shows it. */
-export const songTime = (seconds: number) =>
-  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+/** "3:42": a song's length, as every music app shows it, rounded to the nearest second. */
+export const songTime = clock
 
 /** A Recently played card on Home, without its words: an album's square cover, or an artist's round photo. */
 export type MusicCard<Src extends string | null = string | null> = {

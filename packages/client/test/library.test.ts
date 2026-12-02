@@ -210,6 +210,8 @@ describe('the title and person pages’ words', () => {
       previewOf({ videos: [{ kind: 'Clip' }, { kind: 'Teaser' }, { kind: 'Trailer' }] }),
     ).toEqual({ kind: 'Teaser' })
     expect(videoLength(124)).toBe('2:04')
+    expect(videoLength(63.7)).toBe('1:04')
+    expect(videoLength(3723)).toBe('1:02:03')
   })
 })
 

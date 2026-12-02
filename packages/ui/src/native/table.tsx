@@ -42,13 +42,27 @@
 // and its content lays out across the table's own measured width, over the row's empty columns,
 // with the row's line under it (a release's reasons under its row, Movie detail). Its height is
 // its content's. ARIA's `aria-colspan` says the span (https://www.w3.org/TR/wai-aria-1.2/#aria-colspan).
+// A table of live data takes its columns from its definition instead (`columns`, the owner's ask of
+// 2026-12-02, HT-161), so an update can't move them: CSS's fixed table layout, where the table's
+// own width and the first row's widths set the columns and no cell's content counts
+// (https://www.w3.org/TR/CSS22/tables.html#fixed-table-layout). Each column is a width in px, a
+// share of the table or the one column that takes the rest (`'fill'`), which the header row, always
+// the first, carries. Content is held to its column: every block keeps React Native's min-width 0
+// (react-native-web's View), and one-line text ends in an ellipsis (react-native-web's
+// `numberOfLines={1}`: nowrap, `text-overflow: ellipsis`, `max-width: 100%`). The table is never
+// narrower than its px columns and the fill's TRUNCATE_MIN; where its frame is narrower, the columns
+// that say so hide, the lowest `hide` first, and past them it scrolls sideways as before. Rows keep
+// their height: cells are the row's height whatever they hold, as long as what they hold is one line
+// (or a title cell's two), which a fixed table's callers keep to.
 
 import { line, table } from '@highsea-tv/tokens'
 import {
   Children,
   type ComponentRef,
   createContext,
+  Fragment,
   isValidElement,
+  type ReactElement,
   type ReactNode,
   type Ref,
   useCallback,
@@ -94,6 +108,72 @@ const OVERSCAN = 10
 
 /** A cell cut to fit takes the table's room left over, and keeps at least this much for its content. */
 export const TRUNCATE_MIN = 160
+
+/** A fixed column's width: px, a share of the table (`'20%'`), or the rest of it (`'fill'`). */
+export type ColumnWidth = number | `${number}%` | 'fill'
+/**
+ * A fixed table's column (`Table`'s `columns`): its width, and where it hides when the table's
+ * frame is narrower than the columns need (1 hides first; none never hides).
+ */
+export type TableColumn = ColumnWidth | { width: ColumnWidth; hide?: number }
+
+type Column = { width: ColumnWidth; hide?: number }
+const columnOf = (c: TableColumn): Column => (typeof c === 'object' ? c : { width: c })
+/** What a column needs at least: its px, or TRUNCATE_MIN for the one that takes the rest. */
+const needOf = (c: Column) =>
+  typeof c.width === 'number' ? c.width : c.width === 'fill' ? TRUNCATE_MIN : 0
+/** A share's part of the table, 0 to 1 (`'20%'` is 0.2). */
+const shareOf = (c: Column) =>
+  typeof c.width === 'string' && c.width.endsWith('%') ? Number.parseFloat(c.width) / 100 : 0
+/**
+ * The least width a table of these columns needs: its px and the fill's TRUNCATE_MIN, which are
+ * what's left once the shares have theirs, so the shares count as their part of the whole.
+ */
+function needOfAll(columns: readonly Column[]): number {
+  const fixed = columns.reduce((n, c) => n + needOf(c), 0)
+  const shares = Math.min(
+    columns.reduce((n, c) => n + shareOf(c), 0),
+    0.9,
+  )
+  return Math.ceil(fixed / (1 - shares))
+}
+
+/** The px a column needs for content `content` wide: the content and the cell's padding. */
+export const columnFor = (content: number) => content + s['3'] * 2
+
+/**
+ * Which columns hide in a frame `room` wide: the lowest `hide` first, until the rest fit. Nothing
+ * hides before the frame is measured (the server's HTML has every column).
+ */
+export function hiddenColumns(columns: readonly TableColumn[], room: number): Set<number> {
+  const all = columns.map(columnOf)
+  const hidden = new Set<number>()
+  if (room <= 0) return hidden
+  const order = all
+    .map((c, i) => ({ i, hide: c.hide }))
+    .filter((c): c is { i: number; hide: number } => c.hide !== undefined)
+    .sort((a, b) => a.hide - b.hide || b.i - a.i)
+  const shown = () => all.filter((_, i) => !hidden.has(i))
+  for (const { i } of order) {
+    if (needOfAll(shown()) <= room) break
+    hidden.add(i)
+  }
+  return hidden
+}
+
+/** A fixed table's columns, which its cells find by their place in the row. */
+type Fixed = { columns: Column[]; hidden: Set<number> }
+const FixedContext = createContext<Fixed | null>(null)
+/** A cell's place in its row. */
+const ColumnContext = createContext(0)
+/** A cell's column in a fixed table, and whether it's hidden; null in a table that sizes itself. */
+function useColumn(): { width: ColumnWidth; hidden: boolean } | null {
+  const fixed = useContext(FixedContext)
+  const i = useContext(ColumnContext)
+  if (!fixed) return null
+  const c = fixed.columns[i]
+  return { width: c?.width ?? 'fill', hidden: fixed.hidden.has(i) }
+}
 
 /** The card a table sits in: `s1`, a `line` border, corners `lg`. */
 export function TableFrame({ children, label }: { children: ReactNode; label?: string }) {
@@ -149,6 +229,11 @@ export type TableProps = {
   labelledBy?: string
   /** The table's own minimum width, past which it scrolls sideways. */
   minWidth?: number
+  /**
+   * Fixed columns, one per header cell in order, for a table whose data changes while it's open:
+   * see the file's header. Without them the columns size themselves to their content.
+   */
+  columns?: readonly TableColumn[]
 }
 
 /**
@@ -156,12 +241,19 @@ export type TableProps = {
  * scroller becomes a tab stop (a region named by the table, when it has a name), so a keyboard
  * can scroll it too (WCAG 2.1.1).
  */
-export function Table({ children, label, labelledBy, minWidth }: TableProps) {
+export function Table({ children, label, labelledBy, minWidth, columns }: TableProps) {
   const theme = useTheme()
   const [outer, setOuter] = useState(0)
   const [inner, setInner] = useState(0)
   const scrolls = inner > outer + 1 && outer > 0
   const named = Boolean(label || labelledBy)
+  const fixed = useMemo<Fixed | null>(
+    () =>
+      columns ? { columns: columns.map(columnOf), hidden: hiddenColumns(columns, outer) } : null,
+    [columns, outer],
+  )
+  // the fixed columns' own width, under which the table scrolls rather than squeeze them
+  const need = fixed ? needOfAll(fixed.columns.filter((_, i) => !fixed.hidden.has(i))) : 0
   return (
     <View
       onLayout={(e) => setOuter(e.nativeEvent.layout.width)}
@@ -181,12 +273,18 @@ export function Table({ children, label, labelledBy, minWidth }: TableProps) {
         aria-labelledby={labelledBy}
         onLayout={(e) => setInner(e.nativeEvent.layout.width)}
         style={[
-          { width: '100%', minWidth, backgroundColor: 'transparent' },
-          css('table', { borderCollapse: 'collapse' }),
+          {
+            width: '100%',
+            minWidth: fixed ? Math.max(minWidth ?? 0, need) : minWidth,
+            backgroundColor: 'transparent',
+          },
+          css('table', { borderCollapse: 'collapse', tableLayout: fixed ? 'fixed' : 'auto' }),
           { borderColor: theme.colors.line },
         ]}
       >
-        <WidthContext.Provider value={inner}>{children}</WidthContext.Provider>
+        <FixedContext.Provider value={fixed}>
+          <WidthContext.Provider value={inner}>{children}</WidthContext.Provider>
+        </FixedContext.Provider>
       </View>
     </View>
   )
@@ -266,6 +364,18 @@ export function TableRow({ children, selected, testID }: TableRowProps) {
   const tint = selected ? theme.colors['accent-soft'] : active ? theme.colors.s2 : 'transparent'
   const [spanned, setSpanned] = useState(false)
   const spans = useCallback(() => setSpanned(true), [])
+  const fixed = useContext(FixedContext)
+  const cells = cellsOf(children)
+  if (
+    fixed &&
+    dev() &&
+    cells.length !== fixed.columns.length &&
+    !cells.some((c) => (c.props as { span?: number }).span)
+  )
+    // a cell finds its column by its place, so a row with more or fewer goes wrong quietly
+    console.warn(
+      `TableRow: ${cells.length} cells in a table of ${fixed.columns.length} columns; each row needs one cell a column, in the columns' order`,
+    )
   const state = useMemo(() => ({ active, last, tint, spans }), [active, last, tint, spans])
   // react-native-web forwards pointer and focus events, which bubble as React's do
   // (react-native-web's modules/forwardedProps)
@@ -292,9 +402,36 @@ export function TableRow({ children, selected, testID }: TableRowProps) {
           web ? ({ transition: 'background-color 120ms' } as unknown as ViewStyle) : null,
         ]}
       >
-        {children}
+        {/* each cell's place, which a fixed table's columns go by */}
+        {cells.map((cell, i) => (
+          <ColumnContext.Provider key={cell.key ?? i} value={i}>
+            {cell}
+          </ColumnContext.Provider>
+        ))}
       </View>
     </RowContext.Provider>
+  )
+}
+
+/**
+ * Whether this is a development build: `__DEV__` where the bundler defines it (Metro, and the
+ * admin's and the prototypes' builds, as Metro does), else Node's NODE_ENV (the test runner).
+ */
+const dev = () =>
+  typeof __DEV__ !== 'undefined' ? __DEV__ : globalThis.process?.env.NODE_ENV !== 'production'
+
+/**
+ * A row's cells in order: its elements, a fragment's own included (Children.toArray keeps a
+ * fragment whole, https://react.dev/reference/react/Children#children-toarray), without the
+ * `false` and `null` a conditional cell leaves.
+ */
+function cellsOf(children: ReactNode): ReactElement[] {
+  return Children.toArray(children).flatMap((c) =>
+    !isValidElement(c)
+      ? []
+      : c.type === Fragment
+        ? cellsOf((c.props as { children?: ReactNode }).children)
+        : [c],
   )
 }
 
@@ -316,9 +453,13 @@ export type TableHeadProps = Align & {
 }
 
 /** Header cell: Geist 500 at 11.5 in `text-3`, 36 high, with the line under it. */
-export function TableHead({ children, numeric, align, width, hidden }: TableHeadProps) {
+export function TableHead({ children, numeric, align, width: own, hidden }: TableHeadProps) {
   const theme = useTheme()
   const t = tokens.adminText['table-header']
+  const column = useColumn()
+  if (column?.hidden) return null
+  // a fixed table's header row sets its columns: the one that takes the rest has no width
+  const width = column ? (column.width === 'fill' ? undefined : column.width) : own
   return (
     <View
       role="columnheader"
@@ -328,6 +469,7 @@ export function TableHead({ children, numeric, align, width, hidden }: TableHead
           alignContent: 'center',
           whiteSpace: 'nowrap',
           textAlign: textAlign({ numeric, align }),
+          overflow: column ? 'hidden' : undefined,
         }),
         {
           height: table.head,
@@ -405,16 +547,19 @@ export function TableCell({
   const theme = useTheme()
   const { last, tint, spans } = useContext(RowContext)
   const across = useContext(WidthContext)
+  const column = useColumn()
   const spanning = Boolean(span && web)
   useLayoutEffect(() => {
     if (spanning) spans?.()
   }, [spanning, spans])
   const ui = tokens.adminText.ui
   const figure = tokens.adminText.figure
-  const most = typeof truncate === 'number' ? truncate : maxWidth
-  const fill = truncate === true
+  // a fixed column holds its content itself: a cell's own widths are for a table that sizes itself
+  const most = column ? undefined : typeof truncate === 'number' ? truncate : maxWidth
+  const fill = !column && truncate === true
   const content =
-    typeof children === 'string' && truncate ? (
+    // a cut text is whole in a tooltip: one cut to fit, or any word in a fixed column
+    typeof children === 'string' && (truncate || (column && !numeric)) ? (
       <Tooltip content={children} whenTruncated>
         <Text
           numeric
@@ -428,23 +573,26 @@ export function TableCell({
       </Tooltip>
     ) : typeof children === 'string' || typeof children === 'number' ? (
       numeric ? (
-        <Text
-          size={figure.size}
-          leading={figure.leading}
-          mono
-          color="text-2"
-          align={textAlign({ numeric, align })}
-          numberOfLines={1}
-        >
-          {children}
-        </Text>
+        // a figure a fixed column cuts is whole in a tooltip, as a cut word is
+        <Tooltip content={String(children)} whenTruncated disabled={!column}>
+          <Text
+            size={figure.size}
+            leading={figure.leading}
+            mono
+            color="text-2"
+            align={textAlign({ numeric, align })}
+            numberOfLines={1}
+          >
+            {children}
+          </Text>
+        </Tooltip>
       ) : (
         <Text
           numeric
           size={ui.size}
           leading={ui.leading}
           align={textAlign({ numeric, align })}
-          numberOfLines={maxWidth ? undefined : 1}
+          numberOfLines={maxWidth && !column ? undefined : 1}
         >
           {children}
         </Text>
@@ -452,6 +600,15 @@ export function TableCell({
     ) : most !== undefined ? (
       // held to a width: its content fills it and wraps there (a row's items don't shrink)
       children
+    ) : column &&
+      justify({ numeric, align }) === 'flex-start' &&
+      Children.toArray(children).length === 1 ? (
+      // in a fixed column, one part at the start is held to the column's width: a flex row's item
+      // keeps its own (React Native's flexShrink 0), and so would a column's not stretched, whose
+      // fit-content width is never less than its min-content, a whole line of text that doesn't
+      // wrap (https://www.w3.org/TR/css-sizing-3/#fit-content-size); stretched, it's the
+      // column's (https://www.w3.org/TR/css-flexbox-1/#algo-stretch), and a line in it is cut
+      <View style={{ alignItems: 'stretch', minWidth: 0 }}>{children}</View>
     ) : (
       <View
         style={{
@@ -501,6 +658,7 @@ export function TableCell({
         </View>
       </View>
     )
+  if (column?.hidden) return null
   return (
     <View
       role="cell"
@@ -508,7 +666,7 @@ export function TableCell({
         css('table-cell', {
           verticalAlign: 'middle',
           alignContent: 'center',
-          whiteSpace: maxWidth ? 'normal' : 'nowrap',
+          whiteSpace: maxWidth && !column ? 'normal' : 'nowrap',
           textAlign: textAlign({ numeric, align }),
         }),
         fill ? css('table-cell', { width: '100%' }) : null,
@@ -520,19 +678,25 @@ export function TableCell({
           borderBottomWidth: last ? 0 : line.thin,
           borderBottomColor: theme.colors.line,
         },
-        !web ? { flex: span ?? 1, justifyContent: 'center' } : null,
+        !web
+          ? typeof column?.width === 'number'
+            ? { width: column.width, justifyContent: 'center' }
+            : { flex: span ?? 1, justifyContent: 'center' }
+          : null,
       ]}
     >
-      {/* one block, held to the cell's most: see the file's header */}
+      {/* one block, held to the cell's most, or in a fixed table to its column: see the file's header */}
       <View
         style={[
           { minWidth: 0, maxWidth: most === undefined ? undefined : most - s['3'] * 2 },
-          fill
-            ? css('flex', { contain: 'inline-size', minWidth: TRUNCATE_MIN })
-            : // the rest never squeeze, or only to their width: see the file's header
-              most === undefined
-              ? css('flex', { minWidth: 'max-content' })
-              : css('flex', { width: 'max-content' }),
+          column
+            ? null
+            : fill
+              ? css('flex', { contain: 'inline-size', minWidth: TRUNCATE_MIN })
+              : // the rest never squeeze, or only to their width: see the file's header
+                most === undefined
+                ? css('flex', { minWidth: 'max-content' })
+                : css('flex', { width: 'max-content' }),
         ]}
       >
         {content}

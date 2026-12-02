@@ -170,7 +170,7 @@ export function TouchPlayer({
             {controls.pip.available ? (
               <Round icon="picture-in-picture" label={t('pip')} onPress={controls.pip.toggle} />
             ) : null}
-            {q?.entry === 'button' ? (
+            {q ? (
               <Round
                 icon="settings"
                 label={q.words.t('quality')}
@@ -284,11 +284,11 @@ export function TouchPlayer({
         </>
       ) : null}
       <Sheet open={panel} onClose={() => setPanel(false)} title={t('tracks')} turns>
-        <TrackLists p={p} quality={q} />
+        <TrackLists p={p} />
       </Sheet>
       {q ? (
         <Sheet open={q.open} onClose={() => q.setOpen(false)} title={q.words.t('quality')} turns>
-          <QualityList q={q} own />
+          <QualityList q={q} />
         </Sheet>
       ) : null}
     </View>

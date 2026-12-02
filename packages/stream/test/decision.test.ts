@@ -435,6 +435,66 @@ describe('on mobile data', () => {
   })
 })
 
+// streaming-quality.md, part 1b: a quality chosen in the player, and the original past the ceiling
+describe('a quality chosen in the player', () => {
+  for (const p of BUILT_IN)
+    test(`${p.id}: a choice that holds the stream down says it was chosen in the player`, () => {
+      const d = decide({ file: HDR_4K, profile: p, ceiling: MOBILE, ceilingFrom: 'chosen' })
+      expect(d.video).toMatchObject({ action: 'transcode', height: 720, bitrate: 4_000_000 })
+      expect(d.reasons.find((r) => r.code === 'ceiling.chosen')).toEqual({
+        kind: 'warning',
+        code: 'ceiling.chosen',
+        message: 'Chosen in the player',
+      })
+    })
+
+  test('a chosen cap under 8 Mbps sends stereo, at home as away: it holds the stream down', () => {
+    for (const ceiling of [MOBILE, { bitrate: 2_000_000, height: 480 }]) {
+      const d = decide({ file: HDR_4K, profile: profile('ios'), ceiling, ceilingFrom: 'chosen' })
+      expect(d.audio).toEqual({
+        index: 1,
+        action: 'transcode',
+        codec: 'aac',
+        channels: 2,
+        bitrate: 128_000,
+      })
+      expect(codes(d)).toContain('audio.stereo')
+    }
+  })
+
+  test('a choice the film is under says nothing: it plays as it is', () => {
+    const d = decide({
+      file: FILES['mp4-h264-aac'],
+      profile: profile('ios'),
+      ceiling: { bitrate: 20_000_000, height: 1080 },
+      ceilingFrom: 'chosen',
+    })
+    expect(d.method).toBe('direct-play')
+    expect(codes(d)).not.toContain('ceiling.chosen')
+  })
+
+  test('the original past the ceiling, every transcode in use, says so when it goes as it is', () => {
+    const d = decide({
+      file: FILES['mp4-hevc-hev1'],
+      profile: profile('ios'),
+      ceiling: null,
+      ceilingFrom: 'original',
+    })
+    expect(d.method).toBe('direct-stream')
+    expect(codes(d)).toContain('ceiling.original')
+    // one that needs a transcode anyway (a picture the device can't play) doesn't say it; the
+    // runtime decides that one again under the remote ceiling (playback-api.test.ts)
+    const firefox = decide({
+      file: FILES['mp4-hevc-hev1'],
+      profile: profile('web-firefox'),
+      ceiling: null,
+      ceilingFrom: 'original',
+    })
+    expect(firefox.method).toBe('transcode')
+    expect(codes(firefox)).not.toContain('ceiling.original')
+  })
+})
+
 describe('the sound of a transcode (answer 8)', () => {
   for (const p of BUILT_IN) {
     test(`${p.id}: under 8 Mbps, 5.1 and 7.1 become stereo AAC at 128 kb/s`, () => {

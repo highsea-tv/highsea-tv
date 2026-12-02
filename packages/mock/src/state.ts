@@ -71,12 +71,6 @@ export type NetworkList = (typeof NETWORK_LISTS)[number]
  */
 export const QUALITY_PLACES = ['home', 'away', 'mobile', 'busy'] as const
 export type QualityPlace = (typeof QUALITY_PLACES)[number]
-/**
- * Where the player's Quality menu opens from, both offered for the owner's review (HT-155): its
- * own button beside Audio and subtitles, or a group inside Audio and subtitles.
- */
-export const QUALITY_ENTRIES = ['button', 'panel'] as const
-export type QualityEntry = (typeof QUALITY_ENTRIES)[number]
 
 export type ProtoState = {
   width: Width
@@ -100,7 +94,6 @@ export type ProtoState = {
   music: MusicState
   networks: NetworkList
   quality: QualityPlace
-  qualityEntry: QualityEntry
   /** A client preview inside the admin (`?preview`): no prototype affordances. */
   preview: boolean
 }
@@ -125,6 +118,5 @@ export const defaultState: ProtoState = {
   music: 'none',
   networks: 'fetched',
   quality: 'home',
-  qualityEntry: 'button',
   preview: false,
 }

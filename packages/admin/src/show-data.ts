@@ -8,6 +8,7 @@ import type {
   SeriesSeason,
   ShowMonitor,
 } from '@highsea-tv/api-contract'
+import { clock } from '@highsea-tv/core/format'
 import type { BadgeTone, ProgressBarTone } from '@highsea-tv/ui/native'
 
 /** A show's page: `/shows/{id}`, Files at `/shows/{id}/files`. */
@@ -91,13 +92,7 @@ export const dirname = (path: string) => path.slice(0, path.lastIndexOf('/'))
 export const MONITOR_OPTIONS: ShowMonitor[] = ['all', 'future', 'missing', 'first-season', 'none']
 
 /** A mark's time as the episode row writes it: "1:12", or "1:02:05" past an hour. */
-export function markTime(seconds: number) {
-  const whole = Math.round(seconds)
-  const h = Math.floor(whole / 3600)
-  const m = Math.floor((whole % 3600) / 60)
-  const sec = String(whole % 60).padStart(2, '0')
-  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
-}
+export const markTime = clock
 
 /**
  * A time typed for a mark: "1:12", "1:02:05", or seconds ("72", "72.5"); empty is no mark (null),

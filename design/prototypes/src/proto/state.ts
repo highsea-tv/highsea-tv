@@ -22,9 +22,7 @@ import {
   PLATFORMS,
   type Platform,
   type ProtoState,
-  QUALITY_ENTRIES,
   QUALITY_PLACES,
-  type QualityEntry,
   type QualityPlace,
   ROLES,
   type Role,
@@ -47,7 +45,6 @@ export type {
   PhoneDownloads,
   Platform,
   ProtoState,
-  QualityEntry,
   QualityPlace,
   Role,
   ThemeId,
@@ -147,17 +144,12 @@ export const streamStates: { id: StreamState; label: string }[] = [
   { id: 'next-up', label: 'Next up' },
 ]
 
-/** The player's Quality menu (HT-155): where the stream goes, and where the menu opens from. */
+/** The player's Quality menu (HT-155): where the stream goes. */
 export const qualityPlaces: { id: QualityPlace; label: string }[] = labelled(QUALITY_PLACES, {
   home: 'At home',
   away: 'Away (8 Mbit/s)',
   mobile: 'On mobile data',
   busy: 'Away, transcodes full',
-})
-
-export const qualityEntries: { id: QualityEntry; label: string }[] = labelled(QUALITY_ENTRIES, {
-  button: 'Its own button',
-  panel: 'In Audio and subtitles',
 })
 
 export const timeModes: { id: TimeMode; label: string }[] = labelled(TIMES, {
@@ -199,7 +191,7 @@ export function saveState(state: ProtoState): void {
  * `?screen&data=empty&theme=oled&role=admin&motion=reduced&text=200&time=pause&connection=remote`
  * (and `&stream=buffering` on a player, `&app=desktop` for the desktop app, with `&os=windows`,
  * `&update=ready` and `&lan=refused`; on the phone `&lan=asking`, `&airplay=on` and
- * `&downloads=later`; on the TV `&nav=band`; on a player `&quality=away` and `&qualityEntry=panel`; on any client `&music=playing`);
+ * `&downloads=later`; on the TV `&nav=band`; on a player `&quality=away`; on any client `&music=playing`);
  * `&preview` marks a client preview inside the admin.
  */
 export function stateFromParams(params: URLSearchParams, base: ProtoState): ProtoState {
@@ -253,7 +245,6 @@ export function stateFromParams(params: URLSearchParams, base: ProtoState): Prot
         musicStates.map((x) => x.id),
       ) ?? base.music,
     quality: pick('quality', QUALITY_PLACES) ?? base.quality,
-    qualityEntry: pick('qualityEntry', QUALITY_ENTRIES) ?? base.qualityEntry,
     reducedMotion: params.has('motion') ? params.get('motion') === 'reduced' : base.reducedMotion,
     largeText: params.has('text') ? params.get('text') === '200' : base.largeText,
     preview: params.has('preview'),

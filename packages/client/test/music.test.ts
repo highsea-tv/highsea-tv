@@ -86,6 +86,13 @@ describe('albums, songs and artists', () => {
 describe('the words', () => {
   test('lengths, counts, summaries and kinds', () => {
     expect(songTime(222)).toBe('3:42')
+    // lengths come from the file as fractions of a second (HT-159)
+    expect(songTime(173.733333)).toBe('2:54')
+    expect(songTime(241.053333)).toBe('4:01')
+    expect(songTime(187.88)).toBe('3:08')
+    expect(songTime(59.6)).toBe('1:00')
+    expect(songTime(3723)).toBe('1:02:03')
+    expect(text.albumLength(173.7333 + 241.0533 + 187.88)).toBe('10 min')
     expect(text.albumLength(48 * 60)).toBe('48 min')
     expect(text.albumLength(72 * 60)).toBe('1 hr 12 min')
     expect(text.albumSummary(12, 48 * 60)).toBe('12 songs, 48 min')

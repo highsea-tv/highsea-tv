@@ -110,7 +110,7 @@ import {
 } from '@highsea-tv/personalization'
 import { isTextSubtitle } from '@highsea-tv/stream/decision'
 import type { AccelPath } from '@highsea-tv/stream/hardware'
-import { createTranscodes } from '@highsea-tv/stream/hls'
+import { createTranscodes, type Transcodes } from '@highsea-tv/stream/hls'
 import { createSubtitles, type RunSync, type Subtitles } from '@highsea-tv/subtitles/movies'
 import { PROVIDER_INFO } from '@highsea-tv/subtitles/providers'
 import { isLanguageCode } from '@highsea-tv/subtitles/shared'
@@ -333,6 +333,8 @@ export type Runtime = {
   musicPlayback: MusicPlayback
   /** Play sessions, the decision and `/stream` (checkpoint 4.1a). */
   playback: Playback
+  /** The films' HLS runs and the transcode slots they hold (ADR 0051). */
+  transcodes: Transcodes
   /** Now playing (4.3a): the live sessions as the admin shows them, and 30 days of history. */
   nowPlaying: NowPlayingService
   /** The dashboard's Network (HT-60): the torrents' rates and what `/stream` sends, an hour in memory. */
@@ -1669,6 +1671,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
     music,
     musicPlayback,
     playback,
+    transcodes,
     nowPlaying,
     networkActivity,
     weather,

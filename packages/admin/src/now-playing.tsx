@@ -39,6 +39,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  type TableColumn,
   TableFrame,
   TableHead,
   TableHeader,
@@ -464,6 +465,19 @@ function StopDialog({ session, onClose }: { session: StreamSession | null; onClo
 
 /** The toolbar's select (the web's w-44). */
 const SELECT_WIDTH = admin.nowPlaying.selectWidth
+const col = admin.table.column
+/**
+ * History's fixed columns (HT-161), so a new play or the time ticking never moves them: the title
+ * takes the rest, and in a narrow frame the device hides first, then who.
+ */
+const HISTORY_COLUMNS: readonly TableColumn[] = [
+  'fill',
+  { width: col.source, hide: 2 },
+  { width: admin.nowPlaying.columns.device, hide: 1 },
+  admin.nowPlaying.columns.sentAs,
+  col.eta,
+  col.when,
+]
 
 function History() {
   const t = useT(messages)
@@ -503,7 +517,7 @@ function History() {
                 />
               </View>
             </TableToolbar>
-            <Table>
+            <Table columns={HISTORY_COLUMNS}>
               <TableHeader>
                 <TableRow>
                   <TableHead>

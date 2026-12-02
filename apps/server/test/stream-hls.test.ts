@@ -16,12 +16,13 @@ import { join } from 'node:path'
 import { schema } from '@highsea-tv/db'
 import { createProbe } from '@highsea-tv/media/shared'
 import { hasFfmpeg, runTool } from '@highsea-tv/media/testing'
+import { defaultNetworkSettings } from '@highsea-tv/network'
 import type { Runtime } from '@highsea-tv/runtime'
 import { createClient } from '@highsea-tv/sdk'
 import { createApi } from '../src/api/app.ts'
 import { createHttpServer } from '../src/http.ts'
 import { createStream } from '../src/stream/index.ts'
-import { bootRuntime, cleanup, withOwner } from './helpers.ts'
+import { addMember, bootRuntime, cleanup, withOwner } from './helpers.ts'
 
 const SINTEL = 45745
 const SECONDS = 60
@@ -71,6 +72,7 @@ describe.skipIf(!hasFfmpeg)('HLS over HTTP', () => {
   let url: string
   let api: ReturnType<typeof createClient>
   let token: string
+  let ownerId: string
   let close: (() => Promise<void>) | undefined
 
   // Making the clip, probing it and booting take a second or two, more on a busy runner: past
@@ -81,7 +83,9 @@ describe.skipIf(!hasFfmpeg)('HLS over HTTP', () => {
     const path = await makeClip(join(dir, 'Sintel (2010).mkv'))
     const probe = await createProbe()(path)
     runtime = await bootRuntime()
-    ;({ token } = await withOwner(runtime))
+    const made = await withOwner(runtime)
+    token = made.token
+    ownerId = made.owner.id
     const now = Date.now()
     const { db } = runtime
     db.insert(schema.movieMetadata)
@@ -379,6 +383,76 @@ describe.skipIf(!hasFfmpeg)('HLS over HTTP', () => {
     expect(await vtt.text()).toMatch(/^WEBVTT/)
     expect((await fetch(`${url}/stream/subtitles/${token}/fil_sintel%3A9.vtt`)).status).toBe(404)
     await api.playback.stop({ params: { id: session.id } })
+  })
+
+  // part 1b: Play original quality goes past the ceiling only while every transcode's slot is held,
+  // and not by slots the account holds itself
+  test('transcodes full: the original past the ceiling for others, not for the account holding the slot', async () => {
+    const settings = runtime.playbackSettings.get()
+    const { size } = runtime.db.select().from(schema.mediaFiles).get() as { size: number }
+    runtime.network.save({
+      ...defaultNetworkSettings,
+      trustedProxies: '127.0.0.1',
+      proxyHeaders: true,
+    })
+    runtime.playbackSettings.update({ ...settings, maxTranscodes: 1 })
+    // the clip read as 25 Mbit/s, over the 8 Mbit/s ceiling away
+    runtime.database.raw.run('UPDATE media_files SET size = ?', (25_000_000 * SECONDS) / 8)
+    const sam = await addMember(runtime, ownerId, 'Sam')
+    const awayPlay = async (as: string, body: Record<string, unknown>) => {
+      const res = await fetch(`${url}/api/v1/items/movie/${SINTEL}/play`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${as}`,
+          'content-type': 'application/json',
+          'x-forwarded-for': '203.0.113.9',
+        },
+        body: JSON.stringify({ profile: 'web-chromium', subtitleId: null, ...body }),
+      })
+      expect(res.status).toBe(200)
+      return (await res.json()) as {
+        id: string
+        url: string
+        decision: { method: string; video: { bitrate: number } | null; reasons: { code: string }[] }
+      }
+    }
+    const ids: [string, string][] = []
+    try {
+      // Sam's transcode takes the one slot once its first piece is asked for
+      const held = await awayPlay(sam.token, { quality: '2' })
+      ids.push([sam.token, held.id])
+      expect(held.decision.method).toBe('transcode')
+      const base = `${url}${held.url.replace(/main\.m3u8$/, '')}`
+      await (await fetch(`${base}video.m3u8`)).text()
+      void fetch(`${base}0.m4s`).then((r) => r.arrayBuffer())
+      await until(() => runtime.transcodes.running() === 1)
+
+      // the owner, kept out by Sam's slot: the original as it is, past the ceiling, and it says so
+      const owner = await awayPlay(token, { quality: 'original' })
+      ids.push([token, owner.id])
+      expect(owner.decision.method).toBe('direct-stream')
+      expect(owner.decision.reasons.map((r) => r.code)).toContain('ceiling.original')
+
+      // Sam holds the slot: filling it doesn't get Sam the original past the ceiling
+      const own = await awayPlay(sam.token, { quality: 'original' })
+      ids.push([sam.token, own.id])
+      expect(own.decision.method).toBe('transcode')
+      // the clip is 180p, so its own tier's bits, under the ceiling
+      expect(own.decision.video?.bitrate).toBeLessThanOrEqual(8_000_000)
+      expect(logged('play session started').at(-1)?.fields).toMatchObject({
+        quality: 'original',
+        limitedBy: 'remote',
+      })
+      expect(own.decision.reasons.map((r) => r.code)).not.toContain('ceiling.original')
+    } finally {
+      for (const [as, id] of ids)
+        await createClient({ baseUrl: url, token: as })
+          .playback.stop({ params: { id } })
+          .catch(() => {})
+      runtime.playbackSettings.update(settings)
+      runtime.database.raw.run('UPDATE media_files SET size = ?', size)
+      runtime.network.save(defaultNetworkSettings)
+    }
   })
 
   test('ffmpeg failing: the player is told the film didn’t start', async () => {

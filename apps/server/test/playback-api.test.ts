@@ -345,6 +345,12 @@ describe('away from home', () => {
       expect(res.status).toBe(200)
       return (await res.json()) as {
         versionId: string
+        quality: {
+          choice: string
+          offered: string[]
+          ceilingMbps: number | null
+          original: boolean
+        }
         decision: {
           method: string
           video: { height: number; bitrate: number } | null
@@ -517,9 +523,137 @@ describe('away from home', () => {
     const named = await play({ profile: 'ios', versionId: 'ver_4k' })
     expect(named.versionId).toBe('ver_4k')
     expect(named.decision.reasons.map((r) => r.code)).not.toContain('version.lighter')
+    // each later session names the version it was sent (the player does), and still says it's
+    // the lighter one, so the Quality menu's line says so on every session (part 1b)
+    const again = await play({ profile: 'ios', versionId: `ver_${SINTEL}`, quality: '4' })
+    expect(again.decision.reasons[0]).toMatchObject({ code: 'version.lighter' })
+    // a version the person picked in Version is theirs, before their pick is saved too: the play
+    // says so, and isn't called lighter whichever reaches the server first
+    const justPicked = await play({
+      profile: 'ios',
+      versionId: `ver_${SINTEL}`,
+      versionPicked: true,
+    })
+    expect(justPicked.decision.reasons.map((r) => r.code)).not.toContain('version.lighter')
+    expect(justPicked.decision.reasons.map((r) => r.code)).not.toContain('version.asIs')
+    // at home it isn't said
+    const home = await play({ profile: 'ios', versionId: `ver_${SINTEL}` }, '192.168.1.20')
+    expect(home.decision.reasons.map((r) => r.code)).not.toContain('version.lighter')
     // and so is the person's pick for the title
     await api.playback.setPrefs({ params: item(SINTEL), body: { versionId: 'ver_4k' } })
     expect((await play({ profile: 'ios' })).versionId).toBe('ver_4k')
+    // a version the person picked is theirs: no lighter version to speak of
+    const picked = await play({ profile: 'ios', versionId: 'ver_4k' })
+    expect(picked.decision.reasons.map((r) => r.code)).not.toContain('version.lighter')
+  })
+
+  // part 1b: the player's Quality menu
+  test('a quality chosen in the player lowers what’s sent, and Now playing says so', async () => {
+    const { play, started } = await away()
+    const s = await play({ profile: 'ios', quality: '4' })
+    expect(s.decision.video).toMatchObject({ height: 720, bitrate: 4 * MBIT })
+    expect(s.decision.reasons.map((r) => r.message)).toContain('Chosen in the player')
+    expect(s.quality).toEqual({
+      choice: '4',
+      offered: ['auto', '8', '4', '2'],
+      ceilingMbps: 8,
+      original: true,
+    })
+    expect(started().at(-1)).toMatchObject({ quality: '4', limitedBy: 'chosen', ceilingMbps: 4 })
+    // a play that names none is Automatic
+    expect((await play({ profile: 'ios' })).quality.choice).toBe('auto')
+    expect(started().at(-1)).toMatchObject({ quality: 'auto', limitedBy: 'remote' })
+  })
+
+  test('a choice never raises what’s sent past the remote ceiling', async () => {
+    const { play, started } = await away()
+    const s = await play({ profile: 'ios', quality: '20' })
+    expect(s.decision.video).toMatchObject({ height: 1080, bitrate: 8 * MBIT })
+    expect(s.decision.reasons.map((r) => r.code)).not.toContain('ceiling.chosen')
+    expect(started().at(-1)).toMatchObject({ quality: '20', limitedBy: 'remote' })
+    // Original away is laid under it too while a transcode's slot is free
+    const original = await play({ profile: 'ios', quality: 'original' })
+    expect(original.decision.video).toMatchObject({ height: 1080, bitrate: 8 * MBIT })
+    // sent as Automatic would be, it says Automatic, so the menu marks what plays
+    expect(original.quality).toMatchObject({ choice: 'auto', offered: ['auto', '8', '4', '2'] })
+  })
+
+  test('Original with every transcode in use: the file as it is past the ceiling, never a transcode', async () => {
+    const { play, started, runtime } = await away()
+    // every slot held by others (the slots themselves are filled in stream-hls.test.ts)
+    const transcodes = runtime.transcodes as { full: (mine?: (id: string) => boolean) => boolean }
+    transcodes.full = () => true
+    const s = await play({ profile: 'ios', quality: 'original', start: 30 })
+    expect(s.decision.method).toBe('direct-play')
+    expect(s.decision.reasons.map((r) => r.code)).toContain('ceiling.original')
+    expect(started().at(-1)).toMatchObject({
+      quality: 'original',
+      limitedBy: 'original',
+      start: 30,
+    })
+    // with a subtitle drawn into the picture it would be a transcode: that one is laid under the
+    // remote ceiling as any is, not sent at the film's own 25 Mbit/s
+    const burnt = await play({ profile: 'ios', quality: 'original', subtitleId: `fil_${SINTEL}:3` })
+    expect(burnt.decision.method).toBe('transcode')
+    expect(burnt.decision.video).toMatchObject({ height: 1080, bitrate: 8 * MBIT })
+    expect(burnt.decision.reasons.map((r) => r.code)).not.toContain('ceiling.original')
+    expect(started().at(-1)).toMatchObject({ limitedBy: 'remote', ceilingMbps: 8 })
+  })
+
+  test('with No limit away, the original says nothing of a limit it didn’t go past', async () => {
+    const { play, runtime } = await away()
+    runtime.playbackSettings.update({ ...runtime.playbackSettings.get(), remoteMaxMbps: null })
+    const transcodes = runtime.transcodes as { full: (mine?: (id: string) => boolean) => boolean }
+    transcodes.full = () => true
+    const s = await play({ profile: 'ios', quality: 'original' })
+    expect(s.decision.method).toBe('direct-play')
+    expect(s.decision.reasons.map((r) => r.code)).not.toContain('ceiling.original')
+  })
+
+  test('on mobile data a choice stands in for Automatic’s lower ceiling', async () => {
+    const { play } = await away()
+    expect((await play({ profile: 'ios', network: 'cellular' })).decision.video).toMatchObject({
+      height: 720,
+      bitrate: 4 * MBIT,
+    })
+    const chosen = await play({ profile: 'ios', network: 'cellular', quality: '8' })
+    expect(chosen.decision.video).toMatchObject({ height: 1080, bitrate: 8 * MBIT })
+    expect(chosen.decision.reasons.map((r) => r.code)).toEqual(
+      expect.not.arrayContaining(['ceiling.mobile']),
+    )
+  })
+
+  test('at home every choice is offered, and a cap is sent as chosen', async () => {
+    const { play } = await away()
+    const s = await play({ profile: 'ios', quality: '2' }, '192.168.1.20')
+    expect(s.decision.video).toMatchObject({ height: 480, bitrate: 2 * MBIT })
+    expect(s.quality).toMatchObject({ choice: '2', ceilingMbps: null })
+    expect(s.quality.offered).toEqual(['auto', 'original', '20', '8', '4', '2'])
+    const original = await play({ profile: 'ios', quality: 'original' }, '192.168.1.20')
+    expect(original.decision.method).toBe('direct-play')
+  })
+
+  test('caps the film is already under aren’t offered', async () => {
+    const { play, runtime } = await away()
+    // Sintel at 6 Mbit/s: 20 and 8 would send it as it is
+    runtime.database.raw.run(
+      'UPDATE media_files SET size = ? WHERE id = ?',
+      (6 * MBIT * 100) / 8,
+      `fil_${SINTEL}`,
+    )
+    const s = await play({ profile: 'ios' }, '192.168.1.20')
+    expect(s.quality.offered).not.toContain('20')
+    expect(s.quality.offered).toContain('2')
+  })
+
+  test('a quality the contract doesn’t know is refused', async () => {
+    const { url, token } = await away()
+    const res = await fetch(`${url}/api/v1/items/movie/${SINTEL}/play`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ quality: '12' }),
+    })
+    expect(res.status).toBe(400)
   })
 })
 
@@ -623,6 +757,12 @@ describe('away, the chosen tracks carried across versions', () => {
       expect(res.status).toBe(200)
       return (await res.json()) as {
         versionId: string
+        quality: {
+          choice: string
+          offered: string[]
+          ceilingMbps: number | null
+          original: boolean
+        }
         decision: {
           method: string
           subtitle: { id: string; delivery: string } | null
