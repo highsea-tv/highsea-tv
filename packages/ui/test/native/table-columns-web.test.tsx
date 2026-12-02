@@ -170,7 +170,6 @@ describe('cells in a fixed column', () => {
   test('a virtual body’s rows find their columns', () => {
     function Long() {
       const own = useScrollSource(false)
-      own.source.viewport = 2000
       return (
         <ScrollSourceProvider value={own.source}>
           <Table columns={['fill', { width: 100, hide: 1 }]}>
