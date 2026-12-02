@@ -603,8 +603,9 @@ function Installed({ onBrowse }: { onBrowse: () => void }) {
                             <View style={{ flexDirection: 'row' }}>
                               <Badge tone={healthTone[health]}>{t(`health.${health}`)}</Badge>
                             </View>
-                            {/* one line under the badge, the most pressing note, so the row keeps
-                                its height as health changes; every note is in its tooltip (HT-161) */}
+                            {/* the notes on one line under the badge, the most pressing first, so
+                                the row keeps its height as health changes; cut to fit, whole in
+                                its tooltip and to a screen reader (HT-161) */}
                             {(() => {
                               const notes: { text: string; color: 'text-3' | 'warning' }[] = [
                                 ...(health !== 'healthy' && health !== 'disabled'
@@ -647,14 +648,15 @@ function Installed({ onBrowse }: { onBrowse: () => void }) {
                                   ? [{ text: upkeep.line, color: 'text-3' as const }]
                                   : []),
                               ]
-                              const first = notes[0]
-                              return first ? (
-                                <Tooltip
-                                  content={notes.map((n) => n.text).join(' ')}
-                                  whenTruncated={notes.length === 1}
-                                >
-                                  <Text variant="caption" color={first.color} numberOfLines={1}>
-                                    {first.text}
+                              const all = notes.map((n) => n.text).join(' ')
+                              return notes.length > 0 ? (
+                                <Tooltip content={all} whenTruncated>
+                                  <Text variant="caption" color="text-3" numberOfLines={1}>
+                                    {notes.map((n, i) => (
+                                      <Text key={n.text} variant="caption" color={n.color}>
+                                        {i > 0 ? ` ${n.text}` : n.text}
+                                      </Text>
+                                    ))}
                                   </Text>
                                 </Tooltip>
                               ) : null
