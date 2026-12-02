@@ -217,7 +217,11 @@ export const shows = defineMessages({
     'Find a show and add it. highsea searches your indexers for each episode.',
   'discover.search': 'Search for a show',
   'discover.placeholder': 'Title, network or genre',
-  'discover.trending': 'Trending this week',
+  /** Discover's shows' tabs with no query (HT-148), as films' tabs are named. */
+  'discover.lists': 'Lists',
+  'discover.list.trending': 'Trending',
+  'discover.list.available': 'Available',
+  'discover.emptyAvailable': 'Nothing here right now',
   'discover.queryBody': 'Try the original title, or a genre.',
   'discover.empty': 'Nothing trending right now',
   'discover.emptyBody': 'The metadata source didn’t return anything. Search for a title instead.',

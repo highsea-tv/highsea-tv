@@ -133,6 +133,21 @@ const harbour = () => ({
   inLibrary: false,
   libraryState: 'not-added',
 })
+/** A film on films' Discover, titled for the list it came from. */
+const film = (list: string) => ({
+  id: 900,
+  title: `A film from ${list}`,
+  year: 2025,
+  runtimeMinutes: null,
+  genres: [],
+  synopsis: '',
+  rating: 3,
+  voteCount: 10,
+  releaseDate: '2025-03-01',
+  art: { poster: null, backdrop: null, logo: null },
+  inLibrary: false,
+  libraryState: 'not-added',
+})
 /** A title too long for a card's one line. */
 const LONG = 'The Long Quiet of the Northern Harbour Lights After Midnight'
 
@@ -239,7 +254,23 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
       return json([{ id: 'qp-hd', name: 'HD 1080p' }])
     case 'GET /api/v1/languageprofiles':
       return json([{ id: 'lp-en', name: 'English', languages: [], cutoff: 'en', minScore: 80 }])
+    case 'GET /api/v1/discover/movies':
+      // films' Discover: one film a list, named for it, so a tab's grid shows whose it is
+      return json({
+        page: 1,
+        totalPages: 1,
+        totalResults: 1,
+        items: [film(u.searchParams.get('list') ?? 'trending')],
+      })
     case 'GET /api/v1/discover/shows':
+      // Available (HT-148): one show of its own
+      if (u.searchParams.get('list') === 'available')
+        return json({
+          page: 1,
+          totalPages: 1,
+          totalResults: 1,
+          items: [{ ...harbour(), id: 'aired', tmdbId: 202, title: 'Already Aired' }],
+        })
       // two of TMDB's pages with no search: the grid reads the second as it reaches its end
       if (u.searchParams.get('page') === '2')
         return json({
@@ -538,14 +569,52 @@ describe('Discover’s shows', () => {
   test('TMDB’s pages come into one grid as it reaches its end, with no Show more (HT-115)', async () => {
     const { page } = await open(<DiscoverShows />)
     await settle()
-    expect(page.getByRole('heading', { name: 'Trending this week' })).toBeTruthy()
+    expect(page.getByRole('tab', { name: 'Trending', selected: true })).toBeTruthy()
     expect(page.getByRole('button', { name: 'Add Harbour Lights' })).toBeTruthy()
     expect(page.getByRole('button', { name: `Add ${LONG}` })).toBeTruthy()
     expect(sent('GET', '/api/v1/discover/shows').map((r) => r.path)).toEqual([
-      '/api/v1/discover/shows?page=1',
-      '/api/v1/discover/shows?page=2',
+      '/api/v1/discover/shows?list=trending&page=1',
+      '/api/v1/discover/shows?list=trending&page=2',
     ])
     expect(page.queryByRole('button', { name: /Show more/ })).toBeNull()
+  })
+
+  test('Trending and Available are tabs; Available asks for its own list (HT-148)', async () => {
+    const { user, page } = await open(<DiscoverShows />)
+    const tabs = page.getByRole('tablist', { name: 'Lists' })
+    expect(
+      within(tabs)
+        .getAllByRole('tab')
+        .map((t) => t.textContent),
+    ).toEqual(['Trending', 'Available'])
+    await user.click(within(tabs).getByRole('tab', { name: 'Available' }))
+    await settle()
+    expect(page.getByRole('tab', { name: 'Available', selected: true })).toBeTruthy()
+    expect(sent('GET', '/api/v1/discover/shows').at(-1)?.path).toBe(
+      '/api/v1/discover/shows?list=available&page=1',
+    )
+    expect(page.getByRole('button', { name: 'Add Already Aired' })).toBeTruthy()
+    expect(page.queryByRole('button', { name: 'Add Harbour Lights' })).toBeNull()
+    // a search shows results, not the tabs
+    await user.type(page.getByRole('textbox', { name: 'Search for a show' }), 'Harbour')
+    await settle()
+    expect(page.queryByRole('tablist', { name: 'Lists' })).toBeNull()
+  })
+
+  test('films’ Discover has Available beside its four lists (HT-148)', async () => {
+    const { user, page } = await open(<Discover />)
+    const tabs = page.getByRole('tablist', { name: 'Lists' })
+    expect(
+      within(tabs)
+        .getAllByRole('tab')
+        .map((t) => t.textContent),
+    ).toEqual(['Trending', 'Popular', 'Now playing', 'Upcoming', 'Available'])
+    await user.click(within(tabs).getByRole('tab', { name: 'Available' }))
+    await settle()
+    expect(sent('GET', '/api/v1/discover/movies').at(-1)?.path).toBe(
+      '/api/v1/discover/movies?list=available&page=1',
+    )
+    expect(page.getByText('A film from available')).toBeTruthy()
   })
 
   test('each show says not added, Missing, Downloading or In library, in its own tone (HT-146)', async () => {

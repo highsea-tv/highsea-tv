@@ -47,8 +47,8 @@ export function registerShows(app: OpenAPIHono<Env>) {
   // static paths before `/series/{id}`, in the contract's order
 
   app.openapi(routes.series.discover, async (c) => {
-    const { query, page } = c.req.valid('query')
-    return c.json(await shows(c).admin.discover(query, page), 200)
+    const { query, list, page } = c.req.valid('query')
+    return c.json(await shows(c).admin.discover(query, page, list), 200)
   })
 
   app.openapi(routes.series.rootFolders, (c) => c.json(shows(c).admin.rootFolders(), 200))

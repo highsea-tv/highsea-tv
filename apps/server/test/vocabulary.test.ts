@@ -44,6 +44,7 @@ describe('the contract and the domain packages agree', () => {
     expect([...Api.DEPARTMENTS]).toEqual([...Md.DEPARTMENTS])
     expect([...Api.VIDEO_KINDS]).toEqual([...Md.VIDEO_KINDS])
     expect([...Api.DISCOVER_LISTS]).toEqual([...Md.DISCOVER_LISTS])
+    expect([...Api.DISCOVER_SHOW_LISTS]).toEqual([...Md.DISCOVER_SHOW_LISTS])
     expect([...Api.IMAGE_OWNERS]).toEqual([...Md.IMAGE_OWNERS])
     expect([...Api.IMAGE_KINDS]).toEqual([...Md.IMAGE_KINDS])
     expect(Api.METADATA_REASONS).toContain(Md.NO_TMDB_KEY)
