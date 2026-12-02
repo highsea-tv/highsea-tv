@@ -1,0 +1,143 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.themoviedb.org/3/discover/tv?include_adult=false&include_null_first_air_dates=false&language=en-US&page=1&sort_by=popularity.desc&with_genres=99&with_original_language=en",
+    "credential": "valid"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json;charset=utf-8"
+    },
+    "body": {
+      "page": 1,
+      "results": [
+        {
+          "adult": false,
+          "backdrop_path": "/A7jIwEimBaf7ZktJINgbnvUgDEb.jpg",
+          "genre_ids": [
+            99
+          ],
+          "id": 313406,
+          "origin_country": [
+            "GB"
+          ],
+          "original_language": "en",
+          "original_name": "Chernobyl: Inside the Meltdown",
+          "overview": "Featuring revealing interviews with survivors speaking publicly for the first time, alongside rare insight into the CIA and Soviet responses, this series exposes a web of secrecy, miscalculation, and human cost. Astonishing new footage from inside the nuclear exclusion zone reveals how this scarred landscape is once again under siege as war encroaches on one of the most dangerous places on Earth.",
+          "popularity": 4.3996,
+          "poster_path": "/h6pIX1Q7TgqoKt4Gg4APDJtc8D1.jpg",
+          "first_air_date": "2026-04-19",
+          "name": "Chernobyl: Inside the Meltdown",
+          "vote_average": 8.643,
+          "vote_count": 7
+        },
+        {
+          "adult": false,
+          "backdrop_path": null,
+          "genre_ids": [
+            99,
+            18
+          ],
+          "id": 31044,
+          "origin_country": [
+            "GB"
+          ],
+          "original_language": "en",
+          "original_name": "Surviving Disaster",
+          "overview": "Natural and man-made catastrophes retold by eyewitnesses and dramatic reconstructions.",
+          "popularity": 1.8036,
+          "poster_path": "/2PA4UGHajUdXMJutD6ggSfC6Q1o.jpg",
+          "first_air_date": "2006-01-10",
+          "name": "Surviving Disaster",
+          "vote_average": 6.7,
+          "vote_count": 3
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/u8hZSLixFwXS6Li5xxFYQNGwNYt.jpg",
+          "genre_ids": [
+            99,
+            18,
+            80
+          ],
+          "id": 157459,
+          "origin_country": [
+            "GB"
+          ],
+          "original_language": "en",
+          "original_name": "Chernobyl: The New Evidence",
+          "overview": "On April 26, 1986 Reactor 4 of the Chornobyl Nuclear Power Plant exploded, releasing clouds of radioactive fallout into the atmosphere. With access to hundreds of declassified KGB documents, Chernobyl: The New Evidence reveals the serious concerns of the KGB, the sacrifices the Soviet leadership were willing to make to keep the story quiet and the bravery that saved the world from an even more deadly disaster.",
+          "popularity": 1.2263,
+          "poster_path": "/4daus5T7sAuGzuwemWvm6wM8a51.jpg",
+          "first_air_date": "2022-02-22",
+          "name": "Chernobyl: The New Evidence",
+          "vote_average": 6.2,
+          "vote_count": 4
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/3W8OwrffCh5xXWUoHQRETJ3ohgp.jpg",
+          "genre_ids": [
+            99
+          ],
+          "id": 203450,
+          "origin_country": [
+            "GB"
+          ],
+          "original_language": "en",
+          "original_name": "The Chernobyl Disaster",
+          "overview": "A dramatic and detailed 3-part documentary series that reveals the events that led to the 1986 nuclear accident.",
+          "popularity": 1.0207,
+          "poster_path": "/afebnQxrcc854xFalTWpIeXL5FW.jpg",
+          "first_air_date": "2022-05-24",
+          "name": "The Chornobyl Disaster",
+          "vote_average": 6.8,
+          "vote_count": 9
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/xL0mjOqxqDLLJZLBC7c53k8qEuJ.jpg",
+          "genre_ids": [
+            99
+          ],
+          "id": 313437,
+          "origin_country": [
+            "GB"
+          ],
+          "original_language": "en",
+          "original_name": "Chernobyl: Days That Shocked the World",
+          "overview": "The Chernobyl meltdown remains the world’s worst nuclear accident. Today, the disaster still haunts survivors, while the clean-up operation will continue for another 40 years.",
+          "popularity": 0.6864,
+          "poster_path": "/l5BAzYISvzwxSEmBfZzCuWdXAoO.jpg",
+          "first_air_date": "2026-04-20",
+          "name": "Chernobyl: Days That Shocked the World",
+          "vote_average": 6,
+          "vote_count": 1
+        },
+        {
+          "adult": false,
+          "backdrop_path": null,
+          "genre_ids": [
+            99
+          ],
+          "id": 203776,
+          "origin_country": [
+            "US"
+          ],
+          "original_language": "en",
+          "original_name": "Chernobyl: The Untold Stories",
+          "overview": "In April 1986, the cause of a catastrophic explosion at the Chernobyl Nuclear Power Plant is mysteriously shrouded in a veil of secrecy; now, experts examine declassified documents to uncover the true story behind the worst nuclear disaster in history.",
+          "popularity": 0.0359,
+          "poster_path": "/Ah5SDa0evMrnXsmKizJXHRsAU1O.jpg",
+          "first_air_date": "2022-04-10",
+          "name": "Chernobyl: The Untold Stories",
+          "vote_average": 7,
+          "vote_count": 1
+        }
+      ],
+      "total_pages": 1,
+      "total_results": 6
+    }
+  }
+}

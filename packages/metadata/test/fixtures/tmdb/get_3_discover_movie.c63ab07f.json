@@ -1,0 +1,294 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.themoviedb.org/3/discover/movie?include_adult=false&include_video=false&language=en-US&page=1&primary_release_date.gte=1920-01-01&primary_release_date.lte=1929-12-31&sort_by=popularity.desc",
+    "credential": "valid",
+    "recordedOn": "2026-12-01"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json;charset=utf-8"
+    },
+    "body": {
+      "page": 1,
+      "results": [
+        {
+          "adult": false,
+          "backdrop_path": "/1Zgfk1raynguQf9Pvcmx9M5dyDN.jpg",
+          "genre_ids": [
+            99,
+            18
+          ],
+          "id": 669,
+          "original_language": "en",
+          "original_title": "Nanook of the North",
+          "overview": "This pioneering documentary film depicts the lives of the indigenous Inuit people of Canada's northern Quebec region. Although the production contains some fictional elements, it vividly shows how its resourceful subjects survive in such a harsh climate, revealing how they construct their igloo homes and find food by hunting and fishing. The film also captures the beautiful, if unforgiving, frozen landscape of the Great White North, far removed from conventional civilization.",
+          "popularity": 36.47,
+          "poster_path": "/9WAboi1QbKu41WkyGxQVNpXwwxx.jpg",
+          "release_date": "1922-06-11",
+          "title": "Nanook of the North",
+          "video": false,
+          "vote_average": 7.1,
+          "vote_count": 335
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/sLq72hBx8Xs2IISVsZJqgjOd31b.jpg",
+          "genre_ids": [
+            18,
+            27,
+            53,
+            80
+          ],
+          "id": 234,
+          "original_language": "de",
+          "original_title": "Das Cabinet des Dr. Caligari",
+          "overview": "Francis, a young man, recalls in his memory the horrible experiences he and his fiancée Jane recently went through. Francis and his friend Alan visit The Cabinet of Dr. Caligari, an exhibit where the mysterious doctor shows the somnambulist Cesare, and awakens him for some moments from his death-like sleep.",
+          "popularity": 29.14,
+          "poster_path": "/myK9DeIsXWGKgUTZyGXg2IfFk0W.jpg",
+          "release_date": "1920-02-27",
+          "title": "The Cabinet of Dr. Caligari",
+          "video": false,
+          "vote_average": 7.929,
+          "vote_count": 1840
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/cA9iGtvjRGJHzDBfrq48l0eyCvA.jpg",
+          "genre_ids": [
+            27,
+            14
+          ],
+          "id": 653,
+          "original_language": "de",
+          "original_title": "Nosferatu, eine Symphonie des Grauens",
+          "overview": "The mysterious Count Orlok summons a happily married real estate agent to his castle, located up in the Transylvanian mountains, to finalise a terrifying deal.",
+          "popularity": 29.13,
+          "poster_path": "/zv7J85D8CC9qYagAEhPM63CIG6j.jpg",
+          "release_date": "1922-02-16",
+          "title": "Nosferatu",
+          "video": false,
+          "vote_average": 7.651,
+          "vote_count": 2558
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/sHIwzZ0GBE3Y9vMdQWtsFtc5duV.jpg",
+          "genre_ids": [
+            80,
+            53
+          ],
+          "id": 5998,
+          "original_language": "de",
+          "original_title": "Dr. Mabuse, der Spieler",
+          "overview": "Dr. Mabuse and his organization of criminals are in the process of completing their latest scheme, a theft of information that will allow Mabuse to make huge profits on the stock exchange. Afterwards, Mabuse disguises himself and attends the Folies Bergères show, where Cara Carozza, the main attraction of the show, passes him information on Mabuse's next intended victim, the young millionaire Edgar Hull. Mabuse then uses psychic manipulation to lure Hull into a card game where he loses heavily. When Police Commissioner von Wenk begins an investigation of this mysterious crime spree, he has little to go on, and he needs to find someone who can help him.",
+          "popularity": 17.41,
+          "poster_path": "/giarOpuBw8fRlNejbBbPMlRHz1I.jpg",
+          "release_date": "1922-04-27",
+          "title": "Dr. Mabuse, the Gambler",
+          "video": false,
+          "vote_average": 7.686,
+          "vote_count": 220
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/66h0ReXG6DVOKtdVCRwMduAia9P.jpg",
+          "genre_ids": [
+            12,
+            35,
+            18
+          ],
+          "id": 962,
+          "original_language": "en",
+          "original_title": "The Gold Rush",
+          "overview": "A gold prospector in Alaska struggles to survive the elements and win the heart of a dance hall girl.",
+          "popularity": 6.951,
+          "poster_path": "/eQRFo1qwRREYwj47Yoe1PisgOle.jpg",
+          "release_date": "1925-07-13",
+          "title": "The Gold Rush",
+          "video": false,
+          "vote_average": 7.96,
+          "vote_count": 1924
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/yJvv7kDmeWT18jUSW2ZugZmYg0i.jpg",
+          "genre_ids": [
+            35,
+            18
+          ],
+          "id": 10098,
+          "original_language": "en",
+          "original_title": "The Kid",
+          "overview": "A tramp cares for a boy after he's abandoned as a newborn by his mother. Later the mother has a change of heart and aches to be reunited with her son.",
+          "popularity": 6.8417,
+          "poster_path": "/drgMcyTsySQBnUPGaBThCHGdlWT.jpg",
+          "release_date": "1921-01-21",
+          "title": "The Kid",
+          "video": false,
+          "vote_average": 8.134,
+          "vote_count": 2479
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/eeMoFKxjjiCi6iep2GEZtSAMYIr.jpg",
+          "genre_ids": [
+            18,
+            878
+          ],
+          "id": 19,
+          "original_language": "de",
+          "original_title": "Metropolis",
+          "overview": "In a futuristic city sharply divided between the rich and the poor, the son of the city's mastermind meets a prophet who predicts the coming of a savior to mediate their differences.",
+          "popularity": 6.83,
+          "poster_path": "/kr9wXRN23zLuWJIelahas1mtnYj.jpg",
+          "release_date": "1927-01-10",
+          "title": "Metropolis",
+          "video": false,
+          "vote_average": 8.082,
+          "vote_count": 3236
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/uyYwhxRnXGuGWoCxiAdINlRExud.jpg",
+          "genre_ids": [
+            18,
+            36
+          ],
+          "id": 780,
+          "original_language": "fr",
+          "original_title": "La Passion de Jeanne d'Arc",
+          "overview": "A classic of the silent age, this film tells the story of the doomed but ultimately canonized 15th-century teenage warrior. On trial for claiming she'd spoken to God, Jeanne d'Arc is subjected to inhumane treatment and scare tactics at the hands of church court officials. Initially bullied into changing her story, Jeanne eventually opts for what she sees as the truth. Her punishment, a famously brutal execution, earns her perpetual martyrdom.",
+          "popularity": 5.6221,
+          "poster_path": "/8OYGtQlO8k9PcOm49apV62eVJQo.jpg",
+          "release_date": "1928-04-21",
+          "title": "The Passion of Joan of Arc",
+          "video": false,
+          "vote_average": 7.971,
+          "vote_count": 1149
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/mzox4HbcV9W42MH2dB1QsdDVGo3.jpg",
+          "genre_ids": [
+            35,
+            10752,
+            10749
+          ],
+          "id": 961,
+          "original_language": "en",
+          "original_title": "The General",
+          "overview": "During America’s Civil War, Union spies steal engineer Johnnie Gray's beloved locomotive, 'The General'—with Johnnie's lady love aboard an attached boxcar—and he single-handedly must do all in his power to both get The General back and to rescue Annabelle.",
+          "popularity": 5.5227,
+          "poster_path": "/4NmV1Wei4LxT2lpjViCAScgCZLq.jpg",
+          "release_date": "1926-12-25",
+          "title": "The General",
+          "video": false,
+          "vote_average": 7.914,
+          "vote_count": 1486
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/3RH61Z7BP3f215936PJBEG2qQrT.jpg",
+          "genre_ids": [
+            18,
+            36,
+            10752
+          ],
+          "id": 643,
+          "original_language": "ru",
+          "original_title": "Броненосец Потёмкин",
+          "overview": "In the midst of the Russian Revolution of 1905, the crew of the battleship Potemkin revolt against the brutal, tyrannical regime of the vessel's officers. The resulting street demonstration in Odessa brings on a police massacre.",
+          "popularity": 4.7216,
+          "poster_path": "/hZmsRLsCnE9Zshf1YJONUpCOhds.jpg",
+          "release_date": "1925-12-24",
+          "title": "Battleship Potemkin",
+          "video": false,
+          "vote_average": 7.568,
+          "vote_count": 1352
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/tSipsYTp565LkopntX1lZNLPYHP.jpg",
+          "genre_ids": [
+            28,
+            35,
+            9648
+          ],
+          "id": 992,
+          "original_language": "en",
+          "original_title": "Sherlock Jr.",
+          "overview": "A film projectionist longs to be a detective, and puts his meager skills to work when he is framed by a rival for stealing his girlfriend's father's pocketwatch.",
+          "popularity": 4.3376,
+          "poster_path": "/1G9r3rqtbFAQuyWKOZm4Y5J5s7Q.jpg",
+          "release_date": "1924-04-17",
+          "title": "Sherlock Jr.",
+          "video": false,
+          "vote_average": 8.04,
+          "vote_count": 1232
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/hKrrCigPFmhv1bg5IJl9nzjEaN4.jpg",
+          "genre_ids": [
+            18,
+            10749
+          ],
+          "id": 631,
+          "original_language": "en",
+          "original_title": "Sunrise: A Song of Two Humans",
+          "overview": "A married farmer falls under the spell of a slatternly woman from the city, who tries to convince him to drown his wife.",
+          "popularity": 4.2265,
+          "poster_path": "/5V9jDm4u2QemGHbqjUyP5HmFmzf.jpg",
+          "release_date": "1927-11-04",
+          "title": "Sunrise: A Song of Two Humans",
+          "video": false,
+          "vote_average": 7.813,
+          "vote_count": 942
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/3zo6ZONR4Mth2nWFbQK9dhCWbVz.jpg",
+          "genre_ids": [
+            35,
+            10749,
+            53
+          ],
+          "id": 22596,
+          "original_language": "en",
+          "original_title": "Safety Last!",
+          "overview": "When a store clerk organizes a contest to climb the outside of a tall building, circumstances force him to make the perilous climb himself.",
+          "popularity": 2.9579,
+          "poster_path": "/fEt5HWJ32ek8ibef7zSZnA00Jp0.jpg",
+          "release_date": "1923-03-12",
+          "title": "Safety Last!",
+          "video": false,
+          "vote_average": 7.7,
+          "vote_count": 612
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/kmZjw9hbo8ErovofQvPB21HRyRf.jpg",
+          "genre_ids": [
+            35,
+            10749
+          ],
+          "id": 25768,
+          "original_language": "en",
+          "original_title": "Steamboat Bill, Jr.",
+          "overview": "The just-out-of-college, effete son of a no-nonsense steamboat captain comes to visit his father whom he's not seen since he was a child.",
+          "popularity": 2.3758,
+          "poster_path": "/zygJMsmXxeyDc1N67OCZc8xtq4I.jpg",
+          "release_date": "1928-05-09",
+          "title": "Steamboat Bill, Jr.",
+          "video": false,
+          "vote_average": 7.61,
+          "vote_count": 415
+        }
+      ],
+      "total_pages": 1,
+      "total_results": 14
+    }
+  }
+}

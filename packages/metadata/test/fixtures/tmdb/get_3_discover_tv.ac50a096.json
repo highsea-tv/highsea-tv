@@ -1,0 +1,60 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.themoviedb.org/3/discover/tv?include_adult=false&include_null_first_air_dates=false&language=en-US&page=1&sort_by=vote_average.desc&vote_count.gte=200",
+    "credential": "valid"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json;charset=utf-8"
+    },
+    "body": {
+      "page": 1,
+      "results": [
+        {
+          "adult": false,
+          "backdrop_path": "/900tHlUYUkp7Ol04XFSoAaEIXcT.jpg",
+          "genre_ids": [
+            18
+          ],
+          "id": 87108,
+          "origin_country": [
+            "US"
+          ],
+          "original_language": "en",
+          "original_name": "Chernobyl",
+          "overview": "The true story of one of the worst man-made catastrophes in history: the catastrophic nuclear accident at Chernobyl. A tale of the brave men and women who sacrificed to save Europe from unimaginable disaster.",
+          "popularity": 30.2847,
+          "poster_path": "/hlLXt2tOPT6RRnjiUmoxyG1LTFi.jpg",
+          "first_air_date": "2019-05-06",
+          "name": "Chernobyl",
+          "vote_average": 8.732,
+          "vote_count": 8559
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/9GWU1AyNqUYIUl1tU7CvXEHUVs9.jpg",
+          "genre_ids": [
+            35
+          ],
+          "id": 2996,
+          "origin_country": [
+            "GB"
+          ],
+          "original_language": "en",
+          "original_name": "The Office",
+          "overview": "Nightmare boss. Tedious colleagues. Pointless tasks. Welcome to Wernham Hogg.",
+          "popularity": 11.0753,
+          "poster_path": "/oX2JKE1RzAONMbYlujHx0hRAJo1.jpg",
+          "first_air_date": "2001-07-09",
+          "name": "The Office",
+          "vote_average": 7.838,
+          "vote_count": 1023
+        }
+      ],
+      "total_pages": 1,
+      "total_results": 2
+    }
+  }
+}

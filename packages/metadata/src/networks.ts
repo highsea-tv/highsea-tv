@@ -123,7 +123,7 @@ export function createNetworks({ db, fetch, clock, logger }: NetworksDeps) {
   /** Writes the file's networks in one transaction: upserted, the gone removed, the day kept. */
   function write(day: string, networks: Map<number, Network>) {
     const now = clock.now()
-    db.transaction((tx) => {
+    return db.transaction((tx) => {
       const had = tx.select({ id: tmdbNetworks.id }).from(tmdbNetworks).all()
       const gone = had.map((r) => r.id).filter((id) => !networks.has(id))
       for (let i = 0; i < gone.length; i += 500)

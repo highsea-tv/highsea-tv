@@ -48,7 +48,7 @@ Each part's checks are in [Checking it](#checking-it).
 
 ## Progress
 
-Nothing yet.
+- **2026-12-02, F1 built (HT-152), at its gate.** Question 12 first: one export, `tv_network_ids_12_02_2026.json.gz` (54,085 bytes), had 5,816 lines, every one exactly `{"id","name"}`, none malformed or nameless, no country; two networks are named HBO (49, 1590); a missing day answers 403 (S3's way), not 404, so the job steps back on either. Its first lines (plus one malformed) are the tests' fixture. Then the query and the routes (ADR 0072), the library's state read on or answered from the cached facts, paging with `nextPage` and `more`, the option lists, the people search, `tmdb_networks` (migration 0034) with its weekly job and ranked search, the 10-minute cache of list pages (ADR 0030, 2026-12-02), recordings keyed by relative days (ADR 0029, 2026-12-02), the contract without `list` or the facets, the mock answering it all (HT-150's `passes` and `sorted` moved there, with a toolbar switch for networks before the first download), the live tabs sending their equivalents, and the prototype's page asking the routes. No TMDB key could be used, so the 31 new TMDB recordings are hand-built from the titles already recorded, by TMDB's documented rules (the fixtures README lists what that leaves unproven); `bun run record:tmdb` replaces them. The real check is the NAS: Discover's filters against live TMDB, reading on with the owner's library, and Status's codes.
 
 ## The query (F1)
 

@@ -1,0 +1,196 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.themoviedb.org/3/discover/movie?include_adult=false&include_video=false&language=en-US&page=1&sort_by=popularity.desc&vote_average.gte=8&vote_count.gte=50",
+    "credential": "valid"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json;charset=utf-8"
+    },
+    "body": {
+      "page": 1,
+      "results": [
+        {
+          "adult": false,
+          "backdrop_path": "/87wqeMeUeMRLjsE1IWNKJcPlpuC.jpg",
+          "genre_ids": [
+            18,
+            10749
+          ],
+          "id": 289,
+          "original_language": "en",
+          "original_title": "Casablanca",
+          "overview": "In Casablanca, Morocco in December 1941, a cynical American expatriate meets a former lover, with unforeseen complications.",
+          "popularity": 14.2386,
+          "poster_path": "/lGCEKlJo2CnWydQj7aamY7s1S7Q.jpg",
+          "release_date": "1943-01-15",
+          "title": "Casablanca",
+          "video": false,
+          "vote_average": 8.142,
+          "vote_count": 6306
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/c8Pi8F1FzpNebtgXcSjC9nWCdSW.jpg",
+          "genre_ids": [
+            35,
+            10752
+          ],
+          "id": 914,
+          "original_language": "en",
+          "original_title": "The Great Dictator",
+          "overview": "Dictator Adenoid Hynkel tries to expand his empire while a poor Jewish barber tries to avoid persecution from Hynkel's regime.",
+          "popularity": 13.6728,
+          "poster_path": "/nhMXB8GTdswYMCL9nepDZymJCOr.jpg",
+          "release_date": "1940-10-15",
+          "title": "The Great Dictator",
+          "video": false,
+          "vote_average": 8.282,
+          "vote_count": 3857
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/r08LxMJCbf1SiJIWeyH9aJmdqwC.jpg",
+          "genre_ids": [
+            878,
+            28,
+            12
+          ],
+          "id": 969681,
+          "original_language": "en",
+          "original_title": "Spider-Man: Brand New Day",
+          "overview": "Fighting crime full-time as Spider-Man in a world that doesn't remember him—and the pressure of seeing his old friends move on without him—sparks a change in Peter Parker he may not have the power to control. But that transformation might also be the only thing that can stop a shocking new threat to the city and those he loves - a powerful villain no one can even see.",
+          "popularity": 13.32,
+          "poster_path": "/bjiS5ipwxb9JFy3XRRN4OAilSeX.jpg",
+          "release_date": "2026-07-29",
+          "title": "Spider-Man: Brand New Day",
+          "video": false,
+          "vote_average": 8.473,
+          "vote_count": 5829
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/kSlO1pHpwQfPQdgVPr7dJiJNtJ8.jpg",
+          "genre_ids": [
+            35,
+            18,
+            10749
+          ],
+          "id": 3082,
+          "original_language": "en",
+          "original_title": "Modern Times",
+          "overview": "A bumbling tramp desires to build a home with a young woman, yet is thwarted time and time again by his lack of experience and habit of being in the wrong place at the wrong time...",
+          "popularity": 9.212,
+          "poster_path": "/AthaPakkuCLROdKxtRbKWclkDBK.jpg",
+          "release_date": "1936-02-05",
+          "title": "Modern Times",
+          "video": false,
+          "vote_average": 8.3,
+          "vote_count": 4246
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/yJvv7kDmeWT18jUSW2ZugZmYg0i.jpg",
+          "genre_ids": [
+            35,
+            18
+          ],
+          "id": 10098,
+          "original_language": "en",
+          "original_title": "The Kid",
+          "overview": "A tramp cares for a boy after he's abandoned as a newborn by his mother. Later the mother has a change of heart and aches to be reunited with her son.",
+          "popularity": 6.8417,
+          "poster_path": "/drgMcyTsySQBnUPGaBThCHGdlWT.jpg",
+          "release_date": "1921-01-21",
+          "title": "The Kid",
+          "video": false,
+          "vote_average": 8.134,
+          "vote_count": 2479
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/eeMoFKxjjiCi6iep2GEZtSAMYIr.jpg",
+          "genre_ids": [
+            18,
+            878
+          ],
+          "id": 19,
+          "original_language": "de",
+          "original_title": "Metropolis",
+          "overview": "In a futuristic city sharply divided between the rich and the poor, the son of the city's mastermind meets a prophet who predicts the coming of a savior to mediate their differences.",
+          "popularity": 6.83,
+          "poster_path": "/kr9wXRN23zLuWJIelahas1mtnYj.jpg",
+          "release_date": "1927-01-10",
+          "title": "Metropolis",
+          "video": false,
+          "vote_average": 8.082,
+          "vote_count": 3236
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/Ma7mQsldFCaQpsZbm8zolgLfmV.jpg",
+          "genre_ids": [
+            35,
+            18,
+            10749
+          ],
+          "id": 901,
+          "original_language": "en",
+          "original_title": "City Lights",
+          "overview": "A tramp falls in love with a beautiful blind flower girl. His on-and-off friendship with a wealthy man allows him to be the girl's benefactor and suitor.",
+          "popularity": 6.5057,
+          "poster_path": "/bXNvzjULc9jrOVhGfjcc64uKZmZ.jpg",
+          "release_date": "1931-02-06",
+          "title": "City Lights",
+          "video": false,
+          "vote_average": 8.246,
+          "vote_count": 2581
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/5Pk1rGAtyblh9Xaq72T7ARCQSDQ.jpg",
+          "genre_ids": [
+            18,
+            53,
+            80
+          ],
+          "id": 832,
+          "original_language": "de",
+          "original_title": "M - Eine Stadt sucht einen Mörder",
+          "overview": "In this classic German thriller, Hans Beckert, a serial killer who preys on children, becomes the focus of a massive Berlin police manhunt. Beckert's heinous crimes are so repellant and disruptive to city life that he is even targeted by others in the seedy underworld network. With both cops and criminals in pursuit, the murderer soon realizes that people are on his trail, sending him into a tense, panicked attempt to escape justice.",
+          "popularity": 4.68,
+          "poster_path": "/bTdZk3q2DWpBRnLiaaItKFWOVhI.jpg",
+          "release_date": "1931-05-11",
+          "title": "M",
+          "video": false,
+          "vote_average": 8.058,
+          "vote_count": 2570
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/tSipsYTp565LkopntX1lZNLPYHP.jpg",
+          "genre_ids": [
+            28,
+            35,
+            9648
+          ],
+          "id": 992,
+          "original_language": "en",
+          "original_title": "Sherlock Jr.",
+          "overview": "A film projectionist longs to be a detective, and puts his meager skills to work when he is framed by a rival for stealing his girlfriend's father's pocketwatch.",
+          "popularity": 4.3376,
+          "poster_path": "/1G9r3rqtbFAQuyWKOZm4Y5J5s7Q.jpg",
+          "release_date": "1924-04-17",
+          "title": "Sherlock Jr.",
+          "video": false,
+          "vote_average": 8.04,
+          "vote_count": 1232
+        }
+      ],
+      "total_pages": 1,
+      "total_results": 9
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.themoviedb.org/3/discover/tv?first_air_date.lte=2010-12-31&include_adult=false&include_null_first_air_dates=false&language=en-US&page=1&sort_by=popularity.desc",
+    "credential": "valid",
+    "recordedOn": "2026-12-01"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json;charset=utf-8"
+    },
+    "body": {
+      "page": 1,
+      "results": [
+        {
+          "adult": false,
+          "backdrop_path": "/9GWU1AyNqUYIUl1tU7CvXEHUVs9.jpg",
+          "genre_ids": [
+            35
+          ],
+          "id": 2996,
+          "origin_country": [
+            "GB"
+          ],
+          "original_language": "en",
+          "original_name": "The Office",
+          "overview": "Nightmare boss. Tedious colleagues. Pointless tasks. Welcome to Wernham Hogg.",
+          "popularity": 11.0753,
+          "poster_path": "/oX2JKE1RzAONMbYlujHx0hRAJo1.jpg",
+          "first_air_date": "2001-07-09",
+          "name": "The Office",
+          "vote_average": 7.838,
+          "vote_count": 1023
+        },
+        {
+          "adult": false,
+          "backdrop_path": null,
+          "genre_ids": [
+            99,
+            18
+          ],
+          "id": 31044,
+          "origin_country": [
+            "GB"
+          ],
+          "original_language": "en",
+          "original_name": "Surviving Disaster",
+          "overview": "Natural and man-made catastrophes retold by eyewitnesses and dramatic reconstructions.",
+          "popularity": 1.8036,
+          "poster_path": "/2PA4UGHajUdXMJutD6ggSfC6Q1o.jpg",
+          "first_air_date": "2006-01-10",
+          "name": "Surviving Disaster",
+          "vote_average": 6.7,
+          "vote_count": 3
+        }
+      ],
+      "total_pages": 1,
+      "total_results": 2
+    }
+  }
+}

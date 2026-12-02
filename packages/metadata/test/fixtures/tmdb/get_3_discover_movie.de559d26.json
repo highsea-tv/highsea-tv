@@ -1,0 +1,411 @@
+{
+  "request": {
+    "method": "GET",
+    "url": "https://api.themoviedb.org/3/discover/movie?include_adult=false&include_video=false&language=en-US&page=1&sort_by=vote_average.desc&vote_count.gte=200",
+    "credential": "valid"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json;charset=utf-8"
+    },
+    "body": {
+      "page": 1,
+      "results": [
+        {
+          "adult": false,
+          "backdrop_path": "/r08LxMJCbf1SiJIWeyH9aJmdqwC.jpg",
+          "genre_ids": [
+            878,
+            28,
+            12
+          ],
+          "id": 969681,
+          "original_language": "en",
+          "original_title": "Spider-Man: Brand New Day",
+          "overview": "Fighting crime full-time as Spider-Man in a world that doesn't remember him—and the pressure of seeing his old friends move on without him—sparks a change in Peter Parker he may not have the power to control. But that transformation might also be the only thing that can stop a shocking new threat to the city and those he loves - a powerful villain no one can even see.",
+          "popularity": 13.32,
+          "poster_path": "/bjiS5ipwxb9JFy3XRRN4OAilSeX.jpg",
+          "release_date": "2026-07-29",
+          "title": "Spider-Man: Brand New Day",
+          "video": false,
+          "vote_average": 8.473,
+          "vote_count": 5829
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/kSlO1pHpwQfPQdgVPr7dJiJNtJ8.jpg",
+          "genre_ids": [
+            35,
+            18,
+            10749
+          ],
+          "id": 3082,
+          "original_language": "en",
+          "original_title": "Modern Times",
+          "overview": "A bumbling tramp desires to build a home with a young woman, yet is thwarted time and time again by his lack of experience and habit of being in the wrong place at the wrong time...",
+          "popularity": 9.212,
+          "poster_path": "/AthaPakkuCLROdKxtRbKWclkDBK.jpg",
+          "release_date": "1936-02-05",
+          "title": "Modern Times",
+          "video": false,
+          "vote_average": 8.3,
+          "vote_count": 4246
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/c8Pi8F1FzpNebtgXcSjC9nWCdSW.jpg",
+          "genre_ids": [
+            35,
+            10752
+          ],
+          "id": 914,
+          "original_language": "en",
+          "original_title": "The Great Dictator",
+          "overview": "Dictator Adenoid Hynkel tries to expand his empire while a poor Jewish barber tries to avoid persecution from Hynkel's regime.",
+          "popularity": 13.6728,
+          "poster_path": "/nhMXB8GTdswYMCL9nepDZymJCOr.jpg",
+          "release_date": "1940-10-15",
+          "title": "The Great Dictator",
+          "video": false,
+          "vote_average": 8.282,
+          "vote_count": 3857
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/Ma7mQsldFCaQpsZbm8zolgLfmV.jpg",
+          "genre_ids": [
+            35,
+            18,
+            10749
+          ],
+          "id": 901,
+          "original_language": "en",
+          "original_title": "City Lights",
+          "overview": "A tramp falls in love with a beautiful blind flower girl. His on-and-off friendship with a wealthy man allows him to be the girl's benefactor and suitor.",
+          "popularity": 6.5057,
+          "poster_path": "/bXNvzjULc9jrOVhGfjcc64uKZmZ.jpg",
+          "release_date": "1931-02-06",
+          "title": "City Lights",
+          "video": false,
+          "vote_average": 8.246,
+          "vote_count": 2581
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/87wqeMeUeMRLjsE1IWNKJcPlpuC.jpg",
+          "genre_ids": [
+            18,
+            10749
+          ],
+          "id": 289,
+          "original_language": "en",
+          "original_title": "Casablanca",
+          "overview": "In Casablanca, Morocco in December 1941, a cynical American expatriate meets a former lover, with unforeseen complications.",
+          "popularity": 14.2386,
+          "poster_path": "/lGCEKlJo2CnWydQj7aamY7s1S7Q.jpg",
+          "release_date": "1943-01-15",
+          "title": "Casablanca",
+          "video": false,
+          "vote_average": 8.142,
+          "vote_count": 6306
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/yJvv7kDmeWT18jUSW2ZugZmYg0i.jpg",
+          "genre_ids": [
+            35,
+            18
+          ],
+          "id": 10098,
+          "original_language": "en",
+          "original_title": "The Kid",
+          "overview": "A tramp cares for a boy after he's abandoned as a newborn by his mother. Later the mother has a change of heart and aches to be reunited with her son.",
+          "popularity": 6.8417,
+          "poster_path": "/drgMcyTsySQBnUPGaBThCHGdlWT.jpg",
+          "release_date": "1921-01-21",
+          "title": "The Kid",
+          "video": false,
+          "vote_average": 8.134,
+          "vote_count": 2479
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/eeMoFKxjjiCi6iep2GEZtSAMYIr.jpg",
+          "genre_ids": [
+            18,
+            878
+          ],
+          "id": 19,
+          "original_language": "de",
+          "original_title": "Metropolis",
+          "overview": "In a futuristic city sharply divided between the rich and the poor, the son of the city's mastermind meets a prophet who predicts the coming of a savior to mediate their differences.",
+          "popularity": 6.83,
+          "poster_path": "/kr9wXRN23zLuWJIelahas1mtnYj.jpg",
+          "release_date": "1927-01-10",
+          "title": "Metropolis",
+          "video": false,
+          "vote_average": 8.082,
+          "vote_count": 3236
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/5Pk1rGAtyblh9Xaq72T7ARCQSDQ.jpg",
+          "genre_ids": [
+            18,
+            53,
+            80
+          ],
+          "id": 832,
+          "original_language": "de",
+          "original_title": "M - Eine Stadt sucht einen Mörder",
+          "overview": "In this classic German thriller, Hans Beckert, a serial killer who preys on children, becomes the focus of a massive Berlin police manhunt. Beckert's heinous crimes are so repellant and disruptive to city life that he is even targeted by others in the seedy underworld network. With both cops and criminals in pursuit, the murderer soon realizes that people are on his trail, sending him into a tense, panicked attempt to escape justice.",
+          "popularity": 4.68,
+          "poster_path": "/bTdZk3q2DWpBRnLiaaItKFWOVhI.jpg",
+          "release_date": "1931-05-11",
+          "title": "M",
+          "video": false,
+          "vote_average": 8.058,
+          "vote_count": 2570
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/tSipsYTp565LkopntX1lZNLPYHP.jpg",
+          "genre_ids": [
+            28,
+            35,
+            9648
+          ],
+          "id": 992,
+          "original_language": "en",
+          "original_title": "Sherlock Jr.",
+          "overview": "A film projectionist longs to be a detective, and puts his meager skills to work when he is framed by a rival for stealing his girlfriend's father's pocketwatch.",
+          "popularity": 4.3376,
+          "poster_path": "/1G9r3rqtbFAQuyWKOZm4Y5J5s7Q.jpg",
+          "release_date": "1924-04-17",
+          "title": "Sherlock Jr.",
+          "video": false,
+          "vote_average": 8.04,
+          "vote_count": 1232
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/uyYwhxRnXGuGWoCxiAdINlRExud.jpg",
+          "genre_ids": [
+            18,
+            36
+          ],
+          "id": 780,
+          "original_language": "fr",
+          "original_title": "La Passion de Jeanne d'Arc",
+          "overview": "A classic of the silent age, this film tells the story of the doomed but ultimately canonized 15th-century teenage warrior. On trial for claiming she'd spoken to God, Jeanne d'Arc is subjected to inhumane treatment and scare tactics at the hands of church court officials. Initially bullied into changing her story, Jeanne eventually opts for what she sees as the truth. Her punishment, a famously brutal execution, earns her perpetual martyrdom.",
+          "popularity": 5.6221,
+          "poster_path": "/8OYGtQlO8k9PcOm49apV62eVJQo.jpg",
+          "release_date": "1928-04-21",
+          "title": "The Passion of Joan of Arc",
+          "video": false,
+          "vote_average": 7.971,
+          "vote_count": 1149
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/ruF3Lmd4A8MHbnEBE6lxPMbsHGL.jpg",
+          "genre_ids": [
+            9648,
+            18
+          ],
+          "id": 15,
+          "original_language": "en",
+          "original_title": "Citizen Kane",
+          "overview": "Newspaper magnate Charles Foster Kane is taken from his mother as a boy and made the ward of a rich industrialist. As a result, every well-meaning, tyrannical or self-destructive move he makes for the rest of his life appears in some way to be a reaction to that deeply wounding event.",
+          "popularity": 10.694,
+          "poster_path": "/sav0jxhqiH0bPr2vZFU0Kjt2nZL.jpg",
+          "release_date": "1941-04-17",
+          "title": "Citizen Kane",
+          "video": false,
+          "vote_average": 7.964,
+          "vote_count": 6317
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/66h0ReXG6DVOKtdVCRwMduAia9P.jpg",
+          "genre_ids": [
+            12,
+            35,
+            18
+          ],
+          "id": 962,
+          "original_language": "en",
+          "original_title": "The Gold Rush",
+          "overview": "A gold prospector in Alaska struggles to survive the elements and win the heart of a dance hall girl.",
+          "popularity": 6.951,
+          "poster_path": "/eQRFo1qwRREYwj47Yoe1PisgOle.jpg",
+          "release_date": "1925-07-13",
+          "title": "The Gold Rush",
+          "video": false,
+          "vote_average": 7.96,
+          "vote_count": 1924
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/sLq72hBx8Xs2IISVsZJqgjOd31b.jpg",
+          "genre_ids": [
+            18,
+            27,
+            53,
+            80
+          ],
+          "id": 234,
+          "original_language": "de",
+          "original_title": "Das Cabinet des Dr. Caligari",
+          "overview": "Francis, a young man, recalls in his memory the horrible experiences he and his fiancée Jane recently went through. Francis and his friend Alan visit The Cabinet of Dr. Caligari, an exhibit where the mysterious doctor shows the somnambulist Cesare, and awakens him for some moments from his death-like sleep.",
+          "popularity": 29.14,
+          "poster_path": "/myK9DeIsXWGKgUTZyGXg2IfFk0W.jpg",
+          "release_date": "1920-02-27",
+          "title": "The Cabinet of Dr. Caligari",
+          "video": false,
+          "vote_average": 7.929,
+          "vote_count": 1840
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/mzox4HbcV9W42MH2dB1QsdDVGo3.jpg",
+          "genre_ids": [
+            35,
+            10752,
+            10749
+          ],
+          "id": 961,
+          "original_language": "en",
+          "original_title": "The General",
+          "overview": "During America’s Civil War, Union spies steal engineer Johnnie Gray's beloved locomotive, 'The General'—with Johnnie's lady love aboard an attached boxcar—and he single-handedly must do all in his power to both get The General back and to rescue Annabelle.",
+          "popularity": 5.5227,
+          "poster_path": "/4NmV1Wei4LxT2lpjViCAScgCZLq.jpg",
+          "release_date": "1926-12-25",
+          "title": "The General",
+          "video": false,
+          "vote_average": 7.914,
+          "vote_count": 1486
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/sCzcYW9h55WcesOqA12cgEr9Exw.jpg",
+          "genre_ids": [
+            18,
+            10749
+          ],
+          "id": 597,
+          "original_language": "en",
+          "original_title": "Titanic",
+          "overview": "101-year-old Rose DeWitt Bukater tells the story of her life aboard the Titanic, 84 years later. A young Rose boards the ship with her mother and fiancé. Meanwhile, Jack Dawson and Fabrizio De Rossi win third-class tickets aboard the ship. Rose tells the whole story from Titanic's departure through to its death—on its first and last voyage—on April 15, 1912.",
+          "popularity": 45.0256,
+          "poster_path": "/9xjZS2rlVxm8SFx8kPC3aIGCOYQ.jpg",
+          "release_date": "1997-12-18",
+          "title": "Titanic",
+          "video": false,
+          "vote_average": 7.901,
+          "vote_count": 27988
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/g67r1eiQD3ERSEQFCFkSn7TeGw5.jpg",
+          "genre_ids": [
+            12,
+            878,
+            35
+          ],
+          "id": 775,
+          "original_language": "fr",
+          "original_title": "Le Voyage dans la Lune",
+          "overview": "Professor Barbenfouillis and five of his colleagues from the Academy of Astronomy travel to the Moon aboard a rocket propelled by a giant cannon. Once on the lunar surface, the bold explorers face the many perils hidden in the caves of the mysterious planet.",
+          "popularity": 27.65,
+          "poster_path": "/9o0v5LLFk51nyTBHZSre6OB37n2.jpg",
+          "release_date": "1902-06-15",
+          "title": "A Trip to the Moon",
+          "video": false,
+          "vote_average": 7.871,
+          "vote_count": 2094
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/hKrrCigPFmhv1bg5IJl9nzjEaN4.jpg",
+          "genre_ids": [
+            18,
+            10749
+          ],
+          "id": 631,
+          "original_language": "en",
+          "original_title": "Sunrise: A Song of Two Humans",
+          "overview": "A married farmer falls under the spell of a slatternly woman from the city, who tries to convince him to drown his wife.",
+          "popularity": 4.2265,
+          "poster_path": "/5V9jDm4u2QemGHbqjUyP5HmFmzf.jpg",
+          "release_date": "1927-11-04",
+          "title": "Sunrise: A Song of Two Humans",
+          "video": false,
+          "vote_average": 7.813,
+          "vote_count": 942
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/hmiC0MsI0PDd1TJXC62xyw0tX0s.jpg",
+          "genre_ids": [
+            35,
+            10749
+          ],
+          "id": 3078,
+          "original_language": "en",
+          "original_title": "It Happened One Night",
+          "overview": "A runaway heiress makes a deal with the rogue reporter trailing her but the mismatched pair end up stuck with each other when their bus leaves them behind.",
+          "popularity": 5.6499,
+          "poster_path": "/2PNUGWAflH6UUumas0POMmokHlc.jpg",
+          "release_date": "1934-02-22",
+          "title": "It Happened One Night",
+          "video": false,
+          "vote_average": 7.8,
+          "vote_count": 1478
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/3zo6ZONR4Mth2nWFbQK9dhCWbVz.jpg",
+          "genre_ids": [
+            35,
+            10749,
+            53
+          ],
+          "id": 22596,
+          "original_language": "en",
+          "original_title": "Safety Last!",
+          "overview": "When a store clerk organizes a contest to climb the outside of a tall building, circumstances force him to make the perilous climb himself.",
+          "popularity": 2.9579,
+          "poster_path": "/fEt5HWJ32ek8ibef7zSZnA00Jp0.jpg",
+          "release_date": "1923-03-12",
+          "title": "Safety Last!",
+          "video": false,
+          "vote_average": 7.7,
+          "vote_count": 612
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/sHIwzZ0GBE3Y9vMdQWtsFtc5duV.jpg",
+          "genre_ids": [
+            80,
+            53
+          ],
+          "id": 5998,
+          "original_language": "de",
+          "original_title": "Dr. Mabuse, der Spieler",
+          "overview": "Dr. Mabuse and his organization of criminals are in the process of completing their latest scheme, a theft of information that will allow Mabuse to make huge profits on the stock exchange. Afterwards, Mabuse disguises himself and attends the Folies Bergères show, where Cara Carozza, the main attraction of the show, passes him information on Mabuse's next intended victim, the young millionaire Edgar Hull. Mabuse then uses psychic manipulation to lure Hull into a card game where he loses heavily. When Police Commissioner von Wenk begins an investigation of this mysterious crime spree, he has little to go on, and he needs to find someone who can help him.",
+          "popularity": 17.41,
+          "poster_path": "/giarOpuBw8fRlNejbBbPMlRHz1I.jpg",
+          "release_date": "1922-04-27",
+          "title": "Dr. Mabuse, the Gambler",
+          "video": false,
+          "vote_average": 7.686,
+          "vote_count": 220
+        }
+      ],
+      "total_pages": 2,
+      "total_results": 29
+    }
+  }
+}

@@ -4515,13 +4515,36 @@
           },
           "totalResults": {
             "type": "integer"
+          },
+          "nextPage": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "sortInForce": {
+            "type": "string",
+            "enum": [
+              "trending",
+              "popular",
+              "rating",
+              "newest",
+              "oldest",
+              "title"
+            ]
           }
         },
         "required": [
           "items",
           "page",
           "totalPages",
-          "totalResults"
+          "totalResults",
+          "nextPage",
+          "more",
+          "sortInForce"
         ]
       },
       "DiscoverMovie": {
@@ -4583,21 +4606,6 @@
           },
           "libraryState": {
             "$ref": "#/components/schemas/LibraryState"
-          },
-          "originalLanguage": {
-            "type": "string"
-          },
-          "people": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DiscoverPerson"
-            }
-          },
-          "certification": {
-            "type": [
-              "string",
-              "null"
-            ]
           }
         },
         "required": [
@@ -4655,6 +4663,65 @@
           "in-library"
         ]
       },
+      "DiscoverOptions": {
+        "type": "object",
+        "properties": {
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ]
+            }
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "name"
+              ]
+            }
+          }
+        },
+        "required": [
+          "genres",
+          "languages"
+        ]
+      },
+      "DiscoverPeople": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscoverPerson"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
       "DiscoverPerson": {
         "type": "object",
         "properties": {
@@ -4672,31 +4739,21 @@
             "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
           },
           "department": {
-            "$ref": "#/components/schemas/Department"
+            "type": "string"
+          },
+          "knownFor": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "id",
           "name",
           "photo",
-          "department"
-        ]
-      },
-      "Department": {
-        "type": "string",
-        "enum": [
-          "Acting",
-          "Directing",
-          "Writing",
-          "Production",
-          "Sound",
-          "Camera",
-          "Editing",
-          "Art",
-          "Costume & Make-Up",
-          "Visual Effects",
-          "Crew",
-          "Lighting"
+          "department",
+          "knownFor"
         ]
       },
       "MovieMetadata": {
@@ -4707,14 +4764,20 @@
           {
             "type": "object",
             "properties": {
+              "originalTitle": {
+                "type": "string"
+              },
               "originalLanguage": {
                 "type": "string",
                 "example": "en"
               },
-              "originalTitle": {
-                "type": "string"
-              },
               "tagline": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "certification": {
                 "type": [
                   "string",
                   "null"
@@ -4783,10 +4846,10 @@
               }
             },
             "required": [
-              "originalLanguage",
-              "certification",
               "originalTitle",
+              "originalLanguage",
               "tagline",
+              "certification",
               "budget",
               "revenue",
               "studios",
@@ -4845,6 +4908,23 @@
           "department",
           "character",
           "job"
+        ]
+      },
+      "Department": {
+        "type": "string",
+        "enum": [
+          "Acting",
+          "Directing",
+          "Writing",
+          "Production",
+          "Sound",
+          "Camera",
+          "Editing",
+          "Art",
+          "Costume & Make-Up",
+          "Visual Effects",
+          "Crew",
+          "Lighting"
         ]
       },
       "Video": {
@@ -6485,13 +6565,36 @@
           },
           "totalResults": {
             "type": "integer"
+          },
+          "nextPage": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "sortInForce": {
+            "type": "string",
+            "enum": [
+              "trending",
+              "popular",
+              "rating",
+              "newest",
+              "oldest",
+              "title"
+            ]
           }
         },
         "required": [
           "items",
           "page",
           "totalPages",
-          "totalResults"
+          "totalResults",
+          "nextPage",
+          "more",
+          "sortInForce"
         ]
       },
       "DiscoverSeries": {
@@ -6554,19 +6657,6 @@
           },
           "libraryState": {
             "$ref": "#/components/schemas/LibraryState"
-          },
-          "originalLanguage": {
-            "type": "string"
-          },
-          "voteCount": {
-            "type": "integer"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "returning",
-              "ended"
-            ]
           }
         },
         "required": [
@@ -6583,6 +6673,43 @@
           "art",
           "inLibrary",
           "libraryState"
+        ]
+      },
+      "DiscoverNetworks": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscoverNetwork"
+            }
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "tmdb",
+              "library"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "source"
+        ]
+      },
+      "DiscoverNetwork": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ]
       },
       "EpisodeNaming": {
@@ -25438,7 +25565,7 @@
           "Movies"
         ],
         "summary": "Find movies on TMDB",
-        "description": "With a query, TMDB’s search; without one, a list for the server’s region: `trending` (this week, the default), `popular`, `now-playing`, `upcoming` or `available` (released digitally or physically in the region by today, the most popular first). Library movies are marked `inLibrary`. Answers 503 with `details.reason` `no-tmdb-key` or `tmdb-unreachable`, or 429 with `tmdb-rate-limited`.",
+        "description": "With `query`, TMDB’s search, every other parameter set aside. Without one, TMDB’s films in `sort`’s order, narrowed by the filters (HT-152): `trending` (this week, the default) while nothing narrows, else `popular` in its place (`sortInForce` says which); `popular`, `rating` (at least 200 votes), `newest` (released by today, unless `release=upcoming`), `oldest`, `title`. Filters: `have` (the library’s state, several, any: `not-added` reads on through TMDB’s pages up to 5 an answer, so an answer may hold fewer than 20; only added states answer from the server’s own rows, every match at once), `release` (one window in the server’s region: `cinemas`, a theatrical release in the last 45 days; `upcoming`, a first release from tomorrow; `home`, out digitally or physically by today), `from` and `to` (years), `rating` (stars, at least, with at least 50 votes), `genre` (TMDB ids, any), `people` (TMDB person ids, all of them), `runtime` (one: `short` under 40 minutes, `feature` 40 to 120, `long` over 120), `lang` (ISO 639-1). Shows’ `status` and `network` answer 400 `invalid`. Library movies are marked `inLibrary`. Answers 503 with `details.reason` `no-tmdb-key` or `tmdb-unreachable`, or 429 with `tmdb-rate-limited`.",
         "x-highsea-access": "staff",
         "security": [
           {
@@ -25464,13 +25591,75 @@
               "enum": [
                 "trending",
                 "popular",
-                "now-playing",
-                "upcoming",
-                "available"
+                "rating",
+                "newest",
+                "oldest",
+                "title"
               ]
             },
             "required": false,
-            "name": "list",
+            "name": "sort",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(not-added|missing|downloading|in-library)(,(not-added|missing|downloading|in-library))*$"
+            },
+            "required": false,
+            "name": "have",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1870,
+              "maximum": 2200
+            },
+            "required": false,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1870,
+              "maximum": 2200
+            },
+            "required": false,
+            "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "3",
+                "4",
+                "3.5",
+                "4.5"
+              ]
+            },
+            "required": false,
+            "name": "rating",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,9}(,\\d{1,9}){0,19}$"
+            },
+            "required": false,
+            "name": "genre",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]{2}$"
+            },
+            "required": false,
+            "name": "lang",
             "in": "query"
           },
           {
@@ -25482,6 +25671,41 @@
             "required": false,
             "name": "page",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cinemas",
+                "upcoming",
+                "home"
+              ]
+            },
+            "required": false,
+            "name": "release",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,9}(,\\d{1,9}){0,19}$"
+            },
+            "required": false,
+            "name": "people",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "short",
+                "feature",
+                "long"
+              ]
+            },
+            "required": false,
+            "name": "runtime",
+            "in": "query"
           }
         ],
         "responses": {
@@ -25491,6 +25715,147 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DiscoverPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate-limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/discover/movies/options": {
+      "get": {
+        "tags": [
+          "Movies"
+        ],
+        "summary": "What Discover’s filters offer for films",
+        "description": "TMDB’s film genres in the metadata language and its languages, read weekly (HT-152). Until TMDB has answered once, the genres are highsea’s English names and there are no languages.",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The genres and languages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/discover/people": {
+      "get": {
+        "tags": [
+          "Movies"
+        ],
+        "summary": "Find people on TMDB, for Discover’s Cast and crew",
+        "description": "TMDB’s person search, its first 20, adults left out: each with their department and up to three titles they’re known for (HT-152). A query under two characters answers nobody. Answers 503 with `details.reason` `no-tmdb-key` or `tmdb-unreachable`, or 429 with `tmdb-rate-limited`.",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": true,
+            "name": "query",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "People",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverPeople"
                 }
               }
             }
@@ -28471,7 +28836,7 @@
           "Series"
         ],
         "summary": "Find shows on TMDB",
-        "description": "With a query, TMDB’s TV search; without one, a list: `trending` (this week, the default) or `available` (at least one episode aired by today, the most popular first). A page at a time, 20 a page. Library shows are marked `inLibrary`.",
+        "description": "With `query`, TMDB’s TV search, every other parameter set aside. Without one, TMDB’s shows in `sort`’s order, narrowed by the filters, as Discover’s films are (HT-152): `trending` while nothing narrows, else `popular` in its place (`sortInForce`); `have` as for films; `release` (`aired`, a first episode by today; `unaired`, from tomorrow or not dated yet; both is no filter), `from` and `to` (years of the first episode), `rating`, `genre`, `lang`, `status` (`returning`, `ended`; both is no filter) and `network` (one TMDB network id). Films’ `people` and `runtime` answer 400 `invalid`. A page at a time, 20 a page. Library shows are marked `inLibrary`.",
         "x-highsea-access": "staff",
         "security": [
           {
@@ -28496,11 +28861,76 @@
               "type": "string",
               "enum": [
                 "trending",
-                "available"
+                "popular",
+                "rating",
+                "newest",
+                "oldest",
+                "title"
               ]
             },
             "required": false,
-            "name": "list",
+            "name": "sort",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(not-added|missing|downloading|in-library)(,(not-added|missing|downloading|in-library))*$"
+            },
+            "required": false,
+            "name": "have",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1870,
+              "maximum": 2200
+            },
+            "required": false,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1870,
+              "maximum": 2200
+            },
+            "required": false,
+            "name": "to",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "3",
+                "4",
+                "3.5",
+                "4.5"
+              ]
+            },
+            "required": false,
+            "name": "rating",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,9}(,\\d{1,9}){0,19}$"
+            },
+            "required": false,
+            "name": "genre",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z]{2}$"
+            },
+            "required": false,
+            "name": "lang",
             "in": "query"
           },
           {
@@ -28512,6 +28942,33 @@
             "required": false,
             "name": "page",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(aired|unaired)(,(aired|unaired))*$"
+            },
+            "required": false,
+            "name": "release",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(returning|ended)(,(returning|ended))*$"
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "required": false,
+            "name": "network",
+            "in": "query"
           }
         ],
         "responses": {
@@ -28521,6 +28978,156 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DiscoverSeriesPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate-limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/discover/shows/options": {
+      "get": {
+        "tags": [
+          "Series"
+        ],
+        "summary": "What Discover’s filters offer for shows",
+        "description": "TMDB’s TV genres in the metadata language and its languages, read weekly (HT-152). Networks are searched instead (`/discover/networks`).",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The genres and languages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/discover/networks": {
+      "get": {
+        "tags": [
+          "Series"
+        ],
+        "summary": "Find TV networks, for Discover’s Network filter",
+        "description": "Up to 20 of TMDB’s networks whose name has `query`, those starting with it at a word first, the library’s shows’ networks first within each, then by name (HT-152). `id` answers that one network, so a filter carried in an address is named. TMDB’s daily network export is read weekly; before its first download the answer holds only the networks the server’s cached shows name, and `source` is `library`.",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "query",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "required": false,
+            "name": "id",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Networks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverNetworks"
                 }
               }
             }
