@@ -7,6 +7,19 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.17] - 2026-12-02
+
+### Added
+
+- Add TorrentDownload to the catalog's Beta channel (HT-144) ([#148](https://github.com/highsea-tv/highsea-tv/pull/148))
+- Add an Available tab to Discover for films and shows (HT-148) ([#152](https://github.com/highsea-tv/highsea-tv/pull/152))
+
+### Changed
+
+- HT-146 A Missing label for titles that are added but not yet in the library ([#150](https://github.com/highsea-tv/highsea-tv/pull/150))
+- HT-147 Discover: open any show, added or not, as films already do ([#151](https://github.com/highsea-tv/highsea-tv/pull/151))
+- HT-149 Library status labels: stronger, purple for every Downloading, uniform with Add ([#153](https://github.com/highsea-tv/highsea-tv/pull/153))
+
 ## [0.4.16] - 2026-12-01
 
 ### Changed
@@ -318,7 +331,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.16...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.17...HEAD
+[0.4.17]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.16...v0.4.17
 [0.4.16]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.15...v0.4.16
 [0.4.15]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.14...v0.4.15
 [0.4.14]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.13...v0.4.14

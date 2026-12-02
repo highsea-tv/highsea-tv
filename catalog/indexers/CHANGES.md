@@ -2,6 +2,10 @@
 
 Newest first. Each version's notes appear in the server's What changed dialog.
 
+## 2026.12.2
+
+- highsea 0.4.17 is out. System › Updates has its notes.
+
 ## 2026.12.1.6
 
 - TorrentDownload is on the Beta channel for films, TV and music, searched by words, each result with its torrent's hash. It isn't Torrent Downloads, which is already there. It needs indexer engine 1.4.
