@@ -11,6 +11,7 @@ import type {
   Collection,
   Credit,
   DiscoverMovie,
+  LibraryState,
   MovieMetadata,
   Video,
 } from '@highsea-tv/api-contract'
@@ -22,6 +23,7 @@ import { type Query, useQuery, useQueryDef } from '@highsea-tv/sdk/react'
 import { admin, line } from '@highsea-tv/tokens'
 import {
   Badge,
+  type BadgeTone,
   Button,
   Details,
   Dialog,
@@ -443,24 +445,48 @@ export function ReleaseLine({ date }: { date: string | null }) {
 export const POSTER_MIN = 156
 export const POSTER_GAP = { column: tokens.space['4'], row: tokens.space['5'] }
 
-/** In library as a badge that links to the movie's page (Discover's results, a filmography). */
-export function InLibraryLink({
+/**
+ * A title's place in the library as its badge (HT-146, the owner's colours of 2026-12-01): green
+ * In library (a file is here), purple Downloading (grabbed or on its way), red Missing (added,
+ * nothing yet). Not added has no badge: the caller draws Add.
+ */
+export const LIBRARY_MARK: Record<
+  Exclude<LibraryState, 'not-added'>,
+  {
+    tone: BadgeTone
+    text: 'mark.in-library' | 'mark.downloading' | 'mark.missing'
+    label: 'mark.in-library.label' | 'mark.downloading.label' | 'mark.missing.label'
+  }
+> = {
+  'in-library': { tone: 'success', text: 'mark.in-library', label: 'mark.in-library.label' },
+  downloading: { tone: 'incoming', text: 'mark.downloading', label: 'mark.downloading.label' },
+  missing: { tone: 'danger', text: 'mark.missing', label: 'mark.missing.label' },
+}
+
+/**
+ * A title's library badge that links to its page (Discover's films and shows, a filmography), or
+ * nothing when it isn't added.
+ */
+export function LibraryMark({
+  state,
   href,
-  label,
-  text,
+  title,
 }: {
+  state: LibraryState
   href: string
-  label: string
-  text: string
+  title: string
 }) {
+  const t = useT(messages)
+  if (state === 'not-added') return null
+  const mark = LIBRARY_MARK[state]
   return (
     <Press
       role="link"
       {...({ href } as object)}
-      accessibilityLabel={label}
+      accessibilityLabel={t(mark.label, { title })}
       style={{ alignSelf: 'flex-start', borderRadius: tokens.radius.pill }}
     >
-      <Badge tone="success">{text}</Badge>
+      <Badge tone={mark.tone}>{t(mark.text)}</Badge>
     </Press>
   )
 }
@@ -664,11 +690,11 @@ export function TitlePoster({ t: m, width }: { t: DiscoverMovie; width?: number 
       caption={m.year === null ? undefined : String(m.year)}
       width={width}
       status={
-        m.inLibrary ? (
-          <Badge overlay tone="success">
-            {t('inLibrary')}
+        m.libraryState === 'not-added' ? undefined : (
+          <Badge overlay tone={LIBRARY_MARK[m.libraryState].tone}>
+            {t(LIBRARY_MARK[m.libraryState].text)}
           </Badge>
-        ) : undefined
+        )
       }
     />
   )

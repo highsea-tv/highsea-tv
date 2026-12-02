@@ -326,7 +326,7 @@ export function createClient(ctx: Ctx, { library }: { library: Library }) {
         const found = page.results
           .filter((m) => !here.has(m.id))
           .slice(0, SEARCH_LIMIT)
-          .map((m) => toApiDiscoverMovie(m, false))
+          .map((m) => toApiDiscoverMovie(m, 'not-added'))
         if (found.length) sections.push({ kind: 'discover', items: found })
       } catch (e) {
         log.debug('search left TMDB out', { error: (e as Error).message })

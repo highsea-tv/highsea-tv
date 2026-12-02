@@ -118,6 +118,7 @@ describe('contract', () => {
     releaseDate: '1999-03-30',
     art,
     inLibrary: true,
+    libraryState: 'in-library',
   }
   const credit = {
     id: '52fe425bc3a36847f80181c1',

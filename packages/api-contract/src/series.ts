@@ -22,7 +22,7 @@ import {
 } from './common.ts'
 import { QueueItem } from './downloads.ts'
 import { Release, ReleaseSearch } from './indexers.ts'
-import { DISCOVER_SHOW_LISTS } from './metadata.ts'
+import { DISCOVER_SHOW_LISTS, LibraryState } from './metadata.ts'
 
 /**
  * Which episodes a show added watches, as Sonarr's Monitor choice: every one, only those not yet
@@ -190,7 +190,9 @@ export const DiscoverSeries = z
     synopsis: z.string(),
     rating: z.number(),
     art: z.object({ poster: z.string(), backdrop: z.string() }),
+    /** Added: highsea has a record of it, with episode files or not. `libraryState` says which. */
     inLibrary: z.boolean(),
+    libraryState: LibraryState,
   })
   .openapi('DiscoverSeries')
 

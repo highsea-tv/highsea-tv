@@ -252,6 +252,66 @@ describe('adding a show', () => {
   })
 })
 
+describe('where a show stands with the library (HT-146)', () => {
+  test('not added, Missing, Downloading, then In library once any episode has a file', async () => {
+    const t = await setup()
+    const stateOf = () => t.shows.admin.libraryStates([CHERNOBYL])(CHERNOBYL)
+    expect(stateOf()).toBe('not-added')
+    await t.shows.add(t.input(CHERNOBYL))
+    // added, no episode file and nothing grabbed
+    expect(stateOf()).toBe('missing')
+    const show = t.rows('show')[0]
+    const [e1, e2] = t
+      .rows('episode')
+      .sort((a, b) => (a.episodeNumber ?? 0) - (b.episodeNumber ?? 0))
+    if (!show || !e1 || !e2) throw new Error('no episodes')
+    // a release of the show grabbed and downloading: Downloading
+    t.db
+      .insert(schema.downloads)
+      .values({
+        id: 'dl_1',
+        itemId: show.id,
+        episodeIds: [e2.id],
+        infoHash: 'a'.repeat(40),
+        releaseTitle: 'Chernobyl.S01E02.1080p.WEB-DL',
+        size: 1,
+        release: {},
+        state: 'downloading',
+        progressAt: 0,
+        grabbedAt: 0,
+        updatedAt: 0,
+      })
+      .run()
+    expect(stateOf()).toBe('downloading')
+    // one episode's file is here, another still downloading: In library, no partial state
+    t.db
+      .insert(schema.mediaFiles)
+      .values({ id: 'fil_1', itemId: e1.id, path: '/x/e1.mkv', size: 1, addedAt: 0 })
+      .run()
+    t.db
+      .update(schema.versions)
+      .set({ fileId: 'fil_1' })
+      .where(eq(schema.versions.itemId, e1.id))
+      .run()
+    expect(stateOf()).toBe('in-library')
+    // the download done and the file gone again: Missing
+    t.db.update(schema.downloads).set({ state: 'completed' }).run()
+    t.db
+      .update(schema.versions)
+      .set({ fileId: null })
+      .where(eq(schema.versions.itemId, e1.id))
+      .run()
+    expect(stateOf()).toBe('missing')
+    // an episode marked Downloading on its own counts too
+    t.db
+      .update(schema.mediaItems)
+      .set({ status: 'downloading' })
+      .where(eq(schema.mediaItems.id, e2.id))
+      .run()
+    expect(stateOf()).toBe('downloading')
+  })
+})
+
 describe('keeping in step with TMDB', () => {
   test('a refresh with nothing new changes nothing, however often', async () => {
     const t = await setup()

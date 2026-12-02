@@ -14,7 +14,7 @@ Components reference **roles**, never raw values. A theme is a set of values for
 | Text | `text`, `text-2`, `text-3` | Primary (titles, values), secondary (body), tertiary (metadata ≥ 12px only) |
 | Accent | `accent`, `accent-2`, `accent-soft` | Brand accent; its darker sibling; a 13% tint for selected backgrounds |
 | Accent pairs | `accent-text`; `accent-fill` + `on-accent` | Accent used as text on `bg`/`s1`; solid fill with its label color |
-| Status | `success`, `warning`, `danger`, `info` | State only, never decoration |
+| Status | `success`, `warning`, `danger`, `info`, `incoming` | State only, never decoration |
 | Danger pair | `danger-fill` + `on-danger` | Destructive buttons |
 | Focus | `focus` | Focus ring on web and admin. The TV ring is `text`; see [TV](platforms/tv.md#focus-appearance) |
 
@@ -48,6 +48,7 @@ Because Bone is close to white, the accent never carries focus on its own. Focus
 | `warning` | Needs attention but isn't broken | Stalled, cutoff unmet, backing off, low disk |
 | `danger` | Failed, or destructive | Download failed, indexer down, delete |
 | `info` | Neutral process or information | Importing, renaming, scheduled |
+| `incoming` | On its way to the library, not here yet (purple; the owner's word of 2026-12-01, HT-146) | A title's Downloading badge: grabbed or downloading |
 | `accent` | Actively progressing | Downloading |
 | *(none)* | Waiting, inactive | Queued: a plain `s3` badge with `text-2` |
 

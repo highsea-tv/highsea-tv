@@ -65,7 +65,7 @@ const newTitles = [
 ]
 
 /** Shows TMDB knows that aren't here: Add a show's results beside the library's own. */
-const elsewhere: Omit<DiscoverShow, 'inLibrary' | 'art'>[] = [
+const elsewhere: Omit<DiscoverShow, 'inLibrary' | 'libraryState' | 'art'>[] = [
   {
     id: 'tmdb-tv-91001',
     tmdbId: 91001,
@@ -371,6 +371,12 @@ export function showAdminApi(d: ShowAdminDeps) {
           rating: r.rating,
           art: r.art,
           inLibrary: true,
+          // as the server's (HT-146): any episode's file, else any on its way, else Missing
+          libraryState: episodes(s).some((e) => e.file)
+            ? ('in-library' as const)
+            : episodes(s).some((e) => e.status === 'downloading')
+              ? ('downloading' as const)
+              : ('missing' as const),
         }
       })
       const there = elsewhere
@@ -379,6 +385,7 @@ export function showAdminApi(d: ShowAdminDeps) {
           ...x,
           art: { poster: posterArt(x.title), backdrop: backdropArt(x.title) },
           inLibrary: false,
+          libraryState: 'not-added' as const,
         }))
       return [...there, ...here].filter(
         (x) =>

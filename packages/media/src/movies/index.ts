@@ -15,6 +15,7 @@
 //   movies.upcoming(days) / recent(limit) → Movie[]
 //   movies.versions.add / update / remove → Movie
 //   movies.inLibrary(ids) → Set<number>    movies.decorate(DiscoverMovie[]) → API DiscoverMovie[]
+//   movies.libraryStates(ids) → (id) → not-added | missing | in-library
 //   movies.parse(title) → ParseResult
 //   movies.searchInput(id, versionId?)     what a release search is judged by (the indexers search)
 //   movies.wanted.missing(query) / cutoff(query) → MoviePage   calendar(from, to) → CalendarEntry[]
@@ -125,10 +126,11 @@ export function createMovies(deps: MoviesDeps, media: Media) {
     recent: library.recent,
     versions: library.versions,
     inLibrary: library.inLibrary,
-    /** TMDB's titles in the API's shape, each marked whether it's in the library. */
+    libraryStates: library.libraryStates,
+    /** TMDB's titles in the API's shape, each marked where it stands in the library (HT-146). */
     decorate(movies: DiscoverMovie[]): ApiDiscoverMovie[] {
-      const here = library.inLibrary(movies.map((m) => m.id))
-      return movies.map((m) => toApiDiscoverMovie(m, here.has(m.id)))
+      const stateOf = library.libraryStates(movies.map((m) => m.id))
+      return movies.map((m) => toApiDiscoverMovie(m, stateOf(m.id)))
     },
     parse,
     client,

@@ -4580,6 +4580,9 @@
           },
           "inLibrary": {
             "type": "boolean"
+          },
+          "libraryState": {
+            "$ref": "#/components/schemas/LibraryState"
           }
         },
         "required": [
@@ -4593,7 +4596,8 @@
           "voteCount",
           "releaseDate",
           "art",
-          "inLibrary"
+          "inLibrary",
+          "libraryState"
         ]
       },
       "Art": {
@@ -4625,6 +4629,15 @@
           "poster",
           "backdrop",
           "logo"
+        ]
+      },
+      "LibraryState": {
+        "type": "string",
+        "enum": [
+          "not-added",
+          "missing",
+          "downloading",
+          "in-library"
         ]
       },
       "MovieMetadata": {
@@ -6502,6 +6515,9 @@
           },
           "inLibrary": {
             "type": "boolean"
+          },
+          "libraryState": {
+            "$ref": "#/components/schemas/LibraryState"
           }
         },
         "required": [
@@ -6516,7 +6532,8 @@
           "synopsis",
           "rating",
           "art",
-          "inLibrary"
+          "inLibrary",
+          "libraryState"
         ]
       },
       "EpisodeNaming": {

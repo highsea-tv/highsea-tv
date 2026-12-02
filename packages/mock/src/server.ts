@@ -1955,6 +1955,7 @@ export function createApi(srv: MockServer, ctx: Ctx) {
                 rating: s.rating,
                 art: { poster: s.art.poster, backdrop: s.art.backdrop },
                 inLibrary: false,
+                libraryState: 'not-added' as const,
               }),
               department: (mine[0] as Credit).department,
               role: [...new Set(mine.map((c) => c.character ?? c.job))].join(', '),

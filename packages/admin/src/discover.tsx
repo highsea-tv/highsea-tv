@@ -35,7 +35,7 @@ import { useDiscoverPages } from './discover-pages.ts'
 import { FindKind, FindRow, SEARCH } from './discover-shows.tsx'
 import { Loadable, PosterSkeletons } from './loadable.tsx'
 import { moviePath } from './media-links.ts'
-import { InLibraryLink } from './media-sections.tsx'
+import { LibraryMark } from './media-sections.tsx'
 import { AdminPage } from './shell.tsx'
 
 type List = (typeof DISCOVER_LISTS)[number]
@@ -79,12 +79,8 @@ function Result({ movie: m, onAdd }: { movie: DiscoverMovie; onAdd: (m: Discover
           {m.rating > 0 && <Rating value={m.rating} size={tokens.icon.size['2xs']} />}
         </View>
       </View>
-      {m.inLibrary ? (
-        <InLibraryLink
-          href={moviePath(m.id)}
-          label={t('inLibrary.label', { title: m.title })}
-          text={t('inLibrary')}
-        />
+      {m.libraryState !== 'not-added' ? (
+        <LibraryMark state={m.libraryState} href={moviePath(m.id)} title={m.title} />
       ) : (
         <Button
           size="sm"

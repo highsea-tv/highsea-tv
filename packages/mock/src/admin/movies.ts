@@ -68,7 +68,7 @@ const settingsOf = (s: MockListSettings): ImportList['settings'] => {
 export function moviesAnswers(kit: AdminKit): Answers {
   const memory: MoviesMemory = { tags: new Map(), searches: new Map(), feed: new Map() }
   const k = moviesKit(kit, memory)
-  const { inLibrary, movieOf, discoverOf, libraryOf } = k
+  const { inLibrary, movieOf, discoverOf, libraryOf, statesOf } = k
   const episodes_ = episodeWanted(kit)
 
   const movies = (ctx: Ctx) => libraryOf(ctx.srv.state).map(movieOf)
@@ -187,9 +187,8 @@ export function moviesAnswers(kit: AdminKit): Answers {
     const title = k.known(ctx, id)
     const meta = movieMetadata(ctx.srv.state, title.id, ctx.srv.clock.now())
     if (!meta) throw refuse('not-found', t('movies.tmdbMovie'))
-    const here = libraryOf(ctx.srv.state).some((m) => m.tmdbId === id)
     return {
-      ...discoverOf(title, here),
+      ...discoverOf(title, statesOf(ctx.srv.state)(id)),
       originalTitle: meta.originalTitle,
       originalLanguage: meta.originalLanguage,
       tagline: meta.tagline,
@@ -213,9 +212,9 @@ export function moviesAnswers(kit: AdminKit): Answers {
 
   const discoverList = (ctx: Ctx, query: string | undefined, list: string | undefined) => {
     const now = ctx.srv.clock.now()
-    const here = new Set(libraryOf(ctx.srv.state).map((m) => m.tmdbId))
+    const stateOf = statesOf(ctx.srv.state)
     const all = ctx.api.movies.discover(query ?? '')
-    if (query?.trim()) return all.map((x) => discoverOf(x, here.has(x.tmdbId)))
+    if (query?.trim()) return all.map((x) => discoverOf(x, stateOf(x.tmdbId)))
     const released = (x: { releaseDate: string }) => Date.parse(x.releaseDate) <= now
     const picked =
       list === 'popular'
@@ -233,7 +232,7 @@ export function moviesAnswers(kit: AdminKit): Answers {
                   .sort((a, b) => b.rating - a.rating)
               : // trending: the newest first, as the week's chart leans
                 [...all].sort((a, b) => Date.parse(b.releaseDate) - Date.parse(a.releaseDate))
-    return picked.map((x) => discoverOf(x, here.has(x.tmdbId)))
+    return picked.map((x) => discoverOf(x, stateOf(x.tmdbId)))
   }
 
   const answers: Answers = {
@@ -522,16 +521,16 @@ export function moviesAnswers(kit: AdminKit): Answers {
       movie: ({ params }, ctx) => metadataOf(ctx, params.id),
       recommendations: ({ params }, ctx) => {
         const title = k.known(ctx, params.id)
-        const here = new Set(libraryOf(ctx.srv.state).map((m) => m.tmdbId))
+        const stateOf = statesOf(ctx.srv.state)
         return recommendations(ctx.srv.state, title.id, 20).map((x) =>
-          discoverOf(x, here.has(x.tmdbId)),
+          discoverOf(x, stateOf(x.tmdbId)),
         )
       },
       collection: ({ params }, ctx) => {
         const ref = collectionRefs().find((c) => tmdbNumber(c.id) === params.id)
         const c = ref ? tmdbCollection(ctx.srv.state, ref.id) : null
         if (!c) throw refuse('not-found', t('movies.tmdbCollection'))
-        const here = new Set(libraryOf(ctx.srv.state).map((m) => m.tmdbId))
+        const stateOf = statesOf(ctx.srv.state)
         // oldest first, those without a date last
         const parts = [...c.parts].sort(
           (a, b) => Date.parse(a.releaseDate) - Date.parse(b.releaseDate),
@@ -546,7 +545,7 @@ export function moviesAnswers(kit: AdminKit): Answers {
             poster: first?.art.poster || null,
             backdrop: first?.art.backdrop || null,
           }),
-          parts: parts.map((x) => discoverOf(x, here.has(x.tmdbId))),
+          parts: parts.map((x) => discoverOf(x, stateOf(x.tmdbId))),
         }
       },
     },
