@@ -12,6 +12,9 @@
 //   `job_schedules` and `schedule()` keeps it across boots (ADR 0022), so the daily sweep alone can't
 //   start work an update makes due; a one-off job queued at boot is the queue's way (`enqueue` with
 //   `runAt`, deduped while it waits).
+// - `metadata.networks` reads TMDB's daily network export into `tmdb_networks` (HT-152, ADR 0072):
+//   weekly, and queued at boot a few minutes on while the table is empty, as the catch-up is. It
+//   needs no TMDB key.
 import type { Db } from '@highsea-tv/db'
 import type { JobQueue } from '@highsea-tv/jobs'
 import { z } from 'zod'
@@ -103,6 +106,15 @@ export function defineMetadataJobs(
     },
   })
   jobs.define({
+    type: JOB_TYPES.networks,
+    payload: Scheduled,
+    attempts: 2,
+    timeoutMs: 10 * 60_000,
+    async run() {
+      await core.networks.run()
+    },
+  })
+  jobs.define({
     type: JOB_TYPES.purge,
     payload: Scheduled,
     attempts: 2,
@@ -133,9 +145,28 @@ export function queueCatchUp(
   return true
 }
 
-/** Daily, staggered so the three don't start together. The runtime calls this once at boot. */
+/**
+ * Queues `metadata.networks` a few minutes on while `tmdb_networks` is empty (a new install, or one
+ * from before HT-152), so the Network search has every network within minutes, not a week.
+ * Deduped while it waits; once the table has rows, nothing.
+ */
+export function queueNetworks(
+  jobs: JobQueue,
+  core: ReturnType<typeof createMetadataCore>,
+  now: number,
+) {
+  if (core.networks.loaded()) return false
+  jobs.enqueue(JOB_TYPES.networks, {}, { runAt: now + CATCH_UP_DELAY_MS, dedupeKey: 'boot' })
+  return true
+}
+
+/**
+ * Daily, staggered so the three don't start together; the network export weekly. The runtime calls
+ * this once at boot.
+ */
 export function scheduleMetadataJobs(jobs: JobQueue, now: number) {
   jobs.schedule(JOB_TYPES.changes, DAY, { firstRunAt: now + 10 * 60_000 })
   jobs.schedule(JOB_TYPES.sweep, DAY, { firstRunAt: now + 40 * 60_000 })
   jobs.schedule(JOB_TYPES.purge, DAY, { firstRunAt: now + 70 * 60_000 })
+  jobs.schedule(JOB_TYPES.networks, 7 * DAY, { firstRunAt: now + 7 * DAY })
 }

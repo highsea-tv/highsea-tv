@@ -68,9 +68,10 @@ export const discoverFilters = defineMessages({
   peopleSearch: 'Search for a person',
   peoplePlaceholder: 'Name',
   peopleMatches: 'People matching “{query}”',
-  peopleNone: 'No one by that name in these titles.',
+  peopleNone: 'No one by that name on TMDB.',
   peoplePick: 'Pick {name}, {detail}',
-  peopleDetail: '{department} · {count, plural, one {# title} other {# titles}}',
+  /** A person's department and up to three titles they're known for. */
+  peopleDetail: '{department} · {titles}',
   /** Several people: the titles with all of them. */
   peopleAll: 'Titles with everyone picked.',
 
@@ -81,12 +82,13 @@ export const discoverFilters = defineMessages({
   'runtime.long': 'Over 2 hours',
   language: 'Original language',
   'language.any': 'Any language',
-  age: 'Age rating',
   status: 'Status',
   'status.returning': 'Returning',
   'status.ended': 'Ended',
   network: 'Network',
   'network.any': 'Any network',
+  /** Before the server's first download of TMDB's network list (the owner's answer 13). */
+  networksLater: 'More networks appear once highsea has fetched TMDB’s list.',
 
   'empty.title': 'No titles match these filters',
   'empty.body': 'Remove a filter above, or clear them all.',

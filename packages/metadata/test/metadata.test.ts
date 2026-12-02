@@ -665,7 +665,9 @@ describe('the recordings', () => {
   test('each is named for its request', () => {
     for (const f of files) {
       const r = JSON.parse(readFileSync(join(RECORDINGS_DIR, f), 'utf8')) as Recording
-      expect(recordingName(r.request.method, r.request.url, r.request.credential)).toBe(f)
+      expect(
+        recordingName(r.request.method, r.request.url, r.request.credential, r.request.recordedOn),
+      ).toBe(f)
     }
   })
 

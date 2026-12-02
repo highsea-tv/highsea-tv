@@ -215,7 +215,7 @@ type Method = Output<Routes['me']['devices']>[number]['method']
 /** What the toolbar sets that the transport reads: the rest of ProtoState is the chrome's. */
 export type TransportState = Pick<
   ProtoState,
-  'data' | 'role' | 'theme' | 'sound' | 'connection' | 'lan' | 'stream' | 'airplay'
+  'data' | 'role' | 'theme' | 'sound' | 'connection' | 'lan' | 'stream' | 'airplay' | 'networks'
 >
 
 export type TransportOptions = {
@@ -316,6 +316,8 @@ export type Ctx = {
   api: Api
   srv: MockServer
   userId: string
+  /** TMDB's network list fetched, or not yet (the toolbar's Networks, HT-152). */
+  networks: TransportState['networks']
 }
 
 /** A request part as the route's schema parses it: defaults filled in, as the answers receive it. */
@@ -683,6 +685,7 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
     lan: defaultState.lan,
     stream: defaultState.stream,
     airplay: defaultState.airplay,
+    networks: defaultState.networks,
     ...options.state,
   }
 
@@ -1868,7 +1871,15 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
         }
         checkedInput.body = checked(bodySchema, raw)
       }
-      const ctx: Ctx = { host, caller, away, api: api(), srv: srv(), userId: userId() }
+      const ctx: Ctx = {
+        host,
+        caller,
+        away,
+        api: api(),
+        srv: srv(),
+        userId: userId(),
+        networks: state.networks,
+      }
 
       if (key === 'system.events') {
         const q = checkedInput.query as { topics?: string } | undefined
@@ -1989,6 +2000,7 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
       'lan',
       'stream',
       'airplay',
+      'networks',
     ] as const)
       if (patch[k] !== undefined) (next as Record<string, unknown>)[k] = patch[k]
     state = next

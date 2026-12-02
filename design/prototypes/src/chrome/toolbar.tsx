@@ -10,6 +10,7 @@ import {
   desktopOses,
   localNetworks,
   musicStates,
+  networkLists,
   type Platform,
   type ProtoState,
   phoneDownloads,
@@ -401,6 +402,25 @@ export function Toolbar({
               onChange={(e) => update('airplay', e.target.value as ProtoState['airplay'])}
             >
               {airplays.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          )}
+        </Group>
+      )}
+
+      {platform === 'admin' && /\/discover-filters\/shows/.test(path) && (
+        <Group label="Networks" ignored={ignored}>
+          {(id) => (
+            <select
+              id={id}
+              className={control}
+              value={state.networks}
+              onChange={(e) => update('networks', e.target.value as ProtoState['networks'])}
+            >
+              {networkLists.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.label}
                 </option>

@@ -41,7 +41,7 @@ import type {
   Torrent,
 } from '../types.ts'
 import { chosenCollectionArt } from './artwork.ts'
-import { filmFacets } from './discover-facets.ts'
+import { browse, filmFacts, optionsOf, peopleOf } from './discover.ts'
 import { type AdminKit, type Answers, type Ctx, refuse } from './kit.ts'
 import { collectionsAnswers } from './movies-collections.ts'
 import { DAY, type MoviesMemory, moviesKit, pageOf, t, titleMatches } from './movies-shared.ts'
@@ -52,7 +52,6 @@ const FRESH_MS = 30 * 60_000
 /** The calendar's widest range (packages/media's CALENDAR_MAX_DAYS). */
 const CALENDAR_MAX_DAYS = 400
 /** TMDB's page size, for Discover. */
-const DISCOVER_PAGE = 20
 /** A digital release's gap after the cinema one, which the mock doesn't have. */
 const DIGITAL_AFTER_DAYS = 45
 const MAX_VERSIONS = 10
@@ -211,34 +210,22 @@ export function moviesAnswers(kit: AdminKit): Answers {
     }
   }
 
-  const discoverList = (ctx: Ctx, query: string | undefined, list: string | undefined) => {
+  /**
+   * Discover's films as facts (./discover.ts): every title the metadata source knows, in the
+   * mock's Trending order (the newest first, as the week's chart leans), or a search's matches.
+   */
+  const discoverFacts = (ctx: Ctx, query = '') => {
     const now = ctx.srv.clock.now()
     const stateOf = statesOf(ctx.srv.state)
-    const all = ctx.api.movies.discover(query ?? '')
-    // with Discover's drafted facets, for the prototype of its filters (HT-150)
-    const of = (x: (typeof all)[number]) => ({
-      ...discoverOf(x, stateOf(x.tmdbId)),
-      ...filmFacets(ctx.srv.state, x, now),
-    })
-    if (query?.trim()) return all.map(of)
-    const released = (x: { releaseDate: string }) => Date.parse(x.releaseDate) <= now
-    const picked =
-      list === 'popular'
-        ? [...all].sort((a, b) => b.rating - a.rating)
-        : list === 'now-playing'
-          ? all.filter((x) => released(x) && now - Date.parse(x.releaseDate) < 60 * DAY)
-          : list === 'upcoming'
-            ? all
-                .filter((x) => !released(x))
-                .sort((a, b) => Date.parse(a.releaseDate) - Date.parse(b.releaseDate))
-            : list === 'available'
-              ? // out at home: the mock's digital date has passed, the most popular first
-                all
-                  .filter((x) => now - Date.parse(x.releaseDate) >= DIGITAL_AFTER_DAYS * DAY)
-                  .sort((a, b) => b.rating - a.rating)
-              : // trending: the newest first, as the week's chart leans
-                [...all].sort((a, b) => Date.parse(b.releaseDate) - Date.parse(a.releaseDate))
-    return picked.map(of)
+    const found = ctx.api.movies.discover(query)
+    const all = query.trim()
+      ? found
+      : [...found].sort((a, b) => Date.parse(b.releaseDate) - Date.parse(a.releaseDate))
+    return filmFacts(
+      ctx.srv.state,
+      all.map((x) => ({ film: x, item: discoverOf(x, stateOf(x.tmdbId)) })),
+      now,
+    )
   }
 
   const answers: Answers = {
@@ -381,15 +368,26 @@ export function moviesAnswers(kit: AdminKit): Answers {
       upcoming: ({ query }, ctx) => ctx.api.movies.upcoming(query.days ?? 14).map(movieOf),
       recent: ({ query }, ctx) => ctx.api.movies.recent(query.limit ?? 8).map(movieOf),
       discover: ({ query }, ctx) => {
-        const all = discoverList(ctx, query.query, query.list)
-        const page = query.page ?? 1
-        return {
-          items: all.slice((page - 1) * DISCOVER_PAGE, page * DISCOVER_PAGE),
-          page,
-          totalPages: Math.max(1, Math.ceil(all.length / DISCOVER_PAGE)),
-          totalResults: all.length,
-        }
+        const now = ctx.srv.clock.now()
+        const stateOf = statesOf(ctx.srv.state)
+        return browse(
+          discoverFacts(ctx),
+          (q) => discoverFacts(ctx, q),
+          query,
+          'film',
+          (x) => stateOf(x.id),
+          now,
+        )
       },
+      discoverOptions: (_, ctx) => optionsOf(discoverFacts(ctx), 'film'),
+      discoverPeople: ({ query }, ctx) => ({
+        items: peopleOf(
+          ctx.srv.state,
+          ctx.api.movies.discover(''),
+          query.query,
+          ctx.srv.clock.now(),
+        ),
+      }),
 
       addVersion: ({ params, body }, ctx) => {
         const m = inLibrary(ctx, params.id)

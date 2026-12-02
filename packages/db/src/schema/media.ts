@@ -192,6 +192,24 @@ export const showMetadata = sqliteTable(
 )
 
 /**
+ * Every TV network TMDB has, from its daily network export (HT-152, ADR 0072): read weekly by
+ * `metadata.networks`, whose run replaces the rows, for Discover's Network search. Not ADR 0030's
+ * cache: it holds no TMDB response, and nothing purges it but the next file. Each line of the
+ * export is `{"id":…,"name":…}` and nothing more (read on 2026-12-02), so there's no country.
+ */
+export const tmdbNetworks = sqliteTable(
+  'tmdb_networks',
+  {
+    /** TMDB's network id, as `with_networks` takes it. */
+    id: integer('id').primaryKey(),
+    name: text('name').notNull(),
+    /** The name folded for case and accents, which the search matches against. */
+    searchName: text('search_name').notNull(),
+  },
+  (t) => [index('tmdb_networks_search').on(t.searchName)],
+)
+
+/**
  * One season of a cached show as TMDB returned it (`/3/tv/{id}/season/{n}` with its external ids),
  * its episodes inside. Fetched with the show and replaced with it; removed with it.
  */

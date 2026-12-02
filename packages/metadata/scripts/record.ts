@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import { credentialOf, TMDB_API } from '../src/index.ts'
 import {
   canonicalUrl,
+  isDated,
   leaksCredential,
   type RecordedCredential,
   type Recording,
@@ -23,7 +24,13 @@ import {
 } from '../src/recording.ts'
 import { RECORDINGS_DIR } from '../src/replay.ts'
 import { imageLanguages, SEASON_APPEND, SHOW_APPEND } from '../src/tmdb/api.ts'
-import { DATED_PARAMS, localDay } from '../src/tmdb/discover.ts'
+import {
+  addDays,
+  DATED_PARAMS,
+  daysBetween,
+  localDay,
+  RELATIVE_DAYS,
+} from '../src/tmdb/discover.ts'
 
 if (process.env.CI) {
   console.error('record:tmdb uses a personal TMDB key, so it doesn’t run in CI.')
@@ -42,7 +49,8 @@ const credential = credentialOf(secret)
 const INVALID = 'invalid0000000000000000000000000'
 
 const only = process.argv.includes('--only')
-const wanted = new Map<string, { url: string; credential: RecordedCredential }>()
+type Wanted = { url: string; credential: RecordedCredential; recordedOn?: string }
+const wanted = new Map<string, Wanted>()
 for (const name of only ? [] : readdirSync(RECORDINGS_DIR).filter((n) => n.endsWith('.json'))) {
   const r = JSON.parse(readFileSync(join(RECORDINGS_DIR, name), 'utf8')) as Recording
   wanted.set(`${r.request.url} ${r.request.credential}`, r.request)
@@ -75,12 +83,22 @@ const findPath = (tvdbId: number) =>
 
 let written = 0
 /** Asks TMDB, checks the answer holds no credential, writes it; returns the body. */
-async function record(request: { url: string; credential: RecordedCredential }) {
+async function record(request: Wanted) {
   const url = new URL(request.url)
-  // a dated parameter (Discover's Available) asks for today, whatever day it was recorded
-  for (const p of DATED_PARAMS)
-    if (url.searchParams.has(p)) url.searchParams.set(p, localDay(Date.now()))
-  request = { ...request, url: canonicalUrl(url) }
+  // a day relative to the day it was recorded (Discover's windows: today, tomorrow, 45 days back)
+  // is asked as the same day relative to today; a year's bound stays as it is. A request given on
+  // the command line is today's.
+  const today = localDay(Date.now())
+  const recordedOn = request.recordedOn ?? today
+  for (const p of DATED_PARAMS) {
+    const v = url.searchParams.get(p)
+    if (!v) continue
+    const offset = daysBetween(recordedOn, v)
+    if ((RELATIVE_DAYS as readonly number[]).includes(offset))
+      url.searchParams.set(p, addDays(today, offset))
+  }
+  const dated = isDated(url)
+  request = { ...request, url: canonicalUrl(url), recordedOn: dated ? today : undefined }
   const headers: Record<string, string> = { accept: 'application/json' }
   if (request.credential === 'invalid') url.searchParams.set('api_key', INVALID)
   else if (credential.kind === 'token') headers.authorization = `Bearer ${credential.value}`
@@ -88,7 +106,12 @@ async function record(request: { url: string; credential: RecordedCredential }) 
   const res = await fetch(url, { headers })
   const body = await res.json()
   const recording: Recording = {
-    request: { method: 'GET', url: canonicalUrl(request.url), credential: request.credential },
+    request: {
+      method: 'GET',
+      url: canonicalUrl(request.url),
+      credential: request.credential,
+      ...(request.recordedOn ? { recordedOn: request.recordedOn } : {}),
+    },
     response: {
       status: res.status,
       headers: { 'content-type': res.headers.get('content-type') ?? 'application/json' },
@@ -100,7 +123,10 @@ async function record(request: { url: string; credential: RecordedCredential }) 
     console.error(`Refusing to write ${recording.request.url}: it contains a credential.`)
     process.exit(1)
   }
-  writeFileSync(join(RECORDINGS_DIR, recordingName('GET', request.url, request.credential)), text)
+  writeFileSync(
+    join(RECORDINGS_DIR, recordingName('GET', request.url, request.credential, request.recordedOn)),
+    text,
+  )
   written++
   console.log(`${res.status} ${recording.request.url}`)
   // well under TMDB's ~40 a second (https://developer.themoviedb.org/docs/rate-limiting)

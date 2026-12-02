@@ -57,6 +57,12 @@ export type PhoneDownloads = 'built' | 'later'
  * from wherever the screen is, so every page can be reviewed with the bar showing.
  */
 export type MusicState = 'none' | 'playing'
+/**
+ * TMDB's network list (HT-152): fetched, or before the server's first download of it, when
+ * Discover's Network search offers only the library's shows' networks.
+ */
+export const NETWORK_LISTS = ['fetched', 'before'] as const
+export type NetworkList = (typeof NETWORK_LISTS)[number]
 
 export type ProtoState = {
   width: Width
@@ -78,6 +84,7 @@ export type ProtoState = {
   airplay: AirPlay
   downloads: PhoneDownloads
   music: MusicState
+  networks: NetworkList
   /** A client preview inside the admin (`?preview`): no prototype affordances. */
   preview: boolean
 }
@@ -100,5 +107,6 @@ export const defaultState: ProtoState = {
   airplay: 'off',
   downloads: 'built',
   music: 'none',
+  networks: 'fetched',
   preview: false,
 }

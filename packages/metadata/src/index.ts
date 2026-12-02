@@ -4,7 +4,13 @@
 // replaying `fetch` for tests and the dev server has its own entry point
 // (`@highsea-tv/metadata/replay`).
 import type { MetadataDeps } from './context.ts'
-import { defineMetadataJobs, queueCatchUp, queueFacts, scheduleMetadataJobs } from './jobs.ts'
+import {
+  defineMetadataJobs,
+  queueCatchUp,
+  queueFacts,
+  queueNetworks,
+  scheduleMetadataJobs,
+} from './jobs.ts'
 import { createArtistArt } from './musicbrainz/artist-art.ts'
 import { createMusicBrainzClient } from './musicbrainz/client.ts'
 import { createMusicBrainzSource } from './musicbrainz/source.ts'
@@ -46,6 +52,7 @@ export function createMetadata(deps: MetadataDeps) {
         })
         await core.refreshConfiguration(core.requireKey())
         await core.refreshCertifications(core.requireKey())
+        await core.refreshOptions(core.requireKey())
         return view
       },
       /** The same check, storing nothing (setup's key step). */
@@ -124,7 +131,10 @@ export function createMetadata(deps: MetadataDeps) {
         scheduleMetadataJobs(deps.jobs, now)
         queueFacts(deps.jobs, deps.db, settings.region())
         queueCatchUp(deps.jobs, core, now)
+        queueNetworks(deps.jobs, core, now)
       },
+      /** The network export into `tmdb_networks`, now (tests, the job). */
+      runNetworks: () => core.networks.run(),
       runCatchUp: core.runCatchUp,
       runChanges: core.runChanges,
       runSweep: core.runSweep,
@@ -148,6 +158,7 @@ export {
   checkArtwork,
 } from './artwork.ts'
 export * from './attribution.ts'
+export { type Keep, LAST_PAGE, PAGE_SIZE, READ_ON_PAGES, readOn } from './browse.ts'
 export type { MetadataDeps } from './context.ts'
 export { METADATA_TOPIC } from './context.ts'
 export { FANART_KEY_REJECTED, FANART_UNAVAILABLE } from './fanart/client.ts'
@@ -173,6 +184,14 @@ export {
   type MusicBrainzReleaseGroup,
   type MusicBrainzSource,
 } from './musicbrainz/source.ts'
+export {
+  EXPORT_DAYS_BACK,
+  exportUrl,
+  NETWORKS_KEY,
+  type Network,
+  type NetworkSource,
+  newestExportDay,
+} from './networks.ts'
 export * from './recording.ts'
 export {
   type ArtworkKindView,
@@ -192,6 +211,6 @@ export {
   type MetadataSettings,
   NO_TMDB_KEY,
 } from './settings.ts'
-export { credentialOf, TMDB_API } from './tmdb/client.ts'
+export { credentialOf, PAGE_CACHE_MS, PAGE_CACHE_SIZE, TMDB_API } from './tmdb/client.ts'
 export * from './tmdb/discover.ts'
 export * from './types.ts'

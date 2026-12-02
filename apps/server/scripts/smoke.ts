@@ -63,7 +63,7 @@ try {
   // the recordings' region
   runtime.metadata.settings.update({ region: 'US' })
   const authorization = { authorization: `Bearer ${token}` }
-  const discover = await api.request('/api/v1/discover/movies?list=popular', {
+  const discover = await api.request('/api/v1/discover/movies?sort=popular', {
     headers: authorization,
   })
   assert.equal(discover.status, 200)

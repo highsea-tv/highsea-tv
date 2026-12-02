@@ -202,8 +202,10 @@ describe('discover and media pages', () => {
       expect(m.rating).toBeGreaterThanOrEqual(0)
       expect(m.rating).toBeLessThanOrEqual(5)
     }
-    const popular = await ownerApi.movies.discover({ query: { list: 'popular' } })
+    expect(trending).toMatchObject({ sortInForce: 'trending', more: trending.nextPage !== null })
+    const popular = await ownerApi.movies.discover({ query: { sort: 'popular' } })
     expect(popular.items.length).toBeGreaterThan(0)
+    expect(popular).toMatchObject({ sortInForce: 'popular', nextPage: 2, more: true })
     const found = await ownerApi.movies.discover({ query: { query: 'sintel' } })
     expect(found.items.map((m) => m.id)).toContain(SINTEL)
   })
@@ -233,15 +235,24 @@ describe('discover and media pages', () => {
       },
     })
     replay.requests.length = 0
-    const first = await api.movies.discover({ query: { list: 'available' } })
-    expect(first).toMatchObject({ page: 1, totalPages: 1 })
+    // the tab's equivalent since HT-152: At home, by Popular in Trending's place
+    const first = await api.movies.discover({ query: { release: 'home' } })
+    expect(first).toMatchObject({ page: 1, totalPages: 1, sortInForce: 'popular' })
     expect(first.items[0]).toMatchObject({ id: 597, title: 'Titanic', inLibrary: false })
     expect(first.items.find((m) => m.id === BUNNY)?.inLibrary).toBe(true)
     const sent = replay.requests.find((r) => r.startsWith('GET /3/discover/movie?')) as string
     expect(sent).toContain('region=US')
     expect(sent).toContain('with_release_type=4%7C5')
-    const second = await api.movies.discover({ query: { list: 'available', page: 2 } })
-    expect(second).toEqual({ page: 2, totalPages: 2, totalResults: 13, items: [] })
+    const second = await api.movies.discover({ query: { release: 'home', page: 2 } })
+    expect(second).toEqual({
+      page: 2,
+      totalPages: 2,
+      totalResults: 13,
+      items: [],
+      nextPage: null,
+      more: false,
+      sortInForce: 'popular',
+    })
     expect(replay.requests.at(-1)).toContain('page=2')
   })
 

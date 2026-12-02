@@ -14,6 +14,7 @@ import {
   createArtwork,
   optionsOf,
 } from './artwork.ts'
+import { createBrowse } from './browse.ts'
 import { createCache } from './cache.ts'
 import { METADATA_TOPIC, type MetadataDeps } from './context.ts'
 import { FANART_KEY_REJECTED, FANART_UNAVAILABLE } from './fanart/client.ts'
@@ -29,6 +30,7 @@ import {
   toPerson,
 } from './map.ts'
 import { toDiscoverShow, toShowMetadata } from './map-shows.ts'
+import { createNetworks } from './networks.ts'
 import { createSettings, noKeyError } from './settings.ts'
 import { tmdbApi } from './tmdb/api.ts'
 import { type Credential, createTmdbClient, isTmdbNotFound } from './tmdb/client.ts'
@@ -94,6 +96,8 @@ export const JOB_TYPES = {
    * any, so an update that needs a refetch starts it within minutes, not at the next daily sweep.
    */
   catchUp: 'metadata.catch-up',
+  /** Reads TMDB's network export into `tmdb_networks` (HT-152), weekly. */
+  networks: 'metadata.networks',
 } as const
 
 /** How long after boot the catch-up runs: once the server has settled, well before the sweep. */
@@ -168,6 +172,19 @@ export function createMetadataCore(deps: MetadataDeps) {
     if (!credential) throw noKeyError()
     return credential
   }
+
+  const browse = createBrowse({
+    db,
+    clock,
+    logger,
+    api,
+    requireKey,
+    credential: () => settings.credential(),
+    language: () => settings.language(),
+    region: () => settings.region(),
+    pick,
+  })
+  const networks = createNetworks({ db, fetch: deps.fetch, clock, logger })
 
   const announce = (kind: CacheKind, id: number) =>
     events.emit({ topic: METADATA_TOPIC, ids: [`${kind}:${id}`] })
@@ -577,6 +594,23 @@ export function createMetadataCore(deps: MetadataDeps) {
       return toPage(result, (m) => toDiscoverMovie(m, pick))
     },
     /**
+     * Discover's films by its Sort and Filters (HT-152, ./browse.ts): Trending while nothing
+     * narrows, TMDB's Discover otherwise, read on while `keep` filters by the library's state.
+     */
+    browseMovies: browse.movies,
+    /** Discover's shows, as `browseMovies`. */
+    browseShows: browse.shows,
+    /** Added films only, answered from their cached facts (the owner's answer 1). */
+    cachedMovies: browse.cachedMovies,
+    /** Added shows only, as `cachedMovies`. */
+    cachedShows: browse.cachedShows,
+    /** The panel's genres and languages for a kind. */
+    options: browse.options,
+    /** TMDB's person search, for Cast and crew. */
+    people: browse.people,
+    /** Every TV network TMDB has, searched; before its export is read, the cached shows'. */
+    networks: { search: networks.search, byId: networks.byId },
+    /**
      * A public TMDB list's movies, a page at a time (import lists, checkpoint 8a). TV shows on a
      * mixed list are left out until highsea has TV.
      */
@@ -803,6 +837,7 @@ export function createMetadataCore(deps: MetadataDeps) {
     if (!credential) return { mode: 'skipped' as const, queued: 0 }
     await refreshConfiguration(credential)
     await refreshCertifications(credential)
+    await browse.refreshOptions(credential)
     const now = clock.now()
     const state = readSetting(db, CHANGES_STATE_KEY, { lastRunAt: null as number | null })
     let queued = 0
@@ -1084,7 +1119,9 @@ export function createMetadataCore(deps: MetadataDeps) {
     requireKey,
     refreshConfiguration,
     refreshCertifications,
+    refreshOptions: browse.refreshOptions,
     certifications,
+    networks,
     movie,
     cachedMovie,
     show,

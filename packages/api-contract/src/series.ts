@@ -22,7 +22,14 @@ import {
 } from './common.ts'
 import { QueueItem } from './downloads.ts'
 import { Release, ReleaseSearch } from './indexers.ts'
-import { DISCOVER_FACETS, DISCOVER_SHOW_LISTS, LibraryState } from './metadata.ts'
+import {
+  DiscoverLists,
+  DiscoverNetworks,
+  DiscoverOptions,
+  DiscoverPaging,
+  DiscoverQuery,
+  LibraryState,
+} from './metadata.ts'
 
 /**
  * Which episodes a show added watches, as Sonarr's Monitor choice: every one, only those not yet
@@ -193,13 +200,6 @@ export const DiscoverSeries = z
     /** Added: highsea has a record of it, with episode files or not. `libraryState` says which. */
     inLibrary: z.boolean(),
     libraryState: LibraryState,
-    // drafted with HT-150 for the prototype of Discover's filters, served only by the mock, as
-    // DiscoverMovie's (metadata.ts › DISCOVER_FACETS)
-    ...DISCOVER_FACETS,
-    /** How many votes `rating` rests on, for Popular. */
-    voteCount: z.number().int().optional(),
-    /** Still making episodes, or done: TMDB's `with_status` (Returning, Ended, Canceled…). */
-    status: z.enum(['returning', 'ended']).optional(),
   })
   .openapi('DiscoverSeries')
 
@@ -244,14 +244,9 @@ export const SeriesPreview = DiscoverSeries.extend({
   seasonList: z.array(SeriesPreviewSeason),
 }).openapi('SeriesPreview')
 
-/** A page of TMDB's shows, as `DiscoverPage` is for films: 1-based, 20 a page, at most 500. */
+/** A page of TMDB's shows, as `DiscoverPage` is for films: read on, `nextPage`, `sortInForce`. */
 export const DiscoverSeriesPage = z
-  .object({
-    items: z.array(DiscoverSeries),
-    page: z.number().int(),
-    totalPages: z.number().int(),
-    totalResults: z.number().int(),
-  })
+  .object({ items: z.array(DiscoverSeries), ...DiscoverPaging })
   .openapi('DiscoverSeriesPage')
 
 /**
@@ -406,17 +401,50 @@ export const series = {
     tags: ['Series'],
     summary: 'Find shows on TMDB',
     description:
-      'With a query, TMDB’s TV search; without one, a list: `trending` (this week, the default) or `available` (at least one episode aired by today, the most popular first). A page at a time, 20 a page. Library shows are marked `inLibrary`.',
+      'With `query`, TMDB’s TV search, every other parameter set aside. Without one, TMDB’s shows in `sort`’s order, narrowed by the filters, as Discover’s films are (HT-152): `trending` while nothing narrows, else `popular` in its place (`sortInForce`); `have` as for films; `release` (`aired`, a first episode by today; `unaired`, from tomorrow or not dated yet; both is no filter), `from` and `to` (years of the first episode), `rating`, `genre`, `lang`, `status` (`returning`, `ended`; both is no filter) and `network` (one TMDB network id). Films’ `people` and `runtime` answer 400 `invalid`. A page at a time, 20 a page. Library shows are marked `inLibrary`.',
     ...served,
     request: {
       query: z.object({
-        query: z.string().max(200).optional(),
-        list: z.enum(DISCOVER_SHOW_LISTS).optional(),
-        page: z.coerce.number<number>().int().min(1).max(500).optional(),
+        ...DiscoverQuery,
+        release: DiscoverLists.showWindows.optional(),
+        status: DiscoverLists.statuses.optional(),
+        network: z.coerce.number<number>().int().min(1).optional(),
       }),
     },
     responses: {
       200: json(DiscoverSeriesPage, 'A page of shows'),
+      ...errors('invalid', 'unauthorized', 'forbidden', 'rate-limited', 'unavailable'),
+    },
+  }),
+  discoverOptions: createRoute({
+    method: 'get',
+    path: `${API_PREFIX}/discover/shows/options`,
+    tags: ['Series'],
+    summary: 'What Discover’s filters offer for shows',
+    description:
+      'TMDB’s TV genres in the metadata language and its languages, read weekly (HT-152). Networks are searched instead (`/discover/networks`).',
+    ...served,
+    responses: {
+      200: json(DiscoverOptions, 'The genres and languages'),
+      ...errors('unauthorized', 'forbidden'),
+    },
+  }),
+  discoverNetworks: createRoute({
+    method: 'get',
+    path: `${API_PREFIX}/discover/networks`,
+    tags: ['Series'],
+    summary: 'Find TV networks, for Discover’s Network filter',
+    description:
+      'Up to 20 of TMDB’s networks whose name has `query`, those starting with it at a word first, the library’s shows’ networks first within each, then by name (HT-152). `id` answers that one network, so a filter carried in an address is named. TMDB’s daily network export is read weekly; before its first download the answer holds only the networks the server’s cached shows name, and `source` is `library`.',
+    ...served,
+    request: {
+      query: z.object({
+        query: z.string().max(200).optional(),
+        id: z.coerce.number<number>().int().min(1).optional(),
+      }),
+    },
+    responses: {
+      200: json(DiscoverNetworks, 'Networks'),
       ...errors('invalid', 'unauthorized', 'forbidden'),
     },
   }),
