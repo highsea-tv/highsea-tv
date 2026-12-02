@@ -643,7 +643,9 @@ function Installed({ onBrowse }: { onBrowse: () => void }) {
                                       },
                                     ]
                                   : []),
-                                ...(upkeep ? [{ text: upkeep.line, color: 'text-3' as const }] : []),
+                                ...(upkeep
+                                  ? [{ text: upkeep.line, color: 'text-3' as const }]
+                                  : []),
                               ]
                               const first = notes[0]
                               return first ? (

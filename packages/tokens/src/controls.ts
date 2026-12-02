@@ -491,6 +491,8 @@ export const admin = {
     priorityWidth: 112,
     searchWidth: 256,
   },
+  /** The Movies table's Year, Versions (two quality tags) and Monitored (HT-161). */
+  library: { yearColumn: 72, versionsColumn: 192, monitoredColumn: 104 },
   lists: { codeTracking: 2, profileWidth: 224 },
   mediaSections: {
     crewPhoto: { width: 28 },
