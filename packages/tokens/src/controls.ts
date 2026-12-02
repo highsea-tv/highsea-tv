@@ -414,8 +414,8 @@ export const admin = {
       eta: 88,
       /** A ratio (12.34). */
       ratio: 72,
-      /** A short count or percentage (100%). */
-      count: 80,
+      /** A count, a percentage or a time in ms, under a header as long as Queries 24h. */
+      count: 96,
       /** A time ago or ahead (23h 59m ago). */
       when: 112,
     },
@@ -484,6 +484,9 @@ export const admin = {
   indexers: {
     bullet: 20,
     healthWidth: 288,
+    /** The installed table's Enabled switch, and its actions (Retry and More). */
+    enabledColumn: 88,
+    actionsColumn: 152,
     languageWidth: 176,
     priorityWidth: 112,
     searchWidth: 256,
@@ -496,7 +499,12 @@ export const admin = {
     sideColumn: 320,
   },
   movieDetail: { factBasis: 96, labelWidth: 64, languageWidth: 224 },
-  nowPlaying: { posterWidth: 64, selectWidth: 176 },
+  nowPlaying: {
+    posterWidth: 64,
+    selectWidth: 176,
+    /** History's device (its icon and name) and how it was sent (a badge and Away). */
+    columns: { device: 176, sentAs: 192 },
+  },
   person: { departmentWidth: 192, libraryColumn: 160 },
   security: { fieldWidth: 192 },
   /**

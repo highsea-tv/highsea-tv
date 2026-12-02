@@ -39,6 +39,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  type TableColumn,
   TableHead,
   TableHeader,
   TableRow,
@@ -788,7 +789,7 @@ function QueueRows({ items, layout }: { items: QueueItem[]; layout: 'table' | 'm
     // out to the body's edge by a header cell's padding, so the columns' words start where the
     // frame's title does; by the frame's own padding the body cut the first letters (HT-47)
     <View style={{ marginHorizontal: -s['3'] }}>
-      <Table>
+      <Table columns={full ? ACTIVITY_COLUMNS_FULL : ACTIVITY_COLUMNS}>
         <TableHeader>
           <TableRow>
             <TableHead>{t('activity.title')}</TableHead>
@@ -857,6 +858,31 @@ function QueueRows({ items, layout }: { items: QueueItem[]; layout: 'table' | 'm
     </View>
   )
 }
+
+const col = admin.table.column
+const progressColumn = admin.widgets.progressColumn + s['3'] * 2
+/**
+ * The Activity widget's fixed columns (HT-161), so a live update never moves them: the title takes
+ * the rest, and in a narrow widget the upload rate hides first, then Size, ETA and the source.
+ */
+const ACTIVITY_COLUMNS_FULL: readonly TableColumn[] = [
+  'fill',
+  { width: col.size, hide: 2 },
+  progressColumn,
+  col.rate,
+  { width: col.rate, hide: 1 },
+  { width: col.source, hide: 4 },
+  { width: col.eta, hide: 3 },
+  col.state,
+]
+const ACTIVITY_COLUMNS: readonly TableColumn[] = [
+  'fill',
+  progressColumn,
+  col.rate,
+  { width: col.source, hide: 2 },
+  { width: col.eta, hide: 1 },
+  col.state,
+]
 
 // ---------------------------------------------------------------- calendar
 
