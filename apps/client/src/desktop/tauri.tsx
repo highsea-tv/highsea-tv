@@ -19,7 +19,8 @@
 // - The window's buttons through getCurrentWindow()
 //   (https://v2.tauri.app/reference/javascript/api/namespacewindow/). The app's own updates are the
 //   Rust side's (apps/desktop/src-tauri/src/updates.rs): the page reads `update_state`, hears
-//   `highsea://update` and calls `update_restart`.
+//   `highsea://update`, asks with `update_check` and, at the person's word, `update_apply` and
+//   `update_restart`; What's new comes from `update_whats_new`.
 // - Single sign-on in the system browser through `oidc_start`, back through `highsea://oidc`
 //   (lib.rs's `oidc_finish` exchanges the code itself, with PKCE; ADR 0024).
 import type { DeviceInput, PublicInfo } from '@highsea-tv/api-contract'
@@ -46,7 +47,13 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { router } from 'expo-router'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { type AppUpdate, type DesktopHost, DesktopHostProvider, type DesktopOs } from './host.ts'
+import {
+  type AppUpdate,
+  type DesktopHost,
+  DesktopHostProvider,
+  type DesktopOs,
+  type WhatsNew,
+} from './host.ts'
 
 // ---------------------------------------------------------------- the computer
 
@@ -403,14 +410,23 @@ export function DesktopServers({ children }: { children: ReactNode }) {
 
 // ---------------------------------------------------------------- updates
 
-// The Rust side checks, downloads and installs by itself (apps/desktop/src-tauri/src/updates.rs,
-// HT-122), so an update lands even when this page doesn't load. The page only draws it: the state
-// from `update_state`, then each change from `highsea://update`.
+// The Rust side checks by itself, and downloads, installs and opens the app again only when the
+// page asks, at the person's Update now and Restart to finish (apps/desktop/src-tauri/src/
+// updates.rs, HT-181). The page draws it: the state from `update_state`, then each change from
+// `highsea://update`, the download's progress among them.
 
 /** Where the page was when it restarted to update, to open there again. */
 const RESUME = 'highsea:after-update'
 
-let update: AppUpdate = { current: '', ready: null, checkedAt: null }
+let update: AppUpdate = {
+  current: '',
+  checks: false,
+  checking: false,
+  checkedAt: null,
+  step: { step: 'upToDate' },
+  notes: null,
+  whatsNew: true,
+}
 const listeners = new Set<() => void>()
 
 function set(next: AppUpdate) {
@@ -420,12 +436,16 @@ function set(next: AppUpdate) {
 
 let started = false
 
-/** Listens to the Rust side's update, once. */
-function startUpdates() {
+/** How long after the page is drawn the app first asks the feed, so the first screen's own requests go first. */
+export const FIRST_CHECK_MS = 3000
+
+/** Listens to the Rust side's update, once, and asks the feed once the page is up. */
+function startUpdates(firstCheck = FIRST_CHECK_MS) {
   if (started) return
   started = true
   void listen<AppUpdate>('highsea://update', (e) => set(e.payload)).catch(() => {})
   invoke<AppUpdate>('update_state').then(set, () => {})
+  setTimeout(() => void invoke('update_check', { asked: false }).catch(() => {}), firstCheck)
 }
 
 /** After a restart to update: back to where the page was, before the router reads the address. */
@@ -455,14 +475,19 @@ const host: DesktopHost = {
       listeners.add(l)
       return () => listeners.delete(l)
     },
+    check: (asked) => invoke('update_check', { asked }),
+    apply: () => invoke('update_apply'),
     async restart() {
-      if (!update.ready) return
+      const at = update.step
+      if (at.step !== 'ready' && !(at.step === 'failed' && at.during === 'restart')) return
       try {
         localStorage.setItem(RESUME, window.location.pathname + window.location.search)
       } catch {}
-      // the update is on disk already (on Windows its installer runs): the app opens again
+      // the update is in place (on Windows its installer runs): the app opens again
       await invoke('update_restart')
     },
+    whatsNew: () => invoke<WhatsNew | null>('update_whats_new'),
+    setWhatsNew: (on) => invoke('update_set_whats_new', { on }),
   },
   // downloads stay the mock's until 4.6 (B2's answer 2), so the real app never draws Kept in
   keptIn: {
@@ -522,7 +547,7 @@ function useConnectLinks() {
 
 /** The desktop app's providers, in ServersProvider's place at the client's root. */
 export function DesktopRoot({ children }: { children: ReactNode }) {
-  useEffect(startUpdates, [])
+  useEffect(() => startUpdates(), [])
   useConnectLinks()
   return (
     <DesktopHostProvider value={host}>

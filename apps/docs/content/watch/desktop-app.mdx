@@ -8,6 +8,7 @@ description: Installing the highsea app on macOS, Windows or Linux, connecting i
   Sources:
   - The app: apps/desktop (tauri.conf.json's bundles, src-tauri/src/discovery.rs, oidc.rs, keychain.rs)
     around apps/client's desktop export (apps/client/src/desktop/tauri.tsx, window.tsx, update.tsx),
+    its updates in src-tauri/src/updates.rs,
     with their words in apps/client/src/desktop/messages.ts and @highsea-tv/client/gate
     (connectMessages, forgetMessages).
   - What a release attaches: .github/workflows/release.yml's desktop, desktop-carry and github-release
@@ -20,7 +21,7 @@ description: Installing the highsea app on macOS, Windows or Linux, connecting i
 
 Written for highsea 0.4.0.
 
-The highsea app is the web app in a window of its own, for macOS, Windows and Linux. It finds the highsea servers on your network by itself, keeps a list of the servers you use, and plays films with your computer's media keys and its Now Playing controls. It updates itself. Downloading films to keep offline comes in a later release.
+The highsea app is the web app in a window of its own, for macOS, Windows and Linux. It finds the highsea servers on your network by itself, keeps a list of the servers you use, and plays films with your computer's media keys and its Now Playing controls. It tells you when a new version is out, and updates when you say. Downloading films to keep offline comes in a later release.
 
 ## Downloading it
 
@@ -34,7 +35,7 @@ The installers are attached to each highsea release on GitHub. Open [the latest 
 
 `SHA256SUMS`, beside them, has each file's checksum.
 
-A release that doesn't change the app carries the installers of the last one that did, so the app's version can be older than the server's: the server might be 0.4.21 while the app is 0.4.18. That's expected, and the app updates itself when a release changes it.
+A release that doesn't change the app carries the installers of the last one that did, so the app's version can be older than the server's: the server might be 0.4.21 while the app is 0.4.18. That's expected, and the app offers an update when a release changes it.
 
 ## Installing on a Mac
 
@@ -80,8 +81,26 @@ Everything else works as in [the web app](/watch/): Home, the library, search, a
 
 ## Updates
 
-highsea checks for a new version by itself, downloads it and installs it without asking. When one is ready, your profile picture at the top right says so, and its menu and **Settings › About** offer **Restart to update**; otherwise the new version is used the next time the app starts. On Windows it's installed when you quit the app, with a small progress window. Every update is checked against highsea's signature before it's installed.
+highsea checks for a new version a few seconds after it opens, and every 6 hours while it's open. It downloads and installs nothing until you say so.
+
+When a new version is out, highsea shows its number and one of its changes, with **Later** and **Update now**:
+
+- **Later** closes it until highsea next starts, when it asks again. Meanwhile your profile picture at the top right carries a dot, and its menu and **Settings › About** offer the update.
+- **Update now** downloads it, showing how far it's got, then installs it. **Hide** puts the progress away while it carries on.
+- When it's done, **Restart to finish** opens highsea again on the new version, where you were. Nothing restarts until you press it. On Windows the update is installed at that restart, with a small progress window, or when you next quit highsea.
+
+If a step fails, highsea says what happened, and **Try again** repeats it. Every update is checked against highsea's signature before it's installed.
+
+**Settings › About** says whether highsea is up to date and when it last checked, with **Check for updates** beside it. A `.deb` or `.rpm` install is updated by your package manager instead, and About says so.
 
 On a Mac, an update may ask again whether highsea may use your keychain, where it keeps your sign-ins, and whether it may find devices on your local network: macOS saw each version as a new app. Choose **Always Allow** and **Allow**. Versions signed with highsea's own certificate ask once more, at the first of them, and the keychain keeps your answer for the updates after it.
 
-If your app is version 0.4.12 or earlier, it can't install updates by itself: download the latest version as in [Downloading it](#downloading-it) and install it once over the old one. Updates come by themselves from then on.
+### What's new
+
+The first time highsea opens after it updated itself, it shows what's new in that version, from the release's notes. It shows once per version, and never after a fresh install. To stop it, turn off **Show what's new after an update** in **Settings › About**.
+
+### Older versions
+
+Up to 0.4.21, highsea installed updates by itself without asking, and the new version was used from the next start. Such an app moves to the first version that asks on its own; from then on it asks.
+
+If your app is version 0.4.12 or earlier, it can't install updates by itself: download the latest version as in [Downloading it](#downloading-it) and install it once over the old one.

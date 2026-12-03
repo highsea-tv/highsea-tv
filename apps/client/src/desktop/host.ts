@@ -6,8 +6,9 @@
 // with DesktopHostProvider at the root, in ./tauri.tsx:
 // - `window`: getCurrentWindow()'s minimize, toggleMaximize and close
 //   (https://v2.tauri.app/reference/javascript/api/namespacewindow/);
-// - `updates`: the updater plugin's check and download at start and every 6 hours, install and
-//   the process plugin's relaunch (https://v2.tauri.app/plugin/updater/);
+// - `updates`: the Rust side's (apps/desktop/src-tauri/src/updates.rs): it checks, and downloads,
+//   installs and opens the app again only at the person's Update now and Restart to finish
+//   (https://v2.tauri.app/plugin/updater/), then hands the version's notes to What's new;
 // - `keptIn`: the dialog plugin's folder picker (https://v2.tauri.app/plugin/dialog/) and a Rust
 //   command that moves the downloads (4.6).
 // The client asks useDesktopHost(): the provided host, or in mock mode the toolbar's (`?app=desktop`,
@@ -19,15 +20,42 @@ import { mock } from '../transport.ts'
 
 export type DesktopOs = 'mac' | 'windows' | 'linux'
 
+/** Where the app's own update stands (desktop-app.md › Updates; updates.rs's `Step`). */
+export type UpdateStep =
+  | { step: 'upToDate' }
+  /** A newer version found: the app asks before taking it. */
+  | { step: 'available'; version: string }
+  /** Update now: bytes so far, of the whole when known. */
+  | { step: 'downloading'; version: string; done: number; total: number | null }
+  | { step: 'installing'; version: string }
+  /** In place (on Windows downloaded): Restart to finish. */
+  | { step: 'ready'; version: string }
+  | {
+      step: 'failed'
+      version: string | null
+      during: 'check' | 'download' | 'install' | 'restart'
+      message: string
+    }
+
 /** The app's own update (desktop-app.md › Updates). */
 export type AppUpdate = {
   /** This app's version. */
   current: string
-  /** A newer version, downloaded and waiting for a restart; null when up to date. */
-  ready: string | null
-  /** When the app last asked, in ms since 1970; null before it has. */
+  /** Whether this app checks at all: not a development build, nor a .deb or .rpm. */
+  checks: boolean
+  /** A check is running. */
+  checking: boolean
+  /** When the app last heard from the feed, in ms since 1970; null before it has. */
   checkedAt: number | null
+  step: UpdateStep
+  /** The version found's notes, as the feed has them (markdown). */
+  notes: string | null
+  /** Whether the first start on a new version shows What's new. */
+  whatsNew: boolean
 }
+
+/** A version's notes, for What's new. */
+export type WhatsNew = { version: string; notes: string }
 
 export type DesktopHost = {
   os: DesktopOs
@@ -41,8 +69,15 @@ export type DesktopHost = {
   updates: {
     get(): AppUpdate
     subscribe(listener: () => void): () => void
-    /** Opens the app again on the update waiting, where it was (on Windows, its installer runs first). */
+    /** Asks the feed; `asked` is the person's Check for updates, whose failure is shown. */
+    check(asked: boolean): Promise<void>
+    /** Update now, or Try again: downloads and installs the version found. */
+    apply(): Promise<void>
+    /** Restart to finish: opens the app again on the update, where it was (on Windows, its installer runs first). */
     restart(): Promise<void>
+    /** This start's What's new, once: the notes of the version just installed, or null. */
+    whatsNew(): Promise<WhatsNew | null>
+    setWhatsNew(on: boolean): Promise<void>
   }
   keptIn: {
     /** The folder downloads are kept in now. */
@@ -89,26 +124,130 @@ export const nextVersion = (v: string) => {
   return Number.isFinite(last) ? [...parts.slice(0, -1), String(last + 1)].join('.') : `${v}.1`
 }
 
-const never = () => () => {}
+/** The notes the mock's feed carries, in the release workflow's shape (its changelog section). */
+export const MOCK_NOTES = `### Changed
 
-/** What the prototypes' toolbar stands in for: its OS, and its update waiting or not. */
+- The desktop app asks before it updates, shows how the download is going, and says what’s new (HT-181)
+- Indexers: choose an indexer’s address in its Edit dialog
+- Dashboard: five new widgets, and the others redrawn
+
+### Fixed
+
+- Cutoff unmet counts quickly on a large library`
+
+/** The prototypes' toolbar's Update: each step the app can be at, and What's new after a restart. */
+export type MockUpdate =
+  | 'none'
+  | 'available'
+  | 'downloading'
+  | 'installing'
+  | 'ready'
+  | 'failed'
+  | 'whats-new'
+
+/** How long the mock's Update now takes to download, then to install. */
+export const MOCK_DOWNLOAD_MS = 4000
+export const MOCK_INSTALL_MS = 1500
+const MOCK_SIZE = 11_042_299
+
+/** The mock's update as the toolbar sets it, then as Update now moves it on. */
+function mockUpdates(start: MockUpdate, checkedAt: number): DesktopHost['updates'] {
+  const current = appVersion
+  const version = nextVersion(appVersion)
+  const steps: Record<Exclude<MockUpdate, 'whats-new'>, UpdateStep> = {
+    none: { step: 'upToDate' },
+    available: { step: 'available', version },
+    // a still for the frame: Update now from Available moves on by itself
+    downloading: {
+      step: 'downloading',
+      version,
+      done: Math.round(MOCK_SIZE * 0.42),
+      total: MOCK_SIZE,
+    },
+    installing: { step: 'installing', version },
+    ready: { step: 'ready', version },
+    failed: {
+      step: 'failed',
+      version,
+      during: 'download',
+      message: 'The connection was reset.',
+    },
+  }
+  let update: AppUpdate = {
+    current,
+    checks: true,
+    checking: false,
+    checkedAt,
+    step: steps[start === 'whats-new' ? 'none' : start],
+    notes: start === 'none' || start === 'whats-new' ? null : MOCK_NOTES,
+    whatsNew: true,
+  }
+  let whatsNew: WhatsNew | null =
+    start === 'whats-new' ? { version: current, notes: MOCK_NOTES } : null
+  const listeners = new Set<() => void>()
+  const set = (patch: Partial<AppUpdate>) => {
+    update = { ...update, ...patch }
+    for (const l of listeners) l()
+  }
+  return {
+    get: () => update,
+    subscribe(l) {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    // the mock's feed has the next version once the toolbar says one is out
+    async check() {
+      set({ checkedAt: Date.now() })
+    },
+    apply: () =>
+      new Promise((done) => {
+        const started = Date.now()
+        set({ step: { step: 'downloading', version, done: 0, total: MOCK_SIZE } })
+        const timer = setInterval(() => {
+          const part = Math.min(1, (Date.now() - started) / MOCK_DOWNLOAD_MS)
+          set({
+            step: {
+              step: 'downloading',
+              version,
+              done: Math.round(MOCK_SIZE * part),
+              total: MOCK_SIZE,
+            },
+          })
+          if (part < 1) return
+          clearInterval(timer)
+          set({ step: { step: 'installing', version } })
+          setTimeout(() => {
+            set({ step: { step: 'ready', version } })
+            done()
+          }, MOCK_INSTALL_MS)
+        }, 200)
+      }),
+    // the frame can't restart: it stays on Restart to finish
+    restart: async () => {},
+    async whatsNew() {
+      const once = whatsNew
+      whatsNew = null
+      return once
+    },
+    async setWhatsNew(on) {
+      set({ whatsNew: on })
+    },
+  }
+}
+
+/** What the prototypes' toolbar stands in for: its OS, and where its update stands. */
 export function mockDesktopHost(
   os: DesktopOs,
-  ready: boolean,
+  update: MockUpdate,
   checkedAt = Date.now(),
 ): DesktopHost {
-  const update: AppUpdate = {
-    current: appVersion,
-    ready: ready ? nextVersion(appVersion) : null,
-    checkedAt,
-  }
   const folder = () => chosen[os] ?? MOCK_FOLDERS[os].first
   return {
     os,
     drawsSystemButtons: os === 'mac',
     // the frame has no window to move or close
     window: { minimize() {}, toggleMaximize() {}, close() {} },
-    updates: { get: () => update, subscribe: never, restart: async () => {} },
+    updates: mockUpdates(update, checkedAt),
     keptIn: {
       folder: async () => folder(),
       // the prototype can't open a system dialog, so Change picks the folder on another drive
@@ -130,9 +269,23 @@ export function mockDesktopHost(
   }
 }
 
+const mocks = new Map<string, DesktopHost>()
+
+/** The toolbar's host for this OS and update, the same for every part of the page. */
+function sharedMock(os: DesktopOs, update: MockUpdate): DesktopHost {
+  const key = `${os}:${update}`
+  let host = mocks.get(key)
+  if (!host) {
+    host = mockDesktopHost(os, update)
+    mocks.set(key, host)
+  }
+  return host
+}
+
 /** For the tests: the mock's folders back to each OS's first. */
 export function resetMockFolders() {
   for (const k of Object.keys(chosen) as DesktopOs[]) delete chosen[k]
+  mocks.clear()
 }
 
 /**
@@ -143,9 +296,10 @@ export function useDesktopHost(): DesktopHost | null {
   const provided = useContext(Host)
   const toolbar = useFrameState()
   const os = toolbar.os ?? 'mac'
-  const ready = toolbar.update === 'ready'
+  const update = toolbar.update ?? 'none'
   const inMock = !!mock && toolbar.app === 'desktop'
-  // made once per OS and update, so what reads it (the update's store) keeps its answer
-  const fake = useMemo(() => (inMock ? mockDesktopHost(os, ready) : null), [inMock, os, ready])
+  // one per OS and update for every part that asks, so Update now in the dialog moves the menu
+  // and About too
+  const fake = useMemo(() => (inMock ? sharedMock(os, update) : null), [inMock, os, update])
   return provided ?? fake
 }

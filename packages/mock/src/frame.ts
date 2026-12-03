@@ -18,6 +18,7 @@
 import { CONTROL_PLATFORMS, type Input } from '@highsea-tv/tokens'
 import {
   AIRPLAYS,
+  APP_UPDATES,
   CONNECTIONS,
   DATA_STATES,
   LANS,
@@ -35,7 +36,6 @@ import {
 /** The toolbar's Desktop app, its computer and its update (state.ts's WebApp, DesktopOs, AppUpdate). */
 const WEB_APPS = ['browser', 'desktop'] as const satisfies readonly ProtoState['app'][]
 const DESKTOP_OSES = ['mac', 'windows', 'linux'] as const satisfies readonly ProtoState['os'][]
-const APP_UPDATES = ['none', 'ready'] as const satisfies readonly ProtoState['update'][]
 /** The toolbar's Downloads on the phone: built (4.6), or not yet (state.ts's PhoneDownloads). */
 const PHONE_DOWNLOADS = ['built', 'later'] as const satisfies readonly ProtoState['downloads'][]
 /** The toolbar's Music: nothing playing, or a song playing (state.ts's MusicState). */
