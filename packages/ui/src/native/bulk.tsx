@@ -155,8 +155,15 @@ function useShift() {
   const read = (e: { nativeEvent?: { shiftKey?: boolean }; shiftKey?: boolean }) => {
     shift.current = Boolean(e.nativeEvent?.shiftKey ?? e.shiftKey)
   }
+  // a shift-press's default is to extend the page's text selection over the rows between: the
+  // range is the rows', not the text's (https://developer.mozilla.org/docs/Web/API/Element/mousedown_event)
+  const keepText = (e: { shiftKey?: boolean; preventDefault?: () => void }) => {
+    if (e.shiftKey) e.preventDefault?.()
+  }
   const events =
-    Platform.OS === 'web' ? ({ onPointerDown: read, onKeyDown: read } as object) : ({} as object)
+    Platform.OS === 'web'
+      ? ({ onPointerDown: read, onMouseDown: keepText, onKeyDown: read } as object)
+      : ({} as object)
   /** Reads and forgets it, so the next change starts fresh. */
   const take = () => {
     const was = shift.current
