@@ -7,6 +7,18 @@ export default {
     { name: 'missing', path: '/wanted', crop: (p) => p.locator('main') },
     { name: 'cutoff', path: '/wanted/cutoff', crop: (p) => p.locator('main') },
     {
+      // two rows ticked, the bar above the list (library-in-bulk.md › A, HT-172)
+      name: 'bulk',
+      path: '/wanted',
+      act: async (p) => {
+        const boxes = p.getByRole('checkbox', { name: /^Select (?!every)/ })
+        await boxes.nth(0).click()
+        await boxes.nth(1).click()
+        await p.getByRole('toolbar', { name: 'Bulk edit' }).waitFor()
+      },
+      crop: (p) => p.locator('main'),
+    },
+    {
       // The Cat in the Hat (1117898) comes out next month in the recordings
       name: 'calendar',
       path: '/wanted/calendar',
