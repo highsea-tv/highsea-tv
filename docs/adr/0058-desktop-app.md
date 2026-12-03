@@ -117,3 +117,7 @@ Two changes, each enough on its own in the reproduction:
 A panic now leaves a line in `crashes.log` in the app's log folder, beside `updates.log`. The line has the time, the version, the thread, the message and where it happened, with addresses cut at their query and a bearer token's value removed. The hook is installed in `setup` with `std::panic::set_hook` and hands over to the hook it replaced ([std: `set_hook`](https://doc.rust-lang.org/std/panic/fn.set_hook.html), [`take_hook`](https://doc.rust-lang.org/std/panic/fn.take_hook.html)). An Objective-C exception that no frame catches never becomes a Rust panic, so the system's crash report stays the record of that kind of crash.
 
 When a wry release carries #1856, the main-thread answer in `lib.rs` can go. The release profile keeps unwinding.
+
+## 2026-12-02: the Latest release always carries a feed, perhaps an earlier one (HT-171)
+
+A release that doesn't change the app carries the `latest.json`, installers and `SHA256SUMS` of the last release that did, unchanged ([ADR 0050](0050-release-and-versioning.md)'s section of this date). The updater's endpoint still answers from the Latest release; the feed in it may name an earlier version, whose installers stay on that version's release, so an app at that version reads it as up to date ([Tauri › static JSON](https://v2.tauri.app/plugin/updater/#static-json-file): only a higher `version` is an update). The app's version can therefore be older than the server's, which the guide says.

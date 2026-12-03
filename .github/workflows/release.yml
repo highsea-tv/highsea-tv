@@ -29,7 +29,13 @@
 #      image as a Container Manager project; a dry run uploads it for review.
 #   6. desktop: the desktop app for a stable release (ADR 0058), built on macOS, Windows and Linux
 #      and signed for the updater with TAURI_SIGNING_PRIVATE_KEY (a dry run without it signs with
-#      the development key), then `latest.json` and the installers' SHA-256 sums from them.
+#      the development key), then `latest.json` and the installers' SHA-256 sums from them. Only
+#      when it's needed (since 2026-12-02, HT-171): `prepare` decides once, from the `desktop`
+#      input and, for `auto`, whether what the app embeds changed since the version installed apps
+#      were last offered (scripts/desktop-changed.ts). When it isn't built, `desktop-carry` takes
+#      that version's latest.json, installers and SHA256SUMS from its release, checked against its
+#      sums, and the release attaches them unchanged, so the updater and every download link keep
+#      working.
 #   7. publishable: the checks and every build ended as the release needs
 #      (scripts/release-gate.ts). Nothing below runs until it has passed, so a check or a build that
 #      failed, was cancelled or never got a runner leaves nothing published (ADR 0050's second
@@ -61,6 +67,18 @@ on:
         required: true
         type: boolean
         default: false
+      # One answer for the whole run, `prepare`'s `desktop` output (release-without-desktop.md, the
+      # owner's answers of 2026-12-02). A `choice` input gives the owner a menu of these three
+      # (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onworkflow_dispatchinputsinput_idtype).
+      desktop:
+        description: 'The desktop app: auto (built when what it embeds changed since the version installed apps have; minor and major releases always), always, or never'
+        required: true
+        type: choice
+        options:
+          - auto
+          - always
+          - never
+        default: auto
 
 # The release's runners come from the same pool as CI's, and GitHub has no priority among queued
 # jobs or workflows: a job waits for a free runner of its label, and GitHub Free runs at most 5
@@ -96,6 +114,10 @@ jobs:
       bundle: ${{ steps.commit.outputs.bundle }}
       tags: ${{ steps.tags.outputs.tags }}
       prerelease: ${{ steps.tags.outputs.prerelease }}
+      # `true` when this release builds the desktop app; `false` on a prerelease and when it
+      # carries the app from `desktop-baseline`, the version installed apps were last offered
+      desktop: ${{ steps.desktop.outputs.desktop }}
+      desktop-baseline: ${{ steps.desktop.outputs.baseline }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -222,8 +244,39 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
         env:
           COMMIT: ${{ steps.commit.outputs.commit }}
+      # Whether this release builds the desktop app, decided once for every job after this one
+      # (scripts/desktop-changed.ts has the rule; ADR 0050's 2026-12-02 section on the desktop
+      # app). For `auto`, the baseline is the `version` in the Latest release's latest.json, the
+      # version installed apps were last offered (Tauri's static JSON,
+      # https://v2.tauri.app/plugin/updater/#static-json-file): `gh release download` without a
+      # tag reads the Latest release (https://cli.github.com/manual/gh_release_download). The
+      # baseline's SHA256SUMS and asset names come from its own release
+      # (https://cli.github.com/manual/gh_release_view), so the script can refuse to skip when
+      # there would be nothing whole to carry. Whatever can't be downloaded is left out, and then
+      # the script builds; a prerelease builds no app and reads nothing.
+      - name: The desktop app, built or carried
+        id: desktop
+        run: |
+          dir="$RUNNER_TEMP/baseline"
+          mkdir -p "$dir"
+          if [ "$PRERELEASE" = false ] && gh release download --repo "$GITHUB_REPOSITORY" --pattern latest.json --dir "$dir"; then
+            baseline=$(jq -r '.version // empty' "$dir/latest.json" || true)
+            if [ -n "$baseline" ]; then
+              gh release download "v$baseline" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir "$dir" || true
+              gh release view "v$baseline" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name]' > "$dir/assets.json" \
+                || rm -f "$dir/assets.json"
+            fi
+          fi
+          bun scripts/desktop-changed.ts release --input "$INPUT" --version "$VERSION" \
+            --prerelease "$PRERELEASE" --commit "$COMMIT" --dir "$dir"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT: ${{ inputs.desktop }}
+          PRERELEASE: ${{ steps.tags.outputs.prerelease }}
+          COMMIT: ${{ steps.commit.outputs.commit }}
       # what prepare wrote, at its paths, so the image, the catalog and the desktop app build from
-      # it; the bundle carries the commit itself to github-release
+      # it; the bundle carries the commit itself to github-release. The notes say so when the
+      # desktop app is carried from an earlier release.
       - name: The prepared files
         run: |
           mkdir -p "$RUNNER_TEMP/release-files"
@@ -231,7 +284,15 @@ jobs:
           cp --parents CHANGELOG.md "$RUNNER_TEMP/release-files/"
           git diff --name-only -z --diff-filter=d "$GITHUB_SHA" | xargs -0 -r cp --parents -t "$RUNNER_TEMP/release-files/"
           (cd "$RUNNER_TEMP/release-files" && find . -type f | sort | head -50)
-          bun scripts/release.ts notes "$VERSION" > "$RUNNER_TEMP/release-notes.md"
+          {
+            if [ -n "$CARRIED" ]; then
+              echo "The desktop app is unchanged since $CARRIED, so this release attaches that version's installers."
+              echo
+            fi
+            bun scripts/release.ts notes "$VERSION"
+          } > "$RUNNER_TEMP/release-notes.md"
+        env:
+          CARRIED: ${{ steps.desktop.outputs.baseline }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-files
@@ -530,10 +591,12 @@ jobs:
   # once the Apple secrets are there (https://v2.tauri.app/distribute/sign/macos/); Windows'
   # installer stays unsigned until 1.0 (the owner's answer of 2026-10-29)
   # (built beside the checks: it uploads artifacts, which `github-release` attaches after its gate)
+  # Only when `prepare` decided it (its `desktop` output, false on a prerelease too); otherwise
+  # `desktop-carry` below stands in for it and `desktop-feed`.
   desktop:
     if: >-
       ${{ !cancelled() && needs.prepare.result == 'success'
-        && needs.prepare.outputs.prerelease == 'false' }}
+        && needs.prepare.outputs.prerelease == 'false' && needs.prepare.outputs.desktop == 'true' }}
     needs: [prepare]
     environment: release
     strategy:
@@ -642,7 +705,7 @@ jobs:
           name: desktop-${{ matrix.target }}
           path: ${{ runner.temp }}/desktop/
 
-  # the updater's feed and the installers' sums, from all three
+  # the updater's feed and the installers' sums, from all three (skipped with `desktop`)
   desktop-feed:
     needs: [prepare, desktop]
     if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.desktop.result == 'success' }}
@@ -678,8 +741,64 @@ jobs:
           name: desktop
           path: ${{ runner.temp }}/desktop/
 
+  # A stable release that doesn't build the desktop app carries the one installed apps already
+  # have: the baseline release's latest.json, installers and SHA256SUMS, unchanged, as the
+  # `desktop` artifact `desktop-feed` would have made, so `github-release` attaches them the same
+  # way. The feed's URLs name the baseline's release, which keeps its installers, so the updater's
+  # endpoint (`releases/latest/download/latest.json`) keeps answering with the version installed
+  # apps have, and Get the apps and the guide find every installer on the Latest release
+  # (release-without-desktop.md). Each file is checked against the baseline's own SHA256SUMS before
+  # it is uploaded, and nothing it doesn't name is taken. It reads a public release with
+  # GITHUB_TOKEN and needs no key, so it runs outside the `release` environment, on a dry run too.
+  # GitHub keeps a release asset's name as uploaded unless it has special characters or leading or
+  # trailing periods, and takes files under 2 GiB each
+  # (https://docs.github.com/en/rest/releases/assets#upload-a-release-asset,
+  # https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases); the
+  # baseline's names already passed both, so the copies keep them (`highsea_0.4.18_universal.dmg`
+  # says plainly which version it is).
+  desktop-carry:
+    needs: [prepare]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success'
+        && needs.prepare.outputs.prerelease == 'false' && needs.prepare.outputs.desktop == 'false' }}
+    runs-on: ubuntu-24.04
+    # about 200 MB from GitHub's own storage
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      BASELINE: ${{ needs.prepare.outputs.desktop-baseline }}
+    steps:
+      - name: The baseline's installers, latest.json and SHA256SUMS, checked against its sums
+        run: |
+          [ -n "$BASELINE" ] || { echo "prepare carried the desktop app from no release." >&2; exit 1; }
+          mkdir -p "$RUNNER_TEMP/desktop"
+          cd "$RUNNER_TEMP/desktop"
+          gh release download "v$BASELINE" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS
+          patterns=()
+          while read -r _ name; do patterns+=(--pattern "${name#\*}"); done < SHA256SUMS
+          gh release download "v$BASELINE" --repo "$GITHUB_REPOSITORY" "${patterns[@]}"
+          sha256sum --check --strict SHA256SUMS
+          # exactly what SHA256SUMS names (a pattern is a glob), latest.json among them, and the
+          # feed still the baseline's
+          names=$(sed -E 's/^[0-9a-f]{64} [ *]//' SHA256SUMS | sort)
+          [ "$(find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | sort)" = "$names" ]
+          grep -qx latest.json <<< "$names"
+          [ "$(jq -r .version latest.json)" = "$BASELINE" ]
+          ls -l
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desktop
+          path: ${{ runner.temp }}/desktop/
+
   # May the release publish? The checks passed, and every build ended as the release needs: passed, or skipped on purpose
-  # (spk and the desktop app on a prerelease), by scripts/release-gate.ts's rule. It runs whatever
+  # (spk and the desktop app on a prerelease; the desktop app's build or its carrying, whichever
+  # `prepare` didn't choose), by scripts/release-gate.ts's rule. It runs whatever
   # the builds did (`!cancelled()`) and fails unless the rule says go; `merge` and `pages` need it
   # to have passed, and `github-release` reads its result before the tag. GitHub's docs give a
   # job's result in `needs` as success, failure, cancelled or skipped and say nothing of a matrix;
@@ -690,7 +809,7 @@ jobs:
   # It runs on a dry run too, so a dry run shows the verdict a real one would act on.
   publishable:
     if: ${{ !cancelled() }}
-    needs: [prepare, checks, image, catalog, spk, desktop, desktop-feed]
+    needs: [prepare, checks, image, catalog, spk, desktop, desktop-feed, desktop-carry]
     runs-on: ubuntu-24.04
     # under a minute in the last six releases (2026-11-18 and 19)
     timeout-minutes: 10
@@ -704,6 +823,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          DESKTOP: ${{ needs.prepare.outputs.desktop }}
           DRY_RUN: ${{ inputs.dry-run }}
 
   # Publishing, after `publishable` and only on a real release, in order of how hard each is to
@@ -790,7 +910,8 @@ jobs:
   # keyed jobs so the owner's one approval covers it too; then, before it pushes anything, it waits
   # for every job it publishes after, `checks`, `publishable`, `merge` and `pages` among them, and stops
   # unless each ended as the release needs: passed, or skipped on purpose (spk and the desktop app
-  # on a prerelease). It reads them instead of naming them in `needs`, which would bring it to the
+  # on a prerelease; the desktop app's build or its carrying, whichever `prepare` didn't choose).
+  # It reads them instead of naming them in `needs`, which would bring it to the
   # `release` environment after the builds and ask the owner for a second approval. That rule is
   # scripts/release-gate.ts's, read from the run's own jobs
   # (https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt),
@@ -841,6 +962,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          DESKTOP: ${{ needs.prepare.outputs.desktop }}
           DRY_RUN: ${{ inputs.dry-run }}
       - if: ${{ needs.prepare.outputs.bundle == 'true' }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -862,6 +984,8 @@ jobs:
         with:
           name: spk
           path: ${{ runner.temp }}/assets
+      # the desktop app's installers, latest.json and SHA256SUMS: built by `desktop-feed`, or
+      # carried unchanged from an earlier release by `desktop-carry`, under the same name
       - if: ${{ needs.prepare.outputs.prerelease == 'false' }}
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -944,6 +1068,7 @@ jobs:
       - spk
       - desktop
       - desktop-feed
+      - desktop-carry
       - publishable
       - merge
       - pages
@@ -961,4 +1086,5 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          DESKTOP: ${{ needs.prepare.outputs.desktop }}
           DRY_RUN: ${{ inputs.dry-run }}
