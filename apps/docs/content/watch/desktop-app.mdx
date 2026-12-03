@@ -14,6 +14,9 @@ description: Installing the highsea app on macOS, Windows or Linux, connecting i
   - What a release attaches: .github/workflows/release.yml's desktop, desktop-carry and github-release
     jobs; whether it builds the app: scripts/desktop-changed.ts (release-without-desktop.md).
   - macOS's first launch: https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac
+  - The Mac app's signing: release.yml's desktop job and scripts/mac-signing.ts (ad hoc, the owner's
+    self-signed certificate, or Developer ID); why an update asks again: Apple's TN3127, "Designated
+    requirement" (ADR 0058's 2026-12-03 section).
 */}
 
 Written for highsea 0.4.0.
@@ -89,6 +92,8 @@ When a new version is out, highsea shows its number and one of its changes, with
 If a step fails, highsea says what happened, and **Try again** repeats it. Every update is checked against highsea's signature before it's installed.
 
 **Settings › About** says whether highsea is up to date and when it last checked, with **Check for updates** beside it. A `.deb` or `.rpm` install is updated by your package manager instead, and About says so.
+
+On a Mac, an update may ask again whether highsea may use your keychain, where it keeps your sign-ins, and whether it may find devices on your local network: macOS saw each version as a new app. Choose **Always Allow** and **Allow**. Versions signed with highsea's own certificate ask once more, at the first of them, and the keychain keeps your answer for the updates after it.
 
 ### What's new
 
