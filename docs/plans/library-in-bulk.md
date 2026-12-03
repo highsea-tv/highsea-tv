@@ -385,6 +385,17 @@ On 2026-12-02 the owner took every recommendation for questions 1 to 12 except 4
 11. Discover's select-and-add: in the prototype round, built last or left for after.
 12. Keep both on upgrade: one global setting in Media management, default Replace into the recycle bin.
 
+## The owner's answers to the prototype round
+
+On 2026-12-03, reviewing the prototype round ([Progress](#2026-12-02-the-prototype-round-ht-167)), the owner took the drawn answer to the round's questions 1 to 4 and changed 5:
+
+1. **Keep one file** is a button of its own on the bar, as drawn.
+2. **Wanted past 50 rows** asks with a plain confirmation, as drawn; typing the number stays for removes.
+3. **The compare** has **Move to recycle bin** on each file not kept, as drawn.
+4. **Merge folders** is one button under the folders, shown once there are two, as drawn.
+5. **Changed by the owner:** Discover's boxes sit **over the poster's corner, as a picked state**, not above the poster. The prototype's select-and-add is redrawn that way; Discover's build stays last, as [answer 11](#the-owners-answers) has it.
+6. **Signed off:** the round's screens, the changes to the locked pages included, are the build reference for A to D. Build part A.
+
 ## Progress
 
 ### 2026-12-02: the prototype round (HT-167)
