@@ -65,6 +65,19 @@ describe('HOTP and TOTP', () => {
     expect(verifyTotp(secret, 'abcdef', now)).toBeNull()
   })
 
+  // HT-180: RFC 6238 § 5.2 recommends one step back for the network's delay. A code typed in the
+  // last second of its step is still taken a whole step later, and refused only after that
+  test('a code typed as its step ends is taken for a whole step after', () => {
+    const key = ascii('12345678901234567890')
+    const secret = base32Encode(key)
+    const step = totpStep(1111111111 * 1000)
+    const code = hotp(key, step)
+    const typed = (step + 1) * 30_000 - 1_000
+    expect(verifyTotp(secret, code, typed)).toBe(step)
+    expect(verifyTotp(secret, code, typed + 30_000)).toBe(step)
+    expect(verifyTotp(secret, code, (step + 2) * 30_000)).toBeNull()
+  })
+
   test('the enrolment URI follows the Key Uri Format', () => {
     const uri = otpauthUri({ secret: 'MZXW6YTBOI', account: 'ines', issuer: 'highsea (Harbor)' })
     expect(uri).toStartWith('otpauth://totp/highsea%20(Harbor):ines?')

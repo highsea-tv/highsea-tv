@@ -110,6 +110,8 @@ export type EngineStatus = {
 const NO_RULE: SeedRule = { ratio: null, minutes: null, minMinutes: null }
 const RESUME_EVERY_MS = 30_000
 const CHANGE_EVERY_MS = 1_000
+/** Connection attempts a second, across every torrent: libtorrent's default `connection_speed`. */
+export const CONNECTION_SPEED = 30
 const DHT_KEY = 'torrentDht'
 const DHT6_KEY = 'torrentDht6'
 
@@ -215,6 +217,26 @@ export function createTorrentEngine(options: {
     minutes: r.seedMinutes,
     minMinutes: r.minSeedMinutes,
   })
+
+  // Connection attempts a second across every torrent (HT-180): libtorrent's `connection_speed`,
+  // "the number of connection attempts that are made per second", 30 by default
+  // (https://www.libtorrent.org/reference-Settings.html). Each torrent also keeps at most
+  // HALF_OPEN attempts open (torrent.ts), but 185 torrents at 8 each could start well over a
+  // thousand handshakes at once, each with its key exchange on the main thread. The allowance
+  // refills smoothly, so the attempts spread over the second rather than come in a burst.
+  let allowance = CONNECTION_SPEED
+  let allowanceAt = Date.now()
+  const mayConnect = () => {
+    const now = Date.now()
+    allowance = Math.min(
+      CONNECTION_SPEED,
+      allowance + ((now - allowanceAt) / 1000) * CONNECTION_SPEED,
+    )
+    allowanceAt = now
+    if (allowance < 1) return false
+    allowance--
+    return true
+  }
 
   const connections = () => {
     let n = 0
@@ -395,6 +417,7 @@ export function createTorrentEngine(options: {
           return sockets.adopt(u.connect(host, p), family, addressKey(host, p))
         },
         connectionsFree: () => limits.maxConnections - connections(),
+        mayConnect,
         changed: () => markChanged(r.id),
         gotMetadata: (meta) => {
           db.update(torrents)
@@ -879,13 +902,18 @@ export function createTorrentEngine(options: {
     /** The `.torrent` (or the magnet's metadata once known), for the files' paths and pieces. */
     metainfo: (id: string) => sessions.get(id)?.metainfo() ?? null,
 
+    /** Whether the engine can reach peers now: `status().up`, without the totals. */
+    up: () => sockets.up(),
+
     status(): EngineStatus {
       let downRate = 0
       let upRate = 0
+      // the rates alone: a full stats per torrent here made the downloads list, which asks this
+      // for every torrent, square in the torrents (HT-180)
       for (const s of sessions.values()) {
-        const st = s.stats()
-        downRate += st.downRate
-        upRate += st.upRate
+        const r = s.rates()
+        downRate += r.down
+        upRate += r.up
       }
       return {
         up: sockets.up(),
