@@ -12,7 +12,7 @@
 //   bun scripts/desktop-changed.ts explain <from> <to>
 //     The release mode's matches between two refs, for replaying it on past releases.
 //
-// Until 2026-12-03 a `pr` mode held desktop.yml's list for a pull request into next (HT-111's, as
+// Until 2026-12-02 a `pr` mode held desktop.yml's list for a pull request into next (HT-111's, as
 // HT-168 left it). HT-175 took that list away: a pull request into next runs Desktop only with the
 // `full-ci` label, whatever it touches, so the mode went with it.
 //

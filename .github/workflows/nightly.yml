@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # The nightly run on next (2026-12-02, HT-169; next-branch.md's section of that date). Since then a
 # push to next runs only CI's fast tier, and the heavy workflows run at a release, on a pull request
-# into main, on a pull request that carries `full-ci` (since 2026-12-03, HT-175, none without it),
+# into main, on a pull request that carries `full-ci` (since 2026-12-02, HT-175, none without it),
 # and here: once a night, CI whole (both tiers), End to end, Desktop and Native are started on
 # next, so a break in the image, an app build or the end-to-end run shows within a day and not
 # first at a release.
