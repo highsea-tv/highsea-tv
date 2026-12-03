@@ -13,13 +13,15 @@ import { Text } from 'react-native'
 import {
   type DesktopHost,
   DesktopHostProvider,
+  MOCK_DOWNLOAD_MS,
   MOCK_FOLDERS,
+  MOCK_INSTALL_MS,
   mockDesktopHost,
   nextVersion,
   resetMockFolders,
 } from '../src/desktop/host.ts'
 import { KeptIn } from '../src/desktop/kept-in.tsx'
-import { UpdateDot, useUpdateMenuOption } from '../src/desktop/update.tsx'
+import { resetUpdatePrompt, UpdateDot, useUpdateMenuOption } from '../src/desktop/update.tsx'
 import { historyKey, resetTrail, trafficLightInset, WindowChrome } from '../src/desktop/window.tsx'
 import { acknowledge, appWith, flush, fresh, type } from './mock.ts'
 
@@ -57,6 +59,7 @@ beforeEach(() => {
   fresh()
   resetTrail()
   resetMockFolders()
+  resetUpdatePrompt()
 })
 afterEach(async () => {
   await cleanup()
@@ -70,7 +73,7 @@ const toolbar = (t: object) => {
 /** A host part C would give, its window's buttons and Restart recorded. */
 function spyHost(os: DesktopHost['os']): DesktopHost & { calls: string[] } {
   const calls: string[] = []
-  const base = mockDesktopHost(os, true)
+  const base = mockDesktopHost(os, 'ready')
   return {
     ...base,
     calls,
@@ -310,25 +313,40 @@ describe('Kept in', () => {
   })
 })
 
-describe('an update waiting', () => {
-  it('puts the dot on the avatar and Restart to update at the end of its menu', async () => {
+describe('the app’s update in the prototypes’ frame', () => {
+  it('asks over the shell when one is available, and Update now runs to Restart to finish', async () => {
+    toolbar({ app: 'desktop', os: 'mac', update: 'available' })
+    await at('/menu-bits')
+    const { appVersion } = require('@highsea-tv/native/device') as { appVersion: string }
+    const next = nextVersion(appVersion)
+    expect(screen.getByText(`highsea ${next} is available`)).toBeTruthy()
+    expect(screen.getByText(`Update to highsea ${next} | You have ${appVersion}.`)).toBeTruthy()
+    await fireEvent.press(screen.getByRole('button', { name: 'Update now' }))
+    await flush(500)
+    expect(screen.getByText(`Updating to highsea ${next}`)).toBeTruthy()
+    await flush(MOCK_DOWNLOAD_MS + MOCK_INSTALL_MS + 500)
+    expect(screen.getByText(`highsea ${next} is installed`)).toBeTruthy()
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Restart to finish' })[0] as never)
+    await flush()
+    expect(screen.getAllByText(`Restarting into highsea ${next}`).length).toBeGreaterThan(0)
+  })
+
+  it('puts the dot on the avatar and Restart to finish at the end of its menu once ready', async () => {
     toolbar({ app: 'desktop', os: 'mac', update: 'ready' })
     await at('/menu-bits')
     const { appVersion } = require('@highsea-tv/native/device') as { appVersion: string }
     const next = nextVersion(appVersion)
-    expect(
-      screen.getByText(`Restart to update | highsea ${next} is ready. You have ${appVersion}.`),
-    ).toBeTruthy()
+    expect(screen.getByText(`Restart to finish | highsea ${next} is installed.`)).toBeTruthy()
     await fireEvent.press(screen.getByRole('button', { name: 'Choose it' }))
     await flush()
     expect(screen.getAllByText(`Restarting into highsea ${next}`).length).toBeGreaterThan(0)
   })
 
-  it('says so in Settings › About, with Restart to update beside it', async () => {
+  it('says so in Settings › About, with Restart to finish beside it', async () => {
     toolbar({ app: 'desktop', os: 'mac', update: 'ready' })
     await at('/settings?section=about')
-    expect(screen.getByText(/is ready\. It’s used the next time the app starts\./)).toBeTruthy()
-    await fireEvent.press(screen.getByRole('button', { name: 'Restart to update' }))
+    expect(screen.getByText(/is installed\. Restart to finish\.$/)).toBeTruthy()
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Restart to finish' })[0] as never)
     await flush()
     expect(screen.getAllByText(/^Restarting into highsea /).length).toBeGreaterThan(0)
   })
@@ -344,15 +362,22 @@ describe('an update waiting', () => {
     given = null
   })
 
-  it('says it is up to date when none waits', async () => {
+  it('says it is up to date when none waits, with Check for updates', async () => {
     toolbar({ app: 'desktop', os: 'linux', update: 'none' })
     await at('/settings?section=about')
-    expect(
-      screen.getByText(/^Up to date\. highsea checks for a new version by itself, last /),
-    ).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Restart to update' })).toBeNull()
+    expect(screen.getByText(/^Up to date\. Last checked /)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Check for updates' })).toBeTruthy()
+    expect(screen.getByRole('switch', { name: /Show what’s new after an update/ })).toBeTruthy()
     await act(() => router.navigate('/menu-bits' as never))
     await flush(500)
     expect(screen.getByText('no option')).toBeTruthy()
+  })
+
+  it('shows What’s new after a restart onto a new version', async () => {
+    toolbar({ app: 'desktop', os: 'mac', update: 'whats-new' })
+    await at('/menu-bits')
+    const { appVersion } = require('@highsea-tv/native/device') as { appVersion: string }
+    expect(screen.getByText(`What’s new in highsea ${appVersion}`)).toBeTruthy()
+    expect(screen.getByText('Cutoff unmet counts quickly on a large library')).toBeTruthy()
   })
 })

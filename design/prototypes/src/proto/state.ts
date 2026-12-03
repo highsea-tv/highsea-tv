@@ -106,7 +106,12 @@ export const desktopOses: { id: DesktopOs; label: string }[] = [
 
 export const appUpdates: { id: AppUpdate; label: string }[] = [
   { id: 'none', label: 'Up to date' },
+  { id: 'available', label: 'Available' },
+  { id: 'downloading', label: 'Downloading' },
+  { id: 'installing', label: 'Installing' },
   { id: 'ready', label: 'Ready to restart' },
+  { id: 'failed', label: 'Failed' },
+  { id: 'whats-new', label: "What's new" },
 ]
 
 export const localNetworks: { id: LocalNetwork; label: string }[] = labelled(LANS, {

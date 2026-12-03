@@ -30,8 +30,20 @@ export type Connection = (typeof CONNECTIONS)[number]
 export type WebApp = 'browser' | 'desktop'
 /** The desktop app's computer (checkpoint 4.4a): its window chrome and folders differ by OS. */
 export type DesktopOs = 'mac' | 'windows' | 'linux'
-/** The desktop app's own update: none waiting, or downloaded and ready for a restart. */
-export type AppUpdate = 'none' | 'ready'
+/**
+ * The desktop app's own update (HT-181): up to date, a version found and asking, downloading,
+ * installing, installed and waiting for Restart to finish, failed, or What's new after a restart.
+ */
+export const APP_UPDATES = [
+  'none',
+  'available',
+  'downloading',
+  'installing',
+  'ready',
+  'failed',
+  'whats-new',
+] as const
+export type AppUpdate = (typeof APP_UPDATES)[number]
 /**
  * The local network permission (Apple TN3179) for the desktop app on macOS and the phone app on
  * iOS: granted, asking, refused.
