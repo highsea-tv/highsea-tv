@@ -21,7 +21,7 @@ The owner reviews every checkpoint and part before the next starts. Make the rep
 CI is the full gate (the owner, 2026-11-17), so the gate doesn't run it all again here:
 
 - **Locally:** `/checks full`, under Node 26.11.1. Since 2026-11-17 that's only what CI can't run: the browser sweeps, `one-place` and `controls.ts`, and the simulators, the desktop app and the NAS where the part touched them. The `checks` skill's table says which and when.
-- **CI:** the latest run on the work's branch or pull request, both tiers (the heavy jobs through the `full-ci` label, or the push to `next`). Give its link and its jobs' results in the report rather than rerunning them here.
+- **CI:** the latest run on the work's branch or pull request, both tiers (the heavy jobs through the `full-ci` label, or the nightly run on `next`). Give its link and its jobs' results in the report rather than rerunning them here.
 
 Fix what fails, and find the documented cause before working around it.
 

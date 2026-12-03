@@ -3,24 +3,23 @@
 # image beside the fixtures service on a network with no way out (scripts/e2e/compose.yaml), driven by
 # Playwright through setup, a one-click indexer, adding and grabbing Sintel, Activity, the import,
 # the synced subtitle, a theme and a layout across sessions, and an announcement for Admins.
-# In the heavy tier (on a pull request into next, when it touches the image or the run's own
-# stack), amd64 only; arm64 boots healthy in ci.yml.
+# In the heavy tier, amd64 only; arm64 boots healthy in ci.yml.
 name: End to end
 
-# The heavy tier (ADR 0062, next-branch.md › CI by branch): it runs on a push to next, a pull
-# request into main, a pull request with the `full-ci` label, and a release (release.yml calls it;
-# a called workflow's `github` context is its caller's, whose event is workflow_dispatch). A push to main runs only
-# ci.yml's fast tier (the owner's answer 3). A push to next runs it whatever it changed
-# (2026-11-17): the next → main pull request reuses next's result only for its exact commit, so
-# next needs one for every commit it may stand at.
+# The heavy tier (ADR 0062, next-branch.md › CI by branch): it runs on a pull request into main, a
+# pull request with the `full-ci` label, a release (release.yml calls it; a called workflow's
+# `github` context is its caller's, whose event is workflow_dispatch), and the nightly run on next
+# (nightly.yml dispatches it there). Since 2026-12-02 (HT-169) a push to next doesn't run it: the
+# release runs it as its gate, beside its builds, and the nightly run finds a break within a day.
 #
 # A pull request into next runs it without the label only when it touches what the image and
 # this run are built from (the `changes` job below has the list, since 2026-11-19, HT-111).
 # Since HT-97 that
 # included the catalog and the fixtures, after #95 broke the fixtures' catalog unseen; before
 # HT-111 any change to the server or the packages started the workflow. A break that a change
-# elsewhere (the packages, the server, the client's screens) brings here is found on next after
-# the merge, by the owner's choice (next-branch.md's 2026-11-19 section); `full-ci` runs it before.
+# elsewhere (the packages, the server, the client's screens) brings here is found by the nightly
+# run or the release, by the owner's choice (next-branch.md's 2026-11-19 and 2026-12-02 sections);
+# `full-ci` runs it before.
 #
 # So the pull request trigger has no paths. A path filter is matched against the pull request's
 # changed files for every activity type, `labeled` included, so with a narrow list adding
@@ -36,21 +35,19 @@ name: End to end
 # the base branch, and `contains()` looks for the label among `github.event.pull_request.labels`'
 # names (https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#contains).
 on:
-  push:
-    branches: [next]
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-  # the release runs it before building anything (release.yml)
+  # the release runs it beside its builds (release.yml)
   workflow_call:
+  # the nightly run on next (nightly.yml), or by hand
+  workflow_dispatch:
 
-# A pull request's newer run cancels its older one, and since 2026-11-19 so does a push to next:
-# the group is the branch's, so only next's newest commit keeps a run, and nothing reads a
-# superseded commit's run (ci.yml's note on `concurrency`,
+# A pull request's newer run cancels its older one (ci.yml's note on `concurrency`,
 # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency).
-# Anything else, a release among them, is in a group of its own and never cancelled.
+# Anything else, a release or a nightly run, is in a group of its own and never cancelled.
 concurrency:
-  group: e2e-${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/next')) && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/next') }}
+  group: e2e-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -64,8 +61,8 @@ jobs:
   # whole workspace from them (the Dockerfile's `manifests` stage), but every pull request already
   # runs the same `bun install --frozen-lockfile` in ci.yml's `lint`, which fails when the lockfile
   # and the manifests disagree (https://bun.com/docs/pm/cli/install#production-mode). What only the
-  # image shows, such as a native module that won't build under its Node, is found on next after the
-  # merge (next-branch.md's 2026-12-02 section); with them in the list, any workspace's dependency,
+  # image shows, such as a native module that won't build under its Node, is found by the nightly
+  # run on next or the release (next-branch.md's 2026-12-02 sections); with them in the list, any workspace's dependency,
   # #169's test-only axe-core among them, started the image build.
   # The files come from `git diff --name-only` between where the pull request branched and its
   # head (ci.yml's `changes` lists them the same way); a path filter can't be read in a job's
@@ -113,45 +110,22 @@ jobs:
         (github.event_name == 'pull_request'
           && (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')
             || needs.changes.outputs.run == 'true'))
-        || (github.event_name == 'push' && github.ref == 'refs/heads/next')
-        || (github.event_name != 'pull_request' && github.event_name != 'push'))
+        || github.event_name != 'pull_request')
     runs-on: ubuntu-24.04
-    # its runs took 10 to 13 minutes, and it may wait 15 for next's run first
+    # its runs took 10 to 13 minutes
     timeout-minutes: 30
-    # `actions: read` for the reuse step (ci.yml's note on `playback`)
-    permissions:
-      contents: read
-      actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # On the next → main pull request: passed on next for this commit? Then every step after
-      # it is skipped and the job passes (.github/scripts/reuse-next.sh, ci.yml's header)
-      - name: Reuse next's result for this commit
-        id: reuse
-        if: github.event_name == 'pull_request' && github.base_ref == 'main'
-        run: bash .github/scripts/reuse-next.sh e2e.yml e2e 15
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_REF: ${{ github.head_ref }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          MERGE_SHA: ${{ github.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      - if: &build steps.reuse.outputs.reused != 'true'
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
-      - if: *build
-        run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
       # Chromium's system packages through the shared apt steps, which try another mirror when one
       # is slow (.github/scripts/apt.sh), rather than `--with-deps`, whose apt-get has no limit of
       # its own: the ones Playwright reports missing (`install-deps --dry-run`, as ci.yml's
       # `playback` lists them). The browser's download retries itself
       # (playwright-core's registry/browserFetcher.ts); the limit is for a stall.
-      - if: *build
-        name: Chromium's system packages
+      - name: Chromium's system packages
         timeout-minutes: 12
         run: |
           bash .github/scripts/apt.sh update
@@ -159,15 +133,12 @@ jobs:
           echo "Playwright's packages: ${packages:-none missing}"
           # shellcheck disable=SC2086 # one word per package
           if [ -n "$packages" ]; then bash .github/scripts/apt.sh install $packages; fi
-      - if: *build
-        name: Chromium for Playwright
+      - name: Chromium for Playwright
         timeout-minutes: 5
         run: bunx playwright-core install chromium
-      - if: *build
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       # from ci.yml's amd64 cache when it's there
-      - if: *build
-        name: Build the image
+      - name: Build the image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
@@ -176,8 +147,7 @@ jobs:
           provenance: false
           tags: highsea:ci
           cache-from: type=gha,scope=image-linux/amd64
-      - if: *build
-        name: Build the fixtures
+      - name: Build the fixtures
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
@@ -190,8 +160,7 @@ jobs:
             type=gha,scope=image-linux/amd64
             type=gha,scope=e2e-fixtures
           cache-to: type=gha,scope=e2e-fixtures,mode=max
-      - if: *build
-        name: The run
+      - name: The run
         run: bun scripts/e2e/run.ts
         env:
           HIGHSEA_IMAGE: highsea:ci

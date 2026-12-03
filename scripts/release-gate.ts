@@ -7,17 +7,20 @@
 //       so nothing is published while a build failed, was cancelled or never ran (run
 //       44371744243 pushed the image's tags and deployed the catalog before its macOS build was
 //       cancelled).
-//   bun scripts/release-gate.ts wait   in `github-release`, before the tag: it reads the run's own
+//   bun scripts/release-gate.ts wait [job…]   in `github-release`, before the tag: it reads the run's own
 //       jobs (GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs,
 //       https://docs.github.com/en/rest/actions/workflow-jobs) until every one the release needs
 //       has ended, and exits 0 only when the rule says go. `github-release` waits on `checks`
 //       alone, so it asks for the `release` environment with the other keyed jobs and one approval
 //       covers it; the jobs it publishes after are read here instead of through its `needs`.
+//       With jobs named, it waits for those alone: the image's push waits for `checks` this way
+//       (since 2026-12-02, HT-169, the checks run beside the builds rather than before them).
 //   bun scripts/release-gate.ts needs  in `outcome`, the run's last job, from `toJSON(needs)`
 //       (https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#needs-context):
 //       the run fails unless the rule says go, so a dry run proves every build passed.
 //
-// The rule: `checks`, `image`, `catalog` and `publishable` always pass; `spk`, `desktop` and
+// The rule: `checks` (CI and the end-to-end run, run by the release itself), `image`, `catalog`
+// and `publishable` always pass; `spk`, `desktop` and
 // `desktop-feed` pass on a stable release and are skipped on a prerelease (DSM has no place for a
 // prerelease, and the desktop app ships with stable releases); `merge`, `pages` and, once it has run, `github-release`
 // pass on a real release and are skipped on a dry run. A job that is skipped when it should have
@@ -25,7 +28,7 @@
 // one in its `needs` chain unless its `if:` uses a status function
 // (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds),
 // which is how run 44267473765 skipped every build. `ci` and `e2e` aren't read here: `checks`
-// speaks for them, passed or reused from next.
+// speaks for them.
 //
 // A re-run of failed jobs works: GitHub re-runs the failed jobs and the jobs that depend on them,
 // and "jobs that aren't included keep their outputs from the previous attempt"
@@ -176,8 +179,14 @@ if (import.meta.main) {
     }
     console.log('Every job the release needs ended as it should.')
   } else if (command === 'wait') {
-    // github-release reads the jobs it publishes after; itself is still running
-    const jobs = JOBS.filter((job) => job !== 'github-release')
+    // the jobs named, or, for github-release, the jobs it publishes after (itself is still running)
+    const named = process.argv.slice(3)
+    for (const job of named)
+      if (!(JOBS as readonly string[]).includes(job)) {
+        console.error(`${job} isn't a job the rule reads: ${JOBS.join(', ')}`)
+        process.exit(2)
+      }
+    const jobs = named.length ? (named as Job[]) : JOBS.filter((job) => job !== 'github-release')
     const deadline = Date.now() + Number(process.env.WAIT_MINUTES ?? 200) * 60_000
     for (;;) {
       let verdict: Verdict
@@ -188,7 +197,11 @@ if (import.meta.main) {
       }
       if (verdict.go === 'yes') {
         console.log(verdict.lines.join('\n'))
-        console.log('Every job the release needs passed, so it publishes.')
+        console.log(
+          named.length
+            ? 'They passed, so it goes on.'
+            : 'Every job the release needs passed, so it publishes.',
+        )
         break
       }
       if (verdict.go === 'no') {
@@ -205,7 +218,7 @@ if (import.meta.main) {
       await Bun.sleep(Number(process.env.POLL_SECONDS ?? 30) * 1000)
     }
   } else {
-    console.error('bun scripts/release-gate.ts builds|needs|wait')
+    console.error('bun scripts/release-gate.ts builds|needs|wait [job…]')
     process.exit(2)
   }
 }

@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# The nightly run on next (2026-12-02, HT-169; next-branch.md's section of that date). Since then a
+# push to next runs only CI's fast tier, and the heavy workflows run at a release, on a pull request
+# into main, on a pull request that touches their own area or carries `full-ci`, and here: once a
+# night, CI whole (both tiers), End to end, Desktop and Native are started on next, so a break in
+# the image, an app build or the end-to-end run shows within a day and not first at a release.
+# Native runs nowhere else on next: the release doesn't wait on it, since nothing it builds ships.
+#
+# Only when next has moved: each workflow is started unless its newest passing workflow_dispatch
+# run on next (a nightly one, or one started by hand) is of next's commit now. A failed or cancelled
+# run doesn't count, so a failure is tried again the next night, on whatever next holds then. The
+# runs are listed with `event`, `branch` and `status=success`
+# (https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow).
+#
+# How it reaches next. A `schedule` run uses the default branch's workflow file and its last commit
+# (GITHUB_SHA is the last commit on the default branch, GITHUB_REF the default branch:
+# https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+# The default branch here is main, which a release fast-forwards to its commit, so this file runs as
+# the last release left it. It doesn't test main: it starts each workflow on next with a
+# workflow_dispatch event (`gh workflow run --ref next`,
+# https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event), so each run
+# is next's own: next's commit, next's workflow file, under its own name in the Actions tab.
+# Events made with GITHUB_TOKEN start no workflow runs, except workflow_dispatch and
+# repository_dispatch (https://docs.github.com/en/actions/concepts/security/github_token), and the
+# token needs `actions: write` for it. A workflow_dispatch trigger only works once the workflow file
+# with it is on the default branch (the same events page, #workflow_dispatch), so this and the four
+# workflows' new trigger take effect after the next release reaches main.
+#
+# When: 11:23 UTC, 03:23 in the owner's Pacific winter and 04:23 in summer, when nothing is usually
+# being merged or released. Not on the hour: GitHub delays scheduled runs at busy times, the start
+# of every hour among them, and may drop some (the events page, #schedule). In a public repository
+# a schedule stops after 60 days without activity (the same page).
+name: Nightly
+
+on:
+  schedule:
+    - cron: '23 11 * * *'
+  # to start the same by hand
+  workflow_dispatch:
+
+# one at a time; a run that's waiting isn't cancelled by the next
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # to start the workflows (create a workflow dispatch event) and list their runs
+      actions: write
+    steps:
+      - name: The heavy workflows on next, where next moved since their last pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          next=$(gh api "repos/$REPO/git/ref/heads/next" --jq '.object.sha')
+          echo "next is at $next"
+          for workflow in ci.yml e2e.yml desktop.yml native.yml; do
+            passed=$(gh api "repos/$REPO/actions/workflows/$workflow/runs?event=workflow_dispatch&branch=next&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // ""')
+            if [ "$passed" = "$next" ]; then
+              echo "::notice::$workflow already passed on next at $next; not started"
+              continue
+            fi
+            gh workflow run "$workflow" --repo "$REPO" --ref next
+            echo "::notice::$workflow started on next (last passed at ${passed:-nothing yet})"
+          done
+          {
+            echo "### The nightly run on next ($next)"
+            echo
+            echo "Each workflow's run shows under its own name, event workflow_dispatch, branch next."
+          } >> "$GITHUB_STEP_SUMMARY"
