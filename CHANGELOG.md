@@ -7,6 +7,21 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.21] - 2026-12-03
+
+### Changed
+
+- HT-164 Prototype: choosing an indexer's address in the Edit dialog ([#168](https://github.com/highsea-tv/highsea-tv/pull/168))
+- HT-165 Prototype: new dashboard widgets, and existing ones redrawn ([#169](https://github.com/highsea-tv/highsea-tv/pull/169))
+- HT-167 Prototype: managing the library in bulk (selection bar, Wanted, file compare, merge folders) ([#173](https://github.com/highsea-tv/highsea-tv/pull/173))
+- Skip the desktop builds on a release when the app didn't change (HT-171) ([#175](https://github.com/highsea-tv/highsea-tv/pull/175))
+- Query the bulk bar's count within the bar, not the whole page (HT-177) ([#177](https://github.com/highsea-tv/highsea-tv/pull/177))
+- HT-176 A title in a read-only folder: show Search, disabled, with why ([#179](https://github.com/highsea-tv/highsea-tv/pull/179))
+- HT-174 Indexers: choosing an indexer's address, built for real ([#178](https://github.com/highsea-tv/highsea-tv/pull/178))
+- HT-172 Library in bulk, part A: stop monitoring and upgrading from Wanted ([#182](https://github.com/highsea-tv/highsea-tv/pull/182))
+- HT-173 Dashboard: build the five new widgets and the redraws ([#181](https://github.com/highsea-tv/highsea-tv/pull/181))
+- Give Cutoff unmet's counts their own index (HT-179) ([#183](https://github.com/highsea-tv/highsea-tv/pull/183))
+
 ## [0.4.20] - 2026-12-02
 
 ### Changed
@@ -363,7 +378,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.20...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.21...HEAD
+[0.4.21]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.20...v0.4.21
 [0.4.20]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.19...v0.4.20
 [0.4.19]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.18...v0.4.19
 [0.4.18]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.17...v0.4.18
