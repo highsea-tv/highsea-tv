@@ -14,7 +14,7 @@ import { drawWithReactNativeWeb } from '../../src/testing/react-native-web.ts'
 
 await drawWithReactNativeWeb()
 const testing = await import('@testing-library/react')
-const { act, cleanup, fireEvent, renderHook, screen } = testing
+const { act, cleanup, fireEvent, renderHook, screen, waitFor, within } = testing
 const { ThemeProvider } = await import('../../src/native/theme.tsx')
 const { useSelection, SelectBox, SelectPageBox, BulkBar, BulkAction } = await import(
   '../../src/native/bulk.tsx'
@@ -108,17 +108,18 @@ function Page({ total = 4, reason }: { total?: number; reason?: string }) {
 const box = (name: string) => screen.getByRole('checkbox', { name })
 
 describe('the bar', () => {
-  test('a shift-click ticks the range; the count is shown and said; Clear empties it', () => {
+  test('a shift-click ticks the range; the count is shown and said; Clear empties it', async () => {
     render(<Page />)
     expect(screen.queryByRole('toolbar')).toBeNull()
     fireEvent.click(box('Select 1'))
     const four = box('Select 4')
     fireEvent.pointerDown(four.parentElement as Element, { shiftKey: true })
     fireEvent.click(four)
-    expect(screen.getByRole('toolbar', { name: 'Bulk edit' })).toBeTruthy()
-    expect(screen.getByText('4 movies selected')).toBeTruthy()
-    // the live region says it (./announce: a polite status in the page)
-    expect(document.body.textContent).toContain('4 movies selected')
+    // the count as the bar shows it, within the bar: the live region holds the same words
+    const bar = within(screen.getByRole('toolbar', { name: 'Bulk edit' }))
+    expect(bar.getByText('4 movies selected')).toBeTruthy()
+    // and the live region says it (./announce: a polite status, written a moment later)
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('4 movies selected'))
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
     expect(screen.queryByRole('toolbar')).toBeNull()
   })
@@ -127,8 +128,9 @@ describe('the bar', () => {
     render(<Page total={57} />)
     fireEvent.click(box('Select every movie shown'))
     fireEvent.click(screen.getByRole('button', { name: 'Select all 57 that match' }))
-    expect(screen.getByText('57 movies selected')).toBeTruthy()
-    expect(screen.getByText('All that match are selected')).toBeTruthy()
+    const bar = within(screen.getByRole('toolbar', { name: 'Bulk edit' }))
+    expect(bar.getByText('57 movies selected')).toBeTruthy()
+    expect(bar.getByText('All that match are selected')).toBeTruthy()
   })
 
   test('a disabled action says why, and its reason takes focus', () => {
