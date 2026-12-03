@@ -479,7 +479,6 @@ export function libraryBulkAnswers(kit: AdminKit): Answers {
 
   // ---------------------------------------------------------------- merge
 
-  const MAIN_FREE_MARGIN = 50 * GB
   const planOf = (
     ctx: Ctx,
     kind: MergePlan['kind'],
@@ -519,6 +518,7 @@ export function libraryBulkAnswers(kit: AdminKit): Answers {
       }
     })
     let n = 0
+    let crossed = 0
     for (const s of src) {
       if (!s.readable) {
         conflicts.push(conflict(`c-${++n}`, 'unreadable', { source: s.path }))
@@ -534,6 +534,8 @@ export function libraryBulkAnswers(kit: AdminKit): Answers {
         : conflict(`c-${++n}`, 'cross-volume', { source: s.path })
       if (crossing) conflicts.push(crossing)
       const before = moves.length
+      // a title in both folders moves its preferred file across too
+      let alongside = 0
       for (const m of s.list) {
         const files = state.files.filter((f) => f.itemId === m.id)
         const folder = m.path.split('/').pop() ?? m.title
@@ -568,6 +570,7 @@ export function libraryBulkAnswers(kit: AdminKit): Answers {
               choice: 'keep-preferred',
             }),
           )
+          alongside += bytes
           continue
         }
         if (!only && m.title === 'The Stranger') {
@@ -596,13 +599,15 @@ export function libraryBulkAnswers(kit: AdminKit): Answers {
         })
       }
       if (crossing) {
-        const bytes = moves.slice(before).reduce((a, x) => a + x.bytes, 0)
+        const bytes = moves.slice(before).reduce((a, x) => a + x.bytes, 0) + alongside
+        crossed += bytes
         Object.assign(crossing, { bytes, minutes: Math.max(1, Math.round(bytes / (180e6 * 60))) })
       }
     }
     const kept = conflicts.filter((c) => c.kind === 'exists' && c.choice !== 'skip')
-    const copied = moves.filter((x) => x.method !== 'rename').reduce((a, x) => a + x.bytes, 0)
-    const needed = copied + (copied ? MAIN_FREE_MARGIN : 0)
+    // what's copied across volumes is the room it needs: a rename takes none
+    const copied = crossed
+    const needed = copied
     const free = mainRoot.accessible ? mainRoot.free : null
     if (free !== null && needed > free)
       conflicts.push(conflict(`c-${++n}`, 'space', { bytes: needed - free, path: main }))
