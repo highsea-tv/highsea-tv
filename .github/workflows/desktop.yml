@@ -62,6 +62,11 @@ jobs:
   # isn't in the list (HT-168, 2026-12-02, kept it out as Native and End to end now do): it
   # changes with any workspace's dependencies, and a break it brings here is found by the nightly
   # run on next or the release.
+  # Since 2026-12-02 (HT-171) the list lives in scripts/desktop-changed.ts, beside the release's
+  # wider one (which also counts every workspace package the client bundles, since the app a
+  # release ships must hold the screens it changed); its pull request mode keeps this list
+  # exactly, so no more pull requests start Desktop than before (the owner's constraint of that
+  # day). The script imports nothing, so it runs without `bun install`.
   # The files come from `git diff --name-only` between where the pull request branched and its
   # head (ci.yml's `changes` lists them the same way); a path filter can't be read in a job's
   # `if:`. Any other event, or another base branch, skips this job, and the heavy jobs' own
@@ -76,22 +81,17 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
       - name: Does it touch the desktop app?
         id: files
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          set -euo pipefail
-          run=false
-          while IFS= read -r file; do
-            case "$file" in
-              apps/desktop/* | scripts/sweeps/desktop* | .github/workflows/desktop.yml \
-                | apps/client/app.config.ts | apps/client/metro.config.js | apps/client/package.json) run=true ;;
-            esac
-          done <<< "$(git diff --name-only --no-renames "$BASE...$HEAD")"
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-          if [ "$run" = true ]; then
+          bun scripts/desktop-changed.ts pr "$BASE" "$HEAD"
+          if grep -qx 'run=true' "$GITHUB_OUTPUT"; then
             echo "::notice::It touches the desktop app, so the desktop builds run"
           fi
 

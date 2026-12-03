@@ -10,7 +10,8 @@ description: Installing the highsea app on macOS, Windows or Linux, connecting i
     around apps/client's desktop export (apps/client/src/desktop/tauri.tsx, window.tsx, update.tsx),
     with their words in apps/client/src/desktop/messages.ts and @highsea-tv/client/gate
     (connectMessages, forgetMessages).
-  - What a release attaches: .github/workflows/release.yml's desktop and github-release jobs.
+  - What a release attaches: .github/workflows/release.yml's desktop, desktop-carry and github-release
+    jobs; whether it builds the app: scripts/desktop-changed.ts (release-without-desktop.md).
   - macOS's first launch: https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac
 */}
 
@@ -29,6 +30,8 @@ The installers are attached to each highsea release on GitHub. Open [the latest 
 | Linux, x86-64 | `highsea_<version>_amd64.AppImage`, `.deb` or `.rpm` |
 
 `SHA256SUMS`, beside them, has each file's checksum.
+
+A release that doesn't change the app carries the installers of the last one that did, so the app's version can be older than the server's: the server might be 0.4.21 while the app is 0.4.18. That's expected, and the app updates itself when a release changes it.
 
 ## Installing on a Mac
 

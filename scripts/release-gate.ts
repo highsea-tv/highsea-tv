@@ -20,10 +20,14 @@
 //       the run fails unless the rule says go, so a dry run proves every build passed.
 //
 // The rule: `checks` (CI and the end-to-end run, run by the release itself), `image`, `catalog`
-// and `publishable` always pass; `spk`, `desktop` and
-// `desktop-feed` pass on a stable release and are skipped on a prerelease (DSM has no place for a
-// prerelease, and the desktop app ships with stable releases); `merge`, `pages` and, once it has run, `github-release`
-// pass on a real release and are skipped on a dry run. A job that is skipped when it should have
+// and `publishable` always pass; `spk` passes on a stable release and is skipped on a prerelease
+// (DSM has no place for a prerelease); the desktop app ships with stable releases, and since
+// 2026-12-02 (HT-171) only when `prepare` decided to build it: `desktop` and `desktop-feed` pass
+// when it did, and `desktop-carry` (the app carried unchanged from an earlier release) when it
+// didn't, each skipped otherwise. A skipped desktop build is a pass only when the decision said
+// skip: DESKTOP must be exactly `false`, so a run whose decision is missing wants the build.
+// `merge`, `pages` and, once it has run, `github-release` pass on a real release and are skipped
+// on a dry run. A job that is skipped when it should have
 // passed stops the release, like one that failed: GitHub skips every job after a skipped or failed
 // one in its `needs` chain unless its `if:` uses a status function
 // (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds),
@@ -37,7 +41,7 @@
 // attempt 2 listed `image`, `catalog`, `merge` and the rest as completed, and the cancelled macOS
 // build as running again), and `needs` gives their results too.
 //
-// Environment: PRERELEASE and DRY_RUN (`true` or `false`); for `builds` and `needs`, NEEDS; for `wait`,
+// Environment: PRERELEASE, DESKTOP (prepare's `desktop` output) and DRY_RUN (`true` or `false`); for `builds` and `needs`, NEEDS; for `wait`,
 // GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, and WAIT_MINUTES (default 200)
 // and POLL_SECONDS (default 30).
 
@@ -47,6 +51,8 @@ export type Result = 'success' | 'failure' | 'cancelled' | 'skipped' | 'pending'
 export interface Release {
   prerelease: boolean
   dryRun: boolean
+  /** Whether `prepare` decided to build the desktop app (release-without-desktop.md). */
+  desktop: boolean
 }
 
 export type Verdict = { go: 'yes' | 'wait' | 'no'; lines: string[] }
@@ -59,6 +65,7 @@ export const JOBS = [
   'spk',
   'desktop',
   'desktop-feed',
+  'desktop-carry',
   'publishable',
   'merge',
   'pages',
@@ -73,9 +80,12 @@ export const BUILDS = JOBS.slice(0, JOBS.indexOf('publishable'))
 export function wanted(job: Job, release: Release): boolean {
   switch (job) {
     case 'spk':
+      return !release.prerelease
     case 'desktop':
     case 'desktop-feed':
-      return !release.prerelease
+      return !release.prerelease && release.desktop
+    case 'desktop-carry':
+      return !release.prerelease && !release.desktop
     case 'merge':
     case 'pages':
     case 'github-release':
@@ -143,8 +153,13 @@ function combined(all: Result[]): Result {
   return all.every((r) => r === 'success') ? 'success' : 'skipped'
 }
 
-function release(): Release {
-  return { prerelease: process.env.PRERELEASE === 'true', dryRun: process.env.DRY_RUN === 'true' }
+/** The release, from the step's environment. */
+export function releaseOf(env: Record<string, string | undefined> = process.env): Release {
+  return {
+    prerelease: env.PRERELEASE === 'true',
+    dryRun: env.DRY_RUN === 'true',
+    desktop: env.DESKTOP !== 'false',
+  }
 }
 
 async function runJobs(): Promise<Record<string, Result>> {
@@ -163,7 +178,11 @@ async function runJobs(): Promise<Record<string, Result>> {
 if (import.meta.main) {
   const command = process.argv[2]
   if (command === 'builds') {
-    const { go, lines } = gate(fromNeeds(JSON.parse(process.env.NEEDS ?? '{}')), release(), BUILDS)
+    const { go, lines } = gate(
+      fromNeeds(JSON.parse(process.env.NEEDS ?? '{}')),
+      releaseOf(),
+      BUILDS,
+    )
     console.log(lines.join('\n'))
     if (go !== 'yes') {
       console.error('A build didn’t end as the release needs, so nothing is published.')
@@ -171,7 +190,7 @@ if (import.meta.main) {
     }
     console.log('Every build the release needs passed, so it may publish.')
   } else if (command === 'needs') {
-    const { go, lines } = gate(fromNeeds(JSON.parse(process.env.NEEDS ?? '{}')), release())
+    const { go, lines } = gate(fromNeeds(JSON.parse(process.env.NEEDS ?? '{}')), releaseOf())
     console.log(lines.join('\n'))
     if (go !== 'yes') {
       console.error('The release is incomplete: a job above didn’t end as the release needs.')
@@ -191,7 +210,7 @@ if (import.meta.main) {
     for (;;) {
       let verdict: Verdict
       try {
-        verdict = gate(await runJobs(), release(), jobs)
+        verdict = gate(await runJobs(), releaseOf(), jobs)
       } catch (error) {
         verdict = { go: 'wait', lines: [`The run's jobs couldn't be read: ${error}`] }
       }

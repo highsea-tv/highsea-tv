@@ -2,7 +2,8 @@
 // scripts/release-gate.ts, the rule for whether a release may publish, and release.yml's job
 // conditions, which run 44267473765 showed can skip every build when `ci` and `e2e` are skipped,
 // and run 44371744243 showed can publish before every build has passed; and, since 2026-12-02
-// (HT-169), that the checks run beside the builds and still come before anything is published.
+// (HT-169), that the checks run beside the builds and still come before anything is published;
+// and, since HT-171, that a desktop app skipped on purpose passes only when prepare said skip.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,14 +15,20 @@ import {
   JOBS,
   type Release,
   type Result,
+  releaseOf,
 } from './release-gate.ts'
 
-const STABLE: Release = { prerelease: false, dryRun: false }
-const PRERELEASE: Release = { prerelease: true, dryRun: false }
-const DRY_RUN: Release = { prerelease: false, dryRun: true }
+const STABLE: Release = { prerelease: false, dryRun: false, desktop: true }
+const PRERELEASE: Release = { prerelease: true, dryRun: false, desktop: false }
+const DRY_RUN: Release = { prerelease: false, dryRun: true, desktop: true }
+/** A stable release that carries the desktop app instead of building it. */
+const CARRIED: Release = { prerelease: false, dryRun: false, desktop: false }
 
-const allPassed = (): Record<string, Result> =>
-  Object.fromEntries(JOBS.map((job) => [job, 'success']))
+/** Every job passed, and the desktop app's carrying was skipped, as a release that built it has it. */
+const allPassed = (): Record<string, Result> => ({
+  ...Object.fromEntries(JOBS.map((job) => [job, 'success'])),
+  'desktop-carry': 'skipped',
+})
 
 describe('whether a release may publish', () => {
   test('every job passed: go', () => {
@@ -47,6 +54,7 @@ describe('whether a release may publish', () => {
       spk: 'skipped',
       desktop: 'skipped',
       'desktop-feed': 'skipped',
+      'desktop-carry': 'skipped',
     }
     expect(gate(results, PRERELEASE).go).toBe('yes')
     // and on a stable release those skips stop it
@@ -110,8 +118,19 @@ describe('whether a release may publish', () => {
   })
 
   test('publishable reads the builds, and only them', () => {
-    expect(BUILDS).toEqual(['checks', 'image', 'catalog', 'spk', 'desktop', 'desktop-feed'])
-    const builds = Object.fromEntries(BUILDS.map((job) => [job, 'success']))
+    expect(BUILDS).toEqual([
+      'checks',
+      'image',
+      'catalog',
+      'spk',
+      'desktop',
+      'desktop-feed',
+      'desktop-carry',
+    ])
+    const builds = {
+      ...Object.fromEntries(BUILDS.map((job) => [job, 'success'])),
+      'desktop-carry': 'skipped',
+    }
     expect(gate(builds, STABLE, BUILDS).go).toBe('yes')
     expect(
       gate(
@@ -138,6 +157,57 @@ describe('whether a release may publish', () => {
     expect(gate({ ...allPassed(), pages: 'pending' }, STABLE).go).toBe('wait')
     expect(gate({ ...allPassed(), merge: undefined as never }, STABLE).go).toBe('wait')
     expect(gate({ ...allPassed(), pages: 'pending', image: 'failure' }, STABLE).go).toBe('no')
+  })
+})
+
+describe('a release that carries the desktop app instead of building it (HT-171)', () => {
+  const carried = (): Record<string, Result> => ({
+    ...allPassed(),
+    desktop: 'skipped',
+    'desktop-feed': 'skipped',
+    'desktop-carry': 'success',
+  })
+
+  test('the build and its feed skipped on purpose, the carrying passed: go', () => {
+    expect(gate(carried(), CARRIED).go).toBe('yes')
+    expect(gate(carried(), CARRIED, BUILDS).go).toBe('yes')
+  })
+
+  test('the same skips when prepare said build: no', () => {
+    const verdict = gate(carried(), STABLE)
+    expect(verdict.go).toBe('no')
+    expect(verdict.lines).toContain('desktop: skipped, and the release needs it success')
+  })
+
+  test('the carrying failed, was cancelled or never ran: no', () => {
+    for (const result of ['failure', 'cancelled', 'skipped']) {
+      const verdict = gate({ ...carried(), 'desktop-carry': result }, CARRIED)
+      expect(verdict.go, result).toBe('no')
+      expect(verdict.lines).toContain(`desktop-carry: ${result}, and the release needs it success`)
+    }
+  })
+
+  test('a desktop build that was wanted and failed still stops the release', () => {
+    for (const result of ['failure', 'cancelled'])
+      expect(gate({ ...allPassed(), desktop: result, 'desktop-feed': 'skipped' }, STABLE).go).toBe(
+        'no',
+      )
+  })
+
+  test('the dry run with desktop: never, as it should end: go', () => {
+    const dry = { ...carried(), merge: 'skipped', pages: 'skipped', 'github-release': 'skipped' }
+    expect(gate(dry, { ...CARRIED, dryRun: true }).go).toBe('yes')
+  })
+
+  test('DESKTOP must say false for a skip to pass: missing or anything else wants the build', () => {
+    expect(releaseOf({ DESKTOP: 'false' }).desktop).toBe(false)
+    for (const value of ['true', '', undefined, 'no'])
+      expect(releaseOf({ DESKTOP: value }).desktop, String(value)).toBe(true)
+    expect(releaseOf({ PRERELEASE: 'true', DRY_RUN: 'true', DESKTOP: 'false' })).toEqual({
+      prerelease: true,
+      dryRun: true,
+      desktop: false,
+    })
   })
 })
 
@@ -220,6 +290,8 @@ describe('a re-run of failed jobs', () => {
       ),
       entry('desktop (macos-15, universal-apple-darwin)', 'completed', 'success'),
       entry('desktop-feed', 'completed', 'success'),
+      // a job its `if:` skipped is listed as completed and skipped (since HT-171 the run has one)
+      entry('desktop-carry', 'completed', 'skipped'),
       entry('publishable', 'completed', 'success'),
       entry('merge', 'completed', 'success'),
       entry('pages', 'completed', 'success'),
@@ -331,10 +403,16 @@ describe('release.yml’s conditions', () => {
   })
 
   // Whether a job after prepare runs, from its `if:`: every term is `!cancelled()`,
-  // `!inputs.dry-run` or `needs.<job>.result == 'success'`, joined by `&&`
+  // `!inputs.dry-run`, `needs.<job>.result == 'success'` or `needs.prepare.outputs.<x> == '<y>'`
+  // (prepare's outputs as `release` gives them), joined by `&&`
   const runs = (name: string, results: Record<string, string>, release: Release): boolean => {
     const condition = (workflow.jobs[name] as Job).if ?? ''
+    const outputs: Record<string, string> = {
+      prerelease: String(release.prerelease),
+      desktop: String(release.desktop && !release.prerelease),
+    }
     const terms = condition
+      .trim()
       .replace(/^\$\{\{|\}\}$/g, '')
       .split('&&')
       .map((t) => t.trim())
@@ -342,10 +420,53 @@ describe('release.yml’s conditions', () => {
       if (term === '!cancelled()') return true
       if (term === '!inputs.dry-run') return !release.dryRun
       const need = term.match(/^needs\.([\w-]+)\.result == 'success'$/)
-      if (!need) throw new Error(`${name}: a term the test can't read: ${term}`)
-      return results[need[1] as string] === 'success'
+      if (need) return results[need[1] as string] === 'success'
+      const output = term.match(/^needs\.prepare\.outputs\.([\w-]+) == '(\w+)'$/)
+      if (output) return outputs[output[1] as string] === output[2]
+      throw new Error(`${name}: a term the test can't read: ${term}`)
     })
   }
+
+  test('prepare’s one decision: desktop runs when it says build, desktop-carry when it says skip', () => {
+    const prepared = { prepare: 'success' }
+    expect(runs('desktop', prepared, STABLE)).toBe(true)
+    expect(runs('desktop-carry', prepared, STABLE)).toBe(false)
+    expect(runs('desktop', prepared, CARRIED)).toBe(false)
+    expect(runs('desktop-carry', prepared, CARRIED)).toBe(true)
+    // a prerelease runs neither, and a failed prepare neither
+    for (const release of [PRERELEASE, { ...PRERELEASE, desktop: true }]) {
+      expect(runs('desktop', prepared, release)).toBe(false)
+      expect(runs('desktop-carry', prepared, release)).toBe(false)
+    }
+    expect(runs('desktop', { prepare: 'failure' }, STABLE)).toBe(false)
+    expect(runs('desktop-carry', { prepare: 'failure' }, CARRIED)).toBe(false)
+    // desktop-feed follows the build
+    expect(runs('desktop-feed', { ...prepared, desktop: 'skipped' }, CARRIED)).toBe(false)
+  })
+
+  test('desktop-feed and desktop-carry both make the one `desktop` artifact github-release attaches', () => {
+    const uploads = (name: string) =>
+      ((workflow.jobs[name] as Job).steps ?? [])
+        .filter((s) => s.uses?.startsWith('actions/upload-artifact@'))
+        .map((s) => s.with?.name)
+    expect(uploads('desktop-feed')).toEqual(['desktop'])
+    expect(uploads('desktop-carry')).toEqual(['desktop'])
+    const download = ((workflow.jobs['github-release'] as Job).steps ?? []).find(
+      (s) => s.uses?.startsWith('actions/download-artifact@') && s.with?.name === 'desktop',
+    )
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, as release.yml has it
+    expect(download?.if).toBe("${{ needs.prepare.outputs.prerelease == 'false' }}")
+  })
+
+  test('the jobs that read the rule are told the decision', () => {
+    for (const name of ['publishable', 'outcome', 'github-release']) {
+      const gateStep = ((workflow.jobs[name] as Job).steps ?? []).find((s) =>
+        s.run?.startsWith('bun scripts/release-gate.ts'),
+      ) as Step & { env?: Record<string, string> }
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, as release.yml has it
+      expect(gateStep?.env?.DESKTOP, name).toBe('${{ needs.prepare.outputs.desktop }}')
+    }
+  })
 
   test('merge and pages need publishable, and only run when it passed', () => {
     for (const name of ['merge', 'pages']) {

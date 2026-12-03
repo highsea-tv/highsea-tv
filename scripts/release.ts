@@ -38,6 +38,13 @@ import {
   RELEASE_KEYS,
   releaseSchema,
 } from '@highsea-tv/catalog'
+import {
+  CRATE_VERSION,
+  LOCK_WORKSPACES,
+  lockVersion,
+  withJsonVersion,
+  withLockVersions,
+} from './release-versions.ts'
 
 const ROOT = join(import.meta.dir, '..')
 export const REPOSITORY = 'https://github.com/highsea-tv/highsea-tv'
@@ -54,21 +61,6 @@ const FILES = {
   clientPackage: 'apps/client/package.json',
   lock: 'bun.lock',
 }
-
-/** The workspaces in bun.lock that carry the release's version, by the package.json prepare sets. */
-const LOCK_WORKSPACES = ['apps/server', 'apps/desktop', 'apps/client'] as const
-
-/** A workspace's entry in bun.lock: its key, its name line, then its version line. */
-const lockVersion = (workspace: string) =>
-  new RegExp(`("${workspace}": \\{\\n\\s*"name": "[^"]+",\\n\\s*"version": ")([^"]+)(")`)
-
-/** bun.lock with each released workspace at the version, so `bun install --frozen-lockfile` agrees. */
-export function withLockVersions(lock: string, version: string): string {
-  return LOCK_WORKSPACES.reduce((text, w) => text.replace(lockVersion(w), `$1${version}$3`), lock)
-}
-
-/** The desktop app's crate in Cargo.toml and Cargo.lock: its name line, then its version line. */
-const CRATE_VERSION = /(name = "highsea-desktop"\nversion = ")([^"]+)(")/
 
 /** The desktop app's version in each file that carries it, `null` where it can't be read. */
 function desktopVersions(files: Files): [string, string | null][] {
@@ -92,9 +84,6 @@ function desktopVersions(files: Files): [string, string | null][] {
   ]
 }
 
-/** Sets a JSON file's top-level `version`, keeping the rest of its text as it was. */
-const withJsonVersion = (text: string, version: string) =>
-  text.replace(/^(\s*"version":\s*")[^"]*(")/m, `$1${version}$2`)
 /** The schema's limits on a release's notes (packages/catalog's releaseSchema). */
 const NOTES = { lines: 50, length: 300 }
 const MAX_RELEASES = 20
