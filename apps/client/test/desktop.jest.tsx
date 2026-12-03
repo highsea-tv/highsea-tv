@@ -331,6 +331,25 @@ describe('the app’s update in the prototypes’ frame', () => {
     expect(screen.getAllByText(`Restarting into highsea ${next}`).length).toBeGreaterThan(0)
   })
 
+  it('waits for an announcement’s Got it before it asks', async () => {
+    toolbar({ app: 'desktop', os: 'mac', update: 'available' })
+    await renderRouter(appWith(OVERRIDES), { initialUrl: '/' })
+    await flush(5000)
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Later' })[0] as never)
+    await flush()
+    // a new run: Later forgotten, then signed in with the owner's announcement up
+    resetUpdatePrompt()
+    await fireEvent.press(screen.getByRole('button', { name: /^Harbor/ }))
+    await flush()
+    await type({ Username: 'ruth', Password: 'x' })
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }))
+    await flush()
+    expect(screen.getByRole('button', { name: 'Got it' })).toBeTruthy()
+    expect(screen.queryByText(/is available$/)).toBeNull()
+    await acknowledge()
+    expect(screen.getByText(/is available$/)).toBeTruthy()
+  })
+
   it('puts the dot on the avatar and Restart to finish at the end of its menu once ready', async () => {
     toolbar({ app: 'desktop', os: 'mac', update: 'ready' })
     await at('/menu-bits')

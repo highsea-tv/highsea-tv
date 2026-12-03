@@ -27,6 +27,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import { useSay } from '../kit.tsx'
+import { useAcknowledging } from '../shell/announcements.tsx'
 import { type AppUpdate, type UpdateStep, useDesktopHost, type WhatsNew } from './host.ts'
 import { updateMessages } from './messages.ts'
 
@@ -206,6 +207,8 @@ export function UpdateDialog() {
   const host = useDesktopHost()
   const update = useAppUpdate()
   const { open, later } = usePrompt()
+  // an announcement that must be acknowledged goes first: the update waits for its Got it
+  const acknowledging = useAcknowledging()
   const apply = useApply()
   const restart = useRestartToFinish()
   const step = update?.step ?? { step: 'upToDate' }
@@ -221,7 +224,8 @@ export function UpdateDialog() {
   const close = () => setPrompt({ open: false })
   const putOff = () => setPrompt({ open: false, later: true })
   // a failed check is About's to say, beside its button
-  const shown = open && kind !== 'upToDate' && !(kind === 'failed' && step.during === 'check')
+  const shown =
+    open && !acknowledging && kind !== 'upToDate' && !(kind === 'failed' && step.during === 'check')
   let title = ''
   let body: ReactNode = null
   let footer: ReactNode = null
@@ -342,6 +346,8 @@ export function WhatsNewDialog() {
     () => whatsNew,
     () => whatsNew,
   )
+  // after an announcement's Got it, as the update's dialog
+  const acknowledging = useAcknowledging()
   // asked once a host (a page's life): the shell is drawn again between Choose a server, the
   // sign-in and the signed-in screens, and the notes stay up across it
   useEffect(() => {
@@ -359,7 +365,7 @@ export function WhatsNewDialog() {
   const close = () => setWhatsNew({ open: false })
   return (
     <Dialog
-      open={open}
+      open={open && !acknowledging}
       onClose={close}
       title={t('whatsNewTitle', { version: notes.version })}
       size="md"
