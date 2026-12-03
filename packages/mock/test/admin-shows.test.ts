@@ -35,6 +35,26 @@ const shaped = (route: { responses: Record<number, unknown> }, value: unknown) =
 }
 
 describe('the admin’s shows', () => {
+  // HT-176: the page shows Search off for it; the server's refusal is unchanged (HT-109)
+  test('a show in a folder highsea only reads is refused a search, and isn’t wanted', async () => {
+    const c = await setup()
+    const id = 'a-season-of-bees'
+    const show = await c.series.get({ params: { id } })
+    expect(show.readOnly).toBe(true)
+    expect(show.rootFolder).toBe('/data/media/tv-archive')
+    for (const p of [
+      c.series.search({ params: { id }, body: {} }),
+      c.series.interactiveSearch({ params: { id }, body: { season: 1 } }),
+    ]) {
+      const e = await caught(p)
+      expect(e.status).toBe(409)
+      expect(e.message).toBe(
+        'highsea only reads this show’s root folder, so it doesn’t search for it.',
+      )
+    }
+    expect((await c.series.get({ params: { id: 'the-lantern-keepers' } })).readOnly).toBe(false)
+  })
+
   // served since Phase 5 B (HT-83), but the episode search, part C1's
   test('every route is served, the episode search since Phase 5 C1', () => {
     const drafts = Object.entries(routes.series).filter(([, r]) => isDraft(r))

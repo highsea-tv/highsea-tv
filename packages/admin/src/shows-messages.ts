@@ -20,6 +20,9 @@ export const shows = defineMessages({
     '{indexer} answered with {found, plural, one {# release} other {# releases}}; {count, plural, one {# was} other {# were}} for other shows and left out.',
   'releases.pack': 'Season {season} pack',
   readOnly: 'highsea only reads this folder, so it doesn’t search for this show.',
+  // HT-176: why Search and Releases are off, and where to change it
+  'search.readOnly':
+    'highsea only reads this show’s folder, so it doesn’t search for it. To search, switch the folder to managed in Settings › Media management.',
   // the library
   title: 'Shows',
   view: 'View',
