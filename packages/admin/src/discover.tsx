@@ -45,7 +45,7 @@ export function MovieResult({
   onAdd: (m: DiscoverMovie) => void
   /**
    * The round's select-and-add (HT-167): a box over the poster's corner of each film not yet added,
-   * and the poster outlined once it's picked (the owner's answer 5 of 2026-12-03).
+   * and the poster outlined once it's picked (the owner's answer 5 of 2026-12-02).
    */
   selection?: Selection<number>
 }) {

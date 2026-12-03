@@ -387,7 +387,7 @@ On 2026-12-02 the owner took every recommendation for questions 1 to 12 except 4
 
 ## The owner's answers to the prototype round
 
-On 2026-12-03, reviewing the prototype round ([Progress](#2026-12-02-the-prototype-round-ht-167)), the owner took the drawn answer to the round's questions 1 to 4 and changed 5:
+On 2026-12-02, reviewing the prototype round ([Progress](#2026-12-02-the-prototype-round-ht-167)), the owner took the drawn answer to the round's questions 1 to 4 and changed 5:
 
 1. **Keep one file** is a button of its own on the bar, as drawn.
 2. **Wanted past 50 rows** asks with a plain confirmation, as drawn; typing the number stays for removes.

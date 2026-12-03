@@ -54,6 +54,8 @@ type Extra = {
 
 type Round = {
   stop: Set<string>
+  /** An episode resumed on its own while its show's upgrading is stopped (HT-172). */
+  resumed: Set<string>
   extra: Extra[]
   dismissed: Set<string>
   bin: { files: number; bytes: number }
@@ -76,6 +78,7 @@ export function roundOf(state: ServerState): Round {
   if (!r) {
     r = {
       stop: new Set(),
+      resumed: new Set(),
       extra: [],
       dismissed: new Set(),
       bin: { files: 14, bytes: 63 * GB },
@@ -309,11 +312,33 @@ export function draftSeries(state: ServerState, s: Series): Series {
 /** Stop upgrading set from a title's page (MovieUpdate's and SeriesUpdate's drafted field). */
 export function setStopUpgrading(state: ServerState, key: string, on: boolean) {
   const r = roundOf(state)
+  r.resumed.delete(key)
   if (on) r.stop.add(key)
   else r.stop.delete(key)
 }
 
-export const stopsUpgrading = (state: ServerState, key: string) => roundOf(state).stop.has(key)
+/**
+ * An episode's own Stop or Resume upgrading, kept only where it differs from its show's default,
+ * as the server keeps it (HT-172).
+ */
+function setEpisodeStop(state: ServerState, show: string, episode: string, on: boolean) {
+  const r = roundOf(state)
+  const key = `episode:${episode}`
+  r.stop.delete(key)
+  r.resumed.delete(key)
+  if (on === r.stop.has(`show:${show}`)) return
+  if (on) r.stop.add(key)
+  else r.resumed.add(key)
+}
+
+/**
+ * Whether a title's upgrading is stopped: true or false where it has a value of its own, else
+ * undefined (an episode then follows its show, HT-172).
+ */
+export const stopsUpgrading = (state: ServerState, key: string): boolean | undefined => {
+  const r = roundOf(state)
+  return r.stop.has(key) ? true : r.resumed.has(key) ? false : undefined
+}
 
 // ---------------------------------------------------------------- the answers
 
@@ -691,12 +716,6 @@ export function libraryBulkAnswers(kit: AdminKit): Answers {
           }
           const key = `movie:${id}`
           switch (body.action) {
-            case 'stopUpgrading':
-            case 'resumeUpgrading':
-              if (body.action === 'stopUpgrading') r.stop.add(key)
-              else r.stop.delete(key)
-              ids.push(String(id))
-              break
             case 'keepOneFile': {
               const files = movieFiles(state, m)
               if (files.length < 2) {
@@ -807,9 +826,13 @@ export function libraryBulkAnswers(kit: AdminKit): Answers {
         let episodes = 0
         const movieIds = [...(body.movies ?? [])]
         const epRefs = [...(body.episodes ?? [])]
-        // Undo: the rows an outcome named, a film by its id and an episode as `episode:{id}`
+        const shows: string[] = []
+        // Undo: the rows an outcome named, each as itself (the server ignores `scope` there)
+        const exact = Boolean(body.ids?.length)
+        const scope = exact ? 'item' : (body.scope ?? 'item')
         for (const id of body.ids ?? []) {
           if (/^\d+$/.test(id)) movieIds.push(Number(id))
+          else if (id.startsWith('show:')) shows.push(id.slice('show:'.length))
           else if (id.startsWith('episode:')) {
             const ep = ctx.api.shows
               .list()
@@ -861,31 +884,42 @@ export function libraryBulkAnswers(kit: AdminKit): Answers {
           }
           ids.push(String(id))
         }
+        const showWide = (show: string) => {
+          if (body.action === 'stopMonitoring' || body.action === 'monitor')
+            ctx.api.shows.edit(show, { monitored: body.action === 'monitor' })
+          else setStopUpgrading(state, `show:${show}`, body.action === 'stopUpgrading')
+          ids.push(`show:${show}`)
+          episodes += episodesOf(ctx, show).length
+        }
+        for (const show of shows) showWide(show)
         for (const ref of epRefs) {
           const eps = episodesOf(ctx, ref.show)
           const ep = eps.find((e) => e.season === ref.season && e.number === ref.episode)
           if (!ep) continue
-          const scope = body.scope ?? 'item'
-          const reach =
-            scope === 'show'
-              ? eps
-              : scope === 'season'
-                ? eps.filter((e) => e.season === ref.season)
-                : [ep]
+          if (body.action === 'search') {
+            ctx.api.shows.search(ref.show, { episode: ep.id })
+            ids.push(`episode:${ep.id}`)
+            episodes += 1
+            continue
+          }
+          if (scope === 'show') {
+            showWide(ref.show)
+            continue
+          }
+          const reach = scope === 'season' ? eps.filter((e) => e.season === ref.season) : [ep]
           if (body.action === 'stopMonitoring' || body.action === 'monitor') {
             const on = body.action === 'monitor'
-            if (scope === 'show') ctx.api.shows.edit(ref.show, { monitored: on })
-            else if (scope === 'season') ctx.api.shows.monitorSeason(ref.show, ref.season, on)
-            else ctx.api.shows.monitorEpisode(ref.show, ep.id, on)
-          } else if (body.action === 'stopUpgrading' || body.action === 'resumeUpgrading') {
-            const keys =
-              scope === 'show' ? [`show:${ref.show}`] : reach.map((e) => `episode:${e.id}`)
-            for (const k of keys)
-              if (body.action === 'stopUpgrading') r.stop.add(k)
-              else r.stop.delete(k)
-          } else if (body.action === 'search') ctx.api.shows.search(ref.show, { episode: ep.id })
+            // only what changes, so Undo puts back exactly these
+            const changing = reach.filter((e) => e.monitored !== on)
+            if (scope === 'season') ctx.api.shows.monitorSeason(ref.show, ref.season, on)
+            else if (changing.length) ctx.api.shows.monitorEpisode(ref.show, ep.id, on)
+            for (const e of changing) ids.push(`episode:${e.id}`)
+          } else {
+            for (const e of reach)
+              setEpisodeStop(state, ref.show, e.id, body.action === 'stopUpgrading')
+            for (const e of reach) ids.push(`episode:${e.id}`)
+          }
           episodes += reach.length
-          ids.push(`episode:${ep.id}`)
         }
         kit.emit(MEDIA_TOPICS.movies)
         kit.emit('shows.updated')
