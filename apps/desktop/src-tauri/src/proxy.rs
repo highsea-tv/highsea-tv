@@ -25,6 +25,13 @@ use crate::servers::Servers;
 /// The most one answer through the scheme carries.
 pub const CHUNK: u64 = 8 * 1024 * 1024;
 
+/// How long an API call may take, its answer's body included (HT-180). reqwest's client has no
+/// timeout unless one is set, and "the timeout is applied from when the request starts connecting
+/// until the response body has finished" (https://docs.rs/reqwest/0.13.5/reqwest/struct.RequestBuilder.html#method.timeout):
+/// a server that took the connection and never answered held the call, and the page's first
+/// screen behind it, for as long as the socket stayed open.
+pub const API_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+
 #[derive(Deserialize)]
 pub struct ApiRequest {
     pub method: String,
@@ -56,12 +63,33 @@ fn allowed(path: &str) -> bool {
     (path.starts_with("/api/") || path.starts_with("/stream/")) && !path.contains("..")
 }
 
+/// Never sent: the page may connect again and send it (tauri.tsx's `connectionTo`).
 fn unreachable() -> ApiResponse {
     ApiResponse {
         status: 0,
         headers: vec![],
         body: String::new(),
     }
+}
+
+/**
+ * Sent, and no answer in time, or the connection dropped after it went: the server may have acted
+ * on it (a sign-in code it has taken works once), so it isn't sent again. The SDK reads the code
+ * as the server being unreachable (packages/native's `unreachable`).
+ */
+fn no_answer() -> ApiResponse {
+    ApiResponse {
+        status: 504,
+        headers: vec![("content-type".into(), "application/json".into())],
+        body: r#"{"error":{"code":"unavailable","message":"The server didn’t answer in time."}}"#
+            .into(),
+    }
+}
+
+/// What a failed send answers: only a connection never made is safe to send again
+/// (https://docs.rs/reqwest/0.13.5/reqwest/struct.Error.html#method.is_connect).
+fn failed(connect: bool) -> ApiResponse {
+    if connect { unreachable() } else { no_answer() }
 }
 
 /// A sign-in's answer carries the device token once: kept, and taken out of the page's copy.
@@ -80,6 +108,14 @@ pub fn keep_token(body: &str) -> (Option<String>, String) {
 }
 
 pub async fn api(servers: &Servers, req: ApiRequest) -> ApiResponse {
+    api_within(servers, req, API_TIMEOUT).await
+}
+
+async fn api_within(
+    servers: &Servers,
+    req: ApiRequest,
+    within: std::time::Duration,
+) -> ApiResponse {
     let Some(current) = servers.current() else {
         return unreachable();
     };
@@ -103,8 +139,9 @@ pub async fn api(servers: &Servers, req: ApiRequest) -> ApiResponse {
     if let Some(body) = req.body {
         r = r.body(body);
     }
-    let Ok(res) = r.send().await else {
-        return unreachable();
+    let res = match r.timeout(within).send().await {
+        Ok(res) => res,
+        Err(e) => return failed(e.is_connect()),
     };
     let status = res.status().as_u16();
     let headers = res
@@ -413,6 +450,53 @@ mod tests {
         );
         assert_eq!(h.headers()["content-length"], "100");
         assert_eq!(h.headers().get_all("content-length").iter().count(), 1);
+    }
+
+    /// A server that takes the connection and never answers, as the NAS's starved one did: the call
+    /// ends in time, as one not to send again.
+    #[tokio::test]
+    async fn a_server_that_never_answers_doesnt_hold_the_call() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = listener.local_addr().unwrap();
+        let held = tokio::spawn(async move {
+            let mut open = Vec::new();
+            loop {
+                let (socket, _) = listener.accept().await.unwrap();
+                open.push(socket);
+            }
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let servers = Servers::new(
+            dir.path().join("servers.json"),
+            std::sync::Arc::new(crate::keychain::Memory::default()),
+        );
+        servers.set_current(Some(crate::servers::Current {
+            id: "srv_a".into(),
+            name: "Harbor".into(),
+            base: format!("http://{at}"),
+            kind: "local".into(),
+        }));
+        let request = ApiRequest {
+            method: "POST".into(),
+            path: "/api/v1/auth/two-factor".into(),
+            headers: vec![],
+            body: Some("{}".into()),
+        };
+        let started = std::time::Instant::now();
+        let res = api_within(&servers, request, std::time::Duration::from_millis(300)).await;
+        assert_eq!(res.status, 504);
+        assert!(started.elapsed() < std::time::Duration::from_secs(3));
+        held.abort();
+    }
+
+    /// A call that went and wasn't answered isn't sent again: a code the server took works once.
+    #[test]
+    fn only_a_call_never_sent_may_be_sent_again() {
+        assert_eq!(failed(true).status, 0);
+        let late = failed(false);
+        assert_eq!(late.status, 504);
+        let body: serde_json::Value = serde_json::from_str(&late.body).unwrap();
+        assert_eq!(body["error"]["code"], "unavailable");
     }
 
     #[test]
