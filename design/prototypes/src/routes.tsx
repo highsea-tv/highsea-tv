@@ -32,6 +32,8 @@ export const screenRoutes: Record<'admin' | 'web' | 'mobile' | 'tv', string[]> =
     '/admin/shows/the-lantern-keepers',
     '/admin/shows/the-lantern-keepers/files',
     '/admin/shows/small-town-radio',
+    // a show in a folder highsea only reads: Search off, saying why (HT-176)
+    '/admin/shows/a-season-of-bees',
     // a show TMDB knows that isn't added (HT-147), as /admin/movies/1003005 is a film
     '/admin/shows/tmdb-tv-91002',
     '/admin/shows/the-lantern-keepers/nowhere',

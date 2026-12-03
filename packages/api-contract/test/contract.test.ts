@@ -157,6 +157,7 @@ describe('contract', () => {
     versions: [{ id: 'v1', label: '1080p', qualityProfileId: 'qp-hd', fileId: null }],
     gone: false,
     tags: [],
+    stopUpgrading: false,
   }
 
   test('the media shapes take what the server sends', () => {
@@ -261,6 +262,8 @@ describe('contract', () => {
         downloading: 0,
         'not-released': 0,
         unmonitored: 0,
+        notMonitored: 0,
+        notUpgrading: 0,
       },
     })
     ok(ClientDetail, {

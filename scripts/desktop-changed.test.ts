@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // scripts/desktop-changed.ts: whether a release builds the desktop app (release-without-desktop.md,
-// the owner's answers of 2026-12-02), and the pull request mode that keeps HT-111's list. No
-// network: the feeds, sums and asset lists are fixtures, and the workspace graph is this checkout's.
+// the owner's answers of 2026-12-02). No network: the feeds, sums and asset lists are fixtures, and
+// the workspace graph is this checkout's.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -18,8 +18,6 @@ import {
   lockTouchesApp,
   type Manifest,
   type Match,
-  PR_PATTERNS,
-  prTouches,
   reachableNames,
   releaseMatches,
   summary,
@@ -380,46 +378,15 @@ describe('the decision', () => {
   })
 })
 
-describe('the pull request mode keeps HT-111’s list exactly', () => {
-  test('the list, as desktop.yml had it after HT-168', () => {
-    expect([...PR_PATTERNS]).toEqual([
-      'apps/desktop/*',
-      'scripts/sweeps/desktop*',
-      '.github/workflows/desktop.yml',
-      'apps/client/app.config.ts',
-      'apps/client/metro.config.js',
-      'apps/client/package.json',
-    ])
-  })
-
-  test('matched as bash’s case matches it, `*` across folders', () => {
-    for (const f of [
-      'apps/desktop/src-tauri/src/updates.rs',
-      'apps/desktop/package.json',
-      'scripts/sweeps/desktop.ts',
-      'scripts/sweeps/desktop-helpers/x.ts',
-      '.github/workflows/desktop.yml',
-      'apps/client/app.config.ts',
-      'apps/client/metro.config.js',
-      'apps/client/package.json',
-    ])
-      expect(prTouches(f), f).toBe(true)
-    // the release counts these, the pull request mode doesn't
-    for (const f of [
-      'apps/client/src/app/index.tsx',
-      'packages/ui/src/native/button.tsx',
-      'bun.lock',
-      'package.json',
-      '.github/workflows/release.yml',
-      'apps/desktopx/a',
-      'xapps/desktop/a',
-    ])
-      expect(prTouches(f), f).toBe(false)
-  })
-
-  test('desktop.yml’s changes job runs the script’s pull request mode', () => {
+describe('the workflows', () => {
+  // HT-175: a pull request into next runs Desktop only with `full-ci`, so no list of files is left
+  test('desktop.yml lists no files: it runs on a pull request only with full-ci', () => {
     const yml = readFileSync(join(ROOT, '.github/workflows/desktop.yml'), 'utf8')
-    expect(yml).toContain('bun scripts/desktop-changed.ts pr "$BASE" "$HEAD"')
+    const jobs = (Bun.YAML.parse(yml) as { jobs: Record<string, { if?: string; needs?: unknown }> })
+      .jobs
+    expect(Object.keys(jobs)).toEqual(['build'])
+    expect(jobs.build?.needs).toBeUndefined()
+    expect(yml).not.toContain('desktop-changed.ts pr')
   })
 
   test('release.yml’s prepare runs its release mode', () => {

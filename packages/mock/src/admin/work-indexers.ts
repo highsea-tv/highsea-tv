@@ -70,7 +70,7 @@ const CHECKS: Record<
 const linksOf = (d: CatalogDefinition) => d.links ?? [`https://${d.id}.example`]
 
 /**
- * The addresses the owner can choose between (part D, HT-164, drafted): every one, when there's
+ * The addresses the owner can choose between (part D, the server's `choiceOf`): every one, when there's
  * more than one. The mock's definitions are none of them generic or Local, which keep to one.
  */
 const choiceOf = (d: CatalogDefinition | undefined) => {
@@ -165,7 +165,7 @@ export function indexerAnswers(kit: AdminKit): Answers {
   }
 
   /**
-   * Where an indexer answers once the owner chooses (HT-164, drafted), as the engine would: a
+   * Where an indexer answers once the owner chooses (part D), as the server does: a
    * chosen address it can reach answers there, one it can't fails with nothing else tried;
    * Automatic answers at the first it can reach. A new choice starts over, as new settings do.
    */

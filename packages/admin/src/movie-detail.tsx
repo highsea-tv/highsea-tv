@@ -411,43 +411,61 @@ function LibraryMovie({
   }
 
   const title = m?.title ?? meta.data?.title ?? t('movie')
-  // a root folder highsea only reads (ADR 0063): nothing is searched for, as for a show (HT-113)
+  // a root folder highsea only reads (ADR 0063): nothing is searched for, as for a show (HT-113);
+  // Search and Interactive search stay in place, off, with why (HT-176)
   const readOnly = !!m && isReadOnly(m, options.data)
   // HT-106: what the server is doing to the film, by its actions; each action is off while its job runs
   const work = useItemWork('movie', id, m?.title)
   const actions = m ? (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: s['2'], flexShrink: 1 }}>
       <ItemWorkMark jobs={work.jobs} look="page" item={work.item} />
-      {readOnly ? null : searchable.canSearch ? (
-        <Button
-          icon="search"
-          loading={search.pending}
-          disabled={work.busy('movies.search')}
-          onPress={() =>
-            search.run().then(
-              () =>
-                toast({
-                  title: t('search.toast', { title: m.title }),
-                  description: t('search.toastBody'),
-                }),
-              (e: Error) => toast.error(t('search.failed'), { description: e.message }),
-            )
-          }
-        >
-          {t('search')}
-        </Button>
+      {readOnly ? (
+        // HT-176: shown but off in a folder highsea only reads, saying why (the owner's answer of
+        // 2026-12-03); a disabled button takes no focus, so its wrapper carries the reason
+        <>
+          <Tooltip content={t('search.readOnly')} focusable>
+            <Button icon="search" disabled>
+              {t('search')}
+            </Button>
+          </Tooltip>
+          <Tooltip content={t('search.readOnly')} focusable>
+            <Button variant="primary" icon="list" disabled>
+              {t('interactiveSearch')}
+            </Button>
+          </Tooltip>
+        </>
       ) : (
-        // a disabled button takes no focus, so its wrapper carries the reason
-        <Tooltip content={t('noIndexers')} focusable>
-          <Button icon="search" disabled>
-            {t('search')}
+        <>
+          {searchable.canSearch ? (
+            <Button
+              icon="search"
+              loading={search.pending}
+              disabled={work.busy('movies.search')}
+              onPress={() =>
+                search.run().then(
+                  () =>
+                    toast({
+                      title: t('search.toast', { title: m.title }),
+                      description: t('search.toastBody'),
+                    }),
+                  (e: Error) => toast.error(t('search.failed'), { description: e.message }),
+                )
+              }
+            >
+              {t('search')}
+            </Button>
+          ) : (
+            // a disabled button takes no focus, so its wrapper carries the reason
+            <Tooltip content={t('noIndexers')} focusable>
+              <Button icon="search" disabled>
+                {t('search')}
+              </Button>
+            </Tooltip>
+          )}
+          <Button variant="primary" icon="list" onPress={() => setTab('search')}>
+            {t('interactiveSearch')}
           </Button>
-        </Tooltip>
-      )}
-      {!readOnly && (
-        <Button variant="primary" icon="list" onPress={() => setTab('search')}>
-          {t('interactiveSearch')}
-        </Button>
+        </>
       )}
       <Button
         ref={more}
@@ -619,8 +637,7 @@ function LibrarySummary({
   const t = useT(messages)
   const tl = useT(library)
   const st = movieStatus[m.status]
-  // the round's Stop upgrading (HT-167): the film keeps the file it has
-  const draft = useDraft('library-in-bulk')
+  // Stop upgrading (library-in-bulk.md › A, HT-172): the film keeps the file it has
   const [stopping, setStopping] = useState<boolean | null>(null)
   const upgrade = useAction((c, stop: boolean) =>
     c.movies.update({ params: { id: m.id }, body: { stopUpgrading: stop } }),
@@ -672,16 +689,14 @@ function LibrarySummary({
         <View>
           <Switch label={t('monitored')} checked={monitored} onCheckedChange={onMonitor} />
         </View>
-        {draft ? (
-          <View>
-            <Switch
-              label={t('stopUpgrading')}
-              hint={t('stopUpgrading.hint')}
-              checked={stopping ?? Boolean(m.stopUpgrading)}
-              onCheckedChange={onStop}
-            />
-          </View>
-        ) : null}
+        <View>
+          <Switch
+            label={t('stopUpgrading')}
+            hint={t('stopUpgrading.hint')}
+            checked={stopping ?? m.stopUpgrading}
+            onCheckedChange={onStop}
+          />
+        </View>
       </View>
     </MediaSummary>
   )

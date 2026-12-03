@@ -2,11 +2,12 @@
 // Managing the library in bulk (docs/plans/library-in-bulk.md), drafted for its prototype round
 // (HT-167): every route here is a draft the prototypes' mock answers and a real server answers 501
 // (common.ts › draft), and the admin draws them only when public info lists the round
-// (PublicInfo.drafts). The shapes are the plan's first draft of the API, for the owner's review;
-// each part's build settles them.
+// (PublicInfo.drafts), until its part is built. The shapes are the plan's first draft of the API,
+// for the owner's review; each part's build settles them.
 //
-// - Part A: Stop monitoring and Stop upgrading from Wanted, for a row, its season or its show, and
-//   in bulk (`bulk.wanted`), with Undo as the same call the other way.
+// - Part A, built (HT-172): Stop monitoring and Stop upgrading from Wanted, for a row, its season
+//   or its show, and in bulk (`bulk.wanted`, served), with Undo as the same call the other way.
+//   Films' Stop and Resume upgrading joined `POST /movies/bulk` (movies.ts › BulkInput).
 // - Part B: one bulk route per resource (`bulk.*`), each answering what it did and what it skipped
 //   and why, so a failure for one row never stops the rest.
 // - Part C: a title's files side by side, the one to keep, the titles with more than one file, the
@@ -69,11 +70,12 @@ const NumIds = z.array(z.number().int().positive()).min(1).max(10_000)
 
 // ---------------------------------------------------------------- the bulk routes (A, B)
 
-/** Movies' actions the plan adds to `POST /movies/bulk` (that route's union gains them when built). */
+/**
+ * Movies' actions the plan adds to `POST /movies/bulk` once built (that route's union gains them);
+ * Stop and Resume upgrading are there already (A, HT-172).
+ */
 export const MovieBulkDraft = z
   .discriminatedUnion('action', [
-    z.object({ action: z.literal('stopUpgrading'), ids: NumIds }),
-    z.object({ action: z.literal('resumeUpgrading'), ids: NumIds }),
     /** Keep the file the profile prefers and send the rest to the recycle bin (C). */
     z.object({ action: z.literal('keepOneFile'), ids: NumIds }),
     /** Remove from the library and delete the files through the one service (C). */
@@ -108,9 +110,10 @@ const EpisodeRef = z.object({
 })
 
 /**
- * `POST /wanted/bulk` (A and B2). `scope` widens an episode's action to its season or its show
- * (Missing's and Cutoff unmet's row menus); `all` acts on every row of a list that matches, less
- * `except`. Undo is the same call with the other action.
+ * `POST /bulk/wanted` (A, served since HT-172). `scope` widens an episode's action to its season or
+ * its show (Missing's and Cutoff unmet's row menus); `all` acts on every row of a list that
+ * matches, less `except` (`movie:{id}`, `episode:{id}`). Undo is the same call with the other
+ * action and the outcome's `ids`, which name exactly the rows changed, so `scope` is ignored there.
  */
 export const WantedBulkInput = z
   .object({
@@ -121,7 +124,10 @@ export const WantedBulkInput = z
     all: z.enum(['missing', 'cutoff']).optional(),
     kind: z.enum(['movies', 'episodes']).optional(),
     except: z.array(z.string().max(64)).max(10_000).optional(),
-    /** Rows as an outcome named them (a film's id, `episode:{id}`): Undo sends them back. */
+    /**
+     * Rows as an outcome named them (a film's id, `episode:{id}`, `show:{id}`): Undo sends them
+     * back, each as itself.
+     */
     ids: z.array(z.string().max(64)).max(10_000).optional(),
   })
   .openapi('WantedBulkInput')
@@ -496,9 +502,16 @@ export const bulkRoutes = {
   wanted: createRoute({
     method: 'post',
     path: `${BULK}/wanted`,
-    ...drafted('Stop monitoring or stop upgrading Wanted’s rows, their season or show, or search'),
+    tags: ['Wanted'],
+    summary: 'Stop monitoring or stop upgrading Wanted’s rows, their season or show, or search',
+    description:
+      'Part A of managing the library in bulk (HT-172). Each row is done or skipped with a reason (`skipped`); one row never stops the rest. `search` skips a film in a folder highsea only reads, and answers 409 `no-indexers` until an indexer is set up. Undo is the same call the other way with the outcome’s `ids`.',
+    ...access('staff'),
     request: { ...body(WantedBulkInput) },
-    responses: done(BulkOutcome),
+    responses: {
+      200: json(BulkOutcome, 'Done, with what was skipped'),
+      ...errors('invalid', 'unauthorized', 'forbidden', 'conflict'),
+    },
   }),
   queue: createRoute({
     method: 'post',

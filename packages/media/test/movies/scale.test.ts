@@ -87,6 +87,8 @@ describe(`the library service at ${ROWS.toLocaleString('en')} movies`, () => {
       downloading: ROWS / 5,
       'not-released': ROWS / 5,
       unmonitored: ROWS / 5,
+      notMonitored: Math.ceil(ROWS / 3),
+      notUpgrading: 0,
     })
   })
 
@@ -115,11 +117,34 @@ describe(`the library service at ${ROWS.toLocaleString('en')} movies`, () => {
       { qualityProfileId: 'qp-hd' },
       { monitored: 'true' as const },
       { status: 'unmonitored' as const, qualityProfileId: 'qp-any', monitored: false },
+      // the Unmonitored tab (HT-172)
+      { monitored: 'false' as const },
     ]
     for (const query of cases) {
       const { ms, result } = timed(() => s.movies.list(query))
       expect(result.items.length).toBeGreaterThan(0)
       expect({ query, fast: ms < FILTERED_BUDGET_MS }).toEqual({ query, fast: true })
+    }
+  })
+
+  test('the Not upgrading chip and its count read only the titles stopped (HT-172)', () => {
+    s.raw.run("UPDATE media_items SET stop_upgrading = 1 WHERE id IN ('itm_000007', 'itm_000011')")
+    try {
+      const { ms, result } = timed(() => s.movies.list({ stopUpgrading: 'true' }))
+      expect(result.items.map((m) => m.id).sort()).toEqual([10_000_007, 10_000_011])
+      expect(result.total).toBe(2)
+      expect(result.counts.notUpgrading).toBe(2)
+      expect(result.counts.all).toBe(ROWS)
+      expect(ms).toBeLessThan(FILTERED_BUDGET_MS)
+      const plan = s.raw
+        .all(
+          "EXPLAIN QUERY PLAN SELECT count(*) FROM media_items WHERE type = 'movie' AND stop_upgrading = 1",
+        )
+        .map((r) => String((r as { detail: string }).detail))
+        .join(' | ')
+      expect(plan).toContain('media_items_stop_upgrading')
+    } finally {
+      s.raw.run('UPDATE media_items SET stop_upgrading = NULL')
     }
   })
 

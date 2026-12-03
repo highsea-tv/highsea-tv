@@ -5,6 +5,7 @@
 // takes it as its `ShowSearchInput`; `wanted` is the scope's episodes a search looks for: missing
 // and aired, or (HT-109) with a file under the profile's cutoff, which a release may upgrade.
 import { schema } from '@highsea-tv/db'
+import type { ExistingFile } from '@highsea-tv/quality'
 import { and, asc, eq, isNotNull } from 'drizzle-orm'
 import type { Media } from '../shared/index.ts'
 import { dayOf } from '../shared/names.ts'
@@ -56,6 +57,9 @@ export function createShowSearch(
     s: ShowScope,
   ) => e.seasonNumber === s.season && (s.episode == null || e.episodeNumber === s.episode)
 
+  const withStop = (existing: ExistingFile | null, stop: boolean): ExistingFile | null =>
+    existing && stop ? { ...existing, stopUpgrading: true } : existing
+
   /** Whether an episode is looked for: monitored and missing by a day, or under its cutoff. */
   const wants = (
     e: { monitored: boolean; releaseDate: string | null; cutoffUnmet: boolean },
@@ -77,6 +81,7 @@ export function createShowSearch(
     const today = dayOf(clock.now())
     const { rows, withFile } = episodeRows(show.id)
     const files = showWanted.existingFiles(show)
+    const stopped = showWanted.stoppedEpisodes(show)
     const runtime = (season: number, n: number) =>
       meta?.seasons.find((s) => s.number === season)?.episodes.find((e) => e.number === n)
         ?.runtimeMinutes ??
@@ -90,7 +95,8 @@ export function createShowSearch(
       monitored: e.monitored,
       hasFile: withFile.has(e.id),
       aired: aired({ aired: e.releaseDate }, today),
-      existing: files.get(e.id) ?? null,
+      // Stop upgrading (HT-172): the decision rejects a release over this file
+      existing: withStop(files.get(e.id) ?? null, stopped.has(e.id)),
     }))
     const wanted = rows
       .filter(

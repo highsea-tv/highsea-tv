@@ -216,6 +216,7 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
       certification: meta?.certification ?? '',
       runtimeMinutes: meta?.runtimeMinutes ?? 0,
       monitored: tree.monitored,
+      stopUpgrading: tree.stopUpgrading ?? false,
       qualityProfileId: tree.qualityProfileId,
       languageProfileId: tree.languageProfileId ?? '',
       rootFolder: tree.rootFolder,
@@ -343,6 +344,12 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
           .set({ monitored: patch.monitored, updatedAt: now })
           .where(eq(mediaItems.id, tree.id))
           .run()
+      // Stop upgrading as the episodes' default (HT-172); an episode stopped on its own keeps its own
+      if (patch.stopUpgrading !== undefined)
+        tx.update(mediaItems)
+          .set({ stopUpgrading: patch.stopUpgrading, updatedAt: now })
+          .where(eq(mediaItems.id, tree.id))
+          .run()
       if (patch.seasonFolders !== undefined)
         tx.update(showDetails)
           .set({ seasonFolders: patch.seasonFolders })
@@ -434,6 +441,58 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
         .run()
     })
     announce(events, [tree.tmdbId])
+  }
+
+  /**
+   * Stop or resume upgrading episodes (library-in-bulk.md › A, HT-172), by their ids; the show's
+   * default stays. Returns how many of them are in the show. The caller weighs the
+   * show's cutoff again (index.ts).
+   */
+  function stopUpgradingEpisodes(id: string, episodeIds: readonly string[], stop: boolean): number {
+    const tree = treeOf(showIdOf(id))
+    const asked = new Set(episodeIds)
+    const rows = tree.seasons
+      .flatMap((s) => s.episodes)
+      .filter((e) => asked.has(String(e.tmdbId)))
+      .map((e) => e.id)
+    if (!rows.length) return 0
+    const now = clock.now()
+    // an episode keeps a value of its own only where it differs from the show's default, so Undo
+    // leaves it following the show again
+    const own = stop === (tree.stopUpgrading ?? false) ? null : stop
+    db.transaction((tx) => {
+      for (const part of chunks(rows))
+        tx.update(mediaItems)
+          .set({ stopUpgrading: own, updatedAt: now })
+          .where(inArray(mediaItems.id, part))
+          .run()
+    })
+    announce(events, [tree.tmdbId])
+    return rows.length
+  }
+
+  /** An episode's show and numbers, by its TMDB id (as a string); null when it isn't here. */
+  function episodeRef(episodeId: string): { show: string; season: number; episode: number } | null {
+    const n = Number(episodeId)
+    if (!Number.isSafeInteger(n)) return null
+    const e = db
+      .select({
+        showId: mediaItems.showId,
+        season: mediaItems.seasonNumber,
+        episode: mediaItems.episodeNumber,
+      })
+      .from(mediaItems)
+      .where(and(eq(mediaItems.type, 'episode'), eq(mediaItems.tmdbId, n)))
+      .get()
+    if (!e?.showId) return null
+    const show = db
+      .select({ tmdbId: mediaItems.tmdbId })
+      .from(mediaItems)
+      .where(eq(mediaItems.id, e.showId))
+      .get()
+    return show
+      ? { show: String(show.tmdbId), season: e.season ?? 0, episode: e.episode ?? 0 }
+      : null
   }
 
   /** An episode's file, by the show's and the episode's ids; not found without one. */
@@ -640,6 +699,8 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
     remove,
     monitorSeason,
     monitorEpisode,
+    stopUpgradingEpisodes,
+    episodeRef,
     scopeOf,
     setMarkers,
     findMarkers,

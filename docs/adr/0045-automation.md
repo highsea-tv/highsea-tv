@@ -102,3 +102,13 @@ On the owner's NAS the films folder Radarr keeps is read-only in highsea (ADR 00
 - **The folders are read on each call,** so switching one to managed in Settings brings its films back at once.
 
 No migration: the root folders' `read_only` and the films' paths are already stored.
+
+## 2026-12-03: Stop monitoring and Stop upgrading from Wanted (HT-172)
+
+Part A of managing the library in bulk ([library-in-bulk.md](../plans/library-in-bulk.md), with the owner's answers of 2026-12-02) makes `POST /bulk/wanted` real. It composes switches each title already has, so nothing new decides what "wanted" is.
+
+- **Stop monitoring** turns monitoring off: a film's, an episode's, its season's or its show's. **Stop upgrading** sets the switch in [ADR 0031](0031-quality-and-the-decision-engine.md)'s dated section of 2026-12-03, on a film, on episodes, or as the show's default. Nothing is deleted, blocklisted or moved.
+- **The rows** are named by id, by every row of a list that matches less those unticked (`all` and `except`, read from Wanted's own lists), or for an episode by its season or show (`scope`).
+- **Each row is done or skipped with a reason** (`not-found`, `read-only`, `already`). One row never fails the rest, and an unexpected error fails the call.
+- **Undo is the same call the other way,** with the outcome's `ids`. They name exactly what changed: a season stopped lists only the episodes that were monitored. Sent back with `ids`, every row is itself, whatever the first call's scope was.
+- **Safe to repeat:** each action sets a state, so sending it twice leaves the same rows.

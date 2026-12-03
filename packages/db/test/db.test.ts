@@ -307,7 +307,9 @@ describe('0018_profiles', () => {
       '0032_indexer_clearances',
       '0033_indexer_challenge',
       '0034_tmdb_networks',
-      '0035_disk_samples',
+      '0035_indexer_address',
+      '0036_stop_upgrading',
+      '0037_disk_samples',
     ])
     expect(result.backup).not.toBeNull()
     const once = state(first)
@@ -422,7 +424,9 @@ describe('0020_shows', () => {
       '0032_indexer_clearances',
       '0033_indexer_challenge',
       '0034_tmdb_networks',
-      '0035_disk_samples',
+      '0035_indexer_address',
+      '0036_stop_upgrading',
+      '0037_disk_samples',
     ])
     expect(films(raw)).toEqual(was)
     expect(raw.all('SELECT count(*) AS n FROM media_items')).toEqual([{ n: 300 }])
@@ -556,7 +560,10 @@ describe('0020_shows', () => {
       return raw
     }
     const all = (raw: ReturnType<typeof withShow>) => ({
-      items: raw.all('SELECT * FROM media_items ORDER BY id'),
+      // without 0035's stop_upgrading, unset on every earlier row: its own test checks that
+      items: (raw.all('SELECT * FROM media_items ORDER BY id') as Record<string, unknown>[]).map(
+        ({ stop_upgrading: _, ...r }) => r,
+      ),
       versions: raw.all('SELECT * FROM versions ORDER BY id'),
       files: raw.all('SELECT * FROM media_files ORDER BY id'),
       details: raw.all('SELECT * FROM show_details'),
@@ -580,7 +587,9 @@ describe('0020_shows', () => {
         '0032_indexer_clearances',
         '0033_indexer_challenge',
         '0034_tmdb_networks',
-        '0035_disk_samples',
+        '0035_indexer_address',
+        '0036_stop_upgrading',
+        '0037_disk_samples',
       ])
       expect(all(raw)).toEqual(was)
       expect(raw.all('SELECT count(*) AS n FROM unmatched_files')).toEqual([{ n: 0 }])
@@ -653,7 +662,9 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
-          '0035_disk_samples',
+          '0035_indexer_address',
+          '0036_stop_upgrading',
+          '0037_disk_samples',
         ])
         expect(migrate(raw).applied).toEqual([])
         raw.close()
@@ -776,7 +787,9 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
-          '0035_disk_samples',
+          '0035_indexer_address',
+          '0036_stop_upgrading',
+          '0037_disk_samples',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         expect(raw.all('SELECT * FROM music_artists')).toEqual(
@@ -836,7 +849,9 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
-          '0035_disk_samples',
+          '0035_indexer_address',
+          '0036_stop_upgrading',
+          '0037_disk_samples',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         // a file's markers, the owner's beside the found, go with the file
@@ -871,7 +886,9 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
-          '0035_disk_samples',
+          '0035_indexer_address',
+          '0036_stop_upgrading',
+          '0037_disk_samples',
         ])
         const downloads = raw.all('SELECT * FROM downloads ORDER BY id') as Record<
           string,
@@ -922,7 +939,9 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
-          '0035_disk_samples',
+          '0035_indexer_address',
+          '0036_stop_upgrading',
+          '0037_disk_samples',
         ])
         expect({ ...everything(raw), tracks: raw.all('SELECT * FROM music_tracks') }).toEqual(was)
         raw.run(
@@ -986,8 +1005,9 @@ describe('0020_shows', () => {
         const { raw } = withUnmatched()
         migrate(raw, { all: migrations.filter((m) => m.tag < '0034') })
         const was = everything(raw)
-        const upTo35 = { all: migrations.filter((m) => m.tag < '0035') }
-        expect(migrate(raw, upTo35).applied).toEqual(['0034_tmdb_networks'])
+        expect(migrate(raw, { all: migrations.filter((m) => m.tag < '0035') }).applied).toEqual([
+          '0034_tmdb_networks',
+        ])
         const columns = (raw.all('PRAGMA table_info(tmdb_networks)') as { name: string }[]).map(
           (c) => c.name,
         )
@@ -999,15 +1019,72 @@ describe('0020_shows', () => {
         ).toContainEqual({ name: 'tmdb_networks_search' })
         expect(everything(raw)).toEqual(was)
         expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
-        expect(migrate(raw, upTo35).applied).toEqual([])
+        expect(migrate(raw, { all: migrations.filter((m) => m.tag < '0035') }).applied).toEqual([])
         raw.close()
       })
 
-      test('0035_disk_samples only adds its table, keyed by disk and day (HT-173)', () => {
+      test('0035_indexer_address adds a nullable address, Automatic for every indexer (HT-174)', () => {
         const { raw } = withUnmatched()
         migrate(raw, { all: migrations.filter((m) => m.tag < '0035') })
+        raw.run(
+          "INSERT INTO indexers (id, definition_id, definition_version, name, enabled, priority, settings, added_at, updated_at) VALUES ('ix_1', 'yts', '1.0.0', 'YTS', 1, 25, '{}', 1, 1)",
+        )
         const was = everything(raw)
-        expect(migrate(raw).applied).toEqual(['0035_disk_samples'])
+        const before = raw.all('SELECT * FROM indexers')
+        expect(migrate(raw, { all: migrations.filter((m) => m.tag < '0036') }).applied).toEqual([
+          '0035_indexer_address',
+        ])
+        const columns = raw.all('PRAGMA table_info(indexers)') as {
+          name: string
+          notnull: number
+        }[]
+        expect(columns.find((c) => c.name === 'address')).toMatchObject({ notnull: 0 })
+        expect(everything(raw)).toEqual(was)
+        expect(raw.all('SELECT * FROM indexers')).toEqual(
+          before.map((r) => ({ ...r, address: null })),
+        )
+        expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
+        expect(migrate(raw, { all: migrations.filter((m) => m.tag < '0036') }).applied).toEqual([])
+        raw.close()
+      })
+
+      // HT-172 (library-in-bulk.md › A): Stop upgrading, unset on every earlier film, show and episode
+      test('0036_stop_upgrading only adds a nullable column and its partial index, unset on the earlier rows', () => {
+        const { raw } = withUnmatched()
+        migrate(raw, { all: migrations.filter((m) => m.tag < '0036') })
+        const was = everything(raw)
+        expect((was.items as unknown[]).length).toBeGreaterThan(0)
+        const upTo37 = { all: migrations.filter((m) => m.tag < '0037') }
+        expect(migrate(raw, upTo37).applied).toEqual(['0036_stop_upgrading'])
+        const columns = raw.all('PRAGMA table_info(media_items)') as {
+          name: string
+          notnull: number
+          dflt_value: unknown
+        }[]
+        expect(columns.find((c) => c.name === 'stop_upgrading')).toMatchObject({
+          notnull: 0,
+          dflt_value: null,
+        })
+        expect(
+          raw.all(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'media_items_stop_upgrading'",
+          ),
+        ).toEqual([{ name: 'media_items_stop_upgrading' }])
+        // every earlier row as it was, with the new column unset
+        expect(everything(raw)).toEqual(was)
+        expect(
+          raw.all('SELECT count(*) AS n FROM media_items WHERE stop_upgrading IS NOT NULL'),
+        ).toEqual([{ n: 0 }])
+        expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
+        expect(migrate(raw, upTo37).applied).toEqual([])
+        raw.close()
+      })
+
+      test('0037_disk_samples only adds its table, keyed by disk and day (HT-173)', () => {
+        const { raw } = withUnmatched()
+        migrate(raw, { all: migrations.filter((m) => m.tag < '0037') })
+        const was = everything(raw)
+        expect(migrate(raw).applied).toEqual(['0037_disk_samples'])
         const columns = (raw.all('PRAGMA table_info(disk_samples)') as { name: string }[]).map(
           (c) => c.name,
         )
@@ -1018,6 +1095,7 @@ describe('0020_shows', () => {
         ).toThrow()
         expect(everything(raw)).toEqual(was)
         expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
+        expect(migrate(raw).applied).toEqual([])
         raw.close()
       })
 

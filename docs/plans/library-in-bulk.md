@@ -385,6 +385,17 @@ On 2026-12-02 the owner took every recommendation for questions 1 to 12 except 4
 11. Discover's select-and-add: in the prototype round, built last or left for after.
 12. Keep both on upgrade: one global setting in Media management, default Replace into the recycle bin.
 
+## The owner's answers to the prototype round
+
+On 2026-12-02, reviewing the prototype round ([Progress](#2026-12-02-the-prototype-round-ht-167)), the owner took the drawn answer to the round's questions 1 to 4 and changed 5:
+
+1. **Keep one file** is a button of its own on the bar, as drawn.
+2. **Wanted past 50 rows** asks with a plain confirmation, as drawn; typing the number stays for removes.
+3. **The compare** has **Move to recycle bin** on each file not kept, as drawn.
+4. **Merge folders** is one button under the folders, shown once there are two, as drawn.
+5. **Changed by the owner:** Discover's boxes sit **over the poster's corner, as a picked state**, not above the poster. The prototype's select-and-add is redrawn that way; Discover's build stays last, as [answer 11](#the-owners-answers) has it.
+6. **Signed off:** the round's screens, the changes to the locked pages included, are the build reference for A to D. Build part A.
+
 ## Progress
 
 ### 2026-12-02: the prototype round (HT-167)
@@ -407,3 +418,26 @@ One round over A to D's screens, on the mock only: the server, database and jobs
 **Found on the way, fixed:** the library's `Tooltip` drew far from its trigger inside a scroller, because react-native-web's ScrollView sets a transform and `position: fixed` then measures from it. It now draws through `AboveModals`' portal. The prototypes' admin frame now passes the toolbar's theme to the library, so High contrast applies to the admin screens.
 
 **Proof:** screenshots in `.pr/library-in-bulk/` (not committed) and the proof artifact. Tests: `packages/ui/test/native/bulk-web.test.tsx` and `design/prototypes/test/library-in-bulk.test.tsx` (with axe).
+
+### 2026-12-03: part A built (HT-172)
+
+The owner's answers of 2026-12-02 are recorded above. Discover's boxes were redrawn over the poster's corner as a picked state, in the prototype only. A is built on the server and in the live admin, no longer drawn only beside the mock.
+
+**What was built**
+
+- **The data:** `media_items.stop_upgrading` (migration 0036), nullable, with a partial index for the Not upgrading chip. A film's and a show's unset value means "upgrade"; an episode's follows its show's, and its own wins.
+- **The decision:** `ExistingFile.stopUpgrading`; with a file there, every release is rejected (`upgrade.stopped`). Only the movies' and shows' search inputs carry it, so RSS, the sweep and Search never replace the file, and a release grabbed by hand still imports. Cutoff unmet is stored as "below the cutoff and not stopped", so Wanted's list, its count, the sweep and RSS drop a stopped title. ADR 0031's dated section.
+- **The routes:** `POST /bulk/wanted` is served (`apps/server/src/api/wanted-bulk.ts`): Stop monitoring, Stop upgrading, Search, and Monitor and Resume upgrading for Undo, by ids, all that match less those unticked, or an episode's season or show. Each row is done or skipped with why, and the outcome's ids name exactly what changed. `POST /movies/bulk` gains Stop and Resume upgrading; `Movie.stopUpgrading`, `Series.stopUpgrading`, the movie list's `stopUpgrading` filter and `counts.notMonitored` and `notUpgrading` are no longer drafts. The other `bulk`, `files` and `merge` routes still answer 501. ADR 0045's dated section.
+- **The admin:** Wanted's boxes, bar, row menus with their counts, Undo and the confirmation past 50; Movies' Unmonitored tab, Not upgrading chip, and Stop and Resume upgrading in Edit; Shows' chip and the same in Edit, each show in turn until B1's route; the Stop upgrading switch on a film's and a show's page. B to D's parts stay drawn only beside the mock.
+- **The mock** answers as the server does: Undo by ids, an episode's own value only where it differs.
+- **The guides:** Wanted's "Take titles off the lists", Movies' tab, chip and Edit items, the film's and show's switch, with a new screenshot of Wanted's bar.
+
+**Judgement calls**
+
+- The tabs' counts leave out the Unmonitored tab's and the chip's own filters, as the mock drew them.
+- Shows' Stop and Resume upgrading call `PATCH /series/{id}` for each show, as Shows' bar already does for Monitor, until B1 adds `/bulk/series`.
+- Search on Wanted's bar goes through `/bulk/wanted` too, so its toast counts what was skipped.
+
+**Not built yet in A:** the profile's page saying how many titles are stopped, and the note, when a show's switch changes, that episodes with their own value keep it. Both are small and wait for the owner's word on where they sit.
+
+**Tests:** the decision (`packages/quality`), Wanted's lists, the sweep and RSS with the switch, the counts at 100,000 films with their query plan (`packages/media`), the migration (`packages/db`), the route with Undo for films, episodes, seasons and shows (`apps/server/test/wanted-bulk-api.test.ts`), and the admin's Wanted, Movies, Shows and both pages, with axe on Wanted's bar and confirmation.

@@ -100,6 +100,60 @@ describe('the lists', () => {
   })
 })
 
+// library-in-bulk.md › A (HT-172): the owner's Stop upgrading, on a film
+describe('Stop upgrading', () => {
+  test('takes a film off Cutoff unmet, out of the sweep and RSS, and its search rejects every release', async () => {
+    s = await setup()
+    await s.add(BIG_BUCK_BUNNY)
+    await s.add(SINTEL)
+    giveFile(BIG_BUCK_BUNNY, 'Big.Buck.Bunny.2008.1080p.WEB-DL.DDP5.1.H.264-GRP', 'WEB 1080p')
+    s.movies.wanted.backfill()
+    expect(s.movies.wanted.cutoff().items.map((m) => m.id)).toEqual([BIG_BUCK_BUNNY])
+
+    const updated = s.movies.update(BIG_BUCK_BUNNY, { stopUpgrading: true })
+    expect(updated.stopUpgrading).toBe(true)
+    // the file stays and it stays monitored
+    expect(updated).toMatchObject({ monitored: true, status: 'available' })
+    expect(s.movies.wanted.cutoff().items).toEqual([])
+    expect(s.movies.wanted.wants(BIG_BUCK_BUNNY)).toEqual([])
+    expect(s.movies.wanted.rssTargets().map((t) => t.tmdbId)).toEqual([SINTEL])
+    expect(s.movies.wanted.takeDue()).toEqual([SINTEL])
+    // a search judges every release against the file with the stop: nothing is approved
+    expect(s.movies.searchInput(BIG_BUCK_BUNNY).existing).toMatchObject({ stopUpgrading: true })
+    // the list's chip and counts
+    expect(s.movies.list({ stopUpgrading: 'true' }).items.map((m) => m.id)).toEqual([
+      BIG_BUCK_BUNNY,
+    ])
+    expect(s.movies.list().counts.notUpgrading).toBe(1)
+
+    // Resume: back on Cutoff unmet, its sweep afresh
+    s.movies.bulk({ action: 'resumeUpgrading', ids: [BIG_BUCK_BUNNY] })
+    expect(s.movies.wanted.cutoff().items.map((m) => m.id)).toEqual([BIG_BUCK_BUNNY])
+    expect(s.movies.searchInput(BIG_BUCK_BUNNY).existing?.stopUpgrading).toBeUndefined()
+    expect(s.movies.wanted.takeDue()).toEqual([BIG_BUCK_BUNNY])
+    // and in bulk again, the flag kept through a profile change
+    s.movies.bulk({ action: 'stopUpgrading', ids: [BIG_BUCK_BUNNY] })
+    s.movies.bulk({
+      action: 'setQualityProfile',
+      ids: [BIG_BUCK_BUNNY],
+      qualityProfileId: 'qp-uhd',
+    })
+    expect(s.movies.wanted.cutoff().items).toEqual([])
+    expect(s.movies.get(BIG_BUCK_BUNNY).stopUpgrading).toBe(true)
+  })
+
+  test('never hides a missing file: a film without one stays on Missing', async () => {
+    s = await setup()
+    await s.add(SINTEL)
+    s.movies.bulk({ action: 'stopUpgrading', ids: [SINTEL] })
+    expect(s.movies.wanted.missing().items.map((m) => m.id)).toEqual([SINTEL])
+    expect(s.movies.wanted.wants(SINTEL)).toEqual([
+      { versionId: expect.any(String), upgrade: false },
+    ])
+    expect(s.movies.searchInput(SINTEL).existing).toBeNull()
+  })
+})
+
 describe('the sweep', () => {
   test('takes the movies due, then backs off 1, 3, 7 and 14 days', async () => {
     s = await setup()

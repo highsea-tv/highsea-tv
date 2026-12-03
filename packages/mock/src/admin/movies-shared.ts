@@ -103,6 +103,7 @@ export function moviesKit(kit: AdminKit, memory: MoviesMemory) {
   const movieOf = (m: MediaItem): Movie => ({
     id: m.tmdbId,
     type: 'movie',
+    stopUpgrading: false,
     title: m.title,
     originalTitle: m.originalTitle ?? m.title,
     sortTitle: m.sortTitle,
@@ -215,6 +216,8 @@ export function pageOf(rows: Movie[], forCounts: Movie[], q: Query): MoviePage {
       downloading: count('downloading'),
       'not-released': count('not-released'),
       unmonitored: count('unmonitored'),
+      notMonitored: forCounts.filter((m) => !m.monitored).length,
+      notUpgrading: forCounts.filter((m) => m.stopUpgrading).length,
     },
   }
 }

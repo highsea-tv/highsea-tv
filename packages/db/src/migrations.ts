@@ -144,7 +144,15 @@ export const migrations: Migration[] = [
     "sql": "CREATE TABLE `tmdb_networks` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`name` text NOT NULL,\n\t`search_name` text NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `tmdb_networks_search` ON `tmdb_networks` (`search_name`);"
   },
   {
-    "tag": "0035_disk_samples",
+    "tag": "0035_indexer_address",
+    "sql": "ALTER TABLE `indexers` ADD `address` text;"
+  },
+  {
+    "tag": "0036_stop_upgrading",
+    "sql": "ALTER TABLE `media_items` ADD `stop_upgrading` integer;--> statement-breakpoint\nCREATE INDEX `media_items_stop_upgrading` ON `media_items` (`type`,`sort_title`,`id`) WHERE stop_upgrading = 1;"
+  },
+  {
+    "tag": "0037_disk_samples",
     "sql": "CREATE TABLE `disk_samples` (\n\t`path` text NOT NULL,\n\t`day` text NOT NULL,\n\t`used` integer NOT NULL,\n\t`total` integer NOT NULL,\n\t`at` integer NOT NULL,\n\tPRIMARY KEY(`path`, `day`)\n);\n--> statement-breakpoint\nCREATE INDEX `disk_samples_day` ON `disk_samples` (`day`);"
   }
 ]

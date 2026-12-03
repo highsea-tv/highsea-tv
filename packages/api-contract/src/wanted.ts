@@ -79,8 +79,8 @@ export const WantedEpisode = z
       quality: z.string().nullable(),
     }),
     /**
-     * Drafted (library-in-bulk.md › A, HT-167), served by the mock only: how many episodes the
-     * row's season and show forms of Stop monitoring and Stop upgrading would change.
+     * How many episodes the row's season and show forms of Stop monitoring and Stop upgrading
+     * reach (library-in-bulk.md › A, HT-172). On Wanted's lists; the calendar leaves it out.
      */
     reach: z.object({ season: z.number().int(), show: z.number().int() }).optional(),
   })

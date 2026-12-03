@@ -297,54 +297,6 @@
               "action": {
                 "type": "string",
                 "enum": [
-                  "stopUpgrading"
-                ]
-              },
-              "ids": {
-                "type": "array",
-                "items": {
-                  "type": "integer",
-                  "exclusiveMinimum": 0
-                },
-                "minItems": 1,
-                "maxItems": 10000
-              }
-            },
-            "required": [
-              "action",
-              "ids"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "action": {
-                "type": "string",
-                "enum": [
-                  "resumeUpgrading"
-                ]
-              },
-              "ids": {
-                "type": "array",
-                "items": {
-                  "type": "integer",
-                  "exclusiveMinimum": 0
-                },
-                "minItems": 1,
-                "maxItems": 10000
-              }
-            },
-            "required": [
-              "action",
-              "ids"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "action": {
-                "type": "string",
-                "enum": [
                   "keepOneFile"
                 ]
               },
@@ -630,97 +582,6 @@
               "deleteFiles"
             ]
           }
-        ]
-      },
-      "WantedBulkInput": {
-        "type": "object",
-        "properties": {
-          "action": {
-            "type": "string",
-            "enum": [
-              "stopMonitoring",
-              "monitor",
-              "stopUpgrading",
-              "resumeUpgrading",
-              "search"
-            ]
-          },
-          "scope": {
-            "type": "string",
-            "enum": [
-              "item",
-              "season",
-              "show"
-            ]
-          },
-          "movies": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "exclusiveMinimum": 0
-            },
-            "maxItems": 10000
-          },
-          "episodes": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "show": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 64
-                },
-                "season": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "episode": {
-                  "type": "integer",
-                  "minimum": 0
-                }
-              },
-              "required": [
-                "show",
-                "season",
-                "episode"
-              ]
-            },
-            "maxItems": 10000
-          },
-          "all": {
-            "type": "string",
-            "enum": [
-              "missing",
-              "cutoff"
-            ]
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "movies",
-              "episodes"
-            ]
-          },
-          "except": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "maxItems": 10000
-          },
-          "ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 64
-            },
-            "maxItems": 10000
-          }
-        },
-        "required": [
-          "action"
         ]
       },
       "QueueBulkInput": {
@@ -7672,7 +7533,9 @@
               "wanted",
               "downloading",
               "not-released",
-              "unmonitored"
+              "unmonitored",
+              "notMonitored",
+              "notUpgrading"
             ]
           }
         },
@@ -7849,7 +7712,8 @@
           "addedAt",
           "versions",
           "gone",
-          "tags"
+          "tags",
+          "stopUpgrading"
         ]
       },
       "MovieStatus": {
@@ -8131,6 +7995,54 @@
                 "type": "string",
                 "enum": [
                   "refresh"
+                ]
+              },
+              "ids": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                "minItems": 1,
+                "maxItems": 10000
+              }
+            },
+            "required": [
+              "action",
+              "ids"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "stopUpgrading"
+                ]
+              },
+              "ids": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                "minItems": 1,
+                "maxItems": 10000
+              }
+            },
+            "required": [
+              "action",
+              "ids"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "resumeUpgrading"
                 ]
               },
               "ids": {
@@ -9257,7 +9169,8 @@
           "seasons",
           "episodes",
           "size",
-          "nextAiring"
+          "nextAiring",
+          "stopUpgrading"
         ]
       },
       "SeriesDetail": {
@@ -18536,6 +18449,97 @@
           }
         }
       },
+      "WantedBulkInput": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "stopMonitoring",
+              "monitor",
+              "stopUpgrading",
+              "resumeUpgrading",
+              "search"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "item",
+              "season",
+              "show"
+            ]
+          },
+          "movies": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0
+            },
+            "maxItems": 10000
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "show": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "season": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "episode": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "show",
+                "season",
+                "episode"
+              ]
+            },
+            "maxItems": 10000
+          },
+          "all": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "cutoff"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movies",
+              "episodes"
+            ]
+          },
+          "except": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 10000
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 10000
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
       "CalendarEntry": {
         "anyOf": [
           {
@@ -21169,106 +21173,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SeriesBulkInput"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Done",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BulkOutcome"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "invalid",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "not-found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Drafted: the server doesn’t serve this yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/bulk/wanted": {
-      "post": {
-        "tags": [
-          "Library"
-        ],
-        "summary": "Stop monitoring or stop upgrading Wanted’s rows, their season or show, or search",
-        "x-highsea-access": "staff",
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "x-highsea-draft": true,
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WantedBulkInput"
               }
             }
           }
@@ -47922,6 +47826,86 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WantedSearchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bulk/wanted": {
+      "post": {
+        "tags": [
+          "Wanted"
+        ],
+        "summary": "Stop monitoring or stop upgrading Wanted’s rows, their season or show, or search",
+        "description": "Part A of managing the library in bulk (HT-172). Each row is done or skipped with a reason (`skipped`); one row never stops the rest. `search` skips a film in a folder highsea only reads, and answers 409 `no-indexers` until an indexer is set up. Undo is the same call the other way with the outcome’s `ids`.",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WantedBulkInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done, with what was skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOutcome"
                 }
               }
             }

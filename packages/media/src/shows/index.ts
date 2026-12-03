@@ -118,14 +118,25 @@ export function createShows(deps: ShowsDeps, media: Media) {
     /** The admin's series (ADR 0064: a show's id is its TMDB id as a string). */
     admin: {
       ...admin,
-      /** A show's Edit; a new profile weighs its episodes' cutoff again (HT-109). */
+      /**
+       * A show's Edit; a new profile, or Stop or Resume upgrading (HT-172), weighs its episodes'
+       * cutoff again (HT-109).
+       */
       update: (id: string, patch: Parameters<typeof admin.update>[1]) => {
         const out = admin.update(id, patch)
-        if (patch.qualityProfileId !== undefined) {
+        if (patch.qualityProfileId !== undefined || patch.stopUpgrading !== undefined) {
           const row = library.internal.showRow(showIdOf(id))
-          if (row) wanted.refreshCutoff(row.id)
+          // the episodes' statuses follow, so the answer reads them after
+          if (row && wanted.refreshCutoff(row.id)) return admin.get(id)
         }
         return out
+      },
+      /** Stop or resume upgrading episodes on their own; their cutoff is weighed again (HT-172). */
+      stopUpgradingEpisodes: (id: string, episodeIds: readonly string[], stop: boolean) => {
+        const n = admin.stopUpgradingEpisodes(id, episodeIds, stop)
+        const row = library.internal.showRow(showIdOf(id))
+        if (n && row) wanted.refreshCutoff(row.id)
+        return n
       },
     },
     settings,

@@ -91,6 +91,23 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
     })
   }
 
+  /**
+   * A show's episodes whose upgrading is stopped (library-in-bulk.md › A, HT-172): an episode's own
+   * Stop upgrading, else the show's. Searches judge their files with it; the import doesn't, so a
+   * release the owner grabs by hand still imports.
+   */
+  function stoppedEpisodes(show: ItemRow): Set<string> {
+    return new Set(
+      db
+        .select({ id: mediaItems.id, own: mediaItems.stopUpgrading })
+        .from(mediaItems)
+        .where(and(eq(mediaItems.showId, show.id), eq(mediaItems.type, 'episode')))
+        .all()
+        .filter((e) => e.own ?? show.stopUpgrading ?? false)
+        .map((e) => e.id),
+    )
+  }
+
   /** Each of a show's episode items with a file, with that file as an upgrade weighs it. */
   function existingFiles(show: ItemRow): Map<string, ExistingFile> {
     const out = new Map<string, ExistingFile>()
@@ -143,7 +160,11 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
     }
     const files = existingFiles(show)
     const episodes = db
-      .select({ id: mediaItems.id, cutoffUnmet: mediaItems.cutoffUnmet })
+      .select({
+        id: mediaItems.id,
+        cutoffUnmet: mediaItems.cutoffUnmet,
+        stopUpgrading: mediaItems.stopUpgrading,
+      })
       .from(mediaItems)
       .where(and(eq(mediaItems.showId, show.id), eq(mediaItems.type, 'episode')))
       .all()
@@ -152,8 +173,14 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
     let newlyUnmet = false
     for (const e of episodes) {
       const existing = files.get(e.id)
+      // stopped by the owner (HT-172), on the episode or by the show's default: off Cutoff unmet
+      const stopped = e.stopUpgrading ?? show.stopUpgrading ?? false
       const unmet =
-        !!profile && profile.upgradeAllowed && !!existing && !isCutoffMet(profile, existing)
+        !stopped &&
+        !!profile &&
+        profile.upgradeAllowed &&
+        !!existing &&
+        !isCutoffMet(profile, existing)
       if (unmet === e.cutoffUnmet) continue
       db.update(mediaItems)
         .set({ cutoffUnmet: unmet, updatedAt: now })
@@ -381,7 +408,47 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
       .offset(offset)
       .all()
     const next = offset + rows.length < total ? String(offset + rows.length) : null
-    return { items: toWanted(rows), total, next } satisfies WantedEpisodePage
+    return { items: withReach(toWanted(rows)), total, next } satisfies WantedEpisodePage
+  }
+
+  /**
+   * How far each row's season and show forms of Stop monitoring and Stop upgrading reach
+   * (library-in-bulk.md › A, HT-172): every episode of its season, and of its show.
+   */
+  function withReach(items: WantedEpisode[]): WantedEpisode[] {
+    const shows = [...new Set(items.map((x) => Number(x.show.id)))]
+    if (!shows.length) return items
+    const perSeason = new Map<string, number>()
+    const perShow = new Map<number, number>()
+    for (const part of chunks(shows))
+      for (const r of db
+        .select({
+          show: sql<number>`s.tmdb_id`,
+          season: mediaItems.seasonNumber,
+          n: sql<number>`count(*)`,
+        })
+        .from(mediaItems)
+        .innerJoin(sql`media_items s`, sql`s.id = ${mediaItems.showId}`)
+        .where(
+          and(
+            eq(mediaItems.type, 'episode'),
+            inArray(sql`s.tmdb_id`, part),
+            // as the show's page lists them: an episode with no air date and no file isn't there
+            sql`(${mediaItems.releaseDate} IS NOT NULL OR NOT ${NO_FILE})`,
+          ),
+        )
+        .groupBy(sql`s.tmdb_id`, mediaItems.seasonNumber)
+        .all()) {
+        perSeason.set(`${r.show}:${r.season ?? 0}`, r.n)
+        perShow.set(r.show, (perShow.get(r.show) ?? 0) + r.n)
+      }
+    return items.map((x) => ({
+      ...x,
+      reach: {
+        season: perSeason.get(`${x.show.id}:${x.episode.season}`) ?? 0,
+        show: perShow.get(Number(x.show.id)) ?? 0,
+      },
+    }))
   }
 
   /**
@@ -414,13 +481,18 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
 
   /** Every episode on one of the lists, for Search all: its show and its numbers. */
   function all(list: 'missing' | 'cutoff') {
-    const out: { tmdbId: number; season: number; episode: number }[] = []
+    const out: { tmdbId: number; season: number; episode: number; id: string }[] = []
     let cursor: string | undefined
     for (;;) {
       const p =
         list === 'missing' ? missing({ cursor, limit: 200 }) : cutoff({ cursor, limit: 200 })
       for (const x of p.items)
-        out.push({ tmdbId: Number(x.show.id), season: x.episode.season, episode: x.episode.number })
+        out.push({
+          tmdbId: Number(x.show.id),
+          season: x.episode.season,
+          episode: x.episode.number,
+          id: x.episode.id,
+        })
       if (!p.next) break
       cursor = p.next
     }
@@ -452,6 +524,7 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
 
   return {
     existingFiles,
+    stoppedEpisodes,
     refreshCutoff,
     backfill,
     takeDue,

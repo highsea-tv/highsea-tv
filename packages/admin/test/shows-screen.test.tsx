@@ -101,6 +101,7 @@ const show = (id: string, title: string, over: Record<string, unknown> = {}) => 
   episodes: { monitored: 2, have: 1, total: 2 },
   size: 1e9,
   nextAiring: null,
+  stopUpgrading: false,
   ...over,
 })
 
@@ -232,7 +233,7 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
     case 'GET /api/v1/series':
       return json([
         show('the-lantern-keepers', 'The Lantern Keepers'),
-        show('small-town-radio', 'Small Town Radio', { airing: false }),
+        show('small-town-radio', 'Small Town Radio', { airing: false, stopUpgrading: true }),
       ])
     case 'GET /api/v1/series/unmatched':
       return json(unmatched)
@@ -383,6 +384,35 @@ describe('the library', () => {
     ])
     expect(page.getByText('2 shows no longer monitored')).toBeTruthy()
   })
+
+  test('the Not upgrading chip, and Stop upgrading with Undo for the shows it changed (HT-172)', async () => {
+    const { user, page } = await open(<ShowsLibrary />)
+    await user.click(page.getByRole('button', { name: 'Show only shows that stopped upgrading' }))
+    await settle()
+    expect(page.queryByText('The Lantern Keepers')).toBeNull()
+    expect(page.getByText('Small Town Radio')).toBeTruthy()
+    await user.click(page.getByRole('button', { name: 'Show only shows that stopped upgrading' }))
+    await settle()
+    await user.click(page.getByRole('checkbox', { name: 'Select every show shown' }))
+    const bar = within(page.getByRole('toolbar', { name: 'Bulk edit' }))
+    await user.click(bar.getByRole('button', { name: 'Edit' }))
+    await settle()
+    await user.click(page.getByRole('menuitem', { name: 'Stop upgrading' }))
+    await settle()
+    expect(sent('PATCH', '/api/v1/series/').map((r) => [r.path, r.body])).toEqual([
+      ['/api/v1/series/small-town-radio', { stopUpgrading: true }],
+      ['/api/v1/series/the-lantern-keepers', { stopUpgrading: true }],
+    ])
+    expect(page.getByText('2 shows stopped upgrading')).toBeTruthy()
+    await user.click(page.getByRole('button', { name: 'Undo' }))
+    await settle()
+    // Small Town Radio had stopped already, so it stays
+    expect(
+      sent('PATCH', '/api/v1/series/')
+        .slice(2)
+        .map((r) => [r.path, r.body]),
+    ).toEqual([['/api/v1/series/the-lantern-keepers', { stopUpgrading: false }]])
+  })
 })
 
 describe('Unmatched', () => {
@@ -527,6 +557,17 @@ describe('a show’s page', () => {
     expect(requests.some((r) => r.method === 'GET' && r.path === '/api/v1/artwork/show/100')).toBe(
       true,
     )
+  })
+
+  test('Stop upgrading is the switch beside Monitored (HT-172)', async () => {
+    const { user, page } = await open(at('/shows/the-lantern-keepers'))
+    const toggle = page.getByRole('switch', { name: /^Stop upgrading/ })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    await user.click(toggle)
+    await settle()
+    expect(sent('PATCH', '/api/v1/series/the-lantern-keepers').map((r) => r.body)).toEqual([
+      { stopUpgrading: true },
+    ])
   })
 
   test('Refresh metadata asks the server for TMDB’s refresh', async () => {

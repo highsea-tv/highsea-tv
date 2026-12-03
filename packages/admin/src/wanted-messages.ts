@@ -82,7 +82,7 @@ export const wanted = defineMessages({
   'feed.offBody': 'Calendar apps subscribed to it stop getting updates.',
   'feed.offConfirm': 'Turn off',
   'feed.failed': 'Couldn’t change the feed',
-  // managing the library in bulk, drafted (HT-167)
+  // managing the library in bulk, part A (library-in-bulk.md, HT-172)
   bulk: 'Bulk edit',
   selected: '{count, plural, one {# selected} other {# selected}}',
   'col.selectAll': 'Select every row shown',

@@ -56,6 +56,7 @@ const movie = (id: number, title: string) => ({
   addedAt: '2026-10-20T10:00:00.000Z',
   versions: [{ id: `v${id}`, label: '1080p', qualityProfileId: 'qp-hd', fileId: null }],
   gone: false,
+  stopUpgrading: id === 10378,
 })
 
 type Request = { method: string; path: string; body: unknown }
@@ -67,7 +68,7 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
   if (u.pathname === '/api/v1/events')
     return new Response(new ReadableStream(), { headers: { 'content-type': 'text/event-stream' } })
   const body = init.body ? JSON.parse(String(init.body)) : undefined
-  requests.push({ method, path: u.pathname, body })
+  requests.push({ method, path: u.pathname + u.search, body })
   switch (`${method} ${u.pathname}`) {
     case 'GET /api/v1/movies': {
       const items = [movie(45745, 'Sintel'), movie(10378, 'Big Buck Bunny')]
@@ -82,6 +83,8 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
           downloading: 0,
           'not-released': 0,
           unmonitored: 0,
+          notMonitored: 3,
+          notUpgrading: 1,
         },
       })
     }
@@ -98,6 +101,8 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
       return json([{ id: 'lst_1' }])
     case 'POST /api/v1/movies/bulk':
       return json({ ids: body.ids, missing: [] })
+    case 'GET /api/v1/tags':
+      return json([])
   }
   return json({ error: { code: 'not-found', message: `Nothing at ${u.pathname}.` } }, 404)
 }
@@ -169,5 +174,44 @@ describe('A5’s bulk bar', () => {
     await settle()
     const sent = requests.filter((r) => r.method === 'POST' && r.path === '/api/v1/movies/bulk')
     expect(sent.map((r) => r.body)).toEqual([{ action: 'delete', ids: [45745], exclude: true }])
+  })
+})
+
+describe('Part A: not monitored and not upgrading (HT-172)', () => {
+  const lists = () =>
+    requests.filter((r) => r.method === 'GET' && r.path.startsWith('/api/v1/movies?'))
+
+  test('the Unmonitored tab and the Not upgrading chip ask the server for those films', async () => {
+    const { user, page } = await open()
+    const tabs = within(page.getByRole('tablist', { name: /./ }))
+    const unmonitored = tabs.getByRole('tab', { name: /^Unmonitored/ })
+    expect(unmonitored.textContent).toContain('3')
+    // More than one file is part B's, not drawn yet
+    expect(tabs.queryByRole('tab', { name: /More than one file/ })).toBeNull()
+    await user.click(unmonitored)
+    await settle()
+    expect(lists().at(-1)?.path).toContain('monitored=false')
+    await user.click(page.getByRole('button', { name: 'Show only movies that stopped upgrading' }))
+    await settle()
+    expect(lists().at(-1)?.path).toContain('stopUpgrading=true')
+  })
+
+  test('Edit stops upgrading, and Undo resumes only the films it changed', async () => {
+    const { user, page } = await open()
+    await user.click(page.getByRole('checkbox', { name: 'Select Sintel' }))
+    // Big Buck Bunny has stopped already
+    await user.click(page.getByRole('checkbox', { name: 'Select Big Buck Bunny' }))
+    const bar = within(page.getByRole('toolbar', { name: /./ }))
+    await user.click(bar.getByRole('button', { name: 'Edit' }))
+    await settle()
+    await user.click(page.getByRole('menuitem', { name: 'Stop upgrading' }))
+    await settle()
+    const sent = () =>
+      requests.filter((r) => r.method === 'POST' && r.path === '/api/v1/movies/bulk')
+    expect(sent()[0]?.body).toEqual({ action: 'stopUpgrading', ids: [45745, 10378] })
+    expect(page.getByText('2 movies stopped upgrading')).toBeTruthy()
+    await user.click(page.getByRole('button', { name: 'Undo' }))
+    await settle()
+    expect(sent()[1]?.body).toEqual({ action: 'resumeUpgrading', ids: [45745] })
   })
 })

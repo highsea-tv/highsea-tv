@@ -4,6 +4,9 @@
 // with its entries linking to their movies, and the feed's address turned off with a confirmation.
 // Episodes (HT-109): their rows beside the films', the kind filter, an episode's Search, and its
 // chip on the calendar linking to its show.
+// Part A of managing the library in bulk (HT-172): the boxes and the bar, Stop monitoring and
+// Stop upgrading with Undo by the outcome's ids, an episode's season and show with their counts,
+// the plain confirmation past 50 rows, and axe on the page with the bar up.
 // The shell and the host's router are stood in for.
 import './dom.ts'
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
@@ -25,7 +28,9 @@ const { act, cleanup, render, within } = await import('@testing-library/react')
 const { default: userEvent } = await import('@testing-library/user-event')
 const { createClient } = await import('@highsea-tv/sdk')
 const { ClientProvider } = await import('@highsea-tv/sdk/react')
-const { ThemeProvider } = await import('@highsea-tv/ui/native')
+const { ThemeProvider, Toaster } = await import('@highsea-tv/ui/native')
+// axe reads `window` as it loads: imported once happy-dom has one (ui's parts.test.tsx)
+const { default: axe } = await import('axe-core')
 const { shown } = await import('./modal.ts')
 const { Wanted } = await import('../src/wanted.tsx')
 
@@ -44,6 +49,7 @@ const movie = (id: number, title: string, status = 'wanted') => ({
 })
 
 const episode = (number: number, status: string, quality: string | null = null) => ({
+  reach: { season: 8, show: 20 },
   show: {
     id: '1396',
     title: 'Pioneer One',
@@ -67,7 +73,7 @@ const now = new Date()
 const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 
 type Req = { method: string; path: string; body: unknown }
-let state: { requests: Req[]; feed: string | null }
+let state: { requests: Req[]; feed: string | null; missing: number }
 
 async function api(url: string, init: RequestInit = {}): Promise<Response> {
   const u = new URL(url, 'http://localhost')
@@ -78,8 +84,15 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
   const body = init.body ? JSON.parse(String(init.body)) : undefined
   state.requests.push({ method, path: path + u.search, body })
   switch (`${method} ${path}`) {
-    case 'GET /api/v1/wanted/missing':
-      return json({ items: [movie(45745, 'Sintel')], next: null, total: 1, counts: {} })
+    case 'GET /api/v1/wanted/missing': {
+      const more = Array.from({ length: state.missing - 1 }, (_, i) => movie(900 + i, `Film ${i}`))
+      return json({
+        items: [movie(45745, 'Sintel'), ...more],
+        next: null,
+        total: state.missing,
+        counts: {},
+      })
+    }
     case 'GET /api/v1/wanted/cutoff':
       return json({
         items: [movie(10378, 'Big Buck Bunny', 'available'), movie(133701, 'Tears of Steel')],
@@ -98,6 +111,23 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
         queued: (body as { ids?: number[] }).ids?.length ?? 1,
         episodes: (body as { episodes?: unknown[] }).episodes?.length ?? 1,
       })
+    case 'POST /api/v1/bulk/wanted': {
+      const b = body as {
+        ids?: string[]
+        movies?: number[]
+        episodes?: { episode: number }[]
+        scope?: string
+      }
+      const ids =
+        b.ids ??
+        (b.scope === 'season'
+          ? ['episode:62001', 'episode:62002', 'episode:62003']
+          : [
+              ...(b.movies ?? []).map(String),
+              ...(b.episodes ?? []).map((e) => `episode:${62000 + e.episode}`),
+            ])
+      return json({ ids, episodes: b.scope === 'season' ? 8 : 0, skipped: [], job: null })
+    }
     case 'GET /api/v1/calendar':
       return json([
         { date: today, kind: 'digital', movie: movie(45745, 'Sintel') },
@@ -113,7 +143,7 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
 }
 
 beforeEach(() => {
-  state = { requests: [], feed: 'http://localhost/feed/v1/calendar.ics?key=k1' }
+  state = { requests: [], feed: 'http://localhost/feed/v1/calendar.ics?key=k1', missing: 1 }
 })
 afterEach(() => cleanup())
 
@@ -131,12 +161,25 @@ async function open(at = '/wanted') {
           <Routed<'cutoff' | 'calendar'> base="/wanted" at={at}>
             {(tab) => <Wanted tab={tab} />}
           </Routed>
+          <Toaster label="Notifications" />
         </ThemeProvider>
       </ClientProvider>,
     )
   })
   await settle()
   return { user: userEvent.setup(), page: within(document.body) }
+}
+
+/** What axe finds, by WCAG 2.2 AA's rules, contrast aside (as widgets-next.test.tsx). */
+async function violations(): Promise<string[]> {
+  const result = await axe.run(
+    { include: [document.body] },
+    {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+      rules: { 'color-contrast': { enabled: false } },
+    },
+  )
+  return result.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(' ')}`))
 }
 
 const requested = (method: string, path: string) =>
@@ -229,5 +272,87 @@ describe('Wanted', () => {
     await settle()
     expect(requested('DELETE', '/api/v1/me/calendar-key')).toHaveLength(1)
     expect(page.getByText('There’s no feed address yet.')).toBeTruthy()
+  })
+})
+
+describe('Wanted in bulk (part A)', () => {
+  const bulk = () => requested('POST', '/api/v1/bulk/wanted').map((r) => r.body)
+
+  test('the bar stops monitoring the rows picked, and Undo puts back what changed', async () => {
+    const { user, page } = await open()
+    const table = within(page.getByRole('table', { name: 'Missing' }))
+    await user.click(table.getByRole('checkbox', { name: 'Select Sintel' }))
+    await user.click(table.getByRole('checkbox', { name: /^Select Pioneer One · S01E03/ }))
+    const bar = within(page.getByRole('toolbar', { name: /bulk/i }))
+    expect(await violations()).toEqual([])
+    await user.click(bar.getByRole('button', { name: 'Stop monitoring' }))
+    await settle()
+    expect(bulk()[0]).toEqual({
+      action: 'stopMonitoring',
+      scope: 'item',
+      movies: [45745],
+      episodes: [{ show: '1396', season: 1, episode: 3 }],
+    })
+    expect(await page.findByText('Stopped monitoring 2 titles')).toBeTruthy()
+    await user.click(page.getByRole('button', { name: 'Undo' }))
+    await settle()
+    // Undo names the rows themselves, with no scope
+    expect(bulk()[1]).toEqual({ action: 'monitor', ids: ['45745', 'episode:62003'] })
+  })
+
+  test('an episode’s menu reaches its season and its show, saying how many episodes', async () => {
+    const { user, page } = await open()
+    const table = within(page.getByRole('table', { name: 'Missing' }))
+    await user.click(table.getByRole('button', { name: /^More for Pioneer One · S01E03/ }))
+    await settle()
+    shown()
+    expect(
+      page.getByRole('menuitem', { name: 'Stop monitoring the show · 20 episodes' }),
+    ).toBeTruthy()
+    await user.click(page.getByRole('menuitem', { name: 'Stop monitoring season 1 · 8 episodes' }))
+    await settle()
+    expect(bulk()[0]).toEqual({
+      action: 'stopMonitoring',
+      scope: 'season',
+      episodes: [{ show: '1396', season: 1, episode: 3 }],
+    })
+    // Undo puts back only the episodes that were monitored, as themselves
+    await user.click(await page.findByRole('button', { name: 'Undo' }))
+    await settle()
+    expect(bulk()[1]).toEqual({
+      action: 'monitor',
+      ids: ['episode:62001', 'episode:62002', 'episode:62003'],
+    })
+  })
+
+  test('Cutoff unmet’s bar stops upgrading', async () => {
+    const { user, page } = await open('/wanted/cutoff')
+    const table = within(page.getByRole('table', { name: 'Cutoff unmet' }))
+    await user.click(table.getByRole('checkbox', { name: 'Select Tears of Steel' }))
+    const bar = within(page.getByRole('toolbar', { name: /bulk/i }))
+    await user.click(bar.getByRole('button', { name: 'Stop upgrading' }))
+    await settle()
+    expect(bulk()[0]).toEqual({ action: 'stopUpgrading', scope: 'item', movies: [133701] })
+    await user.click(await page.findByRole('button', { name: 'Undo' }))
+    await settle()
+    expect(bulk()[1]).toEqual({ action: 'resumeUpgrading', ids: ['133701'] })
+  })
+
+  test('past 50 rows it asks first, in plain words, and sends every match', async () => {
+    state.missing = 60
+    const { user, page } = await open()
+    const table = within(page.getByRole('table', { name: 'Missing' }))
+    await user.click(table.getByRole('checkbox', { name: /^Select every/ }))
+    await settle()
+    const bar = within(page.getByRole('toolbar', { name: /bulk/i }))
+    await user.click(bar.getByRole('button', { name: 'Stop monitoring' }))
+    await settle()
+    shown()
+    expect(bulk()).toEqual([])
+    const dialog = within(page.getByRole('dialog', { name: /^Stop monitoring \d+ titles\?$/ }))
+    expect(await violations()).toEqual([])
+    await user.click(dialog.getByRole('button', { name: 'Stop monitoring' }))
+    await settle()
+    expect(bulk()[0]).toMatchObject({ action: 'stopMonitoring', scope: 'item' })
   })
 })

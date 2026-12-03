@@ -37,7 +37,13 @@ import type { AdminEpisode, AdminSeason, AdminShow, AdminShowDetail } from '../t
 import { chosenShowArt } from './artwork.ts'
 import { browse, networksOf, optionsOf, showFacts } from './discover.ts'
 import { type AdminKit, type Answers, type Ctx, refuse } from './kit.ts'
-import { draftSeries, findHalves, setStopUpgrading, withReach } from './library-bulk.ts'
+import {
+  draftSeries,
+  findHalves,
+  setStopUpgrading,
+  stopsUpgrading,
+  withReach,
+} from './library-bulk.ts'
 import { t } from './movies-shared.ts'
 
 const DAY = 86_400_000
@@ -155,6 +161,7 @@ export function showsAnswers(kit: AdminKit): Answers {
   })
   const showOf = (s: AdminShow): Series => ({
     ...s,
+    stopUpgrading: false,
     art: chosenShowArt(kit, s.tmdbId, s.art),
     addedAt: kit.wall(s.addedAt),
     nextAiring: s.nextAiring && { ...s.nextAiring, aired: day(s.nextAiring.aired) },
@@ -306,9 +313,18 @@ export function showsAnswers(kit: AdminKit): Answers {
         const page = wanted.missing(ctx, query ?? {})
         return { ...page, items: page.items.map((e) => withReach(ctx, e)) }
       },
+      // less the episodes whose upgrading is stopped, on their own or by their show's (HT-172)
       cutoffEpisodes: ({ query }, ctx) => {
         const page = wanted.cutoff(ctx, query ?? {})
-        return { ...page, items: page.items.map((e) => withReach(ctx, e)) }
+        const stopped = (e: (typeof page.items)[number]) =>
+          stopsUpgrading(ctx.srv.state, `episode:${e.episode.id}`) ??
+          stopsUpgrading(ctx.srv.state, `show:${e.show.id}`)
+        const items = page.items.filter((e) => !stopped(e))
+        return {
+          ...page,
+          total: page.total - (page.items.length - items.length),
+          items: items.map((e) => withReach(ctx, e)),
+        }
       },
     },
     series: {
@@ -404,6 +420,13 @@ export function showsAnswers(kit: AdminKit): Answers {
       },
       interactiveSearch: ({ params, body }, ctx) => {
         const show = ctx.api.shows.get(params.id)
+        // a folder highsea only reads: nothing is searched for (HT-109), as the server refuses it
+        if (show.readOnly)
+          throw refuse(
+            'conflict',
+            'highsea only reads this show’s root folder, so it doesn’t search for it.',
+            { reason: 'read-only' },
+          )
         const searched = ctx.srv.state.indexers.filter((i) => i.enabled).length
         if (!searched) throw refuse('conflict', t('movies.noIndexers'), { reason: 'no-indexers' })
         const releases = releasesFor(ctx, show, body)

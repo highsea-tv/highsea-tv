@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ca5f040c-8816-4b0b-8bc3-6f5fee2845d3",
+  "id": "f975f5f9-e3d5-4744-ad7f-cfec4474436d",
   "prevId": "e30a8644-f891-4cb0-b577-17fd724bf1ac",
   "tables": {
     "account_links": {
@@ -2466,6 +2466,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'[]'"
+        },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "added_at": {
           "name": "added_at",
@@ -8952,67 +8959,6 @@
             "hi"
           ],
           "name": "subtitle_wanted_item_id_media_file_id_language_forced_hi_pk"
-        }
-      },
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "disk_samples": {
-      "name": "disk_samples",
-      "columns": {
-        "path": {
-          "name": "path",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "day": {
-          "name": "day",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "used": {
-          "name": "used",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "total": {
-          "name": "total",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "at": {
-          "name": "at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "disk_samples_day": {
-          "name": "disk_samples_day",
-          "columns": [
-            "day"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "disk_samples_path_day_pk": {
-          "columns": [
-            "path",
-            "day"
-          ],
-          "name": "disk_samples_path_day_pk"
         }
       },
       "uniqueConstraints": {},

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Does a change reach the desktop app? One script, two modes (release-without-desktop.md, ADR
-// 0050's 2026-12-02 section on the desktop app):
+// Does a change reach the desktop app? (release-without-desktop.md, ADR 0050's 2026-12-02 section
+// on the desktop app)
 //
 //   bun scripts/desktop-changed.ts release --input auto|always|never --version 0.4.21
 //       --prerelease false --commit <sha> --dir <baseline>
@@ -9,12 +9,12 @@
 //     latest.json, its baseline release's SHA256SUMS, and assets.json, the baseline release's asset
 //     names. Writes `desktop` (true or false) and `baseline` to $GITHUB_OUTPUT and the decision,
 //     with why, to $GITHUB_STEP_SUMMARY when they're set, and prints it.
-//   bun scripts/desktop-changed.ts pr <base> <head>
-//     In desktop.yml's `changes`, for a pull request into next: HT-111's narrow list, as HT-168 left
-//     it, and nothing more. Writes `run=true|false`. The owner's constraint of 2026-12-02: a pull
-//     request into next must not start Desktop more often than before.
 //   bun scripts/desktop-changed.ts explain <from> <to>
 //     The release mode's matches between two refs, for replaying it on past releases.
+//
+// Until 2026-12-02 a `pr` mode held desktop.yml's list for a pull request into next (HT-111's, as
+// HT-168 left it). HT-175 took that list away: a pull request into next runs Desktop only with the
+// `full-ci` label, whatever it touches, so the mode went with it.
 //
 // The release mode. The desktop app is `apps/desktop` (the Rust shell, its config, its Cargo.lock)
 // around the client's web export (tauri.conf.json's beforeBuildCommand runs `export:desktop`), so
@@ -41,29 +41,6 @@ import { VERSIONED } from './release-versions.ts'
 
 /** Where each release's assets are downloaded from (release.ts' REPOSITORY, pinned by a test). */
 export const DOWNLOADS = 'https://github.com/highsea-tv/highsea-tv/releases/download/'
-
-// --- the pull request mode ---
-
-/**
- * HT-111's list, as desktop.yml's `changes` had it until 2026-12-02 (HT-168 took bun.lock out):
- * bash `case` patterns, where `*` matches `/` too. Kept exactly, so no more pull requests start
- * Desktop than before.
- */
-export const PR_PATTERNS = [
-  'apps/desktop/*',
-  'scripts/sweeps/desktop*',
-  '.github/workflows/desktop.yml',
-  'apps/client/app.config.ts',
-  'apps/client/metro.config.js',
-  'apps/client/package.json',
-] as const
-
-const globToRegExp = (glob: string) =>
-  new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`)
-const PR_REGEXPS = PR_PATTERNS.map(globToRegExp)
-
-/** Whether a pull request into next that changes `file` runs Desktop without `full-ci`. */
-export const prTouches = (file: string) => PR_REGEXPS.some((r) => r.test(file))
 
 // --- the workspace graph ---
 
@@ -553,18 +530,7 @@ function arg(name: string): string {
 if (import.meta.main) {
   const command = process.argv[2]
   try {
-    if (command === 'pr') {
-      const [base, head] = process.argv.slice(3)
-      if (!base || !head) throw new Error('Usage: bun scripts/desktop-changed.ts pr <base> <head>')
-      const files = git(['diff', '--name-only', '--no-renames', `${base}...${head}`])
-        .split('\n')
-        .filter(Boolean)
-      const touched = files.filter(prTouches)
-      for (const file of touched) console.error(`touches the desktop app: ${file}`)
-      const line = `run=${touched.length > 0}`
-      if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${line}\n`)
-      console.log(line)
-    } else if (command === 'release') {
+    if (command === 'release') {
       const input = arg('input') as Input
       if (!['auto', 'always', 'never'].includes(input))
         throw new Error(`--input is auto, always or never, not ${input}`)
@@ -602,7 +568,7 @@ if (import.meta.main) {
       console.log(matches.length ? `builds (${matches.length} files)` : 'skips')
     } else {
       console.error(
-        'bun scripts/desktop-changed.ts release --input … --version … --prerelease … --commit … --dir …, pr <base> <head>, or explain <from> <to>',
+        'bun scripts/desktop-changed.ts release --input … --version … --prerelease … --commit … --dir …, or explain <from> <to>',
       )
       process.exit(2)
     }
