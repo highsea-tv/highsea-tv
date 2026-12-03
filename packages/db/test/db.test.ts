@@ -307,7 +307,8 @@ describe('0018_profiles', () => {
       '0032_indexer_clearances',
       '0033_indexer_challenge',
       '0034_tmdb_networks',
-      '0035_stop_upgrading',
+      '0035_indexer_address',
+      '0036_stop_upgrading',
     ])
     expect(result.backup).not.toBeNull()
     const once = state(first)
@@ -422,7 +423,8 @@ describe('0020_shows', () => {
       '0032_indexer_clearances',
       '0033_indexer_challenge',
       '0034_tmdb_networks',
-      '0035_stop_upgrading',
+      '0035_indexer_address',
+      '0036_stop_upgrading',
     ])
     expect(films(raw)).toEqual(was)
     expect(raw.all('SELECT count(*) AS n FROM media_items')).toEqual([{ n: 300 }])
@@ -583,7 +585,8 @@ describe('0020_shows', () => {
         '0032_indexer_clearances',
         '0033_indexer_challenge',
         '0034_tmdb_networks',
-        '0035_stop_upgrading',
+        '0035_indexer_address',
+        '0036_stop_upgrading',
       ])
       expect(all(raw)).toEqual(was)
       expect(raw.all('SELECT count(*) AS n FROM unmatched_files')).toEqual([{ n: 0 }])
@@ -656,7 +659,8 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
-          '0035_stop_upgrading',
+          '0035_indexer_address',
+          '0036_stop_upgrading',
         ])
         expect(migrate(raw).applied).toEqual([])
         raw.close()
@@ -779,7 +783,8 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
-          '0035_stop_upgrading',
+          '0035_indexer_address',
+          '0036_stop_upgrading',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         expect(raw.all('SELECT * FROM music_artists')).toEqual(
@@ -838,7 +843,8 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
-          '0035_stop_upgrading',
+          '0035_indexer_address',
+          '0036_stop_upgrading',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         // a file's markers, the owner's beside the found, go with the file
@@ -873,7 +879,8 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
-          '0035_stop_upgrading',
+          '0035_indexer_address',
+          '0036_stop_upgrading',
         ])
         const downloads = raw.all('SELECT * FROM downloads ORDER BY id') as Record<
           string,
@@ -924,7 +931,8 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
-          '0035_stop_upgrading',
+          '0035_indexer_address',
+          '0036_stop_upgrading',
         ])
         expect({ ...everything(raw), tracks: raw.all('SELECT * FROM music_tracks') }).toEqual(was)
         raw.run(
@@ -1006,13 +1014,38 @@ describe('0020_shows', () => {
         raw.close()
       })
 
-      // HT-172 (library-in-bulk.md › A): Stop upgrading, unset on every earlier film, show and episode
-      test('0035_stop_upgrading only adds a nullable column and its partial index, unset on the earlier rows', () => {
+      test('0035_indexer_address adds a nullable address, Automatic for every indexer (HT-174)', () => {
         const { raw } = withUnmatched()
         migrate(raw, { all: migrations.filter((m) => m.tag < '0035') })
+        raw.run(
+          "INSERT INTO indexers (id, definition_id, definition_version, name, enabled, priority, settings, added_at, updated_at) VALUES ('ix_1', 'yts', '1.0.0', 'YTS', 1, 25, '{}', 1, 1)",
+        )
+        const was = everything(raw)
+        const before = raw.all('SELECT * FROM indexers')
+        expect(migrate(raw, { all: migrations.filter((m) => m.tag < '0036') }).applied).toEqual([
+          '0035_indexer_address',
+        ])
+        const columns = raw.all('PRAGMA table_info(indexers)') as {
+          name: string
+          notnull: number
+        }[]
+        expect(columns.find((c) => c.name === 'address')).toMatchObject({ notnull: 0 })
+        expect(everything(raw)).toEqual(was)
+        expect(raw.all('SELECT * FROM indexers')).toEqual(
+          before.map((r) => ({ ...r, address: null })),
+        )
+        expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
+        expect(migrate(raw, { all: migrations.filter((m) => m.tag < '0036') }).applied).toEqual([])
+        raw.close()
+      })
+
+      // HT-172 (library-in-bulk.md › A): Stop upgrading, unset on every earlier film, show and episode
+      test('0036_stop_upgrading only adds a nullable column and its partial index, unset on the earlier rows', () => {
+        const { raw } = withUnmatched()
+        migrate(raw, { all: migrations.filter((m) => m.tag < '0036') })
         const was = everything(raw)
         expect((was.items as unknown[]).length).toBeGreaterThan(0)
-        expect(migrate(raw).applied).toEqual(['0035_stop_upgrading'])
+        expect(migrate(raw).applied).toEqual(['0036_stop_upgrading'])
         const columns = raw.all('PRAGMA table_info(media_items)') as {
           name: string
           notnull: number

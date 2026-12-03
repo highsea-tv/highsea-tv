@@ -9,7 +9,9 @@
 //   of the North and Day of the Dead stay unadded, for Discover, Library import and a collection;
 // - Elephants Dream with two 1080p versions (flagged: one tier twice), beside Sprite Fright's 4K and
 //   1080p (deliberate, never flagged);
-// - two films stopped by hand in the read-only folder, for Movies' Unmonitored tab.
+// - two films stopped by hand in the read-only folder, for Movies' Unmonitored tab;
+// - a shows folder highsea only reads, `tv-archive`, with A Season of Bees filed there, so a show's
+//   page shows Search off with why (HT-176), as Dawn of the Dead's does for a film.
 // What only the round's answers keep (a replaced file kept, a stray, an episode's halves, the bin)
 // is in ./admin/library-bulk.ts.
 
@@ -22,6 +24,9 @@ const TB = 1e12
 export const HIGHSEA_ROOT = '/data/media/movies-highsea'
 export const ARCHIVE_ROOT = '/data/media/movies-archive'
 export const USB_ROOT = '/data/media/movies-usb'
+export const TV_ARCHIVE_ROOT = '/data/media/tv-archive'
+/** The show filed in the read-only shows folder (show-admin.ts puts it there). */
+export const READ_ONLY_SHOW = 'a-season-of-bees'
 
 /** The classics filed in the owner's other folders, by title; the last two in the read-only one. */
 const FILED = [
@@ -82,6 +87,21 @@ export function seedLibraryInBulk(state: ServerState) {
   // beside the movies folders, before shows and music
   const at = s.rootFolders.findIndex((f) => f.path === UHD_ROOT) + 1
   s.rootFolders.splice(at, 0, ...folders)
+  // after the shows' own folder
+  const tv = s.rootFolders.findIndex((f) => f.kind === 'shows') + 1
+  s.rootFolders.splice(tv, 0, {
+    id: 'rf-tv-archive',
+    kind: 'shows',
+    path: TV_ARCHIVE_ROOT,
+    free: 0.4 * TB,
+    total: 4 * TB,
+    accessible: true,
+    titles: 0,
+    artists: 0,
+    waiting: 0,
+    languageProfileId: null,
+    readOnly: true,
+  })
 
   let n = state.items.length
   const template = state.items.find((m) => m.type === 'movie' && m.status === 'available')

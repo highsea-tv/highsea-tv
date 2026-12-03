@@ -250,8 +250,15 @@
     {
       "idx": 35,
       "version": "6",
-      "when": 1796283674606,
-      "tag": "0035_stop_upgrading",
+      "when": 1796283117965,
+      "tag": "0035_indexer_address",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1796290551194,
+      "tag": "0036_stop_upgrading",
       "breakpoints": true
     }
   ]

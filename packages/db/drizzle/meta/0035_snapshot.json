@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b77feb21-450e-4bcc-8737-9e9b0681c04e",
+  "id": "f975f5f9-e3d5-4744-ad7f-cfec4474436d",
   "prevId": "e30a8644-f891-4cb0-b577-17fd724bf1ac",
   "tables": {
     "account_links": {
@@ -2467,6 +2467,13 @@
           "autoincrement": false,
           "default": "'[]'"
         },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "added_at": {
           "name": "added_at",
           "type": "integer",
@@ -4268,13 +4275,6 @@
           "autoincrement": false,
           "default": false
         },
-        "stop_upgrading": {
-          "name": "stop_upgrading",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "next_search_at": {
           "name": "next_search_at",
           "type": "integer",
@@ -4484,16 +4484,6 @@
           ],
           "isUnique": false,
           "where": "monitored = 1 AND (status = 'wanted' OR cutoff_unmet = 1)"
-        },
-        "media_items_stop_upgrading": {
-          "name": "media_items_stop_upgrading",
-          "columns": [
-            "type",
-            "sort_title",
-            "id"
-          ],
-          "isUnique": false,
-          "where": "stop_upgrading = 1"
         },
         "media_items_digital": {
           "name": "media_items_digital",

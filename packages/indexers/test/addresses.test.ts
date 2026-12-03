@@ -576,3 +576,157 @@ describe('a grab through the release’s page', () => {
     expect(t.asked.filter((h) => h === new URL(T).host)).toEqual([])
   })
 })
+
+describe('the address the owner chose (ADR 0033, 2026-12-02)', () => {
+  test('the catalog offers the choice only for a public site listing several addresses', async () => {
+    const t = withHosts(mirrored(A, B, C))
+    expect(t.indexers.catalog().find((d) => d.id === 'fake-json')?.addresses).toEqual([A, B, C])
+    const { indexer } = await t.indexers.add('fake-json', { settings })
+    expect(indexer).toMatchObject({ address: null, answeredAt: A })
+    // one address, a generic definition and a Local one: no choice, and no fields
+    t.source.put(fakeJson(FAKE_ORIGIN))
+    expect(t.indexers.catalog().find((d) => d.id === 'fake-json')?.addresses).toBeUndefined()
+    expect(t.indexers.get(indexer.id)).not.toContainKey('address')
+    expect(t.indexers.get(indexer.id)).not.toContainKey('answeredAt')
+    t.source.put(mirrored(A, B), 'local')
+    expect(t.indexers.catalog().find((d) => d.id === 'fake-json')?.addresses).toBeUndefined()
+    const generic = withHosts({ ...catalogDefinition('generic-torznab'), links: [A, B] })
+    expect(generic.indexers.catalog()[0]?.addresses).toBeUndefined()
+  })
+
+  test('a search goes to the chosen address alone, though the first answers', async () => {
+    const t = withHosts(mirrored(A, B, C))
+    const { indexer } = await t.indexers.add('fake-json', { settings })
+    expect(t.indexers.update(indexer.id, { address: B })).toMatchObject({
+      address: B,
+      answeredAt: null,
+    })
+    const before = t.reached().length
+    expect((await t.indexers.search(sintelSearch())).releases.length).toBeGreaterThan(0)
+    const hosts = t.reached().slice(before)
+    expect(hosts.length).toBeGreaterThan(0)
+    expect(hosts.every((h) => h === new URL(B).host)).toBe(true)
+    expect(t.indexers.get(indexer.id).answeredAt).toBe(B)
+    // a save that leaves the address out keeps the choice
+    expect(t.indexers.update(indexer.id, { priority: 10 }).address).toBe(B)
+  })
+
+  test('a grab keeps to the chosen address too', async () => {
+    const t = withHosts(mirrored(A, B))
+    const { indexer } = await t.indexers.add('fake-json', { settings })
+    t.indexers.update(indexer.id, { address: B })
+    const [best] = (await t.indexers.search(sintelSearch())).releases
+    t.down(B, () => fetchFailed('ECONNREFUSED'))
+    const before = t.reached().length
+    await expect(
+      t.indexers.grab({ tmdbId: 45745, indexerId: indexer.id, guid: best?.guid as string }),
+    ).rejects.toThrow(
+      'new.fake-indexer.test couldn’t be reached (ECONNREFUSED). It’s set to use only this address, so highsea doesn’t try its other address.',
+    )
+    expect(t.reached().length).toBe(before)
+  })
+
+  test('a chosen address that can’t be reached fails alone, and says it’s the only one used', async () => {
+    const t = withHosts(mirrored(A, B, C))
+    const { indexer } = await t.indexers.add('fake-json', { settings })
+    t.indexers.update(indexer.id, { address: A })
+    t.down(A, () => fetchFailed('ENOTFOUND'))
+    const before = t.reached().length
+    const result = await t.indexers.test(indexer.id)
+    const reason =
+      'old.fake-indexer.test couldn’t be reached (ENOTFOUND). It’s set to use only this address, so highsea doesn’t try its other 2 addresses. The site may be down, or it may have moved.'
+    expect(result).toMatchObject({ ok: false, message: reason })
+    expect(t.indexers.get(indexer.id).lastError).toBe(reason)
+    // neither B nor C was asked, and nothing was logged as skipped
+    expect(t.asked).toEqual([new URL(A).host])
+    expect(t.reached().length).toBe(before)
+    expect(t.lines('an indexer’s address couldn’t be reached')).toEqual([])
+  })
+
+  test('this server’s own failure on a chosen address says so, not that the site moved', async () => {
+    const t = withHosts(mirrored(A, B))
+    const { indexer } = await t.indexers.add('fake-json', { settings })
+    t.indexers.update(indexer.id, { address: B })
+    t.down(B, () => lookupFailed('EAI_AGAIN', 'getaddrinfo'))
+    expect((await t.indexers.test(indexer.id)).message).toBe(
+      'new.fake-indexer.test couldn’t be reached (EAI_AGAIN). It’s set to use only this address, so highsea doesn’t try its other address. This server couldn’t look the site up or has no route to it, so check its network, DNS or VPN; the site itself may be fine.',
+    )
+  })
+
+  test('an answer of the site’s own on a chosen address is reported as before', async () => {
+    const t = withHosts(mirrored(A, B))
+    const { indexer } = await t.indexers.add('fake-json', { settings })
+    t.indexers.update(indexer.id, { address: B })
+    t.down(B, () => new Response('error', { status: 500 }))
+    const result = await t.indexers.test(indexer.id)
+    expect(result.message).toContain('HTTP 500')
+    expect(result.message).not.toContain('only this address')
+  })
+
+  test('back on Automatic, it starts over at the first address and moves on as before', async () => {
+    const t = withHosts(mirrored(A, B, C))
+    const { indexer } = await t.indexers.add('fake-json', { settings })
+    t.indexers.update(indexer.id, { address: C })
+    t.down(C, () => fetchFailed('ENOTFOUND'))
+    await t.indexers.test(indexer.id)
+    expect(t.indexers.get(indexer.id).health).not.toBe('healthy')
+    // the new choice starts over: no backoff, and where it answered is forgotten
+    const automatic = t.indexers.update(indexer.id, { address: null })
+    expect(automatic).toMatchObject({ address: null, answeredAt: null, health: 'healthy' })
+    expect(automatic.lastError).toBeNull()
+    t.down(A, () => fetchFailed('ECONNREFUSED'))
+    t.asked.length = 0
+    expect((await t.indexers.test(indexer.id)).ok).toBe(true)
+    // A first, then B, which answers: C, the old choice, isn't reached for
+    expect(t.asked).toEqual([new URL(A).host])
+    expect(t.indexers.get(indexer.id).answeredAt).toBe(B)
+  })
+
+  test('an address its definition doesn’t list is refused, and nothing changes', async () => {
+    const t = withHosts(mirrored(A, B))
+    const { indexer } = await t.indexers.add('fake-json', { settings })
+    let refused: unknown
+    try {
+      t.indexers.update(indexer.id, { name: 'Renamed', address: 'https://elsewhere.test' })
+    } catch (e) {
+      refused = e
+    }
+    expect(refused).toMatchObject({ code: 'invalid', details: { field: 'address' } })
+    expect(t.indexers.get(indexer.id)).toMatchObject({ name: 'Fake JSON', address: null })
+    // nor any address at all on a definition with one
+    t.source.put(fakeJson(FAKE_ORIGIN))
+    expect(() => t.indexers.update(indexer.id, { address: FAKE_ORIGIN })).toThrow(
+      'That address isn’t one its definition lists.',
+    )
+  })
+
+  test('the choice is stored with the indexer', async () => {
+    const t = withHosts(mirrored(A, B))
+    const { indexer } = await t.indexers.add('fake-json', { settings })
+    t.indexers.update(indexer.id, { address: B })
+    expect(t.raw.all('select address from indexers where id = ?', indexer.id)).toEqual([
+      { address: B },
+    ])
+    t.indexers.update(indexer.id, { address: null })
+    expect(t.raw.all('select address from indexers where id = ?', indexer.id)).toEqual([
+      { address: null },
+    ])
+  })
+
+  test('a catalog update that drops the chosen address puts it back on Automatic', async () => {
+    const t = withHosts(mirrored(A, B, C))
+    const { indexer } = await t.indexers.add('fake-json', { settings })
+    t.indexers.update(indexer.id, { address: C })
+    t.source.put({ ...mirrored(A, B), version: '1.0.1' })
+    expect(t.indexers.reconcile()).toEqual([indexer.id])
+    expect(t.indexers.get(indexer.id)).toMatchObject({ address: null, answeredAt: null })
+    expect(
+      t.lines('an indexer’s chosen address is gone from its definition, so it’s on Automatic'),
+    ).toEqual([{ indexer: indexer.id, address: new URL(C).host }])
+    // one that keeps it keeps the choice
+    t.indexers.update(indexer.id, { address: B })
+    t.source.put({ ...mirrored(B, A), version: '1.0.2' })
+    t.indexers.reconcile()
+    expect(t.indexers.get(indexer.id).address).toBe(B)
+  })
+})

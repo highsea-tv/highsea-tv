@@ -1588,6 +1588,8 @@ export function createApi(srv: MockServer, ctx: Ctx) {
     fail: (status, code, message) => new ApiError(status, code, message),
     folders: () =>
       settingsDeps.settings.rootFolders.filter((f) => f.kind === 'shows').map((f) => f.path),
+    readOnly: (path) =>
+      settingsDeps.settings.rootFolders.some((f) => f.path === path && Boolean(f.readOnly)),
   })
   const library_ = librarySettingsApi(settingsDeps, () => state.items, {
     shows: () => showAdmin.list(),

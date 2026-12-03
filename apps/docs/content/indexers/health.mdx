@@ -17,6 +17,10 @@ description: How highsea watches each indexer, rests one that's failing so searc
     catalog's upkeep), from each definition's status in the signed catalog
     (packages/catalog/src/stages.ts: Beta to stable, broken after two failing checks, retired by
     hand) as packages/indexers/src/service.ts passes it on (checkOf).
+  - Sites with several addresses: the fallback and the choice in packages/indexers/src/service.ts
+    (addressesFor, choiceOf, onlyChosen) and addresses.ts; the words in
+    packages/indexers/src/messages.ts and packages/admin/src/indexers-messages.ts (form.address*,
+    answeringAt).
   - Browser checks: the badge and lines in packages/admin/src/indexers.tsx and
     indexers-messages.ts; the state from packages/indexers/src/service.ts (browserCheckOf) and the
     solver, packages/indexers/src/challenge/ (one solve at a time, a clearance kept per site).
@@ -54,6 +58,19 @@ A badge by the name says more when there's more to say:
 ![Three cards on the Catalog tab: BitSearch and Knaben say Not checked yet under their language, version and licence, and Internet Archive, marked Local, says nothing](/images/admin/indexers/catalog-checked.png)
 
 Nothing is shown for an indexer marked **Local**, for a private one (the weekly check has no account to sign in with), or when your server's catalog is from before these checks. The Broken line is the catalog's own finding; your indexer's health above it is your server's.
+
+## Sites with more than one address
+
+Some sites answer at more than one address, and the catalog lists each one the site itself names. When highsea can't reach the first address at all (the name doesn't resolve, the connection is refused, or the secure connection fails), it tries the next, and remembers where the site answered until the server restarts. It never moves on when the site answers with an error, so a site that's up but failing isn't hidden.
+
+While the first address can't be reached, the **Installed** tab says where the indexer is answering, under its health: "Answering at mirror.example." for example. If no address can be reached, the reason under its health names each one it tried.
+
+To keep an indexer to one address, open **Edit** and choose it under **Address**. The choice is there only for a site whose definition lists more than one address, not for a Torznab or Torrent feed indexer, whose address you typed, nor one marked **Local**. The hint under it says what each choice does:
+
+- **Automatic**, the default: "Starts at site.example and moves to the next address when one can't be reached.", with "Last answered at mirror.example." when it's answering at another.
+- An address: "Only mirror.example is used. When it can't be reached, highsea doesn't try the others." When it can't be reached, the indexer backs off, and the reason says it's set to use only this address. Choose **Automatic** to let highsea try the others again.
+
+A new indexer always starts on **Automatic**. If a catalog update drops the address you chose, highsea puts the indexer back on **Automatic**.
 
 ## Browser checks
 

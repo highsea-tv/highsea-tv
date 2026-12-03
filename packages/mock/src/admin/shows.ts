@@ -420,6 +420,13 @@ export function showsAnswers(kit: AdminKit): Answers {
       },
       interactiveSearch: ({ params, body }, ctx) => {
         const show = ctx.api.shows.get(params.id)
+        // a folder highsea only reads: nothing is searched for (HT-109), as the server refuses it
+        if (show.readOnly)
+          throw refuse(
+            'conflict',
+            'highsea only reads this show’s root folder, so it doesn’t search for it.',
+            { reason: 'read-only' },
+          )
         const searched = ctx.srv.state.indexers.filter((i) => i.enabled).length
         if (!searched) throw refuse('conflict', t('movies.noIndexers'), { reason: 'no-indexers' })
         const releases = releasesFor(ctx, show, body)
