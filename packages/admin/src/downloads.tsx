@@ -159,7 +159,7 @@ export function Downloads() {
   const [bulkRemoving, setBulkRemoving] = useState(false)
   const [bulkData, setBulkData] = useState(false)
   const categories = useQuery(
-    'torrents:categories',
+    `torrents:categories:${draft}`,
     (c) => (draft ? c.downloads.categories() : Promise.resolve([])),
     ['torrents.updated'],
   )

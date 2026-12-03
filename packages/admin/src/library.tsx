@@ -214,13 +214,15 @@ export function MoviesLibrary() {
   const jobLine = useJob(job)
   const [report, details] = useBulkReport()
   const folders = useQuery(
-    'root-folders:movies',
+    `root-folders:movies:${draft}`,
     (c) => (draft ? c.rootFolders.list({ query: { kind: 'movies' } }) : Promise.resolve([])),
     ['settings.updated'],
   )
-  const bin = useQuery('recycle-bin', (c) => (draft ? c.files.bin() : Promise.resolve(undefined)), [
-    BULK_TOPICS.files,
-  ])
+  const bin = useQuery(
+    `recycle-bin:${draft}`,
+    (c) => (draft ? c.files.bin() : Promise.resolve(undefined)),
+    [BULK_TOPICS.files],
+  )
   const draftAction = useAction((c, body: MovieBulkDraft) => c.bulk.movies({ body }))
   const [exclude, setExclude] = useState(false)
   // "Don't add them again" only means something once a list exists (checkpoint 8a)

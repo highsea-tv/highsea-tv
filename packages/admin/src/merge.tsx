@@ -242,67 +242,71 @@ export function PlanReview({
         </Text>
       </View>
       {plan.conflicts.length ? (
-        <View role="list" aria-label={t('merge.conflicts')} style={{ gap: s['3'] }}>
+        <View style={{ gap: s['3'] }}>
           <Text size={form.size} leading={form.leading} weight={600} role="heading" aria-level={3}>
             {t('merge.conflicts')}
           </Text>
-          {plan.conflicts.map((c) => (
-            <View
-              key={c.id}
-              role="listitem"
-              style={{
-                gap: s['2'],
-                padding: s['3'],
-                borderWidth: line.thin,
-                borderColor: theme.colors.line,
-                borderRadius: tokens.radius.md,
-                backgroundColor: theme.colors.s2,
-              }}
-            >
-              <Text size={form.size} leading={form.leading} weight={500}>
-                {t(`conflict.${c.kind}`, {
-                  title: c.title ?? '',
-                  other: c.other ?? '',
-                  source: c.source ?? '',
-                })}
-              </Text>
-              <Text variant="caption" color="text-2" numeric>
-                {t(`conflict.${c.kind}Hint`, {
-                  size: bytes(c.bytes ?? 0),
-                  minutes: c.minutes ?? 0,
-                })}
-              </Text>
-              {c.files?.map((f) => (
-                <View
-                  key={f.where}
-                  style={{ flexDirection: 'row', gap: s['2'], alignItems: 'center' }}
-                >
-                  {f.preferred ? <Badge tone="success">{t('conflict.preferred')}</Badge> : null}
-                  <Text
-                    size={tokens.adminText.release.size}
-                    leading={tokens.adminText.release.leading}
-                    mono
-                    color="text-2"
-                    numberOfLines={1}
-                    style={{ flex: 1 }}
+          <View role="list" aria-label={t('merge.conflicts')} style={{ gap: s['3'] }}>
+            {plan.conflicts.map((c) => (
+              <View
+                key={c.id}
+                role="listitem"
+                style={{
+                  gap: s['2'],
+                  padding: s['3'],
+                  borderWidth: line.thin,
+                  borderColor: theme.colors.line,
+                  borderRadius: tokens.radius.md,
+                  backgroundColor: theme.colors.s2,
+                }}
+              >
+                <Text size={form.size} leading={form.leading} weight={500}>
+                  {t(`conflict.${c.kind}`, {
+                    title: c.title ?? '',
+                    other: c.other ?? '',
+                    source: c.source ?? '',
+                  })}
+                </Text>
+                <Text variant="caption" color="text-2" numeric>
+                  {t(`conflict.${c.kind}Hint`, {
+                    size: bytes(c.bytes ?? 0),
+                    minutes: c.minutes ?? 0,
+                  })}
+                </Text>
+                {c.files?.map((f) => (
+                  <View
+                    key={f.where}
+                    style={{ flexDirection: 'row', gap: s['2'], alignItems: 'center' }}
                   >
-                    {`${f.name} · ${f.quality} · ${bytes(f.size)}`}
-                  </Text>
-                </View>
-              ))}
-              {c.choices.length > 1 ? (
-                <View>
-                  <Select
-                    size="sm"
-                    value={choices[c.id] ?? c.choices[0] ?? 'skip'}
-                    onValueChange={(v) => onChoose(c.id, v as NonNullable<MergeConflict['choice']>)}
-                    aria-label={t('conflict.choice', { title: c.title ?? '' })}
-                    options={c.choices.map((x) => ({ value: x, label: t(`choice.${x}`) }))}
-                  />
-                </View>
-              ) : null}
-            </View>
-          ))}
+                    {f.preferred ? <Badge tone="success">{t('conflict.preferred')}</Badge> : null}
+                    <Text
+                      size={tokens.adminText.release.size}
+                      leading={tokens.adminText.release.leading}
+                      mono
+                      color="text-2"
+                      numberOfLines={1}
+                      style={{ flex: 1 }}
+                    >
+                      {`${f.name} · ${f.quality} · ${bytes(f.size)}`}
+                    </Text>
+                  </View>
+                ))}
+                {c.choices.length > 1 ? (
+                  <View>
+                    <Select
+                      size="sm"
+                      value={choices[c.id] ?? c.choices[0] ?? 'skip'}
+                      onValueChange={(v) =>
+                        onChoose(c.id, v as NonNullable<MergeConflict['choice']>)
+                      }
+                      aria-label={t('conflict.choice', { title: c.title ?? '' })}
+                      options={c.choices.map((x) => ({ value: x, label: t(`choice.${x}`) }))}
+                    />
+                  </View>
+                ) : null}
+              </View>
+            ))}
+          </View>
         </View>
       ) : null}
       {plan.moves.length ? (

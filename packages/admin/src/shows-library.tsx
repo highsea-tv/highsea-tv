@@ -226,9 +226,11 @@ function Shows() {
   const [job, setJob] = useState<string | null>(null)
   const jobLine = useJob(job)
   const [report, details] = useBulkReport()
-  const bin = useQuery('recycle-bin', (c) => (draft ? c.files.bin() : Promise.resolve(undefined)), [
-    BULK_TOPICS.files,
-  ])
+  const bin = useQuery(
+    `recycle-bin:${draft}`,
+    (c) => (draft ? c.files.bin() : Promise.resolve(undefined)),
+    [BULK_TOPICS.files],
+  )
   const draftAction = useAction((c, body: SeriesBulkInput) => c.bulk.series({ body }))
   const editAnchor = useRef<ComponentRef<typeof View>>(null)
   const [editing, setEditing] = useState(false)
