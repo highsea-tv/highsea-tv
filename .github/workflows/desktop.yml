@@ -19,8 +19,8 @@ name: Desktop
 # A pull request into next runs it without the label only when it touches the desktop app (the
 # `changes` job below has the list, since 2026-11-19, HT-111). Before
 # HT-111 any change to the client or the packages started the workflow. A break that a change
-# elsewhere (the packages, the server, the client's screens) brings here is found on next after
-# the nightly run, by the owner's choice (next-branch.md's 2026-11-19 and 2026-12-02 sections);
+# elsewhere (the packages, the server, the client's screens) brings here is found by the nightly
+# run on next or the release, by the owner's choice (next-branch.md's 2026-11-19 and 2026-12-02 sections);
 # `full-ci` runs it before.
 #
 # So the pull request trigger has no paths. A path filter is matched against the pull request's
@@ -57,6 +57,11 @@ jobs:
   # (apps/desktop/), its sweep (scripts/sweeps/desktop*), this file, and the client's export
   # settings the app embeds (`export:desktop` in apps/client/package.json, the desktop branch of
   # app.config.ts, and Metro's config), which Tauri's beforeBuildCommand runs.
+  # A dependency change runs it only with one of those manifests: the client's, or the app's own
+  # (apps/desktop/package.json, and src-tauri's Cargo.toml and Cargo.lock). bun.lock on its own
+  # isn't in the list (HT-168, 2026-12-02, kept it out as Native and End to end now do): it
+  # changes with any workspace's dependencies, and a break it brings here is found by the nightly
+  # run on next or the release.
   # The files come from `git diff --name-only` between where the pull request branched and its
   # head (ci.yml's `changes` lists them the same way); a path filter can't be read in a job's
   # `if:`. Any other event, or another base branch, skips this job, and the heavy jobs' own

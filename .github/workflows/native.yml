@@ -8,8 +8,8 @@
 # scripts/sweeps/phone.ts found. The Apple TV's is built the same way for the tvOS simulator, its
 # project from `EXPO_TV=1 expo prebuild` (`prebuild:tv`, https://docs.expo.dev/guides/building-for-tv/).
 # Nothing is signed with a certificate or uploaded here, and there are no EAS builds
-# (phase-4-checkpoint-5.md's answer 10). Android joins in 4.5c. The nightly run on next builds it whatever
-# changed, and a pull request into next only when it touches the native side (below).
+# (phase-4-checkpoint-5.md's answer 10). Android joins in 4.5c. The nightly run on next builds
+# it whatever changed, and a pull request into next only when it touches the native side (below).
 #
 # The client's types and Jest tests ran here too until 2026-11-17, on top of CI's fast tier, which
 # runs both on every pull request and push (`bun run typecheck` takes in every workspace, and the
@@ -43,8 +43,8 @@ name: Native
 # A pull request into next runs it without the label only when it touches the client's native
 # side (the `changes` job below has the list, since 2026-11-19, HT-111). Before HT-111 any change to the client or the packages started the workflow, since the app reaches
 # most packages through @highsea-tv/sdk and @highsea-tv/client. A break that a change
-# elsewhere (the packages, the server, the client's screens) brings here is found on next after
-# the nightly run, by the owner's choice (next-branch.md's 2026-11-19 and 2026-12-02 sections);
+# elsewhere (the packages, the server, the client's screens) brings here is found by the nightly
+# run on next, by the owner's choice (next-branch.md's 2026-11-19 and 2026-12-02 sections);
 # `full-ci` runs it before.
 #
 # So the pull request trigger has no paths. A path filter is matched against the pull request's
@@ -82,9 +82,14 @@ jobs:
   # react-native.config.js, Metro's config, the client's manifest), the Swift module
   # (packages/native/ios and its expo-module.config.json and manifest), the generated project
   # should it ever be committed (apps/client/ios, which `expo prebuild` makes and git ignores
-  # today), the lockfile (pods follow the installed native modules), the bundle check
-  # (scripts/bundles.ts) and the licence audit over the pods (scripts/license-audit.ts), and this
-  # file.
+  # today), the bundle check (scripts/bundles.ts) and the licence audit over the pods
+  # (scripts/license-audit.ts), and this file.
+  # A dependency change runs it only with the manifest that names the app's native modules: the
+  # client's (packages/ui and packages/native take theirs as peers, which the client's manifest
+  # installs) or packages/native's. bun.lock alone doesn't (since 2026-12-02, HT-168): it changes
+  # with any workspace's dependencies, and #169's test-only axe-core in packages/admin started the
+  # iOS and tvOS builds for 32 minutes. A lockfile change that moves a pod without either manifest
+  # is found by the nightly run on next (next-branch.md's 2026-12-02 sections).
   # The files come from `git diff --name-only` between where the pull request branched and its
   # head (ci.yml's `changes` lists them the same way); a path filter can't be read in a job's
   # `if:`. Any other event, or another base branch, skips this job, and the heavy jobs' own
@@ -112,7 +117,7 @@ jobs:
               apps/client/app.config.ts | apps/client/package.json | apps/client/react-native.config.js \
                 | apps/client/metro.config.js | apps/client/ios/* | packages/native/ios/* \
                 | packages/native/plugins/* | packages/native/expo-module.config.json \
-                | packages/native/package.json | scripts/bundles.ts | scripts/license-audit.ts | bun.lock \
+                | packages/native/package.json | scripts/bundles.ts | scripts/license-audit.ts \
                 | .github/workflows/native.yml) run=true ;;
             esac
           done <<< "$(git diff --name-only --no-renames "$BASE...$HEAD")"
