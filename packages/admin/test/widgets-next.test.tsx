@@ -295,6 +295,11 @@ describe('what they say', () => {
     expect(page.queryByText('12 files are missing subtitles')).toBeNull()
   })
 
+  test('Needs you names a missing language, not its code', async () => {
+    const { page } = await open(draw({ name: 'attention', kind: 'attention' }, 2, 4))
+    expect(page.getByText('Portuguese: None of the providers had them.')).toBeTruthy()
+  })
+
   test('Storage says when the disk fills at the server’s pace', async () => {
     const { page } = await open(draw({ name: 'storage', kind: 'storage' }, 2, 3))
     expect(page.getByText(/^Full in about \d+ months?, around/)).toBeTruthy()

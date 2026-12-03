@@ -251,24 +251,42 @@ export function StorageRedrawn({ settings: _, ...props }: NewWidgetProps) {
                   label={chartLabel}
                 />
               </View>
-              <View aria-hidden style={{ flexDirection: 'row', gap: s['2'] }}>
-                <View
-                  style={{
-                    flex: history.length - 1,
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <Fig>{ago}</Fig>
-                  <Fig>{t('storage.today')}</Fig>
-                </View>
-                {projection.length ? (
-                  <View style={{ flex: projection.length, alignItems: 'flex-end' }}>
-                    {end ? <Fig>{end}</Fig> : null}
+              {room.span > 1 ? (
+                <View aria-hidden style={{ flexDirection: 'row', gap: s['2'] }}>
+                  <View
+                    style={{
+                      flex: history.length - 1,
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <Fig numberOfLines={1}>{ago}</Fig>
+                    <Fig numberOfLines={1}>{t('storage.today')}</Fig>
                   </View>
-                ) : null}
-              </View>
-              {!projection.length && end ? <Fig>{end}</Fig> : null}
+                  {projection.length ? (
+                    <View style={{ flex: projection.length, alignItems: 'flex-end', minWidth: 0 }}>
+                      {end ? <Fig numberOfLines={1}>{end}</Fig> : null}
+                    </View>
+                  ) : null}
+                </View>
+              ) : (
+                // one column: no room to put today under its point, so the chart's two ends alone,
+                // the far one today, or the projection's month when it reaches full
+                <View
+                  aria-hidden
+                  style={{ flexDirection: 'row', justifyContent: 'space-between', gap: s['2'] }}
+                >
+                  <Fig numberOfLines={1}>{ago}</Fig>
+                  {projection.length ? (
+                    fullOn && daysLeft !== null && ahead >= daysLeft ? (
+                      <Fig numberOfLines={1}>{fullOn}</Fig>
+                    ) : null
+                  ) : (
+                    <Fig numberOfLines={1}>{t('storage.today')}</Fig>
+                  )}
+                </View>
+              )}
+              {room.span > 1 && !projection.length && end ? <Fig>{end}</Fig> : null}
             </View>
           ) : null
         const headline = (

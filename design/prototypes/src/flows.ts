@@ -331,7 +331,7 @@ export const flows: Flow[] = [
     'Widgets for review',
     '/widgets-next',
     3,
-    'HT-165’s round: five new widgets and four redrawn beside the current, on mock data, with every widget at any size.',
+    'HT-173’s widgets: the five new ones, Indexers and Subtitles in both their looks, and every widget at any size, on mock data.',
     {
       fidelity: 'reference',
       ready: true,

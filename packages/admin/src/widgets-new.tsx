@@ -47,7 +47,7 @@ import {
   useClip,
   useSize,
 } from '@highsea-tv/ui/native'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import { useNow } from './time.ts'
 import { Empty, Fig, fill, LIST_ROWS, Ui, Widget, type WidgetProps } from './widget-parts.tsx'
@@ -236,6 +236,10 @@ function AttentionList({
 }) {
   const t = useT(messages)
   const locale = useLocale()
+  // missing subtitles name their language by its code (ISO 639-1); said in the reader's language
+  const languages = useMemo(() => new Intl.DisplayNames([locale], { type: 'language' }), [locale])
+  const subjectOf = (x: { kind: string; subject: string | null }) =>
+    x.subject && x.kind === 'subtitles-missing' ? (languages.of(x.subject) ?? x.subject) : x.subject
   const clip = useClip(LIST_ROWS)
   return (
     <View ref={clip.ref} role="list" style={[{ gap: detail ? s['2'] : s['1.5'] }, fill]}>
@@ -279,7 +283,7 @@ function AttentionList({
                     </Ui>
                     {detail ? (
                       <Text variant="caption" color="text-2" numberOfLines={1}>
-                        {x.subject ? `${x.subject}: ${x.detail}` : x.detail}
+                        {x.subject ? `${subjectOf(x)}: ${x.detail}` : x.detail}
                       </Text>
                     ) : null}
                   </View>
