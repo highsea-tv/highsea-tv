@@ -307,6 +307,7 @@ describe('0018_profiles', () => {
       '0032_indexer_clearances',
       '0033_indexer_challenge',
       '0034_tmdb_networks',
+      '0035_indexer_address',
     ])
     expect(result.backup).not.toBeNull()
     const once = state(first)
@@ -421,6 +422,7 @@ describe('0020_shows', () => {
       '0032_indexer_clearances',
       '0033_indexer_challenge',
       '0034_tmdb_networks',
+      '0035_indexer_address',
     ])
     expect(films(raw)).toEqual(was)
     expect(raw.all('SELECT count(*) AS n FROM media_items')).toEqual([{ n: 300 }])
@@ -578,6 +580,7 @@ describe('0020_shows', () => {
         '0032_indexer_clearances',
         '0033_indexer_challenge',
         '0034_tmdb_networks',
+        '0035_indexer_address',
       ])
       expect(all(raw)).toEqual(was)
       expect(raw.all('SELECT count(*) AS n FROM unmatched_files')).toEqual([{ n: 0 }])
@@ -650,6 +653,7 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
+          '0035_indexer_address',
         ])
         expect(migrate(raw).applied).toEqual([])
         raw.close()
@@ -772,6 +776,7 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
+          '0035_indexer_address',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         expect(raw.all('SELECT * FROM music_artists')).toEqual(
@@ -830,6 +835,7 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
+          '0035_indexer_address',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         // a file's markers, the owner's beside the found, go with the file
@@ -864,6 +870,7 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
+          '0035_indexer_address',
         ])
         const downloads = raw.all('SELECT * FROM downloads ORDER BY id') as Record<
           string,
@@ -914,6 +921,7 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
+          '0035_indexer_address',
         ])
         expect({ ...everything(raw), tracks: raw.all('SELECT * FROM music_tracks') }).toEqual(was)
         raw.run(
@@ -977,7 +985,9 @@ describe('0020_shows', () => {
         const { raw } = withUnmatched()
         migrate(raw, { all: migrations.filter((m) => m.tag < '0034') })
         const was = everything(raw)
-        expect(migrate(raw).applied).toEqual(['0034_tmdb_networks'])
+        expect(migrate(raw, { all: migrations.filter((m) => m.tag < '0035') }).applied).toEqual([
+          '0034_tmdb_networks',
+        ])
         const columns = (raw.all('PRAGMA table_info(tmdb_networks)') as { name: string }[]).map(
           (c) => c.name,
         )
@@ -988,6 +998,29 @@ describe('0020_shows', () => {
           ),
         ).toContainEqual({ name: 'tmdb_networks_search' })
         expect(everything(raw)).toEqual(was)
+        expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
+        expect(migrate(raw, { all: migrations.filter((m) => m.tag < '0035') }).applied).toEqual([])
+        raw.close()
+      })
+
+      test('0035_indexer_address adds a nullable address, Automatic for every indexer (HT-174)', () => {
+        const { raw } = withUnmatched()
+        migrate(raw, { all: migrations.filter((m) => m.tag < '0035') })
+        raw.run(
+          "INSERT INTO indexers (id, definition_id, definition_version, name, enabled, priority, settings, added_at, updated_at) VALUES ('ix_1', 'yts', '1.0.0', 'YTS', 1, 25, '{}', 1, 1)",
+        )
+        const was = everything(raw)
+        const before = raw.all('SELECT * FROM indexers')
+        expect(migrate(raw).applied).toEqual(['0035_indexer_address'])
+        const columns = raw.all('PRAGMA table_info(indexers)') as {
+          name: string
+          notnull: number
+        }[]
+        expect(columns.find((c) => c.name === 'address')).toMatchObject({ notnull: 0 })
+        expect(everything(raw)).toEqual(was)
+        expect(raw.all('SELECT * FROM indexers')).toEqual(
+          before.map((r) => ({ ...r, address: null })),
+        )
         expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
         expect(migrate(raw).applied).toEqual([])
         raw.close()

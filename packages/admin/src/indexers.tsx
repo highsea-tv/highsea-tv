@@ -30,12 +30,13 @@
 //   from HT-136's review, 2026-12-01). The server sends `browserCheck` from the definition's
 //   `challenge`, the solver and Settings' "Pass browser checks" (X2). At a phone's width the badges
 //   take their own line under the name, so the name is whole.
-// - drafted for the owner's review (indexer-catalog-upkeep.md, part D; HT-164), over the mock
-//   only: when a definition lists several addresses (`addresses`), Edit has an Address choice,
-//   Automatic (the first, then the next when one can't be reached: the engine's fallback) or one
-//   address only, which turns the fallback off; and Installed says "Answering at …" under the
-//   health of an indexer on Automatic that answered at another than its first. Set up has no
-//   choice: a new indexer starts on Automatic.
+// - choosing an address (indexer-catalog-upkeep.md, part D; prototyped in HT-164, the owner's
+//   answers of 2026-12-03, built in HT-174): when a definition lists several addresses
+//   (`addresses`), Edit has an Address choice, hosts in mono: Automatic (the first, then the next
+//   when one can't be reached: the engine's fallback) or one address only, which turns the
+//   fallback off; and Installed says "Answering at …" under the health of an indexer on Automatic
+//   that answered at another than its first. Set up has no choice: a new indexer starts on
+//   Automatic.
 // Since D2 (one-client-platform-d.md) it's drawn with the library's native renderer, on the web
 // through react-native-web, with the same parts, words and behaviour as the web renderer's.
 import type {
@@ -198,7 +199,7 @@ export const shownAddress = (address: string) =>
   address.replace(/^https?:\/\//, '').replace(/\/+$/, '')
 
 /**
- * The addresses an indexer's owner can choose between (part D, HT-164, drafted): its definition's,
+ * The addresses an indexer's owner can choose between (part D, HT-174): its definition's,
  * when there are several; null for one with a single address, a generic one (whose address is a
  * setting) and a Local one, which the server sends none for.
  */
@@ -663,7 +664,7 @@ function Installed({ onBrowse }: { onBrowse: () => void }) {
                                     ]
                                   : []),
                                 // on Automatic, answering at another than its first address
-                                // (HT-164, drafted): the first may have moved
+                                // (part D, HT-174): the first may have moved
                                 ...(health === 'healthy' &&
                                 !ix.address &&
                                 ix.answeredAt &&
@@ -1145,7 +1146,7 @@ function SettingsForm({
   const [priority, setPriority] = useState(String(indexer?.priority ?? 25))
   const [tags, setTags] = useState<string[]>(indexer?.tags ?? [])
   const [seeding, setSeeding] = useState(() => seedingText(indexer))
-  // the address choice, in Edit only: a new indexer starts on Automatic (HT-164, drafted)
+  // the address choice, in Edit only: a new indexer starts on Automatic (the owner's answer 1)
   const addresses = mode === 'edit' && !indexer?.local ? addressChoice(d) : null
   const [address, setAddress] = useState<string>(indexer?.address ?? AUTOMATIC)
   const [touched, setTouched] = useState(false)
@@ -1401,7 +1402,7 @@ function SettingsForm({
 const AUTOMATIC = 'automatic'
 
 /**
- * Edit's Address (part D, HT-164, drafted): Automatic, the engine's fallback, or one of the
+ * Edit's Address (part D, HT-174): Automatic, the engine's fallback, or one of the
  * definition's addresses only, as a definition's own choices are chosen (a Select in a Field). The
  * hint says what the choice does; on Automatic, where it last answered when that isn't the first.
  */

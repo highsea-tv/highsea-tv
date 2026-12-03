@@ -29,6 +29,16 @@ export const indexerMessages = defineMessages({
    */
   'addresses.outOfTime':
     'The indexer couldn’t be reached at {tried}, and highsea stopped trying its other addresses after {seconds, plural, one {# second} other {# seconds}}.',
+  /**
+   * The one address the owner chose in Edit couldn't be reached at all (ADR 0033, 2026-12-03; the
+   * owner's answer 4 of 2026-12-03): the fallback is off for it, so the words say so, without
+   * naming the dialog. `others` is how many of the definition's addresses weren't tried.
+   */
+  'addresses.chosenUnreached':
+    '{host} couldn’t be reached ({code}). It’s set to use only this address, so highsea doesn’t try {others, plural, one {its other address} other {its other # addresses}}. The site may be down, or it may have moved.',
+  /** The same, when the failure was this server's own: its resolver, or no route. */
+  'addresses.chosenUnreachedHere':
+    '{host} couldn’t be reached ({code}). It’s set to use only this address, so highsea doesn’t try {others, plural, one {its other address} other {its other # addresses}}. This server couldn’t look the site up or has no route to it, so check its network, DNS or VPN; the site itself may be fine.',
 })
 
 export const indexerT = createT(indexerMessages)

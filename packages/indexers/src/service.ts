@@ -127,6 +127,14 @@ export type IndexerView = {
   check?: DefinitionCheck
   /** Where its site's browser check stands (ADR 0071); absent when the site shows none. */
   browserCheck?: BrowserCheck
+  /**
+   * The one address the owner chose from its definition's (ADR 0033, 2026-12-03), which turns the
+   * fallback off for it; null for Automatic. Absent when the definition offers no choice
+   * (`choiceOf`).
+   */
+  address?: string | null
+  /** Where it last answered since the server started; null before. Absent with `address`. */
+  answeredAt?: string | null
 }
 
 /** Where an indexer's browser check stands (@highsea-tv/api-contract's `BROWSER_CHECK_STATES`). */
@@ -175,6 +183,8 @@ export type CatalogEntry = {
   check?: DefinitionCheck
   /** The site asks browsers to pass a check first (the definition's `challenge`, engine 1.6). */
   browserCheck?: boolean
+  /** The addresses the owner can choose between in Edit (`choiceOf`); absent: no choice. */
+  addresses?: string[]
 }
 
 export type TestResult = { ok: boolean; message: string; latencyMs: number }
@@ -196,6 +206,21 @@ export type IndexerPatch = {
   seeding?: { ratio: number | null; minutes: number | null; minMinutes: number | null }
   /** Tag ids (checkpoint 8c), checked by the caller: empty serves every movie. */
   tags?: string[]
+  /** One of the definition's addresses (`choiceOf`) to use alone, or null for Automatic. */
+  address?: string | null
+}
+
+/**
+ * The addresses an owner can choose between for a definition (ADR 0033, 2026-12-03): its `links`,
+ * in order, when it lists more than one. None for a generic definition, whose one address is a
+ * setting the owner typed, nor a Local one, written by the owner and kept to its first address.
+ */
+export function choiceOf(
+  loaded: Pick<SourceDefinition, 'definition' | 'origin'> | null | undefined,
+): string[] | null {
+  if (!loaded || loaded.origin === 'local' || loaded.definition.baseUrl) return null
+  const all = addressesOf(loaded.definition, {})
+  return all.length > 1 ? all : null
 }
 
 type Row = typeof indexers.$inferSelect
@@ -294,9 +319,46 @@ export function createIndexers(deps: IndexersDeps) {
    * by the owner, and a generic one, whose address the owner typed, have their one address only.
    */
   function addressesFor(key: string, def: Definition, opened: RunContext['settings']): string[] {
+    const chosen = chosenOf(key, def)
+    if (chosen) return [chosen.address]
     const local = source.definition(def.id)?.origin === 'local'
     const all = local ? [baseUrlOf(def, opened)] : addressesOf(def, opened)
     return ordered(all, answeredAt.get(key))
+  }
+
+  /**
+   * The one address the owner chose for an installed indexer (ADR 0033, 2026-12-03), and how many
+   * of its definition's others it leaves untried; null on Automatic, before it's installed, or once
+   * the definition no longer lists it (`reconcile` then puts it back on Automatic).
+   */
+  function chosenOf(key: string, def: Definition): { address: string; others: number } | null {
+    const address = row(key)?.address
+    if (!address) return null
+    const choice = choiceOf(source.definition(def.id))
+    return choice?.includes(address) ? { address, others: choice.length - 1 } : null
+  }
+
+  /**
+   * A chosen address that couldn't be reached says it's the only one used, so the owner knows
+   * highsea didn't try the others (the owner's answer 4 of 2026-12-03); any other failure as it is.
+   */
+  function onlyChosen(err: IndexerError, chosen: { address: string; others: number } | null) {
+    if (!chosen || !err.unreachable) return err
+    const words = {
+      host: hostOf(chosen.address),
+      code: err.unreachable.code,
+      others: chosen.others,
+    }
+    return new IndexerError(
+      'unavailable',
+      indexerT(
+        err.unreachable.here ? 'addresses.chosenUnreachedHere' : 'addresses.chosenUnreached',
+        words,
+      ),
+      err.retryAfterMs,
+      null,
+      err.unreachable,
+    )
   }
 
   /** Says in the log which addresses were skipped and why, and which answered; keeps the latter. */
@@ -393,6 +455,7 @@ export function createIndexers(deps: IndexersDeps) {
       loaded ? loaded.status : (source.statusOf?.(r.definitionId) ?? null),
     )
     const browserCheck = browserCheckOf(def, r.settings as StoredSettings, status)
+    const choice = choiceOf(loaded)
     return {
       id: r.id,
       definitionId: r.definitionId,
@@ -419,6 +482,12 @@ export function createIndexers(deps: IndexersDeps) {
       addedAt: iso(r.addedAt),
       ...(check ? { check } : {}),
       ...(browserCheck ? { browserCheck } : {}),
+      ...(choice
+        ? {
+            address: r.address && choice.includes(r.address) ? r.address : null,
+            answeredAt: answeredAt.get(r.id) ?? null,
+          }
+        : {}),
     }
   }
 
@@ -440,6 +509,7 @@ export function createIndexers(deps: IndexersDeps) {
     const before = record ? health.get(record.id) : undefined
     const timer = searchTimer(timeoutMs, allowanceMs)
     const who = record?.id ?? key
+    const chosen = chosenOf(key, def)
     try {
       const result = await Promise.race([
         runSearch(
@@ -480,13 +550,15 @@ export function createIndexers(deps: IndexersDeps) {
       }
       return result
     } catch (e) {
-      const err =
+      const err = onlyChosen(
         e instanceof IndexerError
           ? e
           : new IndexerError(
               'parse',
               `The indexer’s answer couldn’t be read: ${(e as Error).message}`,
-            )
+            ),
+        chosen,
+      )
       if (e instanceof NoAddressReached) noteAddresses(key, who, e.tried, null)
       const message = redact(err.message, secrets)
       if (record) {
@@ -564,7 +636,26 @@ export function createIndexers(deps: IndexersDeps) {
   function reconcile(): string[] {
     const changed: string[] = []
     for (const r of rows()) {
-      const def = definitionOf(r)?.definition
+      const loaded = definitionOf(r)
+      const def = loaded?.definition
+      // a catalog update that drops the address the owner chose puts the indexer back on Automatic
+      if (loaded && r.address && !choiceOf(loaded)?.includes(r.address)) {
+        db.update(indexers)
+          .set({ address: null, updatedAt: clock.now() })
+          .where(eq(indexers.id, r.id))
+          .run()
+        health.reset(r.id)
+        capsCache.delete(r.id)
+        answeredAt.delete(r.id)
+        changed.push(r.id)
+        logger.info(
+          'an indexer’s chosen address is gone from its definition, so it’s on Automatic',
+          {
+            indexer: r.id,
+            address: hostOf(r.address),
+          },
+        )
+      }
       if (!def) {
         if (!r.needsAttention) {
           db.update(indexers)
@@ -582,12 +673,12 @@ export function createIndexers(deps: IndexersDeps) {
         sealer,
       )
       if (def.version === r.definitionVersion && needsAttention === r.needsAttention) continue
+      if (!changed.includes(r.id)) changed.push(r.id)
       db.update(indexers)
         .set({ settings, needsAttention, definitionVersion: def.version, updatedAt: clock.now() })
         .where(eq(indexers.id, r.id))
         .run()
       capsCache.delete(r.id)
-      changed.push(r.id)
       logger.info('an indexer moved to a new definition version', {
         indexer: r.id,
         from: r.definitionVersion,
@@ -748,7 +839,10 @@ export function createIndexers(deps: IndexersDeps) {
       const source = await fetchTorrent(target.download as string)
       return done(source)
     } catch (e) {
-      const err = e instanceof IndexerError ? e : new IndexerError('parse', (e as Error).message)
+      const err = onlyChosen(
+        e instanceof IndexerError ? e : new IndexerError('parse', (e as Error).message),
+        chosenOf(r.id, def),
+      )
       if (e instanceof NoAddressReached) noteAddresses(r.id, r.id, e.tried, null)
       const message = redact(err.message, secrets)
       health.failure(
@@ -828,6 +922,7 @@ export function createIndexers(deps: IndexersDeps) {
         .map((loaded) => {
           const { definition: d, origin, logo } = loaded
           const check = checkOf(loaded, loaded.status)
+          const addresses = choiceOf(loaded)
           return {
             id: d.id,
             version: d.version,
@@ -850,6 +945,7 @@ export function createIndexers(deps: IndexersDeps) {
             installed: counts.get(d.id) ?? 0,
             ...(check ? { check } : {}),
             ...(d.challenge ? { browserCheck: true } : {}),
+            ...(addresses ? { addresses } : {}),
           }
         })
         .sort((a, b) => a.name.localeCompare(b.name))
@@ -895,6 +991,9 @@ export function createIndexers(deps: IndexersDeps) {
           updatedAt: now,
         })
         .run()
+      // where its test answered is where it starts (ADR 0033, 2026-12-02)
+      const answered = answeredAt.get(`definition:${def.id}`)
+      if (answered) answeredAt.set(id, answered)
       emit([id], true)
       return { indexer: view(required(id)), test: result }
     },
@@ -929,6 +1028,15 @@ export function createIndexers(deps: IndexersDeps) {
       const r = required(id)
       const set: Partial<Row> = { updatedAt: clock.now() }
       let healthChanged = false
+      // the address it uses (ADR 0033, 2026-12-03): one of its definition's, or null for Automatic
+      const address = patch.address
+      if (address !== undefined && address !== null) {
+        const choice = choiceOf(definitionOf(r))
+        if (!choice?.includes(address))
+          throw new AppError('invalid', 'That address isn’t one its definition lists.', {
+            field: 'address',
+          })
+      }
       if (patch.name !== undefined) {
         checkName(patch.name)
         set.name = patch.name.trim()
@@ -959,6 +1067,14 @@ export function createIndexers(deps: IndexersDeps) {
         set.minSeedMinutes = patch.seeding.minMinutes
       }
       if (patch.tags !== undefined) set.tags = [...new Set(patch.tags)]
+      if (address !== undefined && address !== (r.address ?? null)) {
+        set.address = address
+        // a new choice starts over, as new settings do: where it answered no longer holds
+        health.reset(id)
+        capsCache.delete(id)
+        answeredAt.delete(id)
+        healthChanged = true
+      }
       db.update(indexers).set(set).where(eq(indexers.id, id)).run()
       emit([id], healthChanged)
       return view(required(id))
