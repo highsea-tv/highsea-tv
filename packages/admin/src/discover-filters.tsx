@@ -307,6 +307,8 @@ export function DiscoverPage<T>(props: {
   live: string[]
   render: (item: T) => ReactNode
   children?: ReactNode
+  /** Drawn under the search (HT-167's round): Discover's bar while cards are picked. */
+  bar?: ReactNode
 }) {
   const search = useSearchParams()
   const pathname = usePathname()
@@ -325,6 +327,7 @@ function Page<T>({
   live,
   render,
   children,
+  bar,
 }: Parameters<typeof DiscoverPage<T>>[0]) {
   const q = useSearch()
   const chosen = useFilters()
@@ -337,7 +340,15 @@ function Page<T>({
     live,
   )
   return (
-    <FiltersPage kind={kind} page={q} chosen={chosen} pages={pages} keyOf={keyOf} render={render}>
+    <FiltersPage
+      kind={kind}
+      page={q}
+      chosen={chosen}
+      pages={pages}
+      keyOf={keyOf}
+      render={render}
+      bar={bar}
+    >
       {children}
     </FiltersPage>
   )
@@ -382,6 +393,7 @@ function FiltersPage<T>({
   keyOf,
   render,
   children,
+  bar,
 }: {
   kind: Kind
   page: Search
@@ -390,6 +402,7 @@ function FiltersPage<T>({
   keyOf: (item: T) => string
   render: (item: T) => ReactNode
   children?: ReactNode
+  bar?: ReactNode
 }) {
   const t = useT(messages)
   const m = useT(movieMessages)
@@ -597,6 +610,7 @@ function FiltersPage<T>({
           )}
         </View>
       </FindRow>
+      {bar}
       {compact ? (
         <>
           {above}

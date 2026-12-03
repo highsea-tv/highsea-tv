@@ -6,7 +6,7 @@
 // clients do (`useServes` in @highsea-tv/client/data, ADR 0061's 2026-11-04 section). The admin
 // reads public info under its own key, as its other screens do. Until it answers, nothing beyond
 // films is shown, so a real server's admin looks as it did before.
-import type { ClientSource } from '@highsea-tv/api-contract'
+import type { ClientSource, DraftRound } from '@highsea-tv/api-contract'
 import { useQuery } from '@highsea-tv/sdk/react'
 import type { ReactNode } from 'react'
 import { type Page, pageGroups } from './nav.ts'
@@ -17,6 +17,14 @@ const usePublicInfo = () =>
 
 export function useServes(source: ClientSource): boolean {
   return usePublicInfo().data?.sources.includes(source) ?? false
+}
+
+/**
+ * A prototype round the server serves for review (PublicInfo.drafts, HT-167): only the prototypes'
+ * mock lists one, so a real server's admin never draws what the round drafts.
+ */
+export function useDraft(round: DraftRound): boolean {
+  return usePublicInfo().data?.drafts?.includes(round) ?? false
 }
 
 /** The sidebar's and the palette's pages, without those this server doesn't serve. */

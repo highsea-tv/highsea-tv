@@ -6,6 +6,7 @@
 import { art, backdropArt, library, posterArt, stillArt, type Title } from '@highsea-tv/fixtures'
 import { seedFormats, seedProfiles } from '@highsea-tv/quality'
 import { iso } from './clock.ts'
+import { seedLibraryInBulk } from './library-bulk-seed.ts'
 import { type PlaybackRuntime, seedPlayback } from './playback.ts'
 import { type SessionsRuntime, seedSessions } from './sessions.ts'
 import { defaultSettings, type Settings, UHD_ROOT } from './settings.ts'
@@ -1325,6 +1326,8 @@ export function seed(kind: 'populated' | 'empty', now: number): ServerState {
   for (const m of state.items) m.id = ids.get(m.id) ?? m.id
   // the metadata cache's titles continue the sequence, in both servers alike
   state.discoverCatalog = state.discoverCatalog.map((d, n) => ({ ...d, id: String(101 + n) }))
+  // managing the library in bulk's round (HT-167): the owner's other folders and what's in them
+  if (kind === 'populated') seedLibraryInBulk(state)
   return state
 }
 

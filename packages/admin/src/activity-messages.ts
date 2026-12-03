@@ -99,4 +99,24 @@ export const activity = defineMessages({
   'done.unblocked': 'Removed from the blocklist',
   'done.unblockedBody': 'highsea may grab that release again.',
   'fail.unblock': 'Couldn’t unblock it',
+  // managing the library in bulk, drafted (HT-167)
+  bulk: 'Bulk edit',
+  'queue.selected': '{count, plural, one {# download} other {# downloads}} selected',
+  'blocklist.selected': '{count, plural, one {# release} other {# releases}} selected',
+  'col.selectAll': 'Select every row shown',
+  'col.select': 'Select {title}',
+  'bulk.pause': 'Pause',
+  'bulk.resume': 'Resume',
+  'bulk.unblock': 'Unblock',
+  'done.paused': 'Paused {count, plural, one {# download} other {# downloads}}',
+  'done.resumed': 'Resumed {count, plural, one {# download} other {# downloads}}',
+  'done.removedMany': 'Removed {count, plural, one {# download} other {# downloads}}',
+  'done.blocklisted':
+    'Blocklisted {count, plural, one {# release} other {# releases}} and searching again',
+  'done.unblockedMany': 'Unblocked {count, plural, one {# release} other {# releases}}',
+  'bulkRemove.title': 'Remove {count, plural, one {# download} other {# downloads}}?',
+  'bulkRemove.body':
+    'They leave the queue and what they downloaded is deleted. Imported files stay in the library.',
+  failed: 'That didn’t work',
+  cancel: 'Cancel',
 })

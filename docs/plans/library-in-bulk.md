@@ -1,6 +1,6 @@
 # Plan: managing the library in bulk
 
-- **Status:** scoped on 2026-12-02 (HT-166); approved the same day with [the owner's answers of 2026-12-02](#the-owners-answers), every recommendation taken except questions 4, 6 and 7 (changed) and 3 (not asked); [the owner's changes](#the-owners-changes). Nothing is built, prototyped or changed in the contract. The new part C2 needs its own short scope before it is built.
+- **Status:** scoped on 2026-12-02 (HT-166); approved the same day with [the owner's answers of 2026-12-02](#the-owners-answers), every recommendation taken except questions 4, 6 and 7 (changed) and 3 (not asked); [the owner's changes](#the-owners-changes). The prototype round over A to D's screens is drawn (2026-12-02, HT-167, [Progress](#progress)), waiting for the owner's review; nothing on the server is built. The new part C2 needs its own short scope before it is built.
 - **Asked for by the owner on 2026-12-02,** in their words: "something that we should consider adding to the admin is the following: 1. the ability to easily merge library folders, choosing the main folder to merge the others into. 2. the ability to easily choose which video file to keep, especially in terms of monitored media that has been upgraded to a higher quality profile. 3. the ability to mass-manage things like: library items, downloads, wanted, etc. 4. the wanted page should allow easy change to unwanted on items."
 - **Gate:** six parts, A, B, C, C2, D and E ([below](#the-parts-and-their-size)); the owner reviews each before the next starts. Every part that draws a page starts from a prototype the owner approves.
 - **Parent plan:** [phase-5-real-use.md](phase-5-real-use.md) (the owner's real library is what raised it); [phase-3-server.md](phase-3-server.md)'s standing rules apply.
@@ -384,3 +384,26 @@ On 2026-12-02 the owner took every recommendation for questions 1 to 12 except 4
 10. Bulk quality profile changes the first version only, and the bar says so.
 11. Discover's select-and-add: in the prototype round, built last or left for after.
 12. Keep both on upgrade: one global setting in Media management, default Replace into the recycle bin.
+
+## Progress
+
+### 2026-12-02: the prototype round (HT-167)
+
+One round over A to D's screens, on the mock only: the server, database and jobs are unchanged, and the live admin draws as before (apart from Movies and Shows moving onto the shared selection). Everything new is drawn only while the server lists the round in the drafted `PublicInfo.drafts` (`useDraft('library-in-bulk')`); only the mock does.
+
+**What was drawn**
+
+- **The selection part (B1),** in `@highsea-tv/ui/native` (`bulk.tsx`): `useSelection`, `SelectBox`, `SelectPageBox`, `BulkAction` and `BulkBar`. A checkbox a row; a shift-click, or Shift+Space on the focused box, ticks the range; the header ticks the page and the bar then offers "Select all {n} that match" when more match; the ids survive sorting and filtering, and "all that match" ends with its filter; the count is said through the library's live region; a disabled action says why in a tooltip that takes focus. Movies and Shows dropped their own copies.
+- **The bar on six pages:** Movies, Shows, Wanted, Activity › Queue, Activity › Blocklist and Downloads, with the actions in this plan's table. The mass remove's dialog (library only or with files, the size, where the files go, what a read-only folder keeps, the number typed past 50). The toast after an action counts what was skipped, with Details listing each and why.
+- **A:** Wanted's Stop monitoring (Missing) and Stop upgrading (Cutoff unmet) on the bar and each row; an episode's menu reaches its season and its show with how many episodes each touches; Undo in the toast; past 50, a confirmation. The film's and the show's page have a Stop upgrading switch; Movies' and Shows' Edit menu has Stop and Resume upgrading; Movies has an Unmonitored tab (Shows had one), and both a Not upgrading chip.
+- **C:** a film's Files tab becomes the compare when it has more than one file (each fact a row, the preferred file marked, Keep this one, and a destructive button naming the file and where it goes); a stray is Not in the library, with Add as a version; a show's Files tab shows an episode's halves. Movies and Shows have a More than one file view with each row's reason, and the 4K-beside-1080p titles counted, not listed. The bar's Keep one file shows its dry run first. Settings › Media management has When a better file arrives, the recycle bin on by default with what it holds, and Empty the bin.
+- **D:** Merge folders beside the movies folders: the main folder and the ones to merge in; the dry run's totals, every conflict (a title in both, a name taken, a read-only source refused with how to switch it to managed, another volume, too little space, a folder that can't be read) with a choice defaulting to the preferred file, and the moves with how each is made; the run with Stop and Run again, and what it did. A film's Edit shows the same plan when its folder changes.
+- **Discover's select-and-add:** a box on each film not yet added, and Add n opening the add dialog once for all.
+
+**The mock's data:** three more movies folders like the owner's (a writable one on another volume, a read-only archive, a USB disk not mounted) with eight classics filed there, so the library has 51 films; Elephants Dream with two 1080p versions; Sprite Fright's deliberate 4K and 1080p; Hero with a replaced file kept; Glass Half with a stray; a show's S01E02 in two halves; The Hitch-Hiker not upgrading; a bin holding 14 files; and a merge that meets every kind of conflict.
+
+**Drafted contract** (answered 501 by the server's drafts until built): `/bulk/{movies,series,wanted,queue,torrents,blocklist,movies/add}` and `/bulk/jobs/{id}`; `/library/files/{kind}/{id}` with keep, remove and add; `/library/duplicates` and dismiss; `/library/keep-one/plan`; `/library/recycle-bin` and empty; `/library/merge/plan`, `/library/move/plan`, start, runs, stop and again. Optional fields: `Movie.stopUpgrading`, `onDisk`, `duplicate`; the movie list's `stopUpgrading` filter and `counts.notMonitored`, `notUpgrading` and `moreThanOneFile`; `Series.stopUpgrading` and `duplicate`; `WantedEpisode.reach`; `MediaManagementSettings.betterFile`; `PublicInfo.drafts`.
+
+**Found on the way, fixed:** the library's `Tooltip` drew far from its trigger inside a scroller, because react-native-web's ScrollView sets a transform and `position: fixed` then measures from it. It now draws through `AboveModals`' portal. The prototypes' admin frame now passes the toolbar's theme to the library, so High contrast applies to the admin screens.
+
+**Proof:** screenshots in `.pr/library-in-bulk/` (not committed) and the proof artifact. Tests: `packages/ui/test/native/bulk-web.test.tsx` and `design/prototypes/test/library-in-bulk.test.tsx` (with axe).

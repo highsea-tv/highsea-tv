@@ -13,6 +13,14 @@ export const uiMessages = defineMessages({
   commandPalette: 'Command palette',
   /** The command palette when nothing matches what's typed. */
   nothingMatches: 'Nothing matches that.',
+  /** Said when the selection is cleared. */
+  'bulk.cleared': 'Selection cleared',
+  /** The bar's line once the page is ticked and more rows match. */
+  'bulk.selectAll': 'Select all {count, number} that match',
+  /** The bar's line once every match is picked. */
+  'bulk.allMatch': 'All that match are selected',
+  /** The bar's button that unticks everything. */
+  'bulk.clear': 'Clear',
   /** Rating, read out. */
   rated: 'Rated {value} out of {max}',
 })

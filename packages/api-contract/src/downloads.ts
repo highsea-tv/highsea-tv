@@ -485,6 +485,12 @@ export const MediaManagementSettings = z
     chmod: z.string().regex(/^[0-7]{3}$/),
     recycleBin: z.string().trim().max(4096),
     recycleBinDays: z.number().int().min(0).max(3650),
+    /**
+     * Drafted (library-in-bulk.md › C, HT-167), served by the mock only: what an upgrade does with
+     * the file it replaces. `replace` sends it to the recycle bin; `keep-both` keeps it beside the
+     * new one until the owner chooses.
+     */
+    betterFile: z.enum(['replace', 'keep-both']).optional(),
   })
   .openapi('MediaManagementSettings')
 

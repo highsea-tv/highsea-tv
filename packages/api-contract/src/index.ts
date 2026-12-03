@@ -16,6 +16,8 @@ export * from './indexers.ts'
 export * from './item-work.ts'
 export * from './kinds.ts'
 export * from './library.ts'
+// drafted with HT-167, last so the OpenAPI document's schemas keep their order
+export * from './library-bulk.ts'
 export * from './library-import.ts'
 export * from './lists.ts'
 export * from './metadata.ts'
@@ -62,6 +64,7 @@ import { importers } from './importers.ts'
 import { catalog, indexers, releaseRoutes } from './indexers.ts'
 import { itemWorkRoutes } from './item-work.ts'
 import { library } from './library.ts'
+import { bulkRoutes, filesRoutes, mergeRoutes } from './library-bulk.ts'
 import { libraryImport } from './library-import.ts'
 import { importLists } from './lists.ts'
 import { metadata } from './metadata.ts'
@@ -142,4 +145,8 @@ export const routes = {
   series: { ...series, ...seriesSettings },
   // drafted with HT-68 and served since Phase 5's part D: the admin's music, as `series` above
   musicLibrary,
+  // drafted with HT-167 (library-in-bulk.md): served by the prototypes' mock only, 501 here
+  bulk: bulkRoutes,
+  files: filesRoutes,
+  merge: mergeRoutes,
 } as const

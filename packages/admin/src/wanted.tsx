@@ -22,6 +22,7 @@ import {
   type Movie,
   type MoviePage,
   WANTED_TOPICS,
+  type WantedBulkInput,
   type WantedEpisode,
   type WantedEpisodePage,
   type WantedSearchInput,
@@ -32,13 +33,18 @@ import { useAction, useQuery } from '@highsea-tv/sdk/react'
 import { admin, line } from '@highsea-tv/tokens'
 import {
   alpha,
+  BulkAction,
+  BulkBar,
   Button,
   ConfirmDialog,
   EmptyState,
   Field,
   Input,
+  type MenuOption,
   Press,
   SegmentedControl,
+  SelectBox,
+  SelectPageBox,
   Table,
   TableBody,
   TableCell,
@@ -54,14 +60,18 @@ import {
   toast,
   tokens,
   useRegularWindow,
+  useSelection,
   useTheme,
 } from '@highsea-tv/ui/native'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import { View } from 'react-native'
+import { TYPE_PAST, useBulkReport } from './bulk-parts.tsx'
 import { Loadable } from './loadable.tsx'
 import { moviePath } from './media-links.ts'
+import { useDraft } from './serves.tsx'
 import { AdminPage } from './shell.tsx'
 import { showPath } from './show-data.ts'
+import { RowMenu } from './table-parts.tsx'
 import { useTabAddress } from './tabs.ts'
 import { useNow } from './time.ts'
 import { wanted as messages } from './wanted-messages.ts'
@@ -176,23 +186,34 @@ type Row = {
   /** Missing: the profile. Cutoff unmet: what it has (an episode's file) and what it wants. */
   quality: string
   search: WantedSearchInput
+  /** The round's bulk call for it (HT-167): a film's id, or an episode with its season's and show's reach. */
+  movie?: number
+  episode?: {
+    show: string
+    season: number
+    episode: number
+    reach?: { season: number; show: number }
+  }
 }
+
+type Lists = Awaited<ReturnType<typeof loadBoth>>
+const loadBoth = (c: HighseaClient, list: List, pages: number) =>
+  Promise.all([loadList(c, list, pages), loadEpisodes(c, list, pages)]).then(
+    ([movies, episodes]) => ({ movies, episodes }),
+  )
 
 function WantedList({ list }: { list: List }) {
   const t = useT(messages)
   const locale = intlLocale(useLocale())
+  const draft = useDraft('library-in-bulk')
   const [pages, setPages] = useState(1)
   const [kind, setKind] = useState<Kind>('all')
-  const both = useQuery(
-    `wanted:${list}:${pages}`,
-    (c) =>
-      Promise.all([loadList(c, list, pages), loadEpisodes(c, list, pages)]).then(
-        ([movies, episodes]) => ({ movies, episodes }),
-      ),
-    LIVE,
-  )
+  const both = useQuery(`wanted:${list}:${pages}`, (c) => loadBoth(c, list, pages), LIVE)
   const profiles = useQuery('quality-profiles', (c) => c.quality.profiles())
   const search = useAction((c, input: WantedSearchInput) => c.wanted.search({ body: input }))
+  const bulkAction = useAction((c, body: WantedBulkInput) => c.bulk.wanted({ body }))
+  const [report, details] = useBulkReport()
+  const [asking, setAsking] = useState(false)
   const cutoff = list === 'cutoff'
   const released = new Intl.DateTimeFormat(locale, {
     day: 'numeric',
@@ -200,6 +221,63 @@ function WantedList({ list }: { list: List }) {
     year: 'numeric',
     timeZone: 'UTC',
   })
+  const rowsOf = (data: Lists) => {
+    const m = data.movies
+    const e = data.episodes
+    const profile = (id: string) => profiles.data?.find((x) => x.id === id)
+    const films: Row[] = m.items.map((x) => {
+      const p = profile(x.qualityProfileId)
+      return {
+        key: `movie:${x.id}`,
+        art: x.art.poster ?? null,
+        title: (
+          <TitleLink href={moviePath(x.id)}>
+            {x.year ? `${x.title} (${x.year})` : x.title}
+          </TitleLink>
+        ),
+        name: x.title,
+        date: x.releaseDate,
+        quality: p ? (cutoff ? `${p.name} · ${p.cutoff}` : p.name) : t('unknown'),
+        search: { ids: [x.id] },
+        movie: x.id,
+      }
+    })
+    const eps: Row[] = e.items.map(({ show, episode: x, reach }) => {
+      const p = profile(show.qualityProfileId)
+      const code = episodeCode(x.season, x.number)
+      return {
+        key: `episode:${x.id}`,
+        art: show.poster,
+        title: (
+          <Text size={ui.size} leading={ui.leading} numberOfLines={1}>
+            <TitleLink href={showPath(show.id)}>{show.title}</TitleLink>
+            <Text numeric size={ui.size} leading={ui.leading} color="text-2">
+              {` · ${code}${x.title ? ` · ${x.title}` : ''}`}
+            </Text>
+          </Text>
+        ),
+        name: t('episode', { show: show.title, code }),
+        date: x.aired,
+        quality: p
+          ? cutoff
+            ? `${x.quality ?? t('unknown')} · ${p.cutoff}`
+            : p.name
+          : t('unknown'),
+        search: {
+          episodes: [{ show: show.id, season: x.season, episode: x.number }],
+        },
+        episode: { show: show.id, season: x.season, episode: x.number, reach },
+      }
+    })
+    const rows = kind === 'movies' ? films : kind === 'episodes' ? eps : [...films, ...eps]
+    const count = kind === 'movies' ? m.total : kind === 'episodes' ? e.total : m.total + e.total
+    return { films, eps, rows, count }
+  }
+  const shown = both.data ? rowsOf(both.data) : null
+  const order = useMemo(() => (shown?.rows ?? []).map((r) => r.key), [shown?.rows])
+  // a page at a time: the bar offers every row that matches once the page is ticked
+  const selection = useSelection({ order, total: shown?.count ?? 0, filterKey: kind })
+
   /** A row's search names it; Search all counts what it queued, movies and episodes. */
   const go = (input: WantedSearchInput, title?: string) =>
     search.run(input).then(
@@ -216,6 +294,93 @@ function WantedList({ list }: { list: List }) {
         }),
       (e: Error) => toast.error(t('searching.failed'), { description: e.message }),
     )
+
+  /** What the selection names: ids, or every row that matches less those unticked. */
+  const picked = (): Pick<WantedBulkInput, 'movies' | 'episodes' | 'all' | 'kind' | 'except'> => {
+    if (selection.all)
+      return {
+        all: list,
+        ...(kind === 'all' ? {} : { kind }),
+        except: selection.except,
+      }
+    const rows = (shown?.rows ?? []).filter((r) => selection.has(r.key))
+    return {
+      movies: rows.flatMap((r) => (r.movie ? [r.movie] : [])),
+      episodes: rows.flatMap((r) =>
+        r.episode
+          ? [{ show: r.episode.show, season: r.episode.season, episode: r.episode.episode }]
+          : [],
+      ),
+    }
+  }
+  const stopAction = cutoff ? 'stopUpgrading' : 'stopMonitoring'
+  const undoAction = cutoff ? 'resumeUpgrading' : 'monitor'
+  /** Stop monitoring (Missing) or Stop upgrading (Cutoff unmet), with Undo in its toast. */
+  const stop = async (
+    target: Pick<WantedBulkInput, 'movies' | 'episodes' | 'all' | 'kind' | 'except' | 'scope'>,
+  ) => {
+    try {
+      const outcome = await bulkAction.run({ action: stopAction, ...target })
+      const episodes = outcome.episodes ?? 0
+      report({
+        outcome,
+        done:
+          target.scope && target.scope !== 'item'
+            ? t(cutoff ? 'done.stopUpgradingEpisodes' : 'done.stopMonitoringEpisodes', {
+                count: episodes,
+              })
+            : t(cutoff ? 'done.stopUpgrading' : 'done.stopMonitoring', {
+                count: outcome.ids.length,
+              }),
+        // the same rows back, by the ids the outcome named, at the same reach
+        undo: () =>
+          bulkAction
+            .run({ action: undoAction, scope: target.scope, ids: outcome.ids })
+            .then(() => toast.success(t('done.undone'))),
+      })
+      selection.clear()
+    } catch (e) {
+      toast.error(t('failed'), { description: (e as Error).message })
+    }
+  }
+  const searchPicked = async () => {
+    try {
+      const outcome = await bulkAction.run({ action: 'search', ...picked() })
+      report({ outcome, done: t('done.search', { count: outcome.ids.length }) })
+      selection.clear()
+    } catch (e) {
+      toast.error(t('failed'), { description: (e as Error).message })
+    }
+  }
+  /** A row's own menu: the item, and for an episode its season and its show with how far each reaches. */
+  const rowItems = (r: Row): MenuOption[] => {
+    const one = r.movie
+      ? { movies: [r.movie] }
+      : r.episode
+        ? {
+            episodes: [
+              { show: r.episode.show, season: r.episode.season, episode: r.episode.episode },
+            ],
+          }
+        : {}
+    const reach = r.episode?.reach
+    return [
+      { label: t(stopAction), onSelect: () => stop({ ...one, scope: 'item' }) },
+      ...(reach && r.episode
+        ? [
+            {
+              label: t(`${stopAction}.season`, { season: r.episode.season, count: reach.season }),
+              onSelect: () => stop({ ...one, scope: 'season' }),
+            },
+            {
+              label: t(`${stopAction}.show`, { count: reach.show }),
+              onSelect: () => stop({ ...one, scope: 'show' }),
+            },
+          ]
+        : []),
+    ]
+  }
+
   return (
     <Loadable query={both} what={t('list.what')}>
       {(data) => {
@@ -227,52 +392,7 @@ function WantedList({ list }: { list: List }) {
               {t(cutoff ? 'cutoff.emptyBody' : 'missing.emptyBody')}
             </EmptyState>
           )
-        const profile = (id: string) => profiles.data?.find((x) => x.id === id)
-        const films: Row[] = m.items.map((x) => {
-          const p = profile(x.qualityProfileId)
-          return {
-            key: `movie:${x.id}`,
-            art: x.art.poster ?? null,
-            title: (
-              <TitleLink href={moviePath(x.id)}>
-                {x.year ? `${x.title} (${x.year})` : x.title}
-              </TitleLink>
-            ),
-            name: x.title,
-            date: x.releaseDate,
-            quality: p ? (cutoff ? `${p.name} · ${p.cutoff}` : p.name) : t('unknown'),
-            search: { ids: [x.id] },
-          }
-        })
-        const eps: Row[] = e.items.map(({ show, episode: x }) => {
-          const p = profile(show.qualityProfileId)
-          const code = episodeCode(x.season, x.number)
-          return {
-            key: `episode:${x.id}`,
-            art: show.poster,
-            title: (
-              <Text size={ui.size} leading={ui.leading} numberOfLines={1}>
-                <TitleLink href={showPath(show.id)}>{show.title}</TitleLink>
-                <Text numeric size={ui.size} leading={ui.leading} color="text-2">
-                  {` · ${code}${x.title ? ` · ${x.title}` : ''}`}
-                </Text>
-              </Text>
-            ),
-            name: t('episode', { show: show.title, code }),
-            date: x.aired,
-            quality: p
-              ? cutoff
-                ? `${x.quality ?? t('unknown')} · ${p.cutoff}`
-                : p.name
-              : t('unknown'),
-            search: {
-              episodes: [{ show: show.id, season: x.season, episode: x.number }],
-            },
-          }
-        })
-        const rows = kind === 'movies' ? films : kind === 'episodes' ? eps : [...films, ...eps]
-        const count =
-          kind === 'movies' ? m.total : kind === 'episodes' ? e.total : m.total + e.total
+        const { rows, count } = rowsOf(data)
         const more = (kind !== 'episodes' && m.more) || (kind !== 'movies' && e.more)
         return (
           <View style={{ gap: s['4'] }}>
@@ -304,6 +424,29 @@ function WantedList({ list }: { list: List }) {
                   {t('searchAll', { count })}
                 </Button>
               </TableToolbar>
+              {draft ? (
+                <BulkBar
+                  selection={selection}
+                  label={t('bulk')}
+                  counted={(n) => t('selected', { count: n })}
+                  note={t(cutoff ? 'stopUpgrading.hint' : 'stopMonitoring.hint')}
+                >
+                  <BulkAction icon="search" loading={bulkAction.pending} onPress={searchPicked}>
+                    {t('search')}
+                  </BulkAction>
+                  <BulkAction
+                    icon={cutoff ? 'pause' : 'close'}
+                    loading={bulkAction.pending}
+                    onPress={() =>
+                      selection.count > TYPE_PAST
+                        ? setAsking(true)
+                        : stop({ ...picked(), scope: 'item' })
+                    }
+                  >
+                    {t(stopAction)}
+                  </BulkAction>
+                </BulkBar>
+              ) : null}
               {rows.length === 0 ? (
                 <View style={{ paddingVertical: s['8'], paddingHorizontal: s['3'] }}>
                   <Text variant="caption" color="text-3" align="center">
@@ -322,6 +465,11 @@ function WantedList({ list }: { list: List }) {
                 <Table label={t(`tab.${list}`)}>
                   <TableHeader>
                     <TableRow>
+                      {draft ? (
+                        <TableHead width={admin.table.checkColumn}>
+                          <SelectPageBox selection={selection} label={t('col.selectAll')} />
+                        </TableHead>
+                      ) : null}
                       <TableHead>{t('col.movie')}</TableHead>
                       <TableHead>{t('col.released')}</TableHead>
                       <TableHead>{t(cutoff ? 'col.wants' : 'col.profile')}</TableHead>
@@ -330,7 +478,16 @@ function WantedList({ list }: { list: List }) {
                   </TableHeader>
                   <TableBody>
                     {rows.map((r) => (
-                      <TableRow key={r.key}>
+                      <TableRow key={r.key} selected={draft ? selection.has(r.key) : undefined}>
+                        {draft ? (
+                          <TableCell tall>
+                            <SelectBox
+                              selection={selection}
+                              id={r.key}
+                              label={t('col.select', { title: r.name })}
+                            />
+                          </TableCell>
+                        ) : null}
                         <TableCell tall truncate>
                           <TitleCell art={r.art} title={r.title} />
                         </TableCell>
@@ -341,14 +498,22 @@ function WantedList({ list }: { list: List }) {
                           <Quiet>{r.quality}</Quiet>
                         </TableCell>
                         <TableCell tall align="end">
-                          <Button
-                            size="sm"
-                            icon="search"
-                            accessibilityLabel={t('searchFor', { title: r.name })}
-                            onPress={() => go(r.search, r.name)}
-                          >
-                            {t('search')}
-                          </Button>
+                          <View style={{ flexDirection: 'row', gap: s['1'], alignItems: 'center' }}>
+                            <Button
+                              size="sm"
+                              icon="search"
+                              accessibilityLabel={t('searchFor', { title: r.name })}
+                              onPress={() => go(r.search, r.name)}
+                            >
+                              {t('search')}
+                            </Button>
+                            {draft ? (
+                              <RowMenu
+                                label={t('actionsFor', { title: r.name })}
+                                items={rowItems(r)}
+                              />
+                            ) : null}
+                          </View>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -361,6 +526,18 @@ function WantedList({ list }: { list: List }) {
                 <Button onPress={() => setPages(pages + 1)}>{t('more')}</Button>
               </View>
             )}
+            {details}
+            <ConfirmDialog
+              open={asking}
+              onClose={() => setAsking(false)}
+              title={t(cutoff ? 'confirm.stopUpgrading' : 'confirm.stopMonitoring', {
+                count: selection.count,
+              })}
+              description={t(cutoff ? 'stopUpgrading.hint' : 'stopMonitoring.hint')}
+              confirmLabel={t(stopAction)}
+              cancelLabel={t('cancel')}
+              onConfirm={() => stop({ ...picked(), scope: 'item' })}
+            />
           </View>
         )
       }}

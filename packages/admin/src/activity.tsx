@@ -1,5 +1,10 @@
 'use client'
-import type { BlocklistEntry, HistoryEvent, QueueItem } from '@highsea-tv/api-contract'
+import type {
+  BlocklistEntry,
+  HistoryEvent,
+  QueueBulkInput,
+  QueueItem,
+} from '@highsea-tv/api-contract'
 import { bytes, duration, rate } from '@highsea-tv/core/format'
 import { useLocale, useT } from '@highsea-tv/i18n/react'
 import type { HighseaClient } from '@highsea-tv/sdk'
@@ -16,6 +21,8 @@ import { useAction, useQuery } from '@highsea-tv/sdk/react'
 import { admin } from '@highsea-tv/tokens'
 import {
   Badge,
+  BulkAction,
+  BulkBar,
   Button,
   ConfirmDialog,
   columnFor,
@@ -25,6 +32,8 @@ import {
   type MenuOption,
   ProgressBar,
   RowActions,
+  SelectBox,
+  SelectPageBox,
   Table,
   TableBody,
   TableCell,
@@ -41,13 +50,16 @@ import {
   Tooltip,
   toast,
   tokens,
+  useSelection,
 } from '@highsea-tv/ui/native'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { activity as messages } from './activity-messages.ts'
+import { useBulkReport } from './bulk-parts.tsx'
 import { type QueueFilter, queueFilters, torrentTone } from './downloads-status.ts'
 import { Loadable } from './loadable.tsx'
 import { titleOf, titlePath } from './media-links.ts'
+import { useDraft } from './serves.tsx'
 import { AdminPage } from './shell.tsx'
 import {
   HISTORY_COLUMNS,
@@ -148,6 +160,28 @@ function Queue() {
   const locale = useLocale()
   const queue = useQuery('queue', loadQueue, QUEUE_LIVE, LIVE)
   const [filter, setFilter] = useState<Filter>('all')
+  // the round's bar (HT-167): every item is read, so the page is every match
+  const draft = useDraft('library-in-bulk')
+  const order = useMemo(
+    () => (queue.data ?? []).filter((q) => queueFilters[filter](q.state)).map((q) => q.id),
+    [queue.data, filter],
+  )
+  const selection = useSelection({ order, total: order.length, filterKey: filter })
+  const [report, details] = useBulkReport()
+  const [bulkRemoving, setBulkRemoving] = useState(false)
+  const bulk = useAction((c, body: QueueBulkInput) => c.bulk.queue({ body }))
+  const run = (
+    action: QueueBulkInput['action'],
+    done: (n: number) => string,
+    deleteData?: boolean,
+  ) =>
+    bulk.run({ action, ids: selection.ids, ...(deleteData ? { deleteData } : {}) }).then(
+      (outcome) => {
+        report({ outcome, done: done(outcome.ids.length) })
+        selection.clear()
+      },
+      (e: Error) => toast.error(t('failed'), { description: e.message }),
+    )
   const [removing, setRemoving] = useState<QueueItem | null>(null)
   const pause = useAction((c, id: string) => c.queue.pause({ params: { id } }))
   const resume = useAction((c, id: string) => c.queue.resume({ params: { id } }))
@@ -189,13 +223,52 @@ function Queue() {
               />
               <ToolbarFigure>{`${rate(xs.reduce((n, q) => n + q.downRate, 0))} ↓`}</ToolbarFigure>
             </TableToolbar>
+            {draft ? (
+              <BulkBar
+                selection={selection}
+                label={t('bulk')}
+                counted={(n) => t('queue.selected', { count: n })}
+              >
+                <BulkAction
+                  icon="pause"
+                  loading={bulk.pending}
+                  onPress={() => run('pause', (n) => t('done.paused', { count: n }))}
+                >
+                  {t('bulk.pause')}
+                </BulkAction>
+                <BulkAction
+                  icon="play"
+                  loading={bulk.pending}
+                  onPress={() => run('resume', (n) => t('done.resumed', { count: n }))}
+                >
+                  {t('bulk.resume')}
+                </BulkAction>
+                <BulkAction
+                  icon="lock"
+                  loading={bulk.pending}
+                  onPress={() => run('blocklist', (n) => t('done.blocklisted', { count: n }))}
+                >
+                  {t('blocklistAgain')}
+                </BulkAction>
+                <BulkAction variant="danger" icon="delete" onPress={() => setBulkRemoving(true)}>
+                  {t('remove')}
+                </BulkAction>
+              </BulkBar>
+            ) : null}
             <View role="tabpanel" aria-label={t(`filter.${filter}`)}>
               {shown.length === 0 ? (
                 <NoneShown>{t('queue.none')}</NoneShown>
               ) : (
-                <Table columns={QUEUE_COLUMNS}>
+                <Table
+                  columns={draft ? [admin.table.checkColumn, ...QUEUE_COLUMNS] : QUEUE_COLUMNS}
+                >
                   <TableHeader>
                     <TableRow>
+                      {draft ? (
+                        <TableHead>
+                          <SelectPageBox selection={selection} label={t('col.selectAll')} />
+                        </TableHead>
+                      ) : null}
                       <TableHead>{t('col.movie')}</TableHead>
                       <TableHead>{t('col.quality')}</TableHead>
                       <TableHead numeric>{t('col.size')}</TableHead>
@@ -237,7 +310,16 @@ function Queue() {
                         { label: t('remove'), icon: 'delete', onSelect: () => setRemoving(q) },
                       ]
                       return (
-                        <TableRow key={q.id}>
+                        <TableRow key={q.id} selected={draft ? selection.has(q.id) : undefined}>
+                          {draft ? (
+                            <TableCell tall>
+                              <SelectBox
+                                selection={selection}
+                                id={q.id}
+                                label={t('col.select', { title })}
+                              />
+                            </TableCell>
+                          ) : null}
                           <TableCell tall truncate>
                             <TitleCell
                               title={href ? <TitleLink href={href}>{title}</TitleLink> : title}
@@ -364,6 +446,17 @@ function Queue() {
                   .then(() => toast({ title: t('done.removed') }), fail(t('fail.remove')))
               }
             />
+            <ConfirmDialog
+              open={bulkRemoving}
+              onClose={() => setBulkRemoving(false)}
+              title={t('bulkRemove.title', { count: selection.count })}
+              description={t('bulkRemove.body')}
+              confirmLabel={t('remove.confirm')}
+              cancelLabel={t('cancel')}
+              destructive
+              onConfirm={() => run('remove', (n) => t('done.removedMany', { count: n }), true)}
+            />
+            {details}
           </TableFrame>
         )
       }}
@@ -496,6 +589,14 @@ function Blocklist() {
   const { relative } = useRelative()
   const list = useQuery('blocklist', loadBlocklist, ['history.updated'])
   const remove = useAction((c, id: string) => c.blocklist.remove({ params: { id } }))
+  // the round's bar (HT-167): Unblock many at once
+  const draft = useDraft('library-in-bulk')
+  const order = useMemo(() => (list.data ?? []).map((b) => b.id), [list.data])
+  const selection = useSelection({ order, total: order.length })
+  const [report, details] = useBulkReport()
+  const unblock = useAction((c, ids: string[]) =>
+    c.bulk.blocklist({ body: { action: 'unblock', ids } }),
+  )
   const release = (b: BlocklistEntry) =>
     b.title === null || titlePath(b) === null ? (
       b.sourceTitle
@@ -513,9 +614,43 @@ function Blocklist() {
           </EmptyState>
         ) : (
           <TableFrame>
-            <Table columns={BLOCKLIST_COLUMNS}>
+            {draft ? (
+              <BulkBar
+                selection={selection}
+                label={t('bulk')}
+                counted={(n) => t('blocklist.selected', { count: n })}
+              >
+                <BulkAction
+                  icon="check"
+                  loading={unblock.pending}
+                  onPress={() =>
+                    unblock.run(selection.ids).then(
+                      (outcome) => {
+                        report({
+                          outcome,
+                          done: t('done.unblockedMany', { count: outcome.ids.length }),
+                        })
+                        selection.clear()
+                      },
+                      (e: Error) => toast.error(t('fail.unblock'), { description: e.message }),
+                    )
+                  }
+                >
+                  {t('bulk.unblock')}
+                </BulkAction>
+              </BulkBar>
+            ) : null}
+            {details}
+            <Table
+              columns={draft ? [admin.table.checkColumn, ...BLOCKLIST_COLUMNS] : BLOCKLIST_COLUMNS}
+            >
               <TableHeader>
                 <TableRow>
+                  {draft ? (
+                    <TableHead>
+                      <SelectPageBox selection={selection} label={t('col.selectAll')} />
+                    </TableHead>
+                  ) : null}
                   <TableHead>{t('col.release')}</TableHead>
                   <TableHead>{t('col.indexer')}</TableHead>
                   <TableHead>{t('col.reason')}</TableHead>
@@ -525,7 +660,16 @@ function Blocklist() {
               </TableHeader>
               <TableBody>
                 {xs.map((b) => (
-                  <TableRow key={b.id}>
+                  <TableRow key={b.id} selected={draft ? selection.has(b.id) : undefined}>
+                    {draft ? (
+                      <TableCell tall={titlePath(b) !== null}>
+                        <SelectBox
+                          selection={selection}
+                          id={b.id}
+                          label={t('col.select', { title: b.sourceTitle })}
+                        />
+                      </TableCell>
+                    ) : null}
                     <TableCell tall={titlePath(b) !== null} truncate>
                       <TitleCell
                         title={release(b)}

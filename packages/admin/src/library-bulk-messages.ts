@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Managing the library in bulk (library-in-bulk.md, HT-167), drafted for its prototype round: the
+// words every page's bulk bar shares (a result with what was skipped, the mass remove's
+// confirmation, Keep one file's dry run), a title's files side by side, and moving and merging
+// folders. Each page's own actions stay in its own messages. Copy per brief.md § 6.
+import { defineMessages } from '@highsea-tv/i18n'
+
+export const bulk = defineMessages({
+  // ---------------------------------------------------------------- results
+  /** A bulk result with rows skipped: the toast's title. */
+  'result.some': '{done, number} done, {skipped, number} skipped',
+  /** Its line: the first reason, in words. */
+  'result.why': '{count, plural, one {# is} other {# are}} {reason}',
+  details: 'Details',
+  /** The Details dialog. */
+  'skipped.title': '{count, plural, one {# skipped} other {# skipped}}',
+  'skipped.body': 'These were left as they were. The others are done.',
+  'skip.read-only': 'in a folder highsea only reads',
+  'skip.no-indexers': 'waiting for an indexer',
+  'skip.not-found': 'no longer in the library',
+  'skip.one-file': 'down to one file already',
+  'skip.no-files': 'without files',
+  'skip.not-monitored': 'not monitored',
+  'skip.in-use': 'in the library’s own category',
+  'skip.already': 'already that way',
+  undo: 'Undo',
+  /** A job's progress under the bar. */
+  'job.keep-one-file': 'Keeping one file: {done, number} of {total, number} titles',
+  'job.delete-files': 'Deleting files: {done, number} of {total, number} titles',
+  'job.move': 'Moving: {done, number} of {total, number} titles',
+  'job.done': 'Done: {total, plural, one {# title} other {# titles}}',
+
+  // ---------------------------------------------------------------- remove
+  'remove.title': 'Remove {what}?',
+  'remove.libraryOnly': 'Remove from the library only',
+  'remove.libraryOnlyHint': 'The files stay on disk, where they are.',
+  'remove.withFiles': 'Also delete their files',
+  'remove.binHint':
+    'Moves {files, plural, one {# file} other {# files}}, {size}, to the recycle bin. They’re deleted after {days, plural, one {# day} other {# days}}.',
+  'remove.binForever':
+    'Moves {files, plural, one {# file} other {# files}}, {size}, to the recycle bin, kept until you empty it.',
+  'remove.noBin':
+    'Deletes {files, plural, one {# file} other {# files}}, {size}, for good: no recycle bin is set.',
+  'remove.readOnly':
+    '{count, plural, one {# is} other {# are}} in a folder highsea only reads: {count, plural, one {its files stay} other {their files stay}}.',
+  'remove.first': '{titles}{more, plural, =0 {} other { and # more}}',
+  'remove.type': 'Type {count, number} to remove them',
+  'remove.typeLabel': 'How many to remove',
+  'remove.confirm': 'Remove {count, number}',
+  'remove.confirmFiles': 'Remove and delete files',
+  cancel: 'Cancel',
+  close: 'Close',
+
+  // ---------------------------------------------------------------- keep one file
+  'keep.title': 'Keep one file in {count, plural, one {# title} other {# titles}}?',
+  'keep.loading': 'Working out what would go',
+  'keep.summary':
+    'Keeps the file the profile prefers and moves {files, plural, one {# other} other {# others}}, {size}, to the recycle bin.',
+  'keep.summaryNoBin':
+    'Keeps the file the profile prefers and deletes {files, plural, one {# other} other {# others}}, {size}, for good: no recycle bin is set.',
+  'keep.keeps': 'Keeps',
+  'keep.goes': 'Goes',
+  'keep.seeding': 'also seeding: the torrent keeps its copy',
+  'keep.skipped':
+    '{count, plural, one {# title is} other {# titles are}} left as {count, plural, one {it is} other {they are}}',
+  'keep.none': 'None of these has more than one file.',
+  'keep.confirm': 'Keep one file in {count, plural, one {# title} other {# titles}}',
+  'keep.done': 'Kept one file in {count, plural, one {# title} other {# titles}}',
+
+  // ---------------------------------------------------------------- the compare
+  'compare.label': 'The files of {title}, side by side',
+  'compare.fact': 'Fact',
+  'fact.resolution': 'Resolution',
+  'fact.videoCodec': 'Video',
+  'fact.hdr': 'HDR',
+  'fact.audio': 'Audio',
+  'fact.subtitles': 'Subtitles',
+  'fact.size': 'Size',
+  'fact.bitrate': 'Bitrate',
+  'fact.releaseGroup': 'Release group',
+  'fact.sceneName': 'Release name',
+  'fact.addedAt': 'Arrived',
+  'fact.quality': 'Quality',
+  'fact.formatScore': 'Format score',
+  'fact.version': 'Version',
+  'fact.episodes': 'Episodes',
+  none: 'None',
+  preferred: 'Preferred',
+  'preferred.hint': 'The profile prefers it: quality, then revision, then format score.',
+  replaced: 'Replaced, kept',
+  notInLibrary: 'Not in the library',
+  seeding: 'Also seeding',
+  readOnly: 'Read only',
+  part: 'Part {part}',
+  keepThis: 'Keep this one',
+  'keepThis.label': 'Keep {name}',
+  /** The named destructive button. */
+  'toBin.label': 'Move {name} to the recycle bin',
+  toBin: 'Move to recycle bin',
+  'delete.label': 'Delete {name} for good',
+  delete: 'Delete',
+  addVersion: 'Add as a version',
+  openFolder: 'Open the folder',
+  'confirmBin.title': 'Move this file to the recycle bin?',
+  'confirmBin.body':
+    '{name}, {size}. It’s deleted after {days, plural, one {# day} other {# days}}; until then it can be put back from the bin.',
+  'confirmDelete.title': 'Delete this file for good?',
+  'confirmDelete.body': '{name}, {size}. No recycle bin is set, so this can’t be undone.',
+  'confirmKeep.title': 'Keep {name}?',
+  'confirmKeep.body':
+    '{count, plural, one {The other file goes} other {The # other files go}} to the recycle bin ({size}). {seeding, select, yes {One is also seeding: the torrent keeps its copy.} other {}}',
+  'confirmKeep.bodyNoBin':
+    '{count, plural, one {The other file is} other {The # other files are}} deleted for good ({size}): no recycle bin is set.',
+  'kept.toast': 'Kept {name}',
+  'binned.toast': 'Moved {name} to the recycle bin',
+  'deleted.toast': 'Deleted {name}',
+  'added.toast': 'Added {name} as a version',
+  'compare.reason.same-tier': 'Two versions in one tier: {tier} twice',
+  'compare.reason.replaced-kept': 'A better file arrived and the old one was kept until you choose',
+  'compare.reason.stray': 'A video in the folder that isn’t in the library',
+  'compare.reason.halves':
+    'The two halves of one episode: one plays, the other waits for two-part episodes',
+  'compare.keepBoth':
+    'To keep both, leave them: each stays a version, and playing picks between them.',
+  'compare.onlyFile': 'This is the title’s only file, so it can’t be removed here.',
+  'compare.readOnly': 'In a folder highsea only reads: never deleted.',
+  'compare.noBin': 'No recycle bin is set, so a file removed here is deleted for good.',
+  'compare.useBin': 'Set a recycle bin',
+
+  // ---------------------------------------------------------------- More than one file
+  moreThanOneFile: 'More than one file',
+  'duplicates.label': 'Titles with more than one file',
+  'duplicates.empty': 'Every title has one file, or files kept on purpose.',
+  'duplicates.deliberate':
+    '{count, plural, one {# title keeps} other {# titles keep}} versions in different tiers on purpose, a 4K beside a 1080p: not listed.',
+  'duplicates.col.title': 'Title',
+  'duplicates.col.why': 'Why',
+  'duplicates.col.files': 'Files',
+  'duplicates.col.freed': 'Keeping one frees',
+  'duplicates.files': '{count, plural, one {# file} other {# files}}',
+  'reason.same-tier': 'Two {tier} versions',
+  'reason.replaced-kept': 'Old file kept after an upgrade',
+  'reason.stray': 'A file not in the library',
+  'reason.halves': 'Two halves of one episode',
+  keepPreferred: 'Keep the preferred',
+  compare: 'Compare',
+  hide: 'Hide',
+  open: 'Open',
+  dismiss: 'Dismiss',
+  'dismissed.toast': '{title} is off the list; its files stay as they are',
+  'actions.for': 'Actions for {title}',
+
+  // ---------------------------------------------------------------- moving and merging
+  'move.title': 'Move {count, plural, one {# title} other {# titles}} to {folder}?',
+  'move.planning': 'Working out what would move',
+  'move.started': 'Moving {title} to {folder}',
+  'move.nothing': 'Every title chosen is in that folder already.',
+  'move.start': 'Move {count, plural, one {# title} other {# titles}}',
+  'merge.open': 'Merge folders',
+  'merge.title': 'Merge folders',
+  'merge.step.choose': 'Choose the folders',
+  'merge.main': 'Main folder',
+  'merge.mainHint': 'Every title ends up here, named as an import names it.',
+  'merge.sources': 'Merge into it',
+  'merge.sourcesHint': 'Each folder chosen is taken out of the library once its titles have moved.',
+  'merge.source.titles': '{count, plural, one {# title} other {# titles}}',
+  'merge.source.readOnly': 'highsea only reads it',
+  'merge.source.unreadable': 'Can’t be read now',
+  'merge.plan': 'Plan the merge',
+  'merge.planHint': 'Nothing moves yet: the plan shows every move and every conflict first.',
+  'merge.planning': 'Planning',
+  'merge.totals':
+    '{titles, plural, one {# title} other {# titles}}, {size}, {conflicts, plural, =0 {no conflicts} one {# conflict} other {# conflicts}}',
+  'merge.copies': '{size} crosses volumes and is copied, then the source removed',
+  'merge.renames': 'Every title is on the main folder’s volume: each moves at once',
+  'merge.free': '{free} free on the main folder’s disk, {needed} needed',
+  'merge.download': 'Download the list',
+  'merge.conflicts': 'Conflicts',
+  'merge.moves': 'Moves',
+  'merge.col.title': 'Title',
+  'merge.col.from': 'From',
+  'merge.col.to': 'To',
+  'merge.col.size': 'Size',
+  'merge.col.how': 'How',
+  'method.rename': 'Rename, at once',
+  'method.copy': 'Copy, then remove the source',
+  'method.copy-unlinks': 'Copy: stops sharing with its torrent',
+  'merge.more': 'And {count, number} more in the list',
+  'conflict.exists': '{title} already has a folder in the main one',
+  'conflict.existsHint': 'The same film in both: one file stays, by the choice here.',
+  'conflict.same-name': '{title} would take the name of {other}',
+  'conflict.same-nameHint':
+    'Two titles can’t share a folder. It stays where it is; rename one to move it.',
+  'conflict.read-only': '{source} is a folder highsea only reads',
+  'conflict.read-onlyHint':
+    'Nothing is moved or copied from it. To merge it, switch it to managed under Root folders first, then plan again.',
+  'conflict.cross-volume': '{source} is on another volume',
+  'conflict.cross-volumeHint':
+    'Its titles are copied, checked, then removed from it: {size}, about {minutes, plural, one {# minute} other {# minutes}}. A copy stops sharing a file with a seeding torrent.',
+  'conflict.space': 'Not enough space on the main folder’s disk',
+  'conflict.spaceHint':
+    '{size} more is needed. Free some space or choose another main folder, then plan again.',
+  'conflict.unreadable': '{source} can’t be read now',
+  'conflict.unreadableHint':
+    'Its disk may not be mounted. It’s left out whole: nothing in it is read as gone.',
+  'choice.keep-preferred': 'Keep the preferred, other to the bin',
+  'choice.add-version': 'Add as a second version',
+  'choice.skip': 'Skip: leave it where it is',
+  'conflict.choice': 'What to do with {title}',
+  'conflict.preferred': 'Preferred',
+  'merge.start': 'Move {count, plural, one {# title} other {# titles}}',
+  'merge.blocked': 'Resolve the space on the main folder’s disk first.',
+  'merge.back': 'Back',
+  'merge.close': 'Close',
+  'merge.moving': 'Moving {title}',
+  'merge.progress': '{done, number} of {total, number} titles · {bytesDone} of {bytesTotal}',
+  'merge.stop': 'Stop',
+  'merge.stopHint': 'Stopping finishes the title moving now; nothing is left half moved.',
+  'merge.stopped': 'Stopped after {done, number} of {total, number} titles',
+  'merge.stoppedHint': 'What moved stays moved. Run again carries on from here.',
+  'merge.again': 'Run again',
+  'merge.done': 'Moved {total, plural, one {# title} other {# titles}}, {size}',
+  'merge.removed': 'Taken out of the library, now empty: {folders}',
+  'merge.kept':
+    '{count, plural, one {# title stays} other {# titles stay}} where {count, plural, one {it is} other {they are}}, as chosen.',
+  'merge.progressLabel': 'Merge progress',
+
+  // ---------------------------------------------------------------- the recycle bin
+  'bin.heading': 'Recycle bin',
+  'bin.on': 'Use a recycle bin',
+  'bin.onHint': 'A file highsea deletes goes here first, and can be put back until it’s emptied.',
+  'bin.holds': '{files, plural, one {# file} other {# files}} · {size}',
+  'bin.empty': 'Empty the bin',
+  'bin.emptyNothing': 'The bin is empty.',
+  'bin.confirm': 'Delete {files, plural, one {# file} other {# files}}, {size}, for good?',
+  'bin.confirmBody': 'This can’t be undone. Files in the bin go now instead of after their days.',
+  'bin.emptied': 'Emptied the recycle bin',
+  'bin.unset': 'No recycle bin is set, so a file highsea deletes is gone at once.',
+  'bin.useIt': 'Use the recycle bin',
+  'bin.inUse': 'Using {path}, kept {days, plural, one {# day} other {# days}}',
+  'better.label': 'When a better file arrives',
+  'better.replace': 'Replace the old file',
+  'better.replaceHint': 'The old file goes to the recycle bin.',
+  'better.keep-both': 'Keep both until I choose',
+  'better.keep-bothHint':
+    'The old file stays beside the new one, listed under More than one file. Disk use grows until you choose.',
+})

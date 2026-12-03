@@ -37,6 +37,7 @@ import type { AdminEpisode, AdminSeason, AdminShow, AdminShowDetail } from '../t
 import { chosenShowArt } from './artwork.ts'
 import { browse, networksOf, optionsOf, showFacts } from './discover.ts'
 import { type AdminKit, type Answers, type Ctx, refuse } from './kit.ts'
+import { draftSeries, findHalves, setStopUpgrading, withReach } from './library-bulk.ts'
 import { t } from './movies-shared.ts'
 
 const DAY = 86_400_000
@@ -300,8 +301,15 @@ export function showsAnswers(kit: AdminKit): Answers {
 
   return {
     wanted: {
-      missingEpisodes: ({ query }, ctx) => wanted.missing(ctx, query ?? {}),
-      cutoffEpisodes: ({ query }, ctx) => wanted.cutoff(ctx, query ?? {}),
+      // with how far a season's and a show's Stop monitoring reach (HT-167's drafted field)
+      missingEpisodes: ({ query }, ctx) => {
+        const page = wanted.missing(ctx, query ?? {})
+        return { ...page, items: page.items.map((e) => withReach(ctx, e)) }
+      },
+      cutoffEpisodes: ({ query }, ctx) => {
+        const page = wanted.cutoff(ctx, query ?? {})
+        return { ...page, items: page.items.map((e) => withReach(ctx, e)) }
+      },
     },
     series: {
       discover: ({ query }, ctx) =>
@@ -337,9 +345,21 @@ export function showsAnswers(kit: AdminKit): Answers {
         kit.work?.queue(ctx, 'metadata.refresh', { kind: 'show', id: params.id })
         return changed(undefined)
       },
-      list: (_, ctx) => ctx.api.shows.list().map(showOf),
+      list: (_, ctx) => {
+        findHalves(ctx)
+        return ctx.api.shows.list().map((s) => draftSeries(ctx.srv.state, showOf(s)))
+      },
       add: ({ body }, ctx) => changed(detailOf(ctx.api.shows.add(body))),
-      get: ({ params }, ctx) => detailOf(ctx.api.shows.get(params.id)),
+      get: ({ params }, ctx) => {
+        // the round's halves are found before a show says whether it has them
+        findHalves(ctx)
+        const show = ctx.api.shows.get(params.id)
+        return {
+          ...detailOf(show),
+          ...draftSeries(ctx.srv.state, showOf(show)),
+          seasonList: detailOf(show).seasonList,
+        }
+      },
       // a show by its id, here or not (HT-147): dated and drawn as `get` dates and draws them
       metadata: ({ params }, ctx) => {
         const p = ctx.api.shows.preview(params.id)
@@ -352,7 +372,12 @@ export function showsAnswers(kit: AdminKit): Answers {
           })),
         }
       },
-      update: ({ params, body }, ctx) => changed(detailOf(ctx.api.shows.edit(params.id, body))),
+      update: ({ params, body }, ctx) => {
+        const { stopUpgrading, ...rest } = body
+        if (stopUpgrading !== undefined)
+          setStopUpgrading(ctx.srv.state, `show:${params.id}`, stopUpgrading)
+        return changed(detailOf(ctx.api.shows.edit(params.id, rest)))
+      },
       remove: ({ params }, ctx) => {
         ctx.api.shows.remove(params.id)
         return changed(undefined)

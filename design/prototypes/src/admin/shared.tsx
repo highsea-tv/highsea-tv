@@ -61,6 +61,7 @@ import { userFor } from '@highsea-tv/mock/mock'
 import { browserStorage, createMockFetch, type MockTransport } from '@highsea-tv/mock/transport'
 import { createClient, type HighseaClient } from '@highsea-tv/sdk'
 import { ClientProvider } from '@highsea-tv/sdk/react'
+import { type NativeTheme, nativeTokens } from '@highsea-tv/tokens/native'
 import { ThemeProvider } from '@highsea-tv/ui/native'
 import {
   type MouseEvent,
@@ -200,7 +201,14 @@ function Host({
   return (
     <ClientProvider client={client}>
       <NavigationProvider value={navigation}>
-        <ThemeProvider>
+        {/* the toolbar's theme (High contrast, OLED), as the client's frame passes it; a custom one
+            has no built-in tokens, and draws in the default */}
+        <ThemeProvider
+          theme={
+            (nativeTokens.themes as Record<string, NativeTheme>)[state.theme] ??
+            nativeTokens.themes.default
+          }
+        >
           {/* the admin's dense form labels (AdminFrame), as the server's providers have them */}
           <AdminFrame>
             <div style={{ display: 'contents' }} onClickCapture={follow}>

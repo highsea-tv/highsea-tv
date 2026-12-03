@@ -5,12 +5,15 @@
 // or at once when focus comes into it, and gone on Escape, leaving or blur
 // (https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/). It's drawn `position: fixed` at the
 // trigger's place in the window, so a scroller or a frame that clips can't cut it off
-// (https://drafts.csswg.org/css-position/#fixed-pos). Touch and the TV have no hover: there it
+// (https://drafts.csswg.org/css-position/#fixed-pos), through a portal on `<body>` (AboveModals):
+// a transformed ancestor, as react-native-web's ScrollView is, would otherwise be what `fixed`
+// measures from (https://drafts.csswg.org/css-transforms-1/#containing-block-for-all-descendants). Touch and the TV have no hover: there it
 // draws only its trigger, and the trigger's own label carries what it says.
 
 import { overlay } from '@highsea-tv/tokens'
 import { type ComponentRef, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { Platform, View, type ViewStyle } from 'react-native'
+import { AboveModals } from './above-modals'
 import { OWN_SIZE } from './own-size.ts'
 import { Text } from './text.tsx'
 import { tokens, useTheme } from './theme.tsx'
@@ -118,30 +121,32 @@ export function Tooltip({ content, disabled, focusable, whenTruncated, children 
     >
       {children}
       {place ? (
-        <View
-          nativeID={id}
-          role="tooltip"
-          pointerEvents="none"
-          style={
-            {
-              position: 'fixed',
-              left: Math.max(EDGE, place.left),
-              top: place.top - GAP,
-              transform: 'translate(-50%, -100%)',
-              zIndex: 70,
-              maxWidth: overlay.tooltip,
-              paddingHorizontal: tokens.space['2'] + tokens.space['0.5'],
-              paddingVertical: tokens.space['1'] + tokens.space['0.5'],
-              borderRadius: tokens.radius.sm,
-              backgroundColor: theme.colors.s4,
-              boxShadow: tokens.elevation[3].boxShadow,
-            } as unknown as ViewStyle
-          }
-        >
-          <Text size={caption.size} leading={caption.leading}>
-            {content}
-          </Text>
-        </View>
+        <AboveModals>
+          <View
+            nativeID={id}
+            role="tooltip"
+            pointerEvents="none"
+            style={
+              {
+                position: 'fixed',
+                left: Math.max(EDGE, place.left),
+                top: place.top - GAP,
+                transform: 'translate(-50%, -100%)',
+                zIndex: 70,
+                maxWidth: overlay.tooltip,
+                paddingHorizontal: tokens.space['2'] + tokens.space['0.5'],
+                paddingVertical: tokens.space['1'] + tokens.space['0.5'],
+                borderRadius: tokens.radius.sm,
+                backgroundColor: theme.colors.s4,
+                boxShadow: tokens.elevation[3].boxShadow,
+              } as unknown as ViewStyle
+            }
+          >
+            <Text size={caption.size} leading={caption.leading}>
+              {content}
+            </Text>
+          </View>
+        </AboveModals>
       ) : null}
     </View>
   )

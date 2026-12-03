@@ -82,4 +82,35 @@ export const wanted = defineMessages({
   'feed.offBody': 'Calendar apps subscribed to it stop getting updates.',
   'feed.offConfirm': 'Turn off',
   'feed.failed': 'Couldn’t change the feed',
+  // managing the library in bulk, drafted (HT-167)
+  bulk: 'Bulk edit',
+  selected: '{count, plural, one {# selected} other {# selected}}',
+  'col.selectAll': 'Select every row shown',
+  'col.select': 'Select {title}',
+  actionsFor: 'More for {title}',
+  stopMonitoring: 'Stop monitoring',
+  stopUpgrading: 'Stop upgrading',
+  'stopMonitoring.season':
+    'Stop monitoring season {season} · {count, plural, one {# episode} other {# episodes}}',
+  'stopMonitoring.show':
+    'Stop monitoring the show · {count, plural, one {# episode} other {# episodes}}',
+  'stopUpgrading.season':
+    'Stop upgrading season {season} · {count, plural, one {# episode} other {# episodes}}',
+  'stopUpgrading.show':
+    'Stop upgrading the show · {count, plural, one {# episode} other {# episodes}}',
+  'done.stopMonitoring': 'Stopped monitoring {count, plural, one {# title} other {# titles}}',
+  'done.stopMonitoringEpisodes':
+    'Stopped monitoring {count, plural, one {# episode} other {# episodes}}',
+  'done.stopUpgrading': 'Stopped upgrading {count, plural, one {# title} other {# titles}}',
+  'done.stopUpgradingEpisodes':
+    'Stopped upgrading {count, plural, one {# episode} other {# episodes}}',
+  'done.search': 'Searching for {count, plural, one {# title} other {# titles}}',
+  'done.undone': 'Put back as it was',
+  'stopMonitoring.hint':
+    'They leave Wanted and aren’t searched for. Monitor them again from their page.',
+  'stopUpgrading.hint': 'They keep the files they have and leave Cutoff unmet.',
+  'confirm.stopMonitoring': 'Stop monitoring {count, plural, one {# title} other {# titles}}?',
+  'confirm.stopUpgrading': 'Stop upgrading {count, plural, one {# title} other {# titles}}?',
+  failed: 'That didn’t work',
+  cancel: 'Cancel',
 })

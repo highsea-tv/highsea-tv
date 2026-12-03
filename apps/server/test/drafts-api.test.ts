@@ -3,7 +3,8 @@
 // marked as drafts, and this server answers each 501 in the usual error body, after the guard.
 // Profiles were drafted with music and playlists and are served since Phase 5's A2b (ADR 0068),
 // shows since Phase 5 B, music and playlists since D's HT-101, and a show's episode search
-// (`series.search`) since C1's HT-103: none is left.
+// (`series.search`) since C1's HT-103. Managing the library in bulk's prototype round (HT-167)
+// drafts its own: the bars' routes, a title's files and merging folders, until they're built.
 import { afterEach, describe, expect, test } from 'bun:test'
 import { CLIENT_SOURCES, DRAFT_KEY, isDraft, routes } from '@highsea-tv/api-contract'
 import { createApi } from '../src/api/app.ts'
@@ -15,14 +16,14 @@ afterEach(cleanup)
 const concrete = (path: string) => path.replace(/\{\w+\}/g, 'x1')
 
 describe('drafted routes', () => {
-  // `series`' episode search was the last, served with part C1 (HT-103)
-  test('are none', () => {
+  // `series`' episode search was the last served (C1, HT-103); the bulk round's are drafted
+  test('are only the bulk round’s', () => {
     const groups = new Set(
       Object.entries(routes).flatMap(([group, rs]) =>
         Object.values(rs).some((r) => isDraft(r)) ? [group] : [],
       ),
     )
-    expect([...groups]).toEqual([])
+    expect([...groups].sort()).toEqual(['bulk', 'files', 'merge'])
     for (const g of ['series', 'shows', 'music', 'musicLibrary', 'playlists'] as const)
       expect(
         Object.values(routes[g]).some((r) => isDraft(r)),

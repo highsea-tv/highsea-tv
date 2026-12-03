@@ -202,7 +202,11 @@ describe('the evaluator', () => {
       titles(mock, draft([when(field, op, [who])]))
     expect(await by('director', 'buster-keaton')).toContain('The General')
     expect(await by('cinematographer', 'eduard-tisse')).toEqual(['Battleship Potemkin'])
-    expect(await by('editor', 'george-a-romero')).toEqual(['Night of the Living Dead'])
+    // Dawn of the Dead joined the library with HT-167's filed classics
+    expect(await by('editor', 'george-a-romero')).toEqual([
+      'Dawn of the Dead',
+      'Night of the Living Dead',
+    ])
     expect(await by('composer', 'gottfried-huppertz')).toEqual(['Metropolis'])
     expect(await by('writer', 'carl-mayer')).not.toEqual([])
     expect(await by('producer', 'hal-roach')).not.toEqual([])

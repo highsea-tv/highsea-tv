@@ -72,4 +72,19 @@ export const library = defineMessages({
   'confirm.title': 'Remove {count, plural, one {# movie} other {# movies}}?',
   'confirm.body': 'They leave the library and stop being monitored. Their files stay on disk.',
   'confirm.exclude': 'Don’t add them again from lists',
+  // managing the library in bulk, drafted (HT-167)
+  'tab.unmonitored': 'Unmonitored',
+  'tab.duplicates': 'More than one file',
+  notUpgrading: 'Not upgrading',
+  'notUpgrading.label': 'Show only movies that stopped upgrading',
+  stopUpgrading: 'Stop upgrading',
+  resumeUpgrading: 'Resume upgrading',
+  keepOneFile: 'Keep one file',
+  'keepOneFile.none': 'None of these has more than one file.',
+  'profile.firstVersion':
+    'A quality profile set here applies to each movie’s first version; set the others on the movie’s page.',
+  'done.stopUpgrading': '{count, plural, one {# movie} other {# movies}} stopped upgrading',
+  'done.resumeUpgrading': '{count, plural, one {# movie} other {# movies}} upgrading again',
+  'done.keepOne': 'Keeping one file in {count, plural, one {# movie} other {# movies}}',
+  moviesCount: '{count, plural, one {# movie} other {# movies}}',
 })

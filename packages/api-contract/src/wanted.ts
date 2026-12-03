@@ -78,6 +78,11 @@ export const WantedEpisode = z
       /** Its file's quality, or null without one. */
       quality: z.string().nullable(),
     }),
+    /**
+     * Drafted (library-in-bulk.md › A, HT-167), served by the mock only: how many episodes the
+     * row's season and show forms of Stop monitoring and Stop upgrading would change.
+     */
+    reach: z.object({ season: z.number().int(), show: z.number().int() }).optional(),
   })
   .openapi('WantedEpisode')
 

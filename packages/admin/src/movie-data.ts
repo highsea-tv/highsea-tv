@@ -117,6 +117,9 @@ export type LibraryFilters = {
   /** A tag's id (checkpoint 8c). */
   tag?: string
   sort: 'title' | 'added' | 'year' | 'rating'
+  /** Drafted with HT-167: Movies' Unmonitored tab and its Not upgrading chip. */
+  monitored?: 'true' | 'false'
+  stopUpgrading?: 'true' | 'false'
 }
 
 /**
