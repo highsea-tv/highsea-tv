@@ -1,5 +1,11 @@
 'use client'
-import type { Torrent, TorrentFile, TorrentLimits, VpnStatus } from '@highsea-tv/api-contract'
+import type {
+  Torrent,
+  TorrentBulkInput,
+  TorrentFile,
+  TorrentLimits,
+  VpnStatus,
+} from '@highsea-tv/api-contract'
 import { bytes, duration, percent, rate } from '@highsea-tv/core/format'
 import { useLocale, useT } from '@highsea-tv/i18n/react'
 import { useAction, useQuery } from '@highsea-tv/sdk/react'
@@ -24,6 +30,8 @@ import type { ColorRole } from '@highsea-tv/tokens'
 import { admin, line } from '@highsea-tv/tokens'
 import {
   Badge,
+  BulkAction,
+  BulkBar,
   Button,
   Checkbox,
   ConfirmDialog,
@@ -36,8 +44,11 @@ import {
   Icon,
   type IconName,
   Input,
+  Menu,
   ProgressBar,
   Select,
+  SelectBox,
+  SelectPageBox,
   Sheet,
   Table,
   TableBody,
@@ -55,11 +66,13 @@ import {
   TitleCell,
   toast,
   tokens,
+  useSelection,
   useTheme,
 } from '@highsea-tv/ui/native'
-import { useState } from 'react'
+import { type ComponentRef, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { toBase64 } from './base64.ts'
+import { useBulkReport } from './bulk-parts.tsx'
 import { downloadSource, useDownloadSource } from './download-source.ts'
 import { downloads as messages } from './downloads-messages.ts'
 import { torrentTone } from './downloads-status.ts'
@@ -67,6 +80,7 @@ import { Loadable } from './loadable.tsx'
 import { moviePath, titlePath } from './media-links.ts'
 import { useRouter } from './navigation.tsx'
 import { pickFile, useFileDrop } from './pick-file.ts'
+import { useDraft } from './serves.tsx'
 import { AdminPage } from './shell.tsx'
 import { NoneShown, Release, RowMenu, ToolbarFigure } from './table-parts.tsx'
 import { useRelative } from './time.ts'
@@ -127,6 +141,33 @@ export function Downloads() {
   const [open, setOpen] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [editingLimits, setEditingLimits] = useState(false)
+  // the round's bar (HT-167): pause, resume, a category and remove for the torrents picked
+  const draft = useDraft('library-in-bulk')
+  const order = useMemo(
+    () =>
+      (torrents.data ?? [])
+        .filter(states[filter])
+        .filter((x) => category === 'all' || x.category === category)
+        .map((x) => x.id),
+    [torrents.data, filter, category],
+  )
+  const selection = useSelection({ order, total: order.length, filterKey: `${filter}:${category}` })
+  const [report, details] = useBulkReport()
+  const bulk = useAction((c, body: TorrentBulkInput) => c.bulk.torrents({ body }))
+  const categoryAnchor = useRef<ComponentRef<typeof View>>(null)
+  const [choosing, setChoosing] = useState(false)
+  const [bulkRemoving, setBulkRemoving] = useState(false)
+  const [bulkData, setBulkData] = useState(false)
+  const categories = useQuery(
+    'torrents:categories',
+    (c) => (draft ? c.downloads.categories() : Promise.resolve([])),
+    ['torrents.updated'],
+  )
+  const run = (body: Omit<TorrentBulkInput, 'ids'>, done: (n: number) => string) =>
+    bulk.run({ ...body, ids: selection.ids }).then((outcome) => {
+      report({ outcome, done: done(outcome.ids.length) })
+      selection.clear()
+    }, failed(t))
   const pauseAll = useAction((c) => c.downloads.pauseAll())
   const resumeAll = useAction((c) => c.downloads.resumeAll())
 
@@ -219,13 +260,71 @@ export function Downloads() {
                   </View>
                   <ToolbarFigure>{t('totals', { down: rate(down), up: rate(up) })}</ToolbarFigure>
                 </TableToolbar>
+                {draft ? (
+                  <BulkBar
+                    selection={selection}
+                    label={t('bulk')}
+                    counted={(n) => t('selected', { count: n })}
+                  >
+                    <BulkAction
+                      icon="pause"
+                      loading={bulk.pending}
+                      onPress={() =>
+                        run({ action: 'pause' }, (n) => t('done.paused', { count: n }))
+                      }
+                    >
+                      {t('bulk.pause')}
+                    </BulkAction>
+                    <BulkAction
+                      icon="play"
+                      loading={bulk.pending}
+                      onPress={() =>
+                        run({ action: 'resume' }, (n) => t('done.resumed', { count: n }))
+                      }
+                    >
+                      {t('bulk.resume')}
+                    </BulkAction>
+                    <BulkAction
+                      ref={categoryAnchor}
+                      menu={{ open: choosing }}
+                      onPress={() => setChoosing(true)}
+                    >
+                      {t('bulk.category')}
+                    </BulkAction>
+                    <Menu
+                      title={t('bulk.category')}
+                      open={choosing}
+                      onClose={() => setChoosing(false)}
+                      anchor={categoryAnchor}
+                      items={(categories.data ?? []).map((c) => ({
+                        label: sentence(c.name),
+                        onSelect: () =>
+                          run({ action: 'setCategory', category: c.name }, (n) =>
+                            t('done.category', { count: n, category: sentence(c.name) }),
+                          ),
+                      }))}
+                    />
+                    <BulkAction
+                      variant="danger"
+                      icon="delete"
+                      onPress={() => setBulkRemoving(true)}
+                    >
+                      {t('bulk.remove')}
+                    </BulkAction>
+                  </BulkBar>
+                ) : null}
                 <View role="tabpanel" aria-label={t(`filter.${filter}`)}>
                   {shown.length === 0 ? (
                     <NoneShown>{t('noMatch')}</NoneShown>
                   ) : (
-                    <Table columns={COLUMNS}>
+                    <Table columns={draft ? [admin.table.checkColumn, ...COLUMNS] : COLUMNS}>
                       <TableHeader>
                         <TableRow>
+                          {draft ? (
+                            <TableHead>
+                              <SelectPageBox selection={selection} label={t('col.selectAll')} />
+                            </TableHead>
+                          ) : null}
                           <TableHead>{t('col.name')}</TableHead>
                           <TableHead numeric>{t('col.size')}</TableHead>
                           <TableHead>{t('col.progress')}</TableHead>
@@ -240,7 +339,16 @@ export function Downloads() {
                         {shown.map((x) => {
                           const s = torrentTone[x.state]
                           return (
-                            <TableRow key={x.id}>
+                            <TableRow key={x.id} selected={draft ? selection.has(x.id) : undefined}>
+                              {draft ? (
+                                <TableCell tall>
+                                  <SelectBox
+                                    selection={selection}
+                                    id={x.id}
+                                    label={t('col.select', { name: x.name })}
+                                  />
+                                </TableCell>
+                              ) : null}
                               <TableCell tall truncate>
                                 <TitleCell
                                   title={
@@ -292,6 +400,33 @@ export function Downloads() {
         onChanged={torrents.refetch}
       />
       <AddTorrentDialog open={adding} onClose={() => setAdding(false)} onAdded={torrents.refetch} />
+      {details}
+      <ConfirmDialog
+        open={bulkRemoving}
+        onClose={() => {
+          setBulkRemoving(false)
+          setBulkData(false)
+        }}
+        title={t('bulkRemove.title', { count: selection.count })}
+        description={
+          <View style={{ gap: sp['3'] }}>
+            <Text
+              size={tokens.adminText.form.size}
+              leading={tokens.adminText.form.leading}
+              color="text-2"
+            >
+              {t('bulkRemove.body')}
+            </Text>
+            <Checkbox label={t('remove.data')} checked={bulkData} onCheckedChange={setBulkData} />
+          </View>
+        }
+        confirmLabel={t('bulk.remove')}
+        cancelLabel={t('cancel')}
+        destructive
+        onConfirm={() =>
+          run({ action: 'remove', deleteData: bulkData }, (n) => t('done.removed', { count: n }))
+        }
+      />
       {limits.data && (
         <LimitsDialog
           // a fresh form each time it opens, from what's saved
