@@ -307,6 +307,7 @@ describe('0018_profiles', () => {
       '0032_indexer_clearances',
       '0033_indexer_challenge',
       '0034_tmdb_networks',
+      '0035_disk_samples',
     ])
     expect(result.backup).not.toBeNull()
     const once = state(first)
@@ -421,6 +422,7 @@ describe('0020_shows', () => {
       '0032_indexer_clearances',
       '0033_indexer_challenge',
       '0034_tmdb_networks',
+      '0035_disk_samples',
     ])
     expect(films(raw)).toEqual(was)
     expect(raw.all('SELECT count(*) AS n FROM media_items')).toEqual([{ n: 300 }])
@@ -578,6 +580,7 @@ describe('0020_shows', () => {
         '0032_indexer_clearances',
         '0033_indexer_challenge',
         '0034_tmdb_networks',
+        '0035_disk_samples',
       ])
       expect(all(raw)).toEqual(was)
       expect(raw.all('SELECT count(*) AS n FROM unmatched_files')).toEqual([{ n: 0 }])
@@ -650,6 +653,7 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
+          '0035_disk_samples',
         ])
         expect(migrate(raw).applied).toEqual([])
         raw.close()
@@ -772,12 +776,14 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
+          '0035_disk_samples',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         expect(raw.all('SELECT * FROM music_artists')).toEqual(
           artists.map((a) => ({ ...a, photo_url: null })),
         )
         expect(tables().filter((t) => !before.includes(t))).toEqual([
+          'disk_samples',
           'episode_markers',
           'indexer_clearances',
           'music_loudness',
@@ -830,6 +836,7 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
+          '0035_disk_samples',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         // a file's markers, the owner's beside the found, go with the file
@@ -864,6 +871,7 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
+          '0035_disk_samples',
         ])
         const downloads = raw.all('SELECT * FROM downloads ORDER BY id') as Record<
           string,
@@ -914,6 +922,7 @@ describe('0020_shows', () => {
           '0032_indexer_clearances',
           '0033_indexer_challenge',
           '0034_tmdb_networks',
+          '0035_disk_samples',
         ])
         expect({ ...everything(raw), tracks: raw.all('SELECT * FROM music_tracks') }).toEqual(was)
         raw.run(
@@ -977,7 +986,8 @@ describe('0020_shows', () => {
         const { raw } = withUnmatched()
         migrate(raw, { all: migrations.filter((m) => m.tag < '0034') })
         const was = everything(raw)
-        expect(migrate(raw).applied).toEqual(['0034_tmdb_networks'])
+        const upTo35 = { all: migrations.filter((m) => m.tag < '0035') }
+        expect(migrate(raw, upTo35).applied).toEqual(['0034_tmdb_networks'])
         const columns = (raw.all('PRAGMA table_info(tmdb_networks)') as { name: string }[]).map(
           (c) => c.name,
         )
@@ -989,7 +999,25 @@ describe('0020_shows', () => {
         ).toContainEqual({ name: 'tmdb_networks_search' })
         expect(everything(raw)).toEqual(was)
         expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
-        expect(migrate(raw).applied).toEqual([])
+        expect(migrate(raw, upTo35).applied).toEqual([])
+        raw.close()
+      })
+
+      test('0035_disk_samples only adds its table, keyed by disk and day (HT-173)', () => {
+        const { raw } = withUnmatched()
+        migrate(raw, { all: migrations.filter((m) => m.tag < '0035') })
+        const was = everything(raw)
+        expect(migrate(raw).applied).toEqual(['0035_disk_samples'])
+        const columns = (raw.all('PRAGMA table_info(disk_samples)') as { name: string }[]).map(
+          (c) => c.name,
+        )
+        expect(columns).toEqual(['path', 'day', 'used', 'total', 'at'])
+        raw.run("INSERT INTO disk_samples VALUES ('/data', '2026-12-02', 1, 2, 3)")
+        expect(() =>
+          raw.run("INSERT INTO disk_samples VALUES ('/data', '2026-12-02', 1, 2, 4)"),
+        ).toThrow()
+        expect(everything(raw)).toEqual(was)
+        expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
         raw.close()
       })
 
