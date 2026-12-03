@@ -140,7 +140,6 @@ function LibraryShow({ id, tab }: { id: string; tab: ShowTab }) {
   const more = useRef<ComponentRef<typeof View>>(null)
 
   const edit = useAction((c, body: SeriesUpdate) => c.series.update({ params: { id }, body }))
-  const draft = useDraft('library-in-bulk')
   const search = useAction((c, body: Scope) => c.series.search({ params: { id }, body }))
   const refresh = useAction((c) => c.series.refresh({ params: { id } }))
   const monitorSeason = useAction((c, season: number, monitored: boolean) =>
@@ -246,10 +245,9 @@ function LibraryShow({ id, tab }: { id: string; tab: ShowTab }) {
             show={sh}
             profile={profileName(sh.qualityProfileId)}
             onMonitor={(monitored) => edit.run({ monitored }).catch(fail(t('saveFailed')))}
-            onStopUpgrading={
-              draft
-                ? (stopUpgrading) => edit.run({ stopUpgrading }).catch(fail(t('saveFailed')))
-                : undefined
+            // Stop upgrading (library-in-bulk.md › A, HT-172): the episodes' default
+            onStopUpgrading={(stopUpgrading) =>
+              edit.run({ stopUpgrading }).catch(fail(t('saveFailed')))
             }
           />
         ) : undefined

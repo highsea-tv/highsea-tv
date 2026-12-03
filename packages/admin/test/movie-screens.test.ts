@@ -137,6 +137,8 @@ describe('the library', () => {
           downloading: 0,
           'not-released': 0,
           unmonitored: 0,
+          notMonitored: 0,
+          notUpgrading: 0,
         },
       }
     }
