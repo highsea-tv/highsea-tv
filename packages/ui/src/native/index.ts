@@ -9,6 +9,7 @@ export * from './banner.tsx'
 export * from './brand.tsx'
 export * from './bulk.tsx'
 export * from './button.tsx'
+export * from './charts.tsx'
 export * from './chip.tsx'
 // a platform pair: the browser's colour input on the web (color-well.web.tsx)
 export * from './color-well'

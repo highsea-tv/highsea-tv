@@ -41,6 +41,7 @@ export * from './system.ts'
 export * from './tags.ts'
 export * from './vpn.ts'
 export * from './wanted.ts'
+export * from './widget-drafts.ts'
 export * from './widgets.ts'
 
 import { apiKeys, audit, auth, devices, links, me, users } from './accounts.ts'

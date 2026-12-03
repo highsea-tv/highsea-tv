@@ -29,6 +29,7 @@
     "test/native/scrim-web.test.tsx",
     "test/native/link-card-web.test.tsx",
     "test/native/figures-web.test.tsx",
-    "test/native/bulk-web.test.tsx"
+    "test/native/bulk-web.test.tsx",
+    "test/native/charts-web.test.tsx"
   ]
 }
