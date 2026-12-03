@@ -17,7 +17,7 @@
 //
 // Why the designated requirement (DR): it is how macOS tells a new version of an app from another
 // app. The keychain records the DR of the app that made an item, and of each app given "Always
-// Allow", and lets in code that satisfies it (TN2206, "Code Signing and Policy", its table's
+// Allow", and lets in code that satisfies it (TN2206, "Trust and Code Signing", its table's
 // Keychain Access Controls row); privacy permissions do the same (TN3127, "Designated
 // requirement"). An ad hoc signature has no certificate, so its DR is the code's own hash
 // (`cdhash H"…"`, one per architecture in a universal app), "tied to that specific version of the
