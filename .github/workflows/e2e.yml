@@ -57,9 +57,16 @@ permissions:
 
 jobs:
   # What a pull request into next must touch to run End to end without `full-ci`: the image's
-  # build (the Dockerfile, its ignore list, docker/, scripts/image.ts, Node's version, the root
-  # manifest and the lockfile), the run itself (scripts/e2e/) and the fixtures' catalog
-  # (catalog/, packages/catalog/, HT-97), and this file.
+  # build (the Dockerfile, its ignore list, docker/, scripts/image.ts, Node's version), the run
+  # itself (scripts/e2e/) and the fixtures' catalog (catalog/, packages/catalog/, HT-97), and this
+  # file.
+  # The root manifest and bun.lock left the list on 2026-12-02 (HT-168): the image installs the
+  # whole workspace from them (the Dockerfile's `manifests` stage), but every pull request already
+  # runs the same `bun install --frozen-lockfile` in ci.yml's `lint`, which fails when the lockfile
+  # and the manifests disagree (https://bun.com/docs/pm/cli/install#production-mode). What only the
+  # image shows, such as a native module that won't build under its Node, is found on next after the
+  # merge (next-branch.md's 2026-12-02 section); with them in the list, any workspace's dependency,
+  # #169's test-only axe-core among them, started the image build.
   # The files come from `git diff --name-only` between where the pull request branched and its
   # head (ci.yml's `changes` lists them the same way); a path filter can't be read in a job's
   # `if:`. Any other event, or another base branch, skips this job, and the heavy jobs' own
@@ -84,7 +91,7 @@ jobs:
           run=false
           while IFS= read -r file; do
             case "$file" in
-              Dockerfile | .dockerignore | .nvmrc | package.json | bun.lock | docker/* \
+              Dockerfile | .dockerignore | .nvmrc | docker/* \
                 | scripts/e2e/* | scripts/image.ts | catalog/* | packages/catalog/* \
                 | .github/workflows/e2e.yml) run=true ;;
             esac
