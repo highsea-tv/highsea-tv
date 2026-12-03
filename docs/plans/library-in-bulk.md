@@ -404,4 +404,6 @@ One round over A to D's screens, on the mock only: the server, database and jobs
 
 **Drafted contract** (answered 501 by the server's drafts until built): `/bulk/{movies,series,wanted,queue,torrents,blocklist,movies/add}` and `/bulk/jobs/{id}`; `/library/files/{kind}/{id}` with keep, remove and add; `/library/duplicates` and dismiss; `/library/keep-one/plan`; `/library/recycle-bin` and empty; `/library/merge/plan`, `/library/move/plan`, start, runs, stop and again. Optional fields: `Movie.stopUpgrading`, `onDisk`, `duplicate`; the movie list's `stopUpgrading` filter and `counts.notMonitored`, `notUpgrading` and `moreThanOneFile`; `Series.stopUpgrading` and `duplicate`; `WantedEpisode.reach`; `MediaManagementSettings.betterFile`; `PublicInfo.drafts`.
 
+**Found on the way, fixed:** the library's `Tooltip` drew far from its trigger inside a scroller, because react-native-web's ScrollView sets a transform and `position: fixed` then measures from it. It now draws through `AboveModals`' portal. The prototypes' admin frame now passes the toolbar's theme to the library, so High contrast applies to the admin screens.
+
 **Proof:** screenshots in `.pr/library-in-bulk/` (not committed) and the proof artifact. Tests: `packages/ui/test/native/bulk-web.test.tsx` and `design/prototypes/test/library-in-bulk.test.tsx` (with axe).
