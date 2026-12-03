@@ -882,7 +882,8 @@ export function createDownloads(deps: DownloadsDeps) {
     if (d?.state === 'failed') return { state: 'error', reason: d.stateReason }
     if (!snap) return { state: 'completed', reason: null }
     // the VPN holds every torrent: nothing is stalled, it's waiting for the tunnel
-    if ((snap.state === 'downloading' || snap.state === 'queued') && !engine.status().up)
+    // `up()`, not `status()`: this runs once per torrent in the lists (HT-180)
+    if ((snap.state === 'downloading' || snap.state === 'queued') && !engine.up())
       return { state: snap.state, reason: WAITING_FOR_VPN }
     const idle = idleFor(d, snap)
     if (idle !== null) return { state: 'stalled', reason: stalledReason(d, snap, idle) }

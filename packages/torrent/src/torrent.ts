@@ -70,6 +70,11 @@ export type SessionContext = {
   utp(host: string, port: number): PeerSocket | null
   /** Peer connections allowed for this torrent now, against the engine's overall limit. */
   connectionsFree(): number
+  /**
+   * Takes one of the engine's connection attempts for this second (HT-180), or false when they're
+   * spent: each attempt is a handshake, most of them encrypted, so their pace is the engine's.
+   */
+  mayConnect(): boolean
   /** Something visible changed: state, progress, peers, trackers. The engine throttles it. */
   changed(): void
   /** The metadata arrived for a magnet. */
@@ -180,6 +185,12 @@ type Peer = {
   /** How the connection is encrypted (6b): qBittorrent's E and e flags. */
   method: Method
   has(piece: number): boolean
+  /**
+   * The first piece this peer was last seen without (HT-180): a peer's pieces only ever grow
+   * (BEP 3's `have` and `bitfield`), so whether it's a seed is looked at from there on, not from
+   * piece 0 on every stats read.
+   */
+  seedFrom: number
 }
 
 const blockKey = (b: BlockRef) => `${b.piece}:${b.offset}`
@@ -253,24 +264,65 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
   let fillTimer: ReturnType<typeof setTimeout> | null = null
   const isPrivate = () => metainfo?.private ?? false
 
-  const wantedPiece = (p: number): number => {
-    if (!metainfo || !storage) return 0
-    let best = 0
-    for (const s of storage.spans(p, 0, pieceSize(metainfo, p))) {
-      const pr = priorities[s.file] ?? 'normal'
-      best = Math.max(best, pr === 'high' ? 2 : pr === 'normal' ? 1 : 0)
-    }
-    return best
+  // What the stats, the picker and every arriving piece ask, kept as they change (HT-180): each
+  // piece's wanted level (the highest of its files' priorities), the wanted bytes still missing
+  // and each file's bytes in. Asked afresh, each piece walked every file: a season pack's pieces
+  // times its files on every piece in and every stats read, on the NAS's main thread.
+  let levels: Uint8Array | null = null
+  let missing = 0
+  let fileGot: number[] = []
+  const levelOf = (pr: Priority | undefined) => (pr === 'high' ? 2 : pr === 'skip' ? 0 : 1)
+
+  /** The levels and the bytes missing, again: once per metadata and per change of priorities. */
+  const weigh = () => {
+    if (!metainfo || !have) return
+    const m = metainfo
+    const out = new Uint8Array(m.pieceCount)
+    m.files.forEach((f, i) => {
+      // a file with no bytes spans no piece (storage.ts's spans skips it)
+      if (f.length === 0) return
+      const level = levelOf(priorities[i])
+      const last = Math.floor((f.offset + f.length - 1) / m.pieceLength)
+      for (let p = Math.floor(f.offset / m.pieceLength); p <= last; p++)
+        if ((out[p] as number) < level) out[p] = level
+    })
+    levels = out
+    missing = 0
+    for (let p = 0; p < m.pieceCount; p++) if (out[p] && !have.get(p)) missing += pieceSize(m, p)
   }
 
-  /** Bytes of wanted pieces still missing. */
-  const left = (): number => {
-    if (!metainfo || !have) return 0
-    let n = 0
-    for (let p = 0; p < metainfo.pieceCount; p++)
-      if (!have.get(p) && wantedPiece(p) > 0) n += pieceSize(metainfo, p)
-    return n
+  /** Each file's bytes in, counted once from the bitfield; `gotPiece` adds to it after. */
+  const countFiles = () => {
+    if (!metainfo || !have) return
+    const m = metainfo
+    const h = have
+    fileGot = m.files.map((f) => {
+      if (f.length === 0) return 0
+      const first = Math.floor(f.offset / m.pieceLength)
+      const last = Math.floor((f.offset + f.length - 1) / m.pieceLength)
+      let got = 0
+      for (let p = first; p <= last; p++) {
+        if (!h.get(p)) continue
+        const start = Math.max(f.offset, p * m.pieceLength)
+        const end = Math.min(f.offset + f.length, p * m.pieceLength + pieceSize(m, p))
+        got += end - start
+      }
+      return got
+    })
   }
+
+  /** A piece verified and written: the counts follow. */
+  const gotPiece = (p: number) => {
+    if (!metainfo || !storage) return
+    if (levels?.[p]) missing -= pieceSize(metainfo, p)
+    for (const s of storage.spans(p, 0, pieceSize(metainfo, p)))
+      fileGot[s.file] = (fileGot[s.file] ?? 0) + s.length
+  }
+
+  const wantedPiece = (p: number): number => levels?.[p] ?? 0
+
+  /** Bytes of wanted pieces still missing. */
+  const left = (): number => (metainfo && have ? missing : 0)
 
   const allWantedIn = () => metainfo !== null && have !== null && left() === 0
 
@@ -280,6 +332,8 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
     if (priorities.length !== m.files.length) priorities = m.files.map(() => 'normal')
     storage = createStorage({ savePath: init.savePath, metainfo: m, priorities: () => priorities })
     have = new Bitfield(m.pieceCount, haveBytes ?? undefined)
+    weigh()
+    countFiles()
     picker = createPicker(m, {
       have,
       priority: wantedPiece,
@@ -405,7 +459,10 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
       return
     }
     picker.checked(piece, true)
-    have.set(piece)
+    if (!have.get(piece)) {
+      have.set(piece)
+      gotPiece(piece)
+    }
     downloaded += bytes.length
     for (const p of peers.values()) {
       if (p.handshaked) p.wire.have(piece)
@@ -491,6 +548,7 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
       handshaked: false,
       method,
       has: (p) => wire.peerPieces.get(p),
+      seedFrom: 0,
     }
     peers.set(key, peer)
     wire.use(utMetadata(metainfo?.info))
@@ -641,6 +699,8 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
       if (banned.has(host) || isBlocked(host)) continue
       // a peer in a family the binding has no address in can't be reached; it waits
       if (!ctx.sockets.reachable(host)) continue
+      // the engine's connection attempts a second, across every torrent (engine.ts)
+      if (!ctx.mayConnect()) break
       budget--
       halfOpen++
       c.next = now + HANDSHAKE_MS
@@ -964,20 +1024,7 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
 
   const fileProgress = (): number[] => {
     if (!metainfo || !have) return []
-    const m = metainfo
-    return m.files.map((f) => {
-      if (f.length === 0) return 1
-      const first = Math.floor(f.offset / m.pieceLength)
-      const last = Math.floor((f.offset + f.length - 1) / m.pieceLength)
-      let got = 0
-      for (let p = first; p <= last; p++) {
-        if (!have?.get(p)) continue
-        const start = Math.max(f.offset, p * m.pieceLength)
-        const end = Math.min(f.offset + f.length, p * m.pieceLength + pieceSize(m, p))
-        got += end - start
-      }
-      return got / f.length
-    })
+    return metainfo.files.map((f, i) => (f.length === 0 ? 1 : (fileGot[i] ?? 0) / f.length))
   }
 
   return {
@@ -1114,6 +1161,7 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
       if (!metainfo || !storage || !have) return
       const before = priorities
       priorities = next.slice(0, metainfo.files.length)
+      weigh()
       for (let i = 0; i < priorities.length; i++)
         if (before[i] === 'skip' && priorities[i] !== 'skip') {
           const h = have
@@ -1176,6 +1224,9 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
         })
     },
 
+    /** The rates alone, for the engine's totals: no walk over pieces or peers (HT-180). */
+    rates: () => ({ down: down.rate(), up: up.rate() }),
+
     stats(): SessionStats {
       const m = metainfo
       const size = m
@@ -1186,9 +1237,8 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
       let connectedSeeds = 0
       for (const p of peers.values())
         if (p.handshaked && have && have.length > 0) {
-          let all = true
-          for (let i = 0; i < have.length && all; i++) if (!p.has(i)) all = false
-          if (all) connectedSeeds++
+          while (p.seedFrom < have.length && p.has(p.seedFrom)) p.seedFrom++
+          if (p.seedFrom >= have.length) connectedSeeds++
         }
       const connected = [...peers.values()].filter((p) => p.handshaked).length
       const swarm = trackers.swarm()
