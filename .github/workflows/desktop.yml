@@ -58,6 +58,10 @@ jobs:
   # (apps/desktop/), its sweep (scripts/sweeps/desktop*), this file, and the client's export
   # settings the app embeds (`export:desktop` in apps/client/package.json, the desktop branch of
   # app.config.ts, and Metro's config), which Tauri's beforeBuildCommand runs.
+  # A dependency change runs it only with one of those manifests: the client's, or the app's own
+  # (apps/desktop/package.json, and src-tauri's Cargo.toml and Cargo.lock). bun.lock on its own
+  # isn't in the list (HT-168, 2026-12-02, kept it out as Native and End to end now do): it
+  # changes with any workspace's dependencies, and a break it brings here is found on next.
   # The files come from `git diff --name-only` between where the pull request branched and its
   # head (ci.yml's `changes` lists them the same way); a path filter can't be read in a job's
   # `if:`. Any other event, or another base branch, skips this job, and the heavy jobs' own

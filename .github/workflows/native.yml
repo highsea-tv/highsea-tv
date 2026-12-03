@@ -83,9 +83,14 @@ jobs:
   # react-native.config.js, Metro's config, the client's manifest), the Swift module
   # (packages/native/ios and its expo-module.config.json and manifest), the generated project
   # should it ever be committed (apps/client/ios, which `expo prebuild` makes and git ignores
-  # today), the lockfile (pods follow the installed native modules), the bundle check
-  # (scripts/bundles.ts) and the licence audit over the pods (scripts/license-audit.ts), and this
-  # file.
+  # today), the bundle check (scripts/bundles.ts) and the licence audit over the pods
+  # (scripts/license-audit.ts), and this file.
+  # A dependency change runs it only with the manifest that names the app's native modules: the
+  # client's (packages/ui and packages/native take theirs as peers, which the client's manifest
+  # installs) or packages/native's. bun.lock alone doesn't (since 2026-12-02, HT-168): it changes
+  # with any workspace's dependencies, and #169's test-only axe-core in packages/admin started the
+  # iOS and tvOS builds for 32 minutes. A lockfile change that moves a pod without either manifest
+  # is found on next after the merge (next-branch.md's 2026-12-02 section).
   # The files come from `git diff --name-only` between where the pull request branched and its
   # head (ci.yml's `changes` lists them the same way); a path filter can't be read in a job's
   # `if:`. Any other event, or another base branch, skips this job, and the heavy jobs' own
@@ -113,7 +118,7 @@ jobs:
               apps/client/app.config.ts | apps/client/package.json | apps/client/react-native.config.js \
                 | apps/client/metro.config.js | apps/client/ios/* | packages/native/ios/* \
                 | packages/native/plugins/* | packages/native/expo-module.config.json \
-                | packages/native/package.json | scripts/bundles.ts | scripts/license-audit.ts | bun.lock \
+                | packages/native/package.json | scripts/bundles.ts | scripts/license-audit.ts \
                 | .github/workflows/native.yml) run=true ;;
             esac
           done <<< "$(git diff --name-only --no-renames "$BASE...$HEAD")"
