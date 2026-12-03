@@ -141,8 +141,8 @@ export const indexers = defineMessages({
   'form.addedDetail': 'Tested and working.',
   'form.saved': '{name} saved',
 
-  // drafted for the owner's review (indexer-catalog-upkeep.md, part D; HT-164): choosing the
-  // address of a site whose definition lists several, in Edit; the mock only, until then
+  // choosing the address of a site whose definition lists several, in Edit
+  // (indexer-catalog-upkeep.md, part D; the owner's answers of 2026-12-02, built in HT-174)
   'form.address': 'Address',
   'form.addressAutomatic': 'Automatic',
   'form.addressAutomaticHint':

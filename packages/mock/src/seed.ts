@@ -1738,8 +1738,8 @@ function seedBySlug(kind: 'populated' | 'empty', now: number): ServerState {
         'The site showed a Cloudflare challenge page, which highsea can’t pass with browser checks turned off in Settings › General.',
       browserCheck: 'off',
     },
-    // part D (HT-164, drafted): the owner chose an address that can't be reached, so highsea
-    // doesn't move to the other; the health reason is the server's drafted words for it
+    // part D: the owner chose an address that can't be reached, so highsea doesn't move to the
+    // other; the health reason is the server's words for it
     {
       ...idx('gannet', 'Gannet', 'public', 'failing', 45, 14, 0),
       address: 'https://gannet.example',
@@ -1934,8 +1934,8 @@ function seedBySlug(kind: 'populated' | 'empty', now: number): ServerState {
 
 /**
  * The health reason for an indexer kept to the one address the owner chose, when it can't be
- * reached (part D, HT-164): drafted words the server's `addresses` messages would add, beside
- * `addresses.noneReached`. Its host only, as the engine's errors name an address.
+ * reached (part D): the server's `addresses.chosenUnreached` in @highsea-tv/indexers, word for
+ * word (HT-174). Its host only, as the engine's errors name an address.
  */
 export function pinnedUnreachable(address: string, others: number): string {
   const host = new URL(address).host

@@ -134,11 +134,10 @@ export const CatalogIndexer = z
      */
     browserCheck: z.boolean().optional(),
     /**
-     * Drafted for the owner's review (indexer-catalog-upkeep.md, part D; HT-164), served by the
-     * mock only: the addresses the owner can choose between in Edit, in the definition's order,
-     * first the default. The engine's own list (`addressesOf`): the definition's `links` when it
-     * lists more than one and the owner types no address (not a generic one), and not a Local
-     * one, which keeps to its one address; absent otherwise, and the Edit dialog draws no choice.
+     * The addresses the owner can choose between in Edit (indexer-catalog-upkeep.md, part D; ADR
+     * 0033, 2026-12-02), in the definition's order, first the default: the definition's `links`
+     * when it lists more than one and the owner types no address (not a generic one), and not a
+     * Local one, which keeps to its one address; absent otherwise, and Edit draws no choice.
      */
     addresses: z.array(z.string()).optional(),
   })
@@ -221,16 +220,15 @@ export const Indexer = z
      */
     browserCheck: z.enum(BROWSER_CHECK_STATES).optional(),
     /**
-     * Drafted for the owner's review (part D; HT-164), served by the mock only: the one address
-     * the owner chose from its definition's `addresses`, which turns the fallback off for it; null
-     * for Automatic (the first, then the next when one can't be reached). Absent when its
-     * definition offers no choice.
+     * The one address the owner chose from its definition's `addresses` (part D; ADR 0033,
+     * 2026-12-02), which turns the fallback off for it; null for Automatic (the first, then the
+     * next when one can't be reached). Absent when its definition offers no choice.
      */
     address: z.string().nullable().optional(),
     /**
-     * Drafted (part D; HT-164): the address it last answered at, which the service keeps in memory
-     * until a restart (ADR 0033, 2026-12-02); null before it has answered since. Absent when its
-     * definition offers no choice.
+     * The address it last answered at, which the service keeps in memory until a restart (ADR
+     * 0033, 2026-12-02); null before it has answered since. Absent when its definition offers no
+     * choice.
      */
     answeredAt: z.string().nullable().optional(),
   })
@@ -271,8 +269,9 @@ export const IndexerPatch = z
     seeding: IndexerSeeding.optional(),
     tags: TagIds.optional(),
     /**
-     * Drafted (part D; HT-164), kept by the mock only: one of the definition's `addresses`, or
-     * null for Automatic. The server doesn't read it yet.
+     * One of the definition's `addresses` to use alone, or null for Automatic (part D; ADR 0033,
+     * 2026-12-02). An address the definition doesn't list is refused (`invalid`, field `address`).
+     * A change starts the indexer over, as new settings do; leave it out to keep the choice.
      */
     address: z.string().nullable().optional(),
   })

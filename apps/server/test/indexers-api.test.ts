@@ -128,6 +128,26 @@ describe('indexers', () => {
     expect(await adminApi.indexers.list()).toEqual([])
   })
 
+  test('an address goes through Edit, and one its definition doesn’t list is refused', async () => {
+    const { adminApi } = await started()
+    const added = await adminApi.indexers.add({
+      body: { definitionId: 'generic-torznab', settings: torznab },
+    })
+    // a generic definition's address is a setting: no choice, so no fields
+    expect(added.indexer).not.toContainKey('address')
+    const catalog = await adminApi.catalog.indexers()
+    expect(catalog.find((d) => d.id === 'generic-torznab')).not.toContainKey('addresses')
+    const id = added.indexer.id
+    expect(
+      await failure(
+        adminApi.indexers.update({ params: { id }, body: { address: 'https://elsewhere.test' } }),
+      ),
+    ).toMatchObject({ code: 'invalid' })
+    // Automatic is always allowed, and changes nothing here
+    const kept = await adminApi.indexers.update({ params: { id }, body: { address: null } })
+    expect(kept.health).toBe('healthy')
+  })
+
   test('a failing test adds nothing and says why, without the key', async () => {
     const { adminApi } = await started()
     const result = await adminApi.indexers.test({
