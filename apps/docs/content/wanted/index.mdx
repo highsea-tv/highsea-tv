@@ -8,7 +8,8 @@ description: The films highsea is still looking for, the release calendar and it
   Sources:
   - The admin's Wanted page: packages/admin/src/wanted.tsx and wanted-messages.ts, with the
     routes in apps/server/app/(admin)/wanted.
-  - What each list holds: packages/media/src/movies/wanted.ts.
+  - What each list holds: packages/media/src/movies/wanted.ts and shows/wanted.ts.
+  - Stop monitoring and Stop upgrading: apps/server/src/api/wanted-bulk.ts.
   - Profile settings named here: packages/admin/src/quality-editors-messages.ts; Minimum
     availability: add-dialog-messages.ts.
 */}
@@ -26,7 +27,7 @@ Owners and Admins use it. Users never open the admin.
 
 ## Missing
 
-![The Missing tab of Wanted, listing three films with their release date, quality profile and a Search button on each row, and Search all 3 above the list](/images/admin/wanted/missing.png)
+![The Missing tab of Wanted, listing films and episodes with their release or air date, quality profile and a Search button on each row, and Search all 6 above the list](/images/admin/wanted/missing.png)
 
 **Missing** lists the monitored films that have reached their **Minimum availability** and have no file yet. A film that isn't out yet by that measure stays off the list until it is. Minimum availability is set for each film when you add it (**Announced**, **In cinemas** or **Released**), and can be changed later from the film's page. **Released** avoids cam copies.
 
@@ -54,3 +55,19 @@ Searches run in the background. A notice says how many films are being searched,
 Searching needs at least one enabled indexer. Without one, highsea says so and searches nothing. See [Indexers](/indexers/).
 
 To pick a release yourself instead, open the film and use **Interactive search**. [Movies](/movies/) covers the film's page.
+
+## Take titles off the lists
+
+Some titles you'll never want, or are happy with as they are. Tick their rows, or tick the box in the header to pick every row that matches, and a bar appears:
+
+- On **Missing**, **Stop monitoring** turns monitoring off. They leave Wanted and aren't searched for. Monitor them again from their page.
+- On **Cutoff unmet**, **Stop upgrading** keeps the files they have. They leave Cutoff unmet, and no better release is grabbed for them. A title still missing its file is still looked for.
+- **Search** searches for the rows you ticked.
+
+Nothing is deleted, blocklisted or moved. When you've picked more than 50 rows, highsea asks first. A notice says what changed, with **Undo**, which puts back exactly the rows that changed and leaves the rest as they were.
+
+A row's own menu (**More for** the title) does the same for one row. For an episode it also reaches the whole season or the whole show, and says how many episodes each touches, for example **Stop monitoring season 1 · 8 episodes**.
+
+![The Missing tab with two rows ticked and the bar above the list, with Search and Stop monitoring](/images/admin/wanted/bulk.png)
+
+To find the titles again, use the **Unmonitored** tab and the **Not upgrading** chip in [Movies](/movies/library/#find-films-in-the-library), and the **Not upgrading** chip in [Shows](/shows/). A film's and a show's page have a **Stop upgrading** switch beside **Monitored**. A show's switch is its episodes' default; an episode you stopped or resumed from Wanted keeps its own choice.

@@ -175,8 +175,11 @@ export const Series = z
     nextAiring: z
       .object({ id: z.string(), code: z.string(), title: z.string(), aired: IsoDay })
       .nullable(),
-    /** Drafted (library-in-bulk.md › A, HT-167), served by the mock only: the episodes' default. */
-    stopUpgrading: z.boolean().optional(),
+    /**
+     * Stop upgrading (library-in-bulk.md › A, HT-172): the episodes' default; an episode stopped or
+     * resumed on its own keeps its own.
+     */
+    stopUpgrading: z.boolean(),
     /** Drafted (C, HT-167): why it's listed under More than one file, if one of its episodes is. */
     duplicate: z.enum(['same-tier', 'replaced-kept', 'stray', 'halves']).nullable().optional(),
   })
@@ -281,7 +284,7 @@ export const SeriesUpdate = z
     languageProfileId: z.string(),
     rootFolder: z.string().min(1),
     seasonFolders: z.boolean(),
-    /** Drafted (library-in-bulk.md › A, HT-167): only the prototypes' mock reads it. */
+    /** Stop upgrading, or resume, as the episodes' default (HT-172); Cutoff unmet follows. */
     stopUpgrading: z.boolean(),
   })
   .partial()

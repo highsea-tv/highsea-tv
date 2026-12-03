@@ -18,7 +18,8 @@ import { useAction, useQuery } from '@highsea-tv/sdk/react'
 //
 // Drawn only when the server serves shows (`Served`, serves.tsx): the routes are drafts the mock
 // answers and the server answers 501. The drafts have no bulk route, so the bulk bar edits,
-// searches and removes each show in turn, as the prototype did.
+// searches and removes each show in turn, as the prototype did. Part A (HT-172) adds the Not
+// upgrading chip and Stop and Resume upgrading in Edit, the same way, with Undo in the toast.
 //
 // As Movies' (HT-57): the grid and the table draw only what's near the screen, and sorted by title
 // the clients' A–Z index stands beside the frame (./library-grid.tsx).
@@ -218,7 +219,7 @@ function Shows() {
   // in the address, so Back keeps them (HT-119), as Movies does
   const [filter, setFilter] = useAddressParam<Filter>('filter', 'all', DRAFT_FILTERS)
   const [upgrading, setUpgrading] = useAddressParam<string>('upgrading', '')
-  const notUpgrading = draft && upgrading === 'off'
+  const notUpgrading = upgrading === 'off'
   const [sort, setSort] = useAddressParam<Sort>('sort', 'title', SORTS)
   const [text, setText] = useAddressParam<string>('q', '')
   const [confirm, setConfirm] = useState(false)
@@ -318,6 +319,28 @@ function Shows() {
     }
   }
 
+  /** Stop or Resume upgrading; Undo turns back only the shows this changed. */
+  const upgrading_ = async (stop: boolean) => {
+    const changing = all
+      .filter((s) => selection.has(s.id) && s.stopUpgrading !== stop)
+      .map((s) => s.id)
+    try {
+      await bulkEdit.run(ids, { stopUpgrading: stop })
+      report({
+        outcome: { ids, skipped: [], job: null },
+        done: t(stop ? 'done.stopUpgrading' : 'done.resumeUpgrading', { count }),
+        undo: changing.length
+          ? () => {
+              bulkEdit.run(changing, { stopUpgrading: !stop })
+            }
+          : undefined,
+      })
+      selection.clear()
+    } catch (e) {
+      toast.error(t('failed'), { description: (e as Error).message })
+    }
+  }
+
   const editItems: MenuOption[] = [
     {
       label: t('monitor'),
@@ -343,30 +366,17 @@ function Shows() {
           bulkEdit.run(ids, { qualityProfileId: p.id }),
         ),
     })),
-    ...(draft
-      ? [
-          {
-            label: t('stopUpgrading'),
-            group: t('notUpgrading'),
-            onSelect: () =>
-              drafted(
-                (n) => t('done.stopUpgrading', { count: n }),
-                { action: 'stopUpgrading', ids },
-                { action: 'resumeUpgrading', ids },
-              ),
-          },
-          {
-            label: t('resumeUpgrading'),
-            group: t('notUpgrading'),
-            onSelect: () =>
-              drafted(
-                (n) => t('done.resumeUpgrading', { count: n }),
-                { action: 'resumeUpgrading', ids },
-                { action: 'stopUpgrading', ids },
-              ),
-          },
-        ]
-      : []),
+    // part A (HT-172): the single route for each show until Shows' bulk route (B1), with Undo
+    {
+      label: t('stopUpgrading'),
+      group: t('notUpgrading'),
+      onSelect: () => upgrading_(true),
+    },
+    {
+      label: t('resumeUpgrading'),
+      group: t('notUpgrading'),
+      onSelect: () => upgrading_(false),
+    },
   ]
   const someHaveMore = all.some((s) => selection.has(s.id) && s.duplicate)
   const targets = all
@@ -441,15 +451,13 @@ function Shows() {
                       gap: tokens.space['2'],
                     }}
                   >
-                    {draft ? (
-                      <Chip
-                        selected={notUpgrading}
-                        accessibilityLabel={t('notUpgrading.label')}
-                        onPress={() => setUpgrading(notUpgrading ? '' : 'off')}
-                      >
-                        {t('notUpgrading')}
-                      </Chip>
-                    ) : null}
+                    <Chip
+                      selected={notUpgrading}
+                      accessibilityLabel={t('notUpgrading.label')}
+                      onPress={() => setUpgrading(notUpgrading ? '' : 'off')}
+                    >
+                      {t('notUpgrading')}
+                    </Chip>
                     <View style={{ width: FILTER_WIDTH }}>
                       <SearchField
                         label={t('filter.label')}

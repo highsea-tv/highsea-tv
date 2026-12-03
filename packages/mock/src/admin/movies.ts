@@ -339,6 +339,14 @@ export function moviesAnswers(kit: AdminKit): Answers {
             requireQualityProfile(ctx, body.qualityProfileId)
             ctx.api.movies.bulkSetQualityProfile(mockIds, body.qualityProfileId)
             break
+          // Stop and Resume upgrading (library-in-bulk.md › A, HT-172)
+          case 'stopUpgrading':
+          case 'resumeUpgrading':
+            for (const id of ids)
+              setStopUpgrading(state, `movie:${id}`, body.action === 'stopUpgrading')
+            kit.emit(MEDIA_TOPICS.movies)
+            kit.emit('wanted.updated')
+            break
           case 'setLanguageProfile':
             requireLanguageProfile(ctx, body.languageProfileId)
             ctx.api.movies.bulkUpdate(mockIds, { languageProfileId: body.languageProfileId ?? '' })

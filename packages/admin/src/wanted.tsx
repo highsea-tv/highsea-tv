@@ -14,6 +14,10 @@
 // - movies and episodes come from their own lists, a page of each at a time, films first in All;
 // - a movie's Cutoff unmet row shows its profile and cutoff (a movie carries no file quality), an
 //   episode's its file's quality and the cutoff, as drawn.
+// Part A of managing the library in bulk (library-in-bulk.md, HT-172, as HT-167's round drew it):
+// a box on each row and the bar (Search, then Stop monitoring on Missing or Stop upgrading on
+// Cutoff unmet, asking first past 50 rows), each row's menu reaching an episode's season and show
+// with how many episodes each touches, and Undo in the toast.
 import {
   type CalendarEntry,
   DOWNLOAD_TOPICS,
@@ -68,7 +72,6 @@ import { View } from 'react-native'
 import { TYPE_PAST, useBulkReport } from './bulk-parts.tsx'
 import { Loadable } from './loadable.tsx'
 import { moviePath } from './media-links.ts'
-import { useDraft } from './serves.tsx'
 import { AdminPage } from './shell.tsx'
 import { showPath } from './show-data.ts'
 import { RowMenu } from './table-parts.tsx'
@@ -186,7 +189,7 @@ type Row = {
   /** Missing: the profile. Cutoff unmet: what it has (an episode's file) and what it wants. */
   quality: string
   search: WantedSearchInput
-  /** The round's bulk call for it (HT-167): a film's id, or an episode with its season's and show's reach. */
+  /** Its bulk call (library-in-bulk.md › A): a film's id, or an episode with its season's and show's reach. */
   movie?: number
   episode?: {
     show: string
@@ -205,7 +208,6 @@ const loadBoth = (c: HighseaClient, list: List, pages: number) =>
 function WantedList({ list }: { list: List }) {
   const t = useT(messages)
   const locale = intlLocale(useLocale())
-  const draft = useDraft('library-in-bulk')
   const [pages, setPages] = useState(1)
   const [kind, setKind] = useState<Kind>('all')
   const both = useQuery(`wanted:${list}:${pages}`, (c) => loadBoth(c, list, pages), LIVE)
@@ -304,14 +306,13 @@ function WantedList({ list }: { list: List }) {
         except: selection.except,
       }
     const rows = (shown?.rows ?? []).filter((r) => selection.has(r.key))
-    return {
-      movies: rows.flatMap((r) => (r.movie ? [r.movie] : [])),
-      episodes: rows.flatMap((r) =>
-        r.episode
-          ? [{ show: r.episode.show, season: r.episode.season, episode: r.episode.episode }]
-          : [],
-      ),
-    }
+    const movies = rows.flatMap((r) => (r.movie ? [r.movie] : []))
+    const episodes = rows.flatMap((r) =>
+      r.episode
+        ? [{ show: r.episode.show, season: r.episode.season, episode: r.episode.episode }]
+        : [],
+    )
+    return { ...(movies.length ? { movies } : {}), ...(episodes.length ? { episodes } : {}) }
   }
   const stopAction = cutoff ? 'stopUpgrading' : 'stopMonitoring'
   const undoAction = cutoff ? 'resumeUpgrading' : 'monitor'
@@ -332,11 +333,13 @@ function WantedList({ list }: { list: List }) {
             : t(cutoff ? 'done.stopUpgrading' : 'done.stopMonitoring', {
                 count: outcome.ids.length,
               }),
-        // the same rows back, by the ids the outcome named, at the same reach
-        undo: () =>
-          bulkAction
-            .run({ action: undoAction, scope: target.scope, ids: outcome.ids })
-            .then(() => toast.success(t('done.undone'))),
+        // the same rows back, by the ids the outcome named: exactly what changed
+        undo: outcome.ids.length
+          ? () =>
+              bulkAction
+                .run({ action: undoAction, ids: outcome.ids })
+                .then(() => toast.success(t('done.undone')))
+          : undefined,
       })
       selection.clear()
     } catch (e) {
@@ -424,29 +427,27 @@ function WantedList({ list }: { list: List }) {
                   {t('searchAll', { count })}
                 </Button>
               </TableToolbar>
-              {draft ? (
-                <BulkBar
-                  selection={selection}
-                  label={t('bulk')}
-                  counted={(n) => t('selected', { count: n })}
-                  note={t(cutoff ? 'stopUpgrading.hint' : 'stopMonitoring.hint')}
+              <BulkBar
+                selection={selection}
+                label={t('bulk')}
+                counted={(n) => t('selected', { count: n })}
+                note={t(cutoff ? 'stopUpgrading.hint' : 'stopMonitoring.hint')}
+              >
+                <BulkAction icon="search" loading={bulkAction.pending} onPress={searchPicked}>
+                  {t('search')}
+                </BulkAction>
+                <BulkAction
+                  icon={cutoff ? 'pause' : 'close'}
+                  loading={bulkAction.pending}
+                  onPress={() =>
+                    selection.count > TYPE_PAST
+                      ? setAsking(true)
+                      : stop({ ...picked(), scope: 'item' })
+                  }
                 >
-                  <BulkAction icon="search" loading={bulkAction.pending} onPress={searchPicked}>
-                    {t('search')}
-                  </BulkAction>
-                  <BulkAction
-                    icon={cutoff ? 'pause' : 'close'}
-                    loading={bulkAction.pending}
-                    onPress={() =>
-                      selection.count > TYPE_PAST
-                        ? setAsking(true)
-                        : stop({ ...picked(), scope: 'item' })
-                    }
-                  >
-                    {t(stopAction)}
-                  </BulkAction>
-                </BulkBar>
-              ) : null}
+                  {t(stopAction)}
+                </BulkAction>
+              </BulkBar>
               {rows.length === 0 ? (
                 <View style={{ paddingVertical: s['8'], paddingHorizontal: s['3'] }}>
                   <Text variant="caption" color="text-3" align="center">
@@ -465,11 +466,9 @@ function WantedList({ list }: { list: List }) {
                 <Table label={t(`tab.${list}`)}>
                   <TableHeader>
                     <TableRow>
-                      {draft ? (
-                        <TableHead width={admin.table.checkColumn}>
-                          <SelectPageBox selection={selection} label={t('col.selectAll')} />
-                        </TableHead>
-                      ) : null}
+                      <TableHead width={admin.table.checkColumn}>
+                        <SelectPageBox selection={selection} label={t('col.selectAll')} />
+                      </TableHead>
                       <TableHead>{t('col.movie')}</TableHead>
                       <TableHead>{t('col.released')}</TableHead>
                       <TableHead>{t(cutoff ? 'col.wants' : 'col.profile')}</TableHead>
@@ -478,16 +477,14 @@ function WantedList({ list }: { list: List }) {
                   </TableHeader>
                   <TableBody>
                     {rows.map((r) => (
-                      <TableRow key={r.key} selected={draft ? selection.has(r.key) : undefined}>
-                        {draft ? (
-                          <TableCell tall>
-                            <SelectBox
-                              selection={selection}
-                              id={r.key}
-                              label={t('col.select', { title: r.name })}
-                            />
-                          </TableCell>
-                        ) : null}
+                      <TableRow key={r.key} selected={selection.has(r.key)}>
+                        <TableCell tall>
+                          <SelectBox
+                            selection={selection}
+                            id={r.key}
+                            label={t('col.select', { title: r.name })}
+                          />
+                        </TableCell>
                         <TableCell tall truncate>
                           <TitleCell art={r.art} title={r.title} />
                         </TableCell>
@@ -507,12 +504,10 @@ function WantedList({ list }: { list: List }) {
                             >
                               {t('search')}
                             </Button>
-                            {draft ? (
-                              <RowMenu
-                                label={t('actionsFor', { title: r.name })}
-                                items={rowItems(r)}
-                              />
-                            ) : null}
+                            <RowMenu
+                              label={t('actionsFor', { title: r.name })}
+                              items={rowItems(r)}
+                            />
                           </View>
                         </TableCell>
                       </TableRow>

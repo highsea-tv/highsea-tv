@@ -1205,6 +1205,17 @@ describe('a movie in the library', () => {
     )
   })
 
+  test('Stop upgrading saves at once, beside Monitored (HT-172)', async () => {
+    const { page, user } = await open(
+      <Routed<MovieTab> base="/movies/603">{(tab) => <MovieDetail id="603" tab={tab} />}</Routed>,
+    )
+    const stop = page.getByRole('switch', { name: /^Stop upgrading/ })
+    expect(stop.getAttribute('aria-checked')).toBe('false')
+    await user.click(stop)
+    await settle()
+    expect(requested('PATCH', '/api/v1/movies/603')[0]?.body).toEqual({ stopUpgrading: true })
+  })
+
   test('versions: the last can’t be removed; one is added, then removed', async () => {
     const { page, user } = await open(
       <Routed<MovieTab> base="/movies/603">{(tab) => <MovieDetail id="603" tab={tab} />}</Routed>,

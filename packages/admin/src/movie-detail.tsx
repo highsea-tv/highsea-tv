@@ -637,8 +637,7 @@ function LibrarySummary({
   const t = useT(messages)
   const tl = useT(library)
   const st = movieStatus[m.status]
-  // the round's Stop upgrading (HT-167): the film keeps the file it has
-  const draft = useDraft('library-in-bulk')
+  // Stop upgrading (library-in-bulk.md › A, HT-172): the film keeps the file it has
   const [stopping, setStopping] = useState<boolean | null>(null)
   const upgrade = useAction((c, stop: boolean) =>
     c.movies.update({ params: { id: m.id }, body: { stopUpgrading: stop } }),
@@ -690,16 +689,14 @@ function LibrarySummary({
         <View>
           <Switch label={t('monitored')} checked={monitored} onCheckedChange={onMonitor} />
         </View>
-        {draft ? (
-          <View>
-            <Switch
-              label={t('stopUpgrading')}
-              hint={t('stopUpgrading.hint')}
-              checked={stopping ?? Boolean(m.stopUpgrading)}
-              onCheckedChange={onStop}
-            />
-          </View>
-        ) : null}
+        <View>
+          <Switch
+            label={t('stopUpgrading')}
+            hint={t('stopUpgrading.hint')}
+            checked={stopping ?? m.stopUpgrading}
+            onCheckedChange={onStop}
+          />
+        </View>
       </View>
     </MediaSummary>
   )

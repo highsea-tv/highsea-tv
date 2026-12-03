@@ -351,6 +351,12 @@ export const mediaItems = sqliteTable(
     status: text('status', { enum: LIBRARY_STATUSES }).notNull(),
     /** A version's file is under its profile's cutoff (checkpoint 8a): Wanted › Cutoff unmet. */
     cutoffUnmet: integer('cutoff_unmet', { mode: 'boolean' }).notNull().default(false),
+    /**
+     * Stop upgrading (library-in-bulk.md › A, HT-172): the title keeps its file and stops looking
+     * for a better one, so it leaves Cutoff unmet. Null is unset: false for a film and a show, the
+     * show's own value for an episode (an episode's own wins).
+     */
+    stopUpgrading: integer('stop_upgrading', { mode: 'boolean' }),
     /** When the backlog sweep may search it next, and how many sweeps found nothing (8a). */
     nextSearchAt: integer('next_search_at'),
     searches: integer('searches').notNull().default(0),
@@ -390,6 +396,10 @@ export const mediaItems = sqliteTable(
     index('media_items_wanted')
       .on(t.type, t.nextSearchAt)
       .where(sql`monitored = 1 AND (status = 'wanted' OR cutoff_unmet = 1)`),
+    // the Not upgrading chip and its count (HT-172): only the few titles stopped by hand
+    index('media_items_stop_upgrading')
+      .on(t.type, t.sortTitle, t.id)
+      .where(sql`stop_upgrading = 1`),
     index('media_items_digital').on(t.type, t.digitalRelease),
     index('media_items_physical').on(t.type, t.physicalRelease),
   ],

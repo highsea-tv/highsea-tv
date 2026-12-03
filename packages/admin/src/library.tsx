@@ -37,9 +37,10 @@ import { useAction, useQuery } from '@highsea-tv/sdk/react'
 // Drawn with the library's native renderer since D2 (one-client-platform-d.md).
 // Managing the library in bulk (library-in-bulk.md, HT-167) moves the selection onto the library's
 // `useSelection` and `BulkBar` (shift-click ranges, the count said aloud, a disabled action saying
-// why), and, while the server lists the round (`useDraft`, the prototype's mock only), adds the
-// Unmonitored and More than one file tabs, the Not upgrading chip, Stop and Resume upgrading in
-// Edit, Keep one file with its dry run, and Remove's dialog with the files and the typed number.
+// why). Part A (HT-172) adds the Unmonitored tab, the Not upgrading chip, and Stop and Resume
+// upgrading in Edit, with Undo in the toast. While the server lists the round (`useDraft`, the
+// prototype's mock only) it also draws the parts still to build: the More than one file tab, Keep
+// one file with its dry run, and Remove's dialog with the files and the typed number.
 import { admin } from '@highsea-tv/tokens'
 import {
   Badge,
@@ -106,12 +107,17 @@ import { AdminPage } from './shell.tsx'
 import { useTags } from './tag-picker.tsx'
 
 /** The tabs movies.md lists. Not monitored movies show under All. */
-const TABS = ['all', 'available', 'wanted', 'downloading', 'not-released'] as const satisfies (
-  | 'all'
-  | MovieStatus
-)[]
-/** The round's tabs (HT-167), after them: not monitored at all, and More than one file. */
-const DRAFT_TABS = [...TABS, 'unmonitored', 'duplicates'] as const
+const STATUS_TABS = [
+  'all',
+  'available',
+  'wanted',
+  'downloading',
+  'not-released',
+] as const satisfies ('all' | MovieStatus)[]
+/** After them, every film not monitored, with a file or not (part A, HT-172). */
+const TABS = [...STATUS_TABS, 'unmonitored'] as const
+/** The round's tab still to build (HT-167): More than one file. */
+const DRAFT_TABS = [...TABS, 'duplicates'] as const
 type Tab = (typeof DRAFT_TABS)[number]
 type Sort = (typeof MOVIE_SORTS)[number]
 /** The tag filter's "any" choice: Select needs a value that isn't empty. */
@@ -165,7 +171,7 @@ export function MoviesLibrary() {
   const draft = useDraft('library-in-bulk')
   const [tab, setTab] = useAddressParam<Tab>('status', 'all', DRAFT_TABS)
   const [upgrading, setUpgrading] = useAddressParam<string>('upgrading', '')
-  const notUpgrading = draft && upgrading === 'off'
+  const notUpgrading = upgrading === 'off'
   const [sort, setSort] = useAddressParam<Sort>('sort', 'title', MOVIE_SORTS)
   const [text, setText] = useAddressParam<string>('title', '')
   const [tag, setTag] = useAddressParam<string>('tag', '')
@@ -173,11 +179,13 @@ export function MoviesLibrary() {
   const title = useDeferredValue(text.trim())
   const filters: LibraryFilters = {
     status:
-      (TABS as readonly string[]).includes(tab) && tab !== 'all' ? (tab as MovieStatus) : undefined,
+      (STATUS_TABS as readonly string[]).includes(tab) && tab !== 'all'
+        ? (tab as MovieStatus)
+        : undefined,
     title: title || undefined,
     tag: tag || undefined,
     sort,
-    ...(draft && tab === 'unmonitored' ? { monitored: 'false' as const } : {}),
+    ...(tab === 'unmonitored' ? { monitored: 'false' as const } : {}),
     ...(notUpgrading ? { stopUpgrading: 'true' as const } : {}),
   }
   const filterKey = `${tab}:${sort}:${title}:${tag}:${notUpgrading}`
@@ -240,6 +248,32 @@ export function MoviesLibrary() {
     try {
       const result = await bulkAction.run(body)
       toast.success(done(result.ids.length))
+      selection.clear()
+    } catch (e) {
+      toast.error(t('failed'), { description: (e as Error).message })
+    }
+  }
+  /** Stop or Resume upgrading, and Undo as the other one for the films it changed (HT-172). */
+  const upgrading_ = async (
+    done: (n: number) => string,
+    action: 'stopUpgrading' | 'resumeUpgrading',
+  ) => {
+    // Undo turns back only the films this changed, not those already so
+    const changing = items
+      .filter((m) => selection.has(m.id) && m.stopUpgrading !== (action === 'stopUpgrading'))
+      .map((m) => m.id)
+    try {
+      const result = await bulkAction.run({ action, ids })
+      const back = action === 'stopUpgrading' ? 'resumeUpgrading' : 'stopUpgrading'
+      report({
+        outcome: { ids: result.ids.map(String), skipped: [], job: null },
+        done: done(result.ids.length),
+        undo: changing.length
+          ? () => {
+              bulkAction.run({ action: back, ids: changing })
+            }
+          : undefined,
+      })
       selection.clear()
     } catch (e) {
       toast.error(t('failed'), { description: (e as Error).message })
@@ -376,30 +410,18 @@ export function MoviesLibrary() {
           })),
         )
       : []),
-    ...(draft
-      ? [
-          {
-            label: t('stopUpgrading'),
-            group: t('notUpgrading'),
-            onSelect: () =>
-              drafted(
-                (count) => t('done.stopUpgrading', { count }),
-                { action: 'stopUpgrading', ids },
-                { action: 'resumeUpgrading', ids },
-              ),
-          },
-          {
-            label: t('resumeUpgrading'),
-            group: t('notUpgrading'),
-            onSelect: () =>
-              drafted(
-                (count) => t('done.resumeUpgrading', { count }),
-                { action: 'resumeUpgrading', ids },
-                { action: 'stopUpgrading', ids },
-              ),
-          },
-        ]
-      : []),
+    // part A (HT-172): the same words as the title's page, with Undo in the toast
+    {
+      label: t('stopUpgrading'),
+      group: t('notUpgrading'),
+      onSelect: () => upgrading_((count) => t('done.stopUpgrading', { count }), 'stopUpgrading'),
+    },
+    {
+      label: t('resumeUpgrading'),
+      group: t('notUpgrading'),
+      onSelect: () =>
+        upgrading_((count) => t('done.resumeUpgrading', { count }), 'resumeUpgrading'),
+    },
   ]
   const someHaveMore = items.some((m) => selection.has(m.id) && (m.onDisk?.files ?? 0) > 1)
 
@@ -452,15 +474,13 @@ export function MoviesLibrary() {
                     gap: tokens.space['2'],
                   }}
                 >
-                  {draft ? (
-                    <Chip
-                      selected={notUpgrading}
-                      accessibilityLabel={t('notUpgrading.label')}
-                      onPress={() => setUpgrading(notUpgrading ? '' : 'off')}
-                    >
-                      {t('notUpgrading')}
-                    </Chip>
-                  ) : null}
+                  <Chip
+                    selected={notUpgrading}
+                    accessibilityLabel={t('notUpgrading.label')}
+                    onPress={() => setUpgrading(notUpgrading ? '' : 'off')}
+                  >
+                    {t('notUpgrading')}
+                  </Chip>
                   <View style={{ width: FILTER_WIDTH }}>
                     <SearchField
                       label={t('filter')}

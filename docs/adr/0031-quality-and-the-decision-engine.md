@@ -68,3 +68,12 @@ Checkpoint 8c makes profiles, formats and sizes editable ([phase-3-checkpoint-8.
   `holdUntil` in `@highsea/quality` is the rule; `grabBest` in `@highsea/downloads` takes it as an option, and the runtime's automation passes it for the automatic paths only.
 - **The Radarr importer can bring a custom profile across as it is** (`profileFromRadarr`): Radarr's items reversed (it lists lowest first), qualities highsea doesn't know dropped, a group's name kept, the cutoff found by rank, Any and Original mapped and other languages by name, and the scores of highsea's formats with the same name. Radarr's own custom formats still don't come across ([ADR 0041](0041-migration-importers.md)).
 
+
+## 2026-12-03: Stop upgrading, a title's own switch (HT-172)
+
+The owner's answers of 2026-12-02 to the library-in-bulk round ([library-in-bulk.md](../plans/library-in-bulk.md) › A) add a switch to each title that keeps the file it has, beside the profile's Upgrade files.
+
+- **Stored on the item,** `media_items.stop_upgrading`, nullable (migration 0036). Unset means "upgrade" for a film or a show. An episode's unset value follows its show's, and its own value wins; an episode keeps one only where it differs from the show's, so Undo leaves it following the show again.
+- **The decision gains one input,** `ExistingFile.stopUpgrading`. With a file there, `upgradeAllowed` rejects every release with `upgrade.stopped`, and `cutoff` and `upgrade` don't run, as for a profile with Upgrade files off. With no file, nothing changes: a missing title is still looked for.
+- **Only the automatic paths pass it.** The movies' and shows' search inputs carry the flag, so RSS, the sweep, a held release and Search never replace the file. The import doesn't read it, so a release the owner grabs by hand still imports, as Radarr does when a profile disallows upgrades.
+- **Cutoff unmet means "below the cutoff, and not stopped".** The stored `cutoffUnmet` column is computed that way wherever it is refreshed (the import, a profile change, the switch, the bulk actions), so Wanted's Cutoff unmet, its count, the sweep and RSS drop a stopped title without a query of their own.

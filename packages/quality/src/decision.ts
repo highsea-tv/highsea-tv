@@ -33,7 +33,17 @@ export type MovieFacts = {
 }
 
 /** The version's current file, if it has one. */
-export type ExistingFile = { quality: QualityName; revision: Revision; formatScore: number }
+export type ExistingFile = {
+  quality: QualityName
+  revision: Revision
+  formatScore: number
+  /**
+   * The owner's Stop upgrading on the title (library-in-bulk.md › A): the file stays and nothing
+   * replaces it, as under a profile that doesn't allow upgrades. A release grabbed by hand still
+   * imports, since the import judges by the profile.
+   */
+  stopUpgrading?: boolean
+}
 
 /** What the indexer says about the release. Checkpoint 5 provides it. */
 export type IndexerFacts = {
@@ -256,16 +266,22 @@ export function existingFile(input: {
 const upgradeAllowedSpec: Specification = {
   id: 'upgradeAllowed',
   evaluate: ({ existing, profile, t }) =>
-    existing && !profile.upgradeAllowed
-      ? [rejected(t('upgrade.notAllowed', { profile: profile.name }))]
-      : [],
+    existing?.stopUpgrading
+      ? [rejected(t('upgrade.stopped'))]
+      : existing && !profile.upgradeAllowed
+        ? [rejected(t('upgrade.notAllowed', { profile: profile.name }))]
+        : [],
 }
+
+/** Upgrades are looked for: the profile allows them and the owner hasn't stopped them. */
+const upgrading = (profile: QualityProfile, existing: ExistingFile) =>
+  profile.upgradeAllowed && !existing.stopUpgrading
 
 const cutoffSpec: Specification = {
   id: 'cutoff',
   evaluate: (e) => {
     const { existing, profile, t } = e
-    if (!existing || !profile.upgradeAllowed || !cutoffMet(e, existing)) return []
+    if (!existing || !upgrading(profile, existing) || !cutoffMet(e, existing)) return []
     return [
       rejected(
         t('upgrade.cutoffMet', { quality: existing.quality, score: String(existing.formatScore) }),
@@ -278,7 +294,7 @@ const upgradeSpec: Specification = {
   id: 'upgrade',
   evaluate: (e) => {
     const { existing, profile, quality, formatScore, t } = e
-    if (!existing || !profile.upgradeAllowed || cutoffMet(e, existing)) return []
+    if (!existing || !upgrading(profile, existing) || cutoffMet(e, existing)) return []
     const byQuality = preference(profile, quality) - preference(profile, existing.quality)
     if (byQuality > 0)
       return [accepted(t('upgrade.quality', { from: existing.quality, to: quality }))]

@@ -10,8 +10,9 @@ import { CALENDAR_MAX_DAYS } from '@highsea-tv/media/movies'
 import { noIndexers } from '@highsea-tv/media/shared'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import type { Context } from 'hono'
-import { type Env, me, ownOrigin } from './guard.ts'
+import { actor, type Env, me, ownOrigin } from './guard.ts'
 import { calendarIcs } from './ics.ts'
+import { wantedBulk } from './wanted-bulk.ts'
 
 const DAY = 24 * 60 * 60 * 1000
 /** The feed's window (the owner's answer 10): 30 days back, a year ahead. */
@@ -28,6 +29,14 @@ const daysBetween = (from: string, to: string) =>
 
 export function registerWanted(app: OpenAPIHono<Env>) {
   const rt = (c: Context<Env>) => c.get('runtime')
+  const audit = (c: Context<Env>, action: string, target: { type: string; id: string }) =>
+    rt(c).auth.ctx.audit({
+      action,
+      actor: actor(me(c)),
+      address: c.get('meta').address,
+      targetType: target.type,
+      targetId: target.id,
+    })
   const wanted = (c: Context<Env>) => rt(c).movies.wanted
   /** Films' dates and episodes' air dates together, soonest first. */
   const calendar = (c: Context<Env>, from: string, to: string): CalendarEntry[] =>
@@ -88,6 +97,14 @@ export function registerWanted(app: OpenAPIHono<Env>) {
       })
     rt(c).automation.queue(ids)
     return c.json({ queued: ids.length, ...(input.all || episodes ? { episodes } : {}) }, 200)
+  })
+
+  // Stop monitoring, Stop upgrading and Search for Wanted's rows (library-in-bulk.md › A, HT-172)
+  app.openapi(routes.bulk.wanted, (c) => {
+    const input = c.req.valid('json')
+    const outcome = wantedBulk(rt(c), input)
+    audit(c, `wanted.bulk-${input.action}`, { type: 'wanted', id: String(outcome.ids.length) })
+    return c.json(outcome, 200)
   })
 
   app.openapi(routes.wanted.calendar, (c) => {
