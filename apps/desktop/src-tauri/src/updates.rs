@@ -1,34 +1,77 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The app's own updates, on the Rust side (desktop-app.md › Updates, ADR 0058 § 2026-11-30). Up to
-// 0.4.12 the page ran them (the updater plugin's JavaScript `check()` and `download()`), and only
-// Restart to update installed, so a build whose page was broken (0.4.0 to 0.4.9) could never
-// mend itself. Here the check, the download and the install need no page: at start and every 6
-// hours, the updater plugin's Rust API ("Checking for updates", Rust, in
-// https://v2.tauri.app/plugin/updater/#checking-for-updates, for tauri-plugin-updater 2.14.0).
+// The app's own updates, on the Rust side (desktop-app.md › Updates, ADR 0058 § 2026-12-03). The
+// app checks by itself, but downloads and installs nothing until the person says Update now, and
+// opens again only at their Restart to finish (the owner's ask of 2026-12-03, HT-181; up to 0.4.21
+// it installed by itself with nothing on screen, § 2026-11-30).
 //
-// What each system does with an update found (`Update::install`'s docs,
-// https://docs.rs/tauri-plugin-updater/2.14.0/tauri_plugin_updater/struct.Update.html#method.install):
-// - macOS: the .app is replaced on disk while the app runs ("You need to relaunch the app to run
-//   the newly install version"), so the new version runs from the next start. When the folder the
-//   app is in isn't writable the plugin asks for an administrator's password, which would
-//   interrupt, so then it waits for Restart to update, where the person chose to be asked.
-// - Linux, the AppImage: the same, the AppImage file replaced. A .deb or .rpm belongs to the
-//   package manager (the plugin would ask for a password through pkexec) and the feed has no
-//   package for them, so they don't check.
-// - Windows: the NSIS installer needs the app closed, and `install` quits the app to run it
-//   ("Tauri will automatically quit your application before installing updates on Windows",
-//   https://v2.tauri.app/plugin/updater/#windows-before-exit-hook). So the update is downloaded in
-//   the background and installed when the app quits (passive: a small progress window, no
-//   question; https://v2.tauri.app/plugin/updater/#installmode-on-windows), or at Restart to
-//   update, which opens the app again after (`restart_after_install`).
+// - **Checking**, through the updater plugin's Rust API ("Checking for updates", Rust, in
+//   https://v2.tauri.app/plugin/updater/#checking-for-updates, for tauri-plugin-updater 2.14.0):
+//   once the page is up (it asks with `update_check`), every 6 hours after, and at the person's
+//   Check for updates. A version found is only shown: `Available`, with the feed's notes
+//   (`Update::body`, the static JSON's `notes`, https://v2.tauri.app/plugin/updater/#static-json-file).
+// - **Update now** (`apply`): `Update::download` with its chunk callback, sent to the page as
+//   `Downloading` at each whole percent, then `Update::install`
+//   (https://docs.rs/tauri-plugin-updater/2.14.0/tauri_plugin_updater/struct.Update.html#method.install):
+//   - macOS and the AppImage replace the app on disk ("You need to relaunch the app to run the
+//     newly install version"), so `Installing`, then `Ready`. When the app's folder isn't writable
+//     the plugin asks for an administrator's password there, after the person's own click.
+//   - Windows' NSIS installer needs the app closed ("This function exits the app after launching
+//     the updater installer"), so the package waits, `Ready`, and Restart to finish installs it
+//     with `restart_after_install`, the installer opening the app again
+//     (https://v2.tauri.app/plugin/updater/#windows-before-exit-hook). Quitting instead installs it
+//     then, in the plugin's passive mode, since the person already said Update now.
+// - **Restart to finish** (`restart`): the caller opens the app again (`AppHandle::restart`).
+// - **What's new**: the notes of the version installed are kept in `updates.json` in the app's data
+//   folder, beside servers.json, with the version that last ran and whether to show them. The first
+//   start on that version hands them to the page once (`take_whats_new`); a first install has
+//   nothing kept, so it shows nothing. No other request is made for them.
 //
-// A failed check, download or install is logged and tried again at the next check; it never stops
-// the app from opening. The page only draws: it reads `update_state`, hears `highsea://update`, and
-// Restart to update calls `update_restart`.
+// A failed step says what happened (`Failed`, with Try again in the page) and is logged in
+// `updates.log`; nothing here holds the app back from opening.
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::Mutex;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+/// Where an update stands, as the page draws it (apps/client/src/desktop/host.ts's UpdateStep).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "step",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Step {
+    /// Nothing newer found (or not asked yet).
+    UpToDate,
+    /// A newer version, not downloaded: the page asks.
+    Available { version: String },
+    /// Update now: bytes so far, of the whole when the server says.
+    Downloading {
+        version: String,
+        done: u64,
+        total: Option<u64>,
+    },
+    /// Downloaded and being put in place (macOS and the AppImage).
+    Installing { version: String },
+    /// Installed (on Windows downloaded): Restart to finish.
+    Ready { version: String },
+    /// A step failed: Try again repeats it.
+    Failed {
+        version: Option<String>,
+        during: During,
+        message: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum During {
+    Check,
+    Download,
+    Install,
+    Restart,
+}
 
 /// The page's AppUpdate (apps/client/src/desktop/host.ts).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -36,23 +79,82 @@ use serde::Serialize;
 pub struct View {
     /// This app's version.
     pub current: String,
-    /// A newer version, installed (or, on Windows, downloaded) and waiting for a restart.
-    pub ready: Option<String>,
-    /// When the app last asked, in ms since 1970; None before it has.
+    /// Whether this build checks at all: not a development build, nor a .deb or .rpm, which their
+    /// package manager updates.
+    pub checks: bool,
+    /// A check is running.
+    pub checking: bool,
+    /// When the app last heard from the feed, in ms since 1970; None before it has.
     pub checked_at: Option<u64>,
+    pub step: Step,
+    /// The version found's notes, as the feed has them (markdown).
+    pub notes: Option<String>,
+    /// Whether the first start on a new version shows What's new.
+    pub whats_new: bool,
 }
 
-/// When an update found is installed.
+/// A version's notes, kept for its first start.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Notes {
+    pub version: String,
+    pub notes: String,
+}
+
+/// `updates.json`: what outlives a start.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Saved {
+    /// The version that ran last.
+    #[serde(default)]
+    last_run: Option<String>,
+    #[serde(default = "yes")]
+    whats_new: bool,
+    /// The notes of the version installed, until its first start.
+    #[serde(default)]
+    pending: Option<Notes>,
+}
+
+const fn yes() -> bool {
+    true
+}
+
+impl Default for Saved {
+    fn default() -> Self {
+        Self {
+            last_run: None,
+            whats_new: true,
+            pending: None,
+        }
+    }
+}
+
+fn read(file: &Option<PathBuf>) -> Saved {
+    file.as_ref()
+        .and_then(|f| std::fs::read(f).ok())
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn write(file: &Option<PathBuf>, saved: &Saved) -> Result<(), String> {
+    let Some(file) = file else { return Ok(()) };
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let json = serde_json::to_vec_pretty(saved).map_err(|e| e.to_string())?;
+    // written beside and renamed over, so a crash never leaves half a file
+    let part = file.with_extension("json.part");
+    std::fs::write(&part, json).map_err(|e| e.to_string())?;
+    std::fs::rename(&part, file).map_err(|e| e.to_string())
+}
+
+/// How an update is put in place once downloaded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum When {
-    /// Straight after the download: the bundle is replaced on disk and runs from the next start
-    /// (macOS and the AppImage).
+    /// Straight after the download: the bundle is replaced on disk (macOS and the AppImage).
     Now,
-    /// When the app quits, or at Restart to update (Windows' installer needs the app closed).
+    /// At Restart to finish, or when the app quits: Windows' installer needs the app closed.
     AtQuit,
-    /// Only at Restart to update: the install would ask for a password (an app folder that isn't
-    /// writable), which only the person's own click may bring up.
-    OnRestart,
 }
 
 /// The updater, behind a seam so the steps can be tested without the network.
@@ -62,12 +164,13 @@ pub trait Source: Send + Sync + 'static {
     /// Asks the feed: a newer version, or None.
     fn check(&self) -> impl Future<Output = Result<Option<Self::Found>, String>> + Send;
     fn version(found: &Self::Found) -> String;
-    /// Downloads the package and checks its signature.
+    fn notes(found: &Self::Found) -> Option<String>;
+    /// Downloads the package and checks its signature, telling the bytes so far and the whole.
     fn download(
         &self,
         found: &Self::Found,
+        progress: &mut (dyn FnMut(u64, Option<u64>) + Send),
     ) -> impl Future<Output = Result<Self::Package, String>> + Send;
-    /// How this one is installed: asked once a version is found.
     fn when(&self) -> When;
     /// Installs it. On Windows this quits the app, opening it again after when `restart` is set.
     fn install(
@@ -80,51 +183,83 @@ pub trait Source: Send + Sync + 'static {
 
 struct Inner<F, P> {
     view: View,
+    /// A check or an Update now is running.
     busy: bool,
-    /// Downloaded and not yet installed (When::AtQuit and When::OnRestart).
-    waiting: Option<(F, P)>,
-    /// How the update waiting is installed.
-    when: When,
+    /// The version found, for Update now and Try again.
+    found: Option<F>,
+    /// Downloaded and waiting for Restart to finish (When::AtQuit).
+    package: Option<P>,
+    saved: Saved,
+    /// The notes for this start's What's new, until the page takes them.
+    whats_new: Option<Notes>,
 }
 
-/// What Restart to update leaves the caller to do.
+/// What Restart to finish leaves the caller to do.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Restart {
-    /// Nothing waits.
+    /// Nothing is ready.
     Nothing,
-    /// The update is on disk: open the app again (`AppHandle::restart`).
+    /// The update is in place: open the app again (`AppHandle::restart`).
     Relaunch,
 }
 
 pub struct Updates<S: Source> {
     source: S,
+    file: Option<PathBuf>,
     inner: Mutex<Inner<S::Found, S::Package>>,
     changed: Box<dyn Fn(&View) + Send + Sync>,
     log: Box<dyn Fn(&str) + Send + Sync>,
 }
 
 impl<S: Source> Updates<S> {
+    /// Reads `file` (updates.json): when this is the first start on a version the app installed
+    /// itself, its notes are kept for What's new (if it's on), and the file then says this version
+    /// has run, so they show once.
     pub fn new(
         source: S,
         current: String,
+        checks: bool,
+        file: Option<PathBuf>,
         changed: impl Fn(&View) + Send + Sync + 'static,
         log: impl Fn(&str) + Send + Sync + 'static,
     ) -> Self {
-        Self {
+        let mut saved = read(&file);
+        let first_start = saved.last_run.as_deref() != Some(current.as_str());
+        let mut whats_new = None;
+        if saved.pending.as_ref().is_some_and(|p| p.version == current) {
+            let pending = saved.pending.take();
+            if first_start && saved.whats_new {
+                whats_new = pending;
+            }
+        }
+        saved.last_run = Some(current.clone());
+        let written = write(&file, &saved);
+        let updates = Self {
             source,
+            file,
             inner: Mutex::new(Inner {
                 view: View {
                     current,
-                    ready: None,
+                    checks,
+                    checking: false,
                     checked_at: None,
+                    step: Step::UpToDate,
+                    notes: None,
+                    whats_new: saved.whats_new,
                 },
                 busy: false,
-                waiting: None,
-                when: When::Now,
+                found: None,
+                package: None,
+                saved,
+                whats_new,
             }),
             changed: Box::new(changed),
             log: Box::new(log),
+        };
+        if let Err(e) = written {
+            (updates.log)(&format!("couldn't write updates.json: {e}"));
         }
+        updates
     }
 
     pub fn view(&self) -> View {
@@ -140,89 +275,192 @@ impl<S: Source> Updates<S> {
         (self.changed)(&view);
     }
 
-    /// One check: found, downloaded, then installed or kept for the quit. Does nothing while an
-    /// update already waits for a restart, or while another check runs. A failure is logged and
-    /// left for the next check.
-    pub async fn check(&self, now_ms: u64) {
-        {
+    fn save(&self, f: impl FnOnce(&mut Saved)) {
+        let result = {
             let mut inner = self.inner.lock().unwrap();
-            if inner.busy || inner.view.ready.is_some() {
-                return;
-            }
-            inner.busy = true;
+            f(&mut inner.saved);
+            write(&self.file, &inner.saved)
+        };
+        if let Err(e) = result {
+            (self.log)(&format!("couldn't write updates.json: {e}"));
         }
-        self.step(now_ms).await;
+    }
+
+    /// Claims the one run at a time; false while a check or an Update now runs.
+    fn claim(&self) -> bool {
+        let mut inner = self.inner.lock().unwrap();
+        if inner.busy {
+            return false;
+        }
+        inner.busy = true;
+        true
+    }
+
+    fn release(&self) {
         self.inner.lock().unwrap().busy = false;
     }
 
-    async fn step(&self, now_ms: u64) {
-        let current = self.view().current;
-        (self.log)(&format!("{current} asks for a newer version"));
-        let found = match self.source.check().await {
-            Ok(found) => found,
-            Err(e) => {
-                (self.log)(&format!("check failed, tried again at the next check: {e}"));
+    /// One check. It only finds: nothing is downloaded. It leaves alone an update the person has
+    /// started or that waits for Restart to finish. `asked` is the person's Check for updates or
+    /// Try again: a failure is then shown; the app's own checks only log it.
+    pub async fn check(&self, now_ms: u64, asked: bool) {
+        {
+            let view = self.view();
+            if !view.checks
+                || matches!(
+                    view.step,
+                    Step::Downloading { .. } | Step::Installing { .. } | Step::Ready { .. }
+                )
+            {
                 return;
-            }
-        };
-        self.set(|v| v.checked_at = Some(now_ms));
-        let Some(found) = found else {
-            (self.log)(&format!("{current} is up to date"));
-            return;
-        };
-        let version = S::version(&found);
-        (self.log)(&format!("{version} found, downloading"));
-        let package = match self.source.download(&found).await {
-            Ok(package) => package,
-            Err(e) => {
-                (self.log)(&format!(
-                    "{version}: download failed, tried again at the next check: {e}"
-                ));
-                return;
-            }
-        };
-        let when = self.source.when();
-        match when {
-            When::Now => {
-                if let Err(e) = self.source.install(&found, &package, false) {
-                    (self.log)(&format!(
-                        "{version}: install failed, tried again at the next check: {e}"
-                    ));
-                    return;
-                }
-                (self.log)(&format!("{version} installed, used from the next start"));
-            }
-            When::AtQuit => {
-                (self.log)(&format!(
-                    "{version} downloaded, installed when the app quits"
-                ));
-                let mut inner = self.inner.lock().unwrap();
-                inner.waiting = Some((found, package));
-                inner.when = when;
-            }
-            When::OnRestart => {
-                (self.log)(&format!(
-                    "{version} downloaded; installing here needs a password, so it waits for Restart to update"
-                ));
-                let mut inner = self.inner.lock().unwrap();
-                inner.waiting = Some((found, package));
-                inner.when = when;
             }
         }
-        self.set(|v| v.ready = Some(version));
+        if !self.claim() {
+            return;
+        }
+        self.set(|v| v.checking = true);
+        let current = self.view().current;
+        (self.log)(&format!("{current} asks for a newer version"));
+        match self.source.check().await {
+            Err(e) => {
+                (self.log)(&format!("check failed: {e}"));
+                self.set(|v| {
+                    v.checking = false;
+                    if asked {
+                        v.step = Step::Failed {
+                            version: None,
+                            during: During::Check,
+                            message: e,
+                        };
+                    }
+                });
+            }
+            Ok(None) => {
+                (self.log)(&format!("{current} is up to date"));
+                self.inner.lock().unwrap().found = None;
+                self.set(|v| {
+                    v.checking = false;
+                    v.checked_at = Some(now_ms);
+                    v.step = Step::UpToDate;
+                    v.notes = None;
+                });
+            }
+            Ok(Some(found)) => {
+                let version = S::version(&found);
+                let notes = S::notes(&found);
+                (self.log)(&format!("{version} found, waiting for Update now"));
+                self.inner.lock().unwrap().found = Some(found);
+                self.set(|v| {
+                    v.checking = false;
+                    v.checked_at = Some(now_ms);
+                    v.step = Step::Available { version };
+                    v.notes = notes;
+                });
+            }
+        }
+        self.release();
     }
 
-    /// The app is quitting: Windows' update waiting is installed now (the installer runs and the
-    /// app has gone).
-    pub fn at_quit(&self) {
-        let waiting = {
-            let mut inner = self.inner.lock().unwrap();
-            if inner.when != When::AtQuit {
+    /// Update now, or Try again after a failed download or install: downloads the version found,
+    /// telling how far at each whole percent, then installs it, or on Windows keeps it for Restart
+    /// to finish. Does nothing without a version found, or while another run is going.
+    pub async fn apply(&self) {
+        let Some(found) = self.inner.lock().unwrap().found.clone() else {
+            return;
+        };
+        if matches!(self.view().step, Step::Ready { .. }) || !self.claim() {
+            return;
+        }
+        let version = S::version(&found);
+        (self.log)(&format!("{version}: Update now, downloading"));
+        self.set(|v| {
+            v.step = Step::Downloading {
+                version: version.clone(),
+                done: 0,
+                total: None,
+            }
+        });
+        // a whole percent at a time (or each MiB when the size isn't known), not every chunk
+        let mut told: Option<u64> = None;
+        let mut progress = |done: u64, total: Option<u64>| {
+            let mark = match total {
+                Some(t) if t > 0 => done.saturating_mul(100) / t,
+                _ => done >> 20,
+            };
+            if told == Some(mark) {
                 return;
             }
-            inner.waiting.take()
+            told = Some(mark);
+            let version = version.clone();
+            self.set(|v| {
+                v.step = Step::Downloading {
+                    version,
+                    done,
+                    total,
+                }
+            });
         };
-        if let Some((found, package)) = waiting {
+        let package = match self.source.download(&found, &mut progress).await {
+            Ok(package) => package,
+            Err(e) => {
+                (self.log)(&format!("{version}: download failed: {e}"));
+                self.fail(&version, During::Download, e);
+                return;
+            }
+        };
+        match self.source.when() {
+            When::AtQuit => {
+                (self.log)(&format!(
+                    "{version} downloaded, installed at Restart to finish or when the app quits"
+                ));
+                self.inner.lock().unwrap().package = Some(package);
+            }
+            When::Now => {
+                self.set(|v| {
+                    v.step = Step::Installing {
+                        version: version.clone(),
+                    }
+                });
+                if let Err(e) = self.source.install(&found, &package, false) {
+                    (self.log)(&format!("{version}: install failed: {e}"));
+                    self.fail(&version, During::Install, e);
+                    return;
+                }
+                (self.log)(&format!(
+                    "{version} installed, waiting for Restart to finish"
+                ));
+            }
+        }
+        let notes = S::notes(&found).unwrap_or_default();
+        self.save(|s| {
+            s.pending = Some(Notes {
+                version: version.clone(),
+                notes,
+            })
+        });
+        self.set(|v| v.step = Step::Ready { version });
+        self.release();
+    }
+
+    fn fail(&self, version: &str, during: During, message: String) {
+        self.set(|v| {
+            v.step = Step::Failed {
+                version: Some(version.to_owned()),
+                during,
+                message,
+            }
+        });
+        self.release();
+    }
+
+    /// The app is quitting: on Windows, an update the person chose and downloaded is installed now
+    /// (the installer runs and the app has gone). Nothing else is installed at quit.
+    pub fn at_quit(&self) {
+        let (found, package) = {
+            let mut inner = self.inner.lock().unwrap();
+            (inner.found.clone(), inner.package.take())
+        };
+        if let (Some(found), Some(package)) = (found, package) {
             let version = S::version(&found);
             if let Err(e) = self.source.install(&found, &package, false) {
                 (self.log)(&format!("{version}: install at quit failed: {e}"));
@@ -230,40 +468,67 @@ impl<S: Source> Updates<S> {
         }
     }
 
-    /// Restart to update. On Windows it installs, the installer opening the app again; when the
-    /// update waits for a click it installs, and the caller relaunches; otherwise the update is on
-    /// disk already and the caller relaunches.
+    /// Restart to finish (and its Try again). On Windows it installs, the installer opening the app
+    /// again; elsewhere the update is in place and the caller relaunches.
     pub fn restart(&self) -> Result<Restart, String> {
-        let (waiting, when, ready) = {
+        let (found, package, step) = {
             let mut inner = self.inner.lock().unwrap();
-            (inner.waiting.take(), inner.when, inner.view.ready.is_some())
+            (
+                inner.found.clone(),
+                inner.package.take(),
+                inner.view.step.clone(),
+            )
         };
-        if !ready {
+        let retrying = matches!(
+            step,
+            Step::Failed {
+                during: During::Restart,
+                ..
+            }
+        );
+        if !matches!(step, Step::Ready { .. }) && !retrying {
             return Ok(Restart::Nothing);
         }
-        let Some((found, package)) = waiting else {
+        let (Some(found), Some(package)) = (found, package) else {
             return Ok(Restart::Relaunch);
         };
         let version = S::version(&found);
-        let restart = when == When::AtQuit;
-        match self.source.install(&found, &package, restart) {
+        match self.source.install(&found, &package, true) {
             Ok(()) => Ok(Restart::Relaunch),
             Err(e) => {
                 (self.log)(&format!(
-                    "{version}: install at Restart to update failed: {e}"
+                    "{version}: install at Restart to finish failed: {e}"
                 ));
-                // kept, for the quit or another try
-                self.inner.lock().unwrap().waiting = Some((found, package));
+                // kept, for another try or the quit
+                self.inner.lock().unwrap().package = Some(package);
+                self.set(|v| {
+                    v.step = Step::Failed {
+                        version: Some(version),
+                        during: During::Restart,
+                        message: e.clone(),
+                    }
+                });
                 Err(e)
             }
         }
+    }
+
+    /// Turns What's new on or off, kept in updates.json.
+    pub fn set_whats_new(&self, on: bool) {
+        self.save(|s| s.whats_new = on);
+        self.set(|v| v.whats_new = on);
+    }
+
+    /// This start's What's new, once: the version's notes on its first start after the app
+    /// installed it, while What's new is on.
+    pub fn take_whats_new(&self) -> Option<Notes> {
+        self.inner.lock().unwrap().whats_new.take()
     }
 }
 
 // ---------------------------------------------------------------- the plugin behind the seam
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -271,7 +536,7 @@ use tauri::utils::config::BundleType;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::UpdaterExt;
 
-/// At start and every 6 hours, as the page did.
+/// Every 6 hours after the page's first check, as before.
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// tauri-plugin-updater's own check, download and install.
@@ -292,10 +557,27 @@ impl Source for Plugin {
         found.version.clone()
     }
 
-    async fn download(&self, found: &Self::Found) -> Result<Vec<u8>, String> {
-        // `download` checks the signature against tauri.conf.json's key before answering
+    fn notes(found: &Self::Found) -> Option<String> {
+        // the static JSON's `notes` (https://v2.tauri.app/plugin/updater/#static-json-file)
+        found.body.clone().filter(|n| !n.trim().is_empty())
+    }
+
+    async fn download(
+        &self,
+        found: &Self::Found,
+        progress: &mut (dyn FnMut(u64, Option<u64>) + Send),
+    ) -> Result<Vec<u8>, String> {
+        // `on_chunk` has each chunk's length and the response's Content-Length; `download` checks
+        // the signature against tauri.conf.json's key before answering
+        let mut done = 0u64;
         found
-            .download(|_, _| {}, || {})
+            .download(
+                |chunk, total| {
+                    done += chunk as u64;
+                    progress(done, total);
+                },
+                || {},
+            )
             .await
             .map_err(|e| e.to_string())
     }
@@ -303,8 +585,6 @@ impl Source for Plugin {
     fn when(&self) -> When {
         if cfg!(windows) {
             When::AtQuit
-        } else if installed_at().is_some_and(|dir| !writable(&dir)) {
-            When::OnRestart
         } else {
             When::Now
         }
@@ -317,28 +597,6 @@ impl Source for Plugin {
             .install(package)
             .map_err(|e| e.to_string())
     }
-}
-
-/// The folder the plugin replaces the app in: the .app's on macOS, the AppImage's on Linux.
-fn installed_at() -> Option<PathBuf> {
-    if cfg!(target_os = "linux") {
-        return std::env::var_os("APPIMAGE")
-            .map(PathBuf::from)
-            .and_then(|p| p.parent().map(Path::to_path_buf));
-    }
-    let exe = std::env::current_exe().ok()?;
-    let app = exe
-        .ancestors()
-        .find(|p| p.extension().is_some_and(|e| e == "app"))?;
-    app.parent().map(Path::to_path_buf)
-}
-
-/// Whether this user may write there: else the plugin's install asks for a password.
-fn writable(dir: &Path) -> bool {
-    let probe = dir.join(format!(".highsea-update-{}", std::process::id()));
-    let ok = std::fs::File::create(&probe).is_ok();
-    let _ = std::fs::remove_file(&probe);
-    ok
 }
 
 /// The app's updates, kept in Tauri's state.
@@ -372,31 +630,44 @@ fn logger(app: &AppHandle) -> impl Fn(&str) + Send + Sync + 'static {
     }
 }
 
-/// Sets the updates up and, in a release build, checks at start and every 6 hours. A .deb or .rpm
-/// is left to its package manager, and development builds don't check, as before.
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Sets the updates up. A release build checks once the page asks (`update_check`, after it's
+/// drawn) and every 6 hours from start; a .deb or .rpm is left to its package manager, and
+/// development builds don't check.
 pub fn start(app: &AppHandle) {
     let handle = app.clone();
+    let packaged = tauri::utils::platform::bundle_type();
+    let checks =
+        !cfg!(debug_assertions) && !matches!(packaged, Some(BundleType::Deb | BundleType::Rpm));
+    let file = app
+        .path()
+        .app_data_dir()
+        .ok()
+        .map(|d| d.join("updates.json"));
     let updates: AppUpdates = Arc::new(Updates::new(
         Plugin { app: app.clone() },
         app.package_info().version.to_string(),
+        checks,
+        file,
         move |view| {
             let _ = handle.emit("highsea://update", view);
         },
         logger(app),
     ));
     app.manage(updates.clone());
-    let packaged = tauri::utils::platform::bundle_type();
-    if cfg!(debug_assertions) || matches!(packaged, Some(BundleType::Deb | BundleType::Rpm)) {
+    if !checks {
         return;
     }
     tauri::async_runtime::spawn(async move {
         loop {
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
-            updates.check(now).await;
             tokio::time::sleep(EVERY).await;
+            updates.check(now_ms(), false).await;
         }
     });
 }
@@ -406,12 +677,13 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    /// What the fake feed answers next, and what was installed.
+    /// What the fake feed answers next, and what was downloaded and installed.
     #[derive(Default)]
     struct Script {
         checks: Vec<Result<Option<String>, String>>,
         downloads: Vec<Result<(), String>>,
         installs: Vec<Result<(), String>>,
+        downloaded: Vec<String>,
         installed: Vec<(String, bool)>,
         when: Option<When>,
     }
@@ -433,13 +705,27 @@ mod tests {
         fn version(found: &String) -> String {
             found.clone()
         }
-        async fn download(&self, found: &String) -> Result<String, String> {
+        fn notes(found: &String) -> Option<String> {
+            Some(format!("### Changed\n\n- What {found} brings"))
+        }
+        async fn download(
+            &self,
+            found: &String,
+            progress: &mut (dyn FnMut(u64, Option<u64>) + Send),
+        ) -> Result<String, String> {
+            // 200 bytes in 4-byte chunks: 50 calls, every other a new percent
+            for i in 1..=50 {
+                progress(i * 4, Some(200));
+            }
             let mut s = self.0.lock().unwrap();
             let next = if s.downloads.is_empty() {
                 Ok(())
             } else {
                 s.downloads.remove(0)
             };
+            if next.is_ok() {
+                s.downloaded.push(found.clone());
+            }
             next.map(|()| format!("package {found}"))
         }
         fn when(&self) -> When {
@@ -460,196 +746,361 @@ mod tests {
     }
 
     type Seen = Arc<Mutex<Vec<View>>>;
-    type Logged = Arc<Mutex<Vec<String>>>;
 
-    fn updates(fake: &Fake) -> (Updates<Fake>, Seen, Logged) {
+    fn at(fake: &Fake, version: &str, file: Option<PathBuf>) -> (Updates<Fake>, Seen) {
         let seen = Arc::new(Mutex::new(Vec::new()));
-        let logged = Arc::new(Mutex::new(Vec::new()));
-        let (s, l) = (seen.clone(), logged.clone());
+        let s = seen.clone();
         let u = Updates::new(
             fake.clone(),
-            "0.4.12".into(),
+            version.into(),
+            true,
+            file,
             move |v| s.lock().unwrap().push(v.clone()),
-            move |m| l.lock().unwrap().push(m.to_owned()),
+            |_| {},
         );
-        (u, seen, logged)
+        (u, seen)
+    }
+
+    fn updates(fake: &Fake) -> (Updates<Fake>, Seen) {
+        at(fake, "0.4.22", None)
     }
 
     fn block<F: Future>(f: F) -> F::Output {
         tauri::async_runtime::block_on(f)
     }
 
+    fn found(fake: &Fake, version: &str) {
+        fake.0.lock().unwrap().checks = vec![Ok(Some(version.into()))];
+    }
+
     #[test]
     fn up_to_date_notes_when_it_asked() {
         let fake = Fake::default();
-        let (u, seen, _) = updates(&fake);
-        block(u.check(1_000));
+        let (u, seen) = updates(&fake);
+        block(u.check(1_000, false));
+        let v = u.view();
+        assert_eq!(v.step, Step::UpToDate);
+        assert_eq!(v.checked_at, Some(1_000));
+        assert!(!v.checking);
+        // checking, then its answer
+        let seen = seen.lock().unwrap();
+        assert!(seen[0].checking);
+        assert_eq!(seen.len(), 2);
+    }
+
+    #[test]
+    fn a_version_found_is_only_shown_never_downloaded() {
+        let fake = Fake::default();
+        found(&fake, "0.4.23");
+        let (u, _) = updates(&fake);
+        block(u.check(1_000, false));
+        let v = u.view();
         assert_eq!(
-            u.view(),
-            View {
-                current: "0.4.12".into(),
-                ready: None,
-                checked_at: Some(1_000)
+            v.step,
+            Step::Available {
+                version: "0.4.23".into()
             }
         );
-        assert_eq!(seen.lock().unwrap().len(), 1);
+        assert_eq!(
+            v.notes.as_deref(),
+            Some("### Changed\n\n- What 0.4.23 brings")
+        );
+        // no yes, nothing taken: later checks only find again
+        found(&fake, "0.4.23");
+        block(u.check(2_000, false));
+        let s = fake.0.lock().unwrap();
+        assert!(s.downloaded.is_empty());
+        assert!(s.installed.is_empty());
+        // and quitting installs nothing
+        drop(s);
+        u.at_quit();
         assert!(fake.0.lock().unwrap().installed.is_empty());
+        assert_eq!(u.restart(), Ok(Restart::Nothing));
     }
 
     #[test]
-    fn found_downloaded_installed_then_waits_for_a_restart() {
+    fn update_now_downloads_with_progress_installs_then_waits_for_restart() {
         let fake = Fake::default();
-        fake.0.lock().unwrap().checks = vec![Ok(Some("0.4.13".into()))];
-        let (u, seen, logged) = updates(&fake);
-        block(u.check(1_000));
-        // installed straight away, with no click and no page
+        found(&fake, "0.4.23");
+        let (u, seen) = updates(&fake);
+        block(u.check(1_000, false));
+        seen.lock().unwrap().clear();
+        block(u.apply());
+        let seen = seen.lock().unwrap();
+        let steps: Vec<&Step> = seen.iter().map(|v| &v.step).collect();
+        // downloading from nothing, a step at each whole percent (2, 4, … 100), then installing
+        assert_eq!(
+            steps[0],
+            &Step::Downloading {
+                version: "0.4.23".into(),
+                done: 0,
+                total: None
+            }
+        );
+        let downloading = steps
+            .iter()
+            .filter(|s| matches!(s, Step::Downloading { .. }))
+            .count();
+        assert_eq!(downloading, 51);
+        assert!(steps.contains(&&Step::Downloading {
+            version: "0.4.23".into(),
+            done: 200,
+            total: Some(200)
+        }));
+        assert_eq!(
+            steps[steps.len() - 2],
+            &Step::Installing {
+                version: "0.4.23".into()
+            }
+        );
+        assert_eq!(
+            steps[steps.len() - 1],
+            &Step::Ready {
+                version: "0.4.23".into()
+            }
+        );
         assert_eq!(
             fake.0.lock().unwrap().installed,
-            vec![("0.4.13".into(), false)]
+            vec![("0.4.23".into(), false)]
         );
-        assert_eq!(u.view().ready.as_deref(), Some("0.4.13"));
-        assert_eq!(
-            seen.lock().unwrap().last().unwrap().ready.as_deref(),
-            Some("0.4.13")
-        );
-        assert!(
-            logged
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|m| m.contains("installed"))
-        );
-        // waiting: later checks don't ask again
-        fake.0.lock().unwrap().checks = vec![Ok(Some("0.4.14".into()))];
-        block(u.check(2_000));
-        assert_eq!(u.view().checked_at, Some(1_000));
-        assert_eq!(fake.0.lock().unwrap().installed.len(), 1);
-        // Restart to update only opens the app again
+        drop(seen);
+        // waiting: checks leave it alone, and nothing restarts until the button
+        found(&fake, "0.4.24");
+        block(u.check(2_000, false));
+        assert!(matches!(u.view().step, Step::Ready { .. }));
         assert_eq!(u.restart(), Ok(Restart::Relaunch));
         assert_eq!(fake.0.lock().unwrap().installed.len(), 1);
-        // at quit there's nothing more to install
-        u.at_quit();
-        assert_eq!(fake.0.lock().unwrap().installed.len(), 1);
     }
 
     #[test]
-    fn a_failed_check_is_logged_and_tried_again() {
+    fn a_failed_download_says_so_and_try_again_repeats_it() {
         let fake = Fake::default();
-        fake.0.lock().unwrap().checks = vec![Err("offline".into()), Ok(Some("0.4.13".into()))];
-        let (u, _, logged) = updates(&fake);
-        block(u.check(1_000));
-        assert_eq!(u.view().checked_at, None);
-        assert_eq!(u.view().ready, None);
-        assert!(logged.lock().unwrap()[1].contains("offline"));
-        block(u.check(2_000));
-        assert_eq!(u.view().ready.as_deref(), Some("0.4.13"));
-        assert_eq!(u.view().checked_at, Some(2_000));
-    }
-
-    #[test]
-    fn a_failed_download_or_install_is_tried_again_at_the_next_check() {
-        let fake = Fake::default();
-        {
-            let mut s = fake.0.lock().unwrap();
-            s.checks = vec![
-                Ok(Some("0.4.13".into())),
-                Ok(Some("0.4.13".into())),
-                Ok(Some("0.4.13".into())),
-            ];
-            s.downloads = vec![Err("signature".into())];
-            s.installs = vec![Err("disk full".into())];
-        }
-        let (u, _, logged) = updates(&fake);
-        block(u.check(1_000));
-        assert_eq!(u.view().ready, None);
-        block(u.check(2_000));
-        assert_eq!(u.view().ready, None);
-        block(u.check(3_000));
-        assert_eq!(u.view().ready.as_deref(), Some("0.4.13"));
-        let logged = logged.lock().unwrap();
-        assert!(
-            logged
-                .iter()
-                .any(|m| m.contains("download failed") && m.contains("signature"))
-        );
-        assert!(
-            logged
-                .iter()
-                .any(|m| m.contains("install failed") && m.contains("disk full"))
-        );
+        found(&fake, "0.4.23");
+        fake.0.lock().unwrap().downloads = vec![Err("signature".into())];
+        let (u, _) = updates(&fake);
+        block(u.check(1_000, false));
+        block(u.apply());
         assert_eq!(
-            fake.0.lock().unwrap().installed,
-            vec![("0.4.13".into(), false)]
+            u.view().step,
+            Step::Failed {
+                version: Some("0.4.23".into()),
+                during: During::Download,
+                message: "signature".into()
+            }
         );
-    }
-
-    #[test]
-    fn windows_downloads_then_installs_at_quit() {
-        let fake = Fake::default();
-        {
-            let mut s = fake.0.lock().unwrap();
-            s.checks = vec![Ok(Some("0.4.13".into()))];
-            s.when = Some(When::AtQuit);
-        }
-        let (u, _, _) = updates(&fake);
-        block(u.check(1_000));
-        // downloaded and waiting, not installed: the installer needs the app closed
-        assert_eq!(u.view().ready.as_deref(), Some("0.4.13"));
         assert!(fake.0.lock().unwrap().installed.is_empty());
-        u.at_quit();
+        block(u.apply());
+        assert!(matches!(u.view().step, Step::Ready { .. }));
+    }
+
+    #[test]
+    fn a_failed_install_says_so_and_try_again_repeats_it() {
+        let fake = Fake::default();
+        found(&fake, "0.4.23");
+        fake.0.lock().unwrap().installs = vec![Err("disk full".into())];
+        let (u, _) = updates(&fake);
+        block(u.check(1_000, false));
+        block(u.apply());
+        assert!(matches!(
+            u.view().step,
+            Step::Failed {
+                during: During::Install,
+                ..
+            }
+        ));
+        block(u.apply());
         assert_eq!(
-            fake.0.lock().unwrap().installed,
-            vec![("0.4.13".into(), false)]
+            u.view().step,
+            Step::Ready {
+                version: "0.4.23".into()
+            }
         );
     }
 
     #[test]
-    fn windows_restart_to_update_installs_and_opens_again() {
+    fn a_failed_check_is_shown_only_when_asked() {
         let fake = Fake::default();
+        fake.0.lock().unwrap().checks = vec![Err("offline".into()), Err("offline".into())];
+        let (u, _) = updates(&fake);
+        // the app's own check: logged, nothing shown
+        block(u.check(1_000, false));
+        assert_eq!(u.view().step, Step::UpToDate);
+        assert_eq!(u.view().checked_at, None);
+        // Check for updates: says so
+        block(u.check(2_000, true));
+        assert_eq!(
+            u.view().step,
+            Step::Failed {
+                version: None,
+                during: During::Check,
+                message: "offline".into()
+            }
+        );
+        // Try again
+        found(&fake, "0.4.23");
+        block(u.check(3_000, true));
+        assert!(matches!(u.view().step, Step::Available { .. }));
+    }
+
+    #[test]
+    fn windows_downloads_then_installs_at_restart_to_finish() {
+        let fake = Fake::default();
+        found(&fake, "0.4.23");
         {
             let mut s = fake.0.lock().unwrap();
-            s.checks = vec![Ok(Some("0.4.13".into()))];
             s.when = Some(When::AtQuit);
             s.installs = vec![Err("cancelled".into())];
         }
-        let (u, _, _) = updates(&fake);
-        block(u.check(1_000));
-        // a failed install keeps the update for another try
+        let (u, _) = updates(&fake);
+        block(u.check(1_000, false));
+        block(u.apply());
+        // downloaded and waiting, not installed: the installer needs the app closed
+        assert!(matches!(u.view().step, Step::Ready { .. }));
+        assert!(fake.0.lock().unwrap().installed.is_empty());
+        // a failed install says so and keeps the package for Try again
         assert_eq!(u.restart(), Err("cancelled".into()));
+        assert!(matches!(
+            u.view().step,
+            Step::Failed {
+                during: During::Restart,
+                ..
+            }
+        ));
         assert_eq!(u.restart(), Ok(Restart::Relaunch));
         assert_eq!(
             fake.0.lock().unwrap().installed,
-            vec![("0.4.13".into(), true)]
+            vec![("0.4.23".into(), true)]
         );
         u.at_quit();
         assert_eq!(fake.0.lock().unwrap().installed.len(), 1);
     }
 
     #[test]
-    fn a_folder_that_needs_a_password_waits_for_the_click() {
+    fn windows_quitting_after_update_now_installs_what_was_chosen() {
         let fake = Fake::default();
-        {
-            let mut s = fake.0.lock().unwrap();
-            s.checks = vec![Ok(Some("0.4.13".into()))];
-            s.when = Some(When::OnRestart);
-        }
-        let (u, _, _) = updates(&fake);
-        block(u.check(1_000));
-        assert_eq!(u.view().ready.as_deref(), Some("0.4.13"));
-        // never at quit, which would bring up the password with nobody asking
+        found(&fake, "0.4.23");
+        fake.0.lock().unwrap().when = Some(When::AtQuit);
+        let (u, _) = updates(&fake);
+        block(u.check(1_000, false));
+        block(u.apply());
         u.at_quit();
-        assert!(fake.0.lock().unwrap().installed.is_empty());
-        assert_eq!(u.restart(), Ok(Restart::Relaunch));
         assert_eq!(
             fake.0.lock().unwrap().installed,
-            vec![("0.4.13".into(), false)]
+            vec![("0.4.23".into(), false)]
         );
     }
 
     #[test]
-    fn restart_with_nothing_waiting_does_nothing() {
+    fn checks_off_never_asks() {
         let fake = Fake::default();
-        let (u, _, _) = updates(&fake);
-        assert_eq!(u.restart(), Ok(Restart::Nothing));
+        found(&fake, "0.4.23");
+        let u = Updates::new(fake.clone(), "0.4.22".into(), false, None, |_| {}, |_| {});
+        block(u.check(1_000, true));
+        assert_eq!(u.view().step, Step::UpToDate);
+        assert_eq!(fake.0.lock().unwrap().checks.len(), 1);
+    }
+
+    // ------------------------------------------------------------ What's new
+
+    /// Installs `to` from `from`, then starts `to`, as the app would across a restart.
+    fn update_across_a_restart(file: &std::path::Path, from: &str, to: &str) -> Updates<Fake> {
+        let fake = Fake::default();
+        found(&fake, to);
+        let (u, _) = at(&fake, from, Some(file.to_owned()));
+        block(u.check(1_000, false));
+        block(u.apply());
+        assert_eq!(u.restart(), Ok(Restart::Relaunch));
+        at(&fake, to, Some(file.to_owned())).0
+    }
+
+    #[test]
+    fn whats_new_shows_once_on_the_first_start_of_the_version_installed() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("updates.json");
+        at(&Fake::default(), "0.4.22", Some(file.clone()));
+        let u = update_across_a_restart(&file, "0.4.22", "0.4.23");
+        assert_eq!(
+            u.take_whats_new(),
+            Some(Notes {
+                version: "0.4.23".into(),
+                notes: "### Changed\n\n- What 0.4.23 brings".into()
+            })
+        );
+        // once a start…
+        assert_eq!(u.take_whats_new(), None);
+        // …and once a version
+        let (again, _) = at(&Fake::default(), "0.4.23", Some(file.clone()));
+        assert_eq!(again.take_whats_new(), None);
+    }
+
+    #[test]
+    fn a_first_install_shows_no_whats_new() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("updates.json");
+        let (u, _) = at(&Fake::default(), "0.4.23", Some(file.clone()));
+        assert_eq!(u.take_whats_new(), None);
+        assert!(u.view().whats_new);
+        // nor does a version put in by hand: the app kept no notes for it
+        let (u, _) = at(&Fake::default(), "0.4.24", Some(file));
+        assert_eq!(u.take_whats_new(), None);
+    }
+
+    #[test]
+    fn whats_new_off_shows_nothing_and_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("updates.json");
+        let (u, seen) = at(&Fake::default(), "0.4.22", Some(file.clone()));
+        u.set_whats_new(false);
+        assert!(!seen.lock().unwrap().last().unwrap().whats_new);
+        let u = update_across_a_restart(&file, "0.4.22", "0.4.23");
+        assert!(!u.view().whats_new);
+        assert_eq!(u.take_whats_new(), None);
+        // turned on again, the next update shows it
+        u.set_whats_new(true);
+        let u = update_across_a_restart(&file, "0.4.23", "0.4.24");
+        assert_eq!(u.take_whats_new().map(|n| n.version), Some("0.4.24".into()));
+    }
+
+    #[test]
+    fn an_unreadable_file_is_a_first_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("updates.json");
+        std::fs::write(&file, "not json").unwrap();
+        let (u, _) = at(&Fake::default(), "0.4.23", Some(file.clone()));
+        assert_eq!(u.take_whats_new(), None);
+        assert!(u.view().whats_new);
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(saved["lastRun"], "0.4.23");
+    }
+
+    #[test]
+    fn the_view_is_what_the_page_reads() {
+        let fake = Fake::default();
+        found(&fake, "0.4.23");
+        let (u, _) = updates(&fake);
+        block(u.check(1_000, false));
+        let json = serde_json::to_value(u.view()).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "current": "0.4.22",
+                "checks": true,
+                "checking": false,
+                "checkedAt": 1000,
+                "step": { "step": "available", "version": "0.4.23" },
+                "notes": "### Changed\n\n- What 0.4.23 brings",
+                "whatsNew": true
+            })
+        );
+        let failed = Step::Failed {
+            version: None,
+            during: During::Check,
+            message: "offline".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(failed).unwrap(),
+            serde_json::json!({ "step": "failed", "version": null, "during": "check", "message": "offline" })
+        );
     }
 }

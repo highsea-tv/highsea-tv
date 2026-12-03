@@ -240,14 +240,42 @@ fn update_state(updates: State<'_, updates::AppUpdates>) -> updates::View {
     updates.view()
 }
 
-/// Restart to update: the update is on disk already (macOS, the AppImage), so the app opens again;
-/// on Windows the installer runs and opens it again after.
+/// Asks the feed: the page's first check once it's drawn, and Check for updates (`asked`), whose
+/// failure is shown. It only finds; nothing is downloaded (updates.rs).
+#[tauri::command]
+async fn update_check(updates: State<'_, updates::AppUpdates>, asked: bool) -> Result<(), ()> {
+    updates.check(updates::now_ms(), asked).await;
+    Ok(())
+}
+
+/// Update now, and Try again after a failed download or install: downloads, telling how far on
+/// `highsea://update`, then installs (on Windows keeps it for Restart to finish).
+#[tauri::command]
+async fn update_apply(updates: State<'_, updates::AppUpdates>) -> Result<(), ()> {
+    updates.apply().await;
+    Ok(())
+}
+
+/// Restart to finish: the update is in place (macOS, the AppImage), so the app opens again; on
+/// Windows the installer runs and opens it again after. Only ever the person's click.
 #[tauri::command]
 fn update_restart(app: AppHandle, updates: State<'_, updates::AppUpdates>) -> Result<(), String> {
     match updates.restart()? {
         updates::Restart::Nothing => Ok(()),
         updates::Restart::Relaunch => app.restart(),
     }
+}
+
+/// This start's What's new, once: the notes of the version the app installed, on its first start.
+#[tauri::command]
+fn update_whats_new(updates: State<'_, updates::AppUpdates>) -> Option<updates::Notes> {
+    updates.take_whats_new()
+}
+
+/// Settings › About's Show what's new after an update, kept in updates.json.
+#[tauri::command]
+fn update_set_whats_new(updates: State<'_, updates::AppUpdates>, on: bool) {
+    updates.set_whats_new(on);
 }
 
 /// `highsea://` links: `oidc` finishes a browser sign-in; `connect?server=…` opens C1 with it.
@@ -308,7 +336,7 @@ pub fn run() {
             app.manage(Servers::new(file, Arc::new(tokens)));
             app.manage(Streams::default());
             app.manage(Pending::default());
-            // the update needs no page: checked, downloaded and installed here (updates.rs)
+            // the update is checked here, and downloaded only at the person's Update now (updates.rs)
             updates::start(app.handle());
 
             use tauri_plugin_deep_link::DeepLinkExt;
@@ -341,12 +369,16 @@ pub fn run() {
             discover,
             oidc_start,
             update_state,
+            update_check,
+            update_apply,
             update_restart,
+            update_whats_new,
+            update_set_whats_new,
         ])
         .build(tauri::generate_context!())
         .expect("highsea's window")
         .run(|app, event| {
-            // Windows' update waiting is installed as the app quits (updates.rs)
+            // Windows' update, chosen with Update now and downloaded, is installed as the app quits (updates.rs)
             if let tauri::RunEvent::Exit = event
                 && let Some(updates) = app.try_state::<updates::AppUpdates>()
             {
