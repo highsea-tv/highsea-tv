@@ -18,11 +18,10 @@ import {
   MEDIA_TOPICS,
   type Movie,
   type QueueItem,
-  type RootFolder,
   SESSIONS_TOPICS,
   SUBTITLE_TOPICS,
 } from '@highsea-tv/api-contract'
-import { bytes, bytesParts, duration, percent, rate, shortDate } from '@highsea-tv/core/format'
+import { bytes, duration, rate, shortDate } from '@highsea-tv/core/format'
 import { useLocale, useT } from '@highsea-tv/i18n/react'
 import { type WidgetKind, widgetDefinition } from '@highsea-tv/personalization/widgets'
 import { useQuery } from '@highsea-tv/sdk/react'
@@ -31,7 +30,7 @@ import {
   Badge,
   Button,
   columnFor,
-  Icon,
+  type Icon,
   Poster,
   ProgressBar,
   Skeleton,
@@ -55,21 +54,20 @@ import {
   useWidth,
   visuallyHidden,
 } from '@highsea-tv/ui/native'
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import { ClockWidget, WeatherWidget } from './clock-weather-widgets.tsx'
 import { widgets as messages } from './dashboard-messages.ts'
 import { behind, mbps, methodTone, watcher } from './delivery.ts'
 import { downloadSource, useDownloadSource } from './download-source.ts'
 import { type QueueFilter, queueFilters, torrentTone } from './downloads-status.ts'
-import { foldersOnDisk, releasesByDay } from './library-figures.ts'
+import { releasesByDay } from './library-figures.ts'
 import { titleOf, titlePath } from './media-links.ts'
 import { torrentState } from './movie-detail-messages.ts'
 import { useRouter } from './navigation.tsx'
 import { NetworkWidget } from './network-widget.tsx'
 import { nowPlaying } from './now-playing-messages.ts'
 import { RecentlyAdded } from './recent-widget.tsx'
-import { useServes } from './serves.tsx'
 import { useNow } from './time.ts'
 import {
   Empty,
@@ -84,14 +82,25 @@ import {
   type WidgetProps,
 } from './widget-parts.tsx'
 
+import {
+  DownloadsThisWeek,
+  LibraryWidget,
+  NeedsYou,
+  PickForTonight,
+  WatchedLately,
+} from './widgets-new.tsx'
+import {
+  HealthRedrawn,
+  IndexersRedrawn,
+  StorageRedrawn,
+  SubtitlesRedrawn,
+} from './widgets-redrawn.tsx'
+
 export type { WidgetProps } from './widget-parts.tsx'
 
 const s = tokens.space
 /** Inside a widget, the frame's padding (its rows reach the frame's edges in Queue). */
 const PAD = tokens.density.widgetPadding
-
-/** Disks change slowly and have no event: the widget asks again now and then. */
-const STORAGE_INTERVAL = 30_000
 
 /** What changes the movie widgets: the library, or one title in it. */
 const MOVIE_TOPICS = [MEDIA_TOPICS.movies, MEDIA_TOPICS.item]
@@ -129,177 +138,11 @@ function Dot({
   )
 }
 
-// ---------------------------------------------------------------- storage
+// ---------------------------------------------------------------- storage and system health
 
-function Storage(props: WidgetProps) {
-  const movies = useMovieSource()
-  return movies ? <StorageWithFolders {...props} /> : <StorageOf {...props} folders={[]} />
-}
-
-/**
- * With the library: the root folders on the disk, as what uses it. Films' always; Shows' (Phase 5
- * B) and Music's when the server serves them, each with how many titles it holds.
- */
-function StorageWithFolders(props: WidgetProps) {
-  const folders = useQuery('widget:storage-folders', (c) => c.rootFolders.list({ query: {} }), [
-    'settings.updated',
-    MEDIA_TOPICS.movies,
-    'shows.updated',
-  ])
-  const shows = useServes('shows')
-  const music = useServes('music')
-  const shown = useMemo(
-    () =>
-      (folders.data ?? NO_FOLDERS)
-        .filter(
-          (f) =>
-            f.kind === 'movies' || (shows && f.kind === 'shows') || (music && f.kind === 'music'),
-        )
-        .sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind)),
-    [folders.data, shows, music],
-  )
-  return music ? (
-    <StorageWithMusic {...props} folders={shown} />
-  ) : (
-    <StorageOf {...props} folders={shown} />
-  )
-}
-
-const KINDS: RootFolder['kind'][] = ['movies', 'shows', 'music']
-
-/** With music served (HT-68): its folders say how many albums each holds. */
-function StorageWithMusic({ folders, ...props }: WidgetProps & { folders: RootFolder[] }) {
-  const figures = useQuery('music:folders', (c) => c.musicLibrary.folders(), ['music.updated'])
-  const albums = Object.fromEntries((figures.data ?? []).map((f) => [f.id, f.albums]))
-  return <StorageOf {...props} folders={folders} albums={albums} />
-}
-
-const NO_FOLDERS: RootFolder[] = []
-
-function StorageOf({
-  folders,
-  albums,
-  ...props
-}: WidgetProps & { folders: RootFolder[]; albums?: Record<string, number> }) {
-  const t = useT(messages)
-  const theme = useTheme()
-  const query = useQuery('widget:storage', (c) => c.system.status(), [], {
-    interval: STORAGE_INTERVAL,
-  })
-  // three rows and up: the legend becomes a list with a figure per line
-  const tall = (props.frame.rows ?? 2) >= 3
-  // Below, the legend's lines that don't fit are hidden, never cut, and counted with a link to the
-  // root folders (HT-55): a folder's path takes a line of its own, so at two rows a third folder
-  // went past the body's edge and made it scroll
-  const clip = useClip(LIST_ROWS)
-  return (
-    <Widget
-      {...props}
-      kind="storage"
-      query={query}
-      // a long data path truncates rather than pushing the title out (the prototype's is /data)
-      meta={(st) =>
-        st.disks[0] && (
-          <Tooltip content={st.disks[0].path}>
-            <Text
-              size={tokens.adminText.figure.size}
-              leading={1.4}
-              color="text-3"
-              numberOfLines={1}
-              style={{ maxWidth: admin.widgets.metaMax }}
-            >
-              {st.disks[0].path}
-            </Text>
-          </Tooltip>
-        )
-      }
-    >
-      {(st) => {
-        const disk = st.disks[0]
-        if (!disk) return <Empty size="sm" icon="inbox" level={4} title={t('storage.none')} />
-        const [free, unit] = bytesParts(disk.free)
-        // the space files take arrives with importing (checkpoint 6): until then one bar for all
-        // of it, and the root folders on the disk with how many movies each holds
-        const used = Math.max(0, disk.total - disk.free)
-        const here = foldersOnDisk(folders, disk)
-        const item: ViewStyle = { flexDirection: 'row', alignItems: 'center', gap: s['1.5'] }
-        return (
-          <>
-            <Stat value={free} unit={t('storage.free', { unit, total: bytes(disk.total) })} />
-            <View
-              role="img"
-              aria-label={t('storage.bar', { percent: percent(used / Math.max(1, disk.total)) })}
-              style={{
-                flexDirection: 'row',
-                height: admin.widgets.storageBar,
-                overflow: 'hidden',
-                borderRadius: tokens.radius.pill,
-                backgroundColor: theme.colors.s3,
-              }}
-            >
-              <View
-                style={{
-                  width: `${(used / Math.max(1, disk.total)) * 100}%`,
-                  backgroundColor: theme.colors.accent,
-                }}
-              />
-            </View>
-            <View
-              ref={clip.ref}
-              role="list"
-              style={[
-                tall
-                  ? { gap: s['1.5'] }
-                  : { flexDirection: 'row', flexWrap: 'wrap', columnGap: s['3'], rowGap: s['1'] },
-                fill,
-              ]}
-            >
-              <View role="listitem" style={item}>
-                <View
-                  aria-hidden
-                  style={{
-                    width: admin.widgets.legendSwatch,
-                    height: admin.widgets.legendSwatch,
-                    borderRadius: tokens.radius['3xs'],
-                    backgroundColor: theme.colors.accent,
-                  }}
-                />
-                <Text variant="caption" color="text-2" style={tall ? { flex: 1 } : undefined}>
-                  {t('storage.used')}
-                </Text>
-                <Text variant="caption" mono color="text-3">
-                  {bytes(used)}
-                </Text>
-              </View>
-              {here.map((f) => (
-                <View key={f.id} role="listitem" style={[item, { minWidth: 0 }]}>
-                  <Icon name="folder" size={tokens.icon.size['2xs']} color="text-3" />
-                  <Text
-                    variant="caption"
-                    mono
-                    color="text-2"
-                    numberOfLines={1}
-                    style={{ minWidth: 0, flexShrink: 1, flexGrow: tall ? 1 : 0 }}
-                  >
-                    {f.path}
-                  </Text>
-                  <Text numeric variant="caption" color="text-3" style={{ flexShrink: 0 }}>
-                    {f.kind === 'music'
-                      ? t('storage.albums', { count: albums?.[f.id] ?? 0 })
-                      : f.kind === 'shows'
-                        ? t('storage.shows', { count: f.shows ?? 0 })
-                        : t('storage.movies', { count: f.movies })}
-                  </Text>
-                </View>
-              ))}
-            </View>
-            <More count={clip.hidden} page={t('page.media')} path="/settings/media" />
-          </>
-        )
-      }}
-    </Widget>
-  )
-}
+// HT-173: Storage and System health are HT-165's redraws (widgets-redrawn.tsx), which replace the
+// widgets that were here (the owner's answer of 2026-12-02): the space by kind with the forecast,
+// and the verdict that counts every check.
 
 // ---------------------------------------------------------------- indexers
 
@@ -325,7 +168,13 @@ function NoIndexers() {
 
 function Indexers(props: WidgetProps) {
   const source = useSource('indexers')
-  if (source) return <IndexerList {...props} />
+  // HT-173: the redraw, with its ring and each indexer's day, where the widget's settings say Chart
+  if (source)
+    return props.settings.variant === 'chart' ? (
+      <IndexersRedrawn {...props} />
+    ) : (
+      <IndexerList {...props} />
+    )
   return (
     <Static {...props} kind="indexers">
       {source === undefined ? <SkeletonText lines={3} /> : <NoIndexers />}
@@ -412,7 +261,13 @@ function IndexerList(props: WidgetProps) {
 function Subtitles(props: WidgetProps) {
   const t = useT(messages)
   const source = useSource('subtitles')
-  if (source) return <SubtitleStats {...props} />
+  // HT-173: the redraw, with its week and the languages, where the widget's settings say Chart
+  if (source)
+    return props.settings.variant === 'chart' ? (
+      <SubtitlesRedrawn {...props} />
+    ) : (
+      <SubtitleStats {...props} />
+    )
   return (
     <Static {...props} kind="subtitles" meta={t('subtitles.meta')}>
       {source === undefined ? (
@@ -999,59 +854,6 @@ function CalendarOf({ releases, ...props }: WidgetProps & { releases?: Movie[] }
   )
 }
 
-// ---------------------------------------------------------------- system health
-
-const levels = {
-  ok: 'success',
-  notice: 'info',
-  warning: 'warning',
-  error: 'danger',
-} as const
-
-function SystemHealth(props: WidgetProps) {
-  const t = useT(messages)
-  const query = useQuery('widget:system-health', (c) => c.system.healthChecks(), [
-    'server.updated',
-    'settings.updated',
-    DOWNLOAD_TOPICS.queue,
-    DOWNLOAD_TOPICS.vpn,
-  ])
-  const clip = useClip(LIST_ROWS)
-  return (
-    <Widget
-      {...props}
-      kind="system-health"
-      query={query}
-      meta={(xs) => (xs.length ? t('health.meta', { count: xs.length }) : null)}
-    >
-      {(xs) =>
-        xs.length === 0 ? (
-          <Empty size="sm" icon="success" level={4} title={t('health.none')} />
-        ) : (
-          <>
-            <View ref={clip.ref} role="list" style={[{ gap: s['2'] + s['0.5'] }, fill]}>
-              {xs.map((h) => (
-                <View key={h.id} role="listitem" style={{ gap: s['1'] }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: s['2'] }}>
-                    <Badge tone={levels[h.level]}>{t(`health.${h.level}`)}</Badge>
-                    <Text variant="caption" color="text-3">
-                      {h.source}
-                    </Text>
-                  </View>
-                  <Text variant="caption" color="text-2">
-                    {h.message}
-                  </Text>
-                </View>
-              ))}
-            </View>
-            <More count={clip.hidden} page={t('page.health')} path="/system/health" />
-          </>
-        )
-      }
-    </Widget>
-  )
-}
-
 // ---------------------------------------------------------------- now playing
 
 function NowPlaying(props: WidgetProps) {
@@ -1141,7 +943,7 @@ function NowPlaying(props: WidgetProps) {
 
 export const widgetRenderers: Record<WidgetKind, (props: WidgetProps) => ReactNode> = {
   network: NetworkWidget,
-  storage: Storage,
+  storage: StorageRedrawn,
   indexers: Indexers,
   subtitles: Subtitles,
   upcoming: Upcoming,
@@ -1149,8 +951,13 @@ export const widgetRenderers: Record<WidgetKind, (props: WidgetProps) => ReactNo
   activity: Queue,
   'recently-added': RecentlyAdded,
   calendar: Calendar,
-  'system-health': SystemHealth,
+  'system-health': HealthRedrawn,
   'now-playing': NowPlaying,
   clock: ClockWidget,
   weather: WeatherWidget,
+  attention: NeedsYou,
+  downloads: DownloadsThisWeek,
+  library: LibraryWidget,
+  watching: WatchedLately,
+  pick: PickForTonight,
 }

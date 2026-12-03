@@ -340,6 +340,23 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
       return json(state.upcoming)
     case 'GET /api/v1/movies/recent':
       return json(state.recent)
+    case 'GET /api/v1/widgets/storage':
+      // a new server: two days sampled, so no pace yet (HT-173)
+      return json({
+        disks: [
+          {
+            path: '/data',
+            total: 2e12,
+            free: 1e12,
+            days: [
+              { day: '2026-10-19', used: 0.99e12 },
+              { day: '2026-10-20', used: 1e12 },
+            ],
+            perDay: null,
+            fullIn: null,
+          },
+        ],
+      })
     case 'GET /api/v1/system/status':
       // the whole of 8b's status, since System opens on it
       return json({
@@ -1024,12 +1041,13 @@ describe('the widgets the library switches on', () => {
     expect(page.getByRole('link', { name: /Sintel/ }).getAttribute('href')).toBe('/movies/2')
   })
 
-  test('Storage names the root folders on the disk and how many movies each holds', async () => {
-    state.folders.push(folder('rf2', '/elsewhere', 9e12, 5))
-    const { page } = await open(<W.storage frame={frame('s', 1, 3)} settings={{}} />)
-    expect(page.getByText('/data/media/movies')).toBeTruthy()
-    expect(page.getByText('3 movies')).toBeTruthy()
-    expect(page.queryByText('/elsewhere')).toBeNull()
+  // HT-173: Storage is HT-165's redraw, the space by kind and a forecast, in place of the root
+  // folders it listed (the owner's answer of 2026-12-02)
+  test('Storage says what uses the disk, and waits for a week of samples before a forecast', async () => {
+    const { page } = await open(<W.storage frame={frame('s', 2, 3)} settings={{}} />)
+    expect(page.getByText('The forecast starts after a week of daily samples')).toBeTruthy()
+    expect(requested('GET', '/api/v1/widgets/storage')).toHaveLength(1)
+    expect(requested('GET', '/api/v1/rootfolders')).toHaveLength(0)
   })
 
   test('without the movies source they keep their empty states and call nothing', async () => {

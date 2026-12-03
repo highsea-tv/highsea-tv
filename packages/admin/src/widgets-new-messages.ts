@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The strings of HT-165's drafts: the new widgets (widgets-drafts.tsx) and the redrawn ones
-// (widgets-redrawn.tsx), on the review page only. Copy per docs/brand/brief.md § 6.
+// The strings of the dashboard's HT-173 widgets, drawn in HT-165's round: the new ones
+// (widgets-new.tsx) and the redrawn ones (widgets-redrawn.tsx). Copy per docs/brand/brief.md § 6.
 import { defineMessages } from '@highsea-tv/i18n'
 
-export const drafts = defineMessages({
+export const newWidgets = defineMessages({
   // ------------------------------------------------------------ needs you
   'attention.title': 'Needs you',
   'attention.meta': '{count, plural, one {# thing} other {# things}}',
   'attention.none': 'Nothing needs you',
   'attention.noneBody':
-    'Failed imports, files that matched nothing and indexers that stop answering show here.',
+    'Downloads to import by hand, files that matched nothing and indexers that stop answering show here.',
   'attention.headline': '{count, plural, one {thing needs you} other {things need you}}',
   'attention.split':
     '{broken, plural, =0 {nothing broken} one {# broken} other {# broken}} · {look, plural, =0 {nothing to look at} other {# to look at}}',
@@ -17,16 +17,16 @@ export const drafts = defineMessages({
   'attention.open': 'Open',
   'attention.danger': 'Broken',
   'attention.warning': 'Worth a look',
-  'attention.import-failed': '{count, plural, one {An import failed} other {# imports failed}}',
+  'attention.import-blocked':
+    '{count, plural, one {A download needs importing by hand} other {# downloads need importing by hand}}',
   'attention.indexer-failing':
     '{count, plural, one {An indexer stopped answering} other {# indexers stopped answering}}',
   'attention.unmatched':
     '{count, plural, one {A file matched nothing} other {# files matched nothing}}',
   'attention.download-stalled':
     '{count, plural, one {A download is stalled} other {# downloads are stalled}}',
-  'attention.disk-low': 'A disk is nearly full',
   'attention.subtitles-missing':
-    '{count, plural, one {A film is missing subtitles} other {# films are missing subtitles}}',
+    '{count, plural, one {A file is missing subtitles} other {# files are missing subtitles}}',
   'attention.health':
     '{count, plural, one {A health check needs a look} other {# health checks need a look}}',
 
@@ -40,7 +40,7 @@ export const drafts = defineMessages({
   'week.films': 'Films',
   'week.episodes': 'Episodes',
   'week.albums': 'Albums',
-  'week.failed': 'Failed',
+  'week.failed': '{count, plural, one {# failed} other {# failed}}',
   'week.busiest': 'Busiest {day}, with {count}',
   'week.largest': 'Largest {title} · {size}',
   'week.queued':
@@ -56,6 +56,8 @@ export const drafts = defineMessages({
   'watching.hours': '{count, plural, one {hour this week} other {hours this week}}',
   'watching.caption':
     '{plays, plural, one {# play} other {# plays}} · {people, plural, one {# person} other {# people}}',
+  // an admin who isn't the owner sees the totals (the owner's answer of 2026-12-02)
+  'watching.ownerOnly': 'Who watched what is for the owner.',
   'watching.heat': 'Plays each day over the last {days} days, the busiest {busiest} on {day}.',
   'watching.people': 'Who watched',
   'watching.last': '{title}, {time} ago',
@@ -65,15 +67,6 @@ export const drafts = defineMessages({
   'watching.stream': 'Direct stream',
   'watching.transcode': 'Transcode',
   'watching.ring': '{direct} direct play, {stream} direct stream, {transcode} transcoded.',
-  'watching.directShare': 'direct',
-  'watching.reasons': 'Transcoded for {reasons}',
-  'watching.reason.codec': 'the video codec',
-  'watching.reason.bitrate': 'the bitrate cap',
-  'watching.reason.subtitles': 'burned-in subtitles',
-  'watching.reason.audio': 'the audio',
-  'watching.reason.container': 'the container',
-  'watching.less': 'Less',
-  'watching.more': 'More',
 
   // ------------------------------------------------------------ library
   'library.title': 'Library',
@@ -119,6 +112,7 @@ export const drafts = defineMessages({
   'storage.full': 'Full in about {time}, around {date}',
   'storage.fullSoon': 'Full in about {time}',
   'storage.notFilling': 'Not filling: about the same as 30 days ago',
+  'storage.learning': 'The forecast starts after a week of daily samples',
   'storage.pace': '{rate} a day over the last 30 days',
   'storage.movies': 'Movies',
   'storage.shows': 'Shows',
@@ -127,9 +121,9 @@ export const drafts = defineMessages({
   'storage.other': 'Other',
   'storage.split': 'Of {total}: {parts}, {free} free.',
   'storage.trend':
-    'Used over the last 90 days, from {from} to {to}; at this pace it’s full around {date}.',
-  'storage.trendSteady': 'Used over the last 90 days, from {from} to {to}.',
-  'storage.ago': '90 days ago',
+    'Used over the last {days} days, from {from} to {to}; at this pace it’s full around {date}.',
+  'storage.trendSteady': 'Used over the last {days} days, from {from} to {to}.',
+  'storage.since': '{days, plural, one {# day ago} other {# days ago}}',
   'storage.today': 'today',
   'storage.until': 'full {date}',
   'storage.months': '{count, plural, one {# month} other {# months}}',
@@ -148,6 +142,7 @@ export const drafts = defineMessages({
   // ------------------------------------------------------------ indexers, redrawn
   'indexers.answering': '{healthy} of {count} answering',
   'indexers.allAnswering': 'All {count} answering',
+  'indexers.allOff': 'Every indexer is switched off',
   'indexers.ring': '{healthy} healthy, {backoff} backing off, {failing} failing, {disabled} off.',
   'indexers.backoff': '{count, plural, one {# backing off} other {# backing off}}',
   'indexers.failing': '{count, plural, one {# failing} other {# failing}}',
@@ -155,7 +150,7 @@ export const drafts = defineMessages({
   'indexers.trend': '{name}: {ms} ms on average over 24 hours, from {low} to {high} ms.',
   'indexers.off': '{name}: not asked in the last 24 hours.',
   'indexers.grabs': '{count, plural, one {# grab} other {# grabs}}',
-  'indexers.week': 'grabs this week',
+  'indexers.day': 'grabs in 24 hours',
 
   // ------------------------------------------------------------ subtitles, redrawn
   'subtitles.synced': 'synced today',
@@ -164,7 +159,12 @@ export const drafts = defineMessages({
   'subtitles.syncedSeries': 'Synced',
   'subtitles.downloaded': 'Downloaded',
   'subtitles.chart': 'Synced and downloaded each day of the last 7: {days}.',
+  'subtitles.chartSynced': 'Synced each day of the last 7: {days}.',
+  'subtitles.daySynced': '{day} {synced}',
   'subtitles.day': '{day} {synced} synced, {downloaded} downloaded',
   'subtitles.coverage': 'In the library',
   'subtitles.language': '{language}: {have} of {of}',
+
+  // ------------------------------------------------------------ the review page's Data control
+  'review.error': 'The server didn’t answer in time.',
 })

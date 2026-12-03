@@ -1,24 +1,29 @@
 'use client'
 
 // SPDX-License-Identifier: AGPL-3.0-only
-// HT-165's redraws of four dashboard widgets, beside the current ones on `#/admin/widgets-next`
-// only: Storage, System health, Indexers and Subtitles. Each reads what the current widget reads,
-// so the two compare on the same figures, and adds what it would need from the server (the mock's,
-// widget-review.tsx): a trend, a comparison or a next step where today there's a number or a list.
-// Each lays out by its own size, as the new drafts do; the current widgets stay the default.
+// HT-165's redraws of four dashboard widgets, built in HT-173 (the owner's answers of 2026-12-02):
+// Storage and System health are these now; Indexers and Subtitles draw this way when their widget's
+// settings say Chart. Each reads what the widget it redraws read, and the history its route adds
+// (`widgets.storage`, `widgets.health`, `widgets.indexers`, `widgets.subtitles`): a trend, a
+// comparison or a next step where there was a number or a list. Each lays out by its own size.
 
 import {
   DOWNLOAD_TOPICS,
   type HealthCheck,
+  type HealthChecked,
   INDEXER_TOPICS,
   type Indexer,
+  type IndexerTrend,
+  STORAGE_SOON_DAYS,
+  type StorageTrend,
   SUBTITLE_TOPICS,
   type SubtitleStats,
+  type SubtitleWeek,
   type SystemStatus,
 } from '@highsea-tv/api-contract'
 import { bytes, bytesParts, duration } from '@highsea-tv/core/format'
 import { useLocale, useT } from '@highsea-tv/i18n/react'
-import { useQuery } from '@highsea-tv/sdk/react'
+import { type Query, useQuery } from '@highsea-tv/sdk/react'
 import { admin, type ColorRole, chart } from '@highsea-tv/tokens'
 import {
   Badge,
@@ -37,13 +42,14 @@ import {
   useClip,
   visuallyHidden,
 } from '@highsea-tv/ui/native'
+import { useMemo } from 'react'
 import { View } from 'react-native'
 import { widgets as current } from './dashboard-messages.ts'
 import { useNow } from './time.ts'
 import { Empty, Fig, fill, LIST_ROWS, More, Ui, Widget } from './widget-parts.tsx'
-import { useDraftData, useReviewed } from './widget-review.tsx'
-import { type DraftProps, Lead, useCount, useDayName, useRoom } from './widgets-drafts.tsx'
-import { drafts as messages } from './widgets-drafts-messages.ts'
+import { useReviewed } from './widget-review.tsx'
+import { Lead, type NewWidgetProps, useCount, useDayName, useRoom } from './widgets-new.tsx'
+import { newWidgets as messages } from './widgets-new-messages.ts'
 
 const s = tokens.space
 const DAY = 86_400_000
@@ -53,6 +59,37 @@ const WIDE = 600
 /** Read and not seen (the web's `sr-only`), inside a line of text. */
 function Unseen({ children }: { children: string }) {
   return <Text style={visuallyHidden}>{children}</Text>
+}
+
+/**
+ * Two queries as one, for a widget's frame: loading while either is, failed when either did (the
+ * first failure said), and both answers together once they're in.
+ */
+function useBoth<A, B>(a: Query<A>, b: Query<B>): Query<{ a: A; b: B }> {
+  return useMemo(() => {
+    const refetch = () => {
+      a.refetch()
+      b.refetch()
+    }
+    const refresh = async () => ({ a: await a.refresh(), b: await b.refresh() })
+    if (a.status === 'error' || b.status === 'error')
+      return {
+        status: 'error',
+        data: undefined,
+        error: (a.status === 'error' ? a.error : b.error) as Error,
+        refetch,
+        refresh,
+      }
+    if (a.status === 'success' && b.status === 'success')
+      return {
+        status: 'success',
+        data: { a: a.data, b: b.data },
+        error: undefined,
+        refetch,
+        refresh,
+      }
+    return { status: 'loading', data: undefined, error: undefined, refetch, refresh }
+  }, [a, b])
 }
 
 /** "about 11 months", "about 3 weeks", "about 4 days": how long, as plainly as it's known. */
@@ -77,25 +114,31 @@ const PART_COLOR: Record<string, ColorRole> = {
 }
 const PARTS = ['movies', 'shows', 'music', 'downloads', 'other'] as const
 const NO_STATUS = { disks: [] } as unknown as SystemStatus
-/** Weeks of room left before the forecast reads as a warning. */
-const SOON_DAYS = 60
+const NO_TREND: StorageTrend = { disks: [] }
 
-export function StorageRedrawn(props: DraftProps) {
+export function StorageRedrawn({ settings: _, ...props }: NewWidgetProps) {
   const t = useT(messages)
   const tc = useT(current)
   const locale = useLocale()
-  const data = useDraftData()
   const now = useNow(60_000)
   const about = useAbout()
-  const live = useQuery('widget:storage', (c) => c.system.status(), [], { interval: 30_000 })
-  const query = useReviewed(live, NO_STATUS)
+  const status = useReviewed(
+    useQuery('widget:storage', (c) => c.system.status(), [], { interval: 30_000 }),
+    NO_STATUS,
+  )
+  // a sample a day: the trend moves slowly, so it's asked again every half hour
+  const trend = useReviewed(
+    useQuery('widget:storage-trend', (c) => c.widgets.storage(), [], { interval: 1_800_000 }),
+    NO_TREND,
+  )
+  const query = useBoth(status, trend)
   const room = useRoom(props.frame)
   return (
     <Widget
       {...props}
       kind="storage"
       query={query}
-      meta={(st) =>
+      meta={({ a: st }) =>
         st.disks[0] ? (
           <Text
             size={tokens.adminText.figure.size}
@@ -109,36 +152,42 @@ export function StorageRedrawn(props: DraftProps) {
         ) : null
       }
     >
-      {(st) => {
+      {({ a: st, b: trends }) => {
         const disk = st.disks[0]
         if (!disk) return <Empty size="sm" icon="inbox" level={4} title={tc('storage.none')} />
         const used = Math.max(0, disk.total - disk.free)
-        const trend = data.storageTrend(now, used).days.map((x) => x.used)
-        // the pace is the last 30 days', so last spring's import doesn't count for ever
-        const month = trend.slice(-31)
-        const perDay = ((month.at(-1) ?? 0) - (month[0] ?? 0)) / Math.max(1, month.length - 1)
-        const daysLeft = perDay > 0 ? disk.free / perDay : Number.POSITIVE_INFINITY
-        const fullOn = Number.isFinite(daysLeft)
-          ? new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(
-              now + daysLeft * DAY,
-            )
-          : null
-        const soon = daysLeft < SOON_DAYS
+        // the server's samples and its forecast, at the last 30 days' pace (dashboard-figures.ts);
+        // today's point is what's used now
+        const sampled = trends.disks.find((x) => x.path === disk.path)
+        const trend = [...(sampled?.days ?? []).slice(0, -1).map((x) => x.used), used]
+        const perDay = sampled?.perDay ?? null
+        const daysLeft = sampled?.fullIn ?? null
+        const fullOn =
+          daysLeft !== null
+            ? new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(
+                now + daysLeft * DAY,
+              )
+            : null
+        const soon = daysLeft !== null && daysLeft < STORAGE_SOON_DAYS
         const [free, unit] = bytesParts(disk.free)
         const parts = PARTS.map((k) => ({
           key: k,
           value: disk.usedBy[k] ?? 0,
           color: PART_COLOR[k] ?? 'text-3',
         })).filter((p) => p.value > 0)
-        const forecast = fullOn ? (
-          <Lead icon={soon ? 'warning' : 'clock'} color={soon ? 'warning' : 'text-2'}>
-            {soon
-              ? t('storage.fullSoon', { time: about(daysLeft) })
-              : t('storage.full', { time: about(daysLeft), date: fullOn })}
-          </Lead>
-        ) : (
-          <Lead icon="check">{t('storage.notFilling')}</Lead>
-        )
+        const forecast =
+          fullOn && daysLeft !== null ? (
+            <Lead icon={soon ? 'warning' : 'clock'} color={soon ? 'warning' : 'text-2'}>
+              {soon
+                ? t('storage.fullSoon', { time: about(daysLeft) })
+                : t('storage.full', { time: about(daysLeft), date: fullOn })}
+            </Lead>
+          ) : perDay === null ? (
+            // fewer than 7 samples: a new server says so rather than guess
+            <Lead icon="clock">{t('storage.learning')}</Lead>
+          ) : (
+            <Lead icon="check">{t('storage.notFilling')}</Lead>
+          )
         const split = (
           <SplitBar
             parts={parts}
@@ -162,41 +211,66 @@ export function StorageRedrawn(props: DraftProps) {
           />
         )
         // the projection runs on to the day it's full, or as far ahead as the history goes back
-        const ahead = Math.min(90, Number.isFinite(daysLeft) ? Math.ceil(daysLeft) : 0)
+        const ahead = Math.min(90, daysLeft !== null ? Math.ceil(daysLeft) : 0)
         const projection = Array.from({ length: Math.ceil(ahead / 3) }, (_, i) =>
-          Math.min(disk.total, used + perDay * (i + 1) * 3),
+          Math.min(disk.total, used + (perDay ?? 0) * (i + 1) * 3),
         )
-        const history = trend.filter((_, i) => i % 3 === 2 || i === trend.length - 1)
+        // a point every third day, counted back from today, so today is always drawn
+        const history = trend.filter((_, i) => (trend.length - 1 - i) % 3 === 0)
         const chartLabel = fullOn
           ? t('storage.trend', {
+              days: trend.length,
               from: bytes(trend[0] ?? 0),
               to: bytes(used),
               date: fullOn,
             })
-          : t('storage.trendSteady', { from: bytes(trend[0] ?? 0), to: bytes(used) })
-        const trendChart = (
-          <View style={{ flex: 1, minHeight: admin.widgets.graphMin, gap: s['0.5'] }}>
-            <View style={{ flex: 1, minHeight: 0 }}>
-              <TrendChart
-                values={history}
-                projection={projection}
-                limit={disk.total}
-                from={Math.min(...history) * 0.8}
-                height="100%"
-                label={chartLabel}
-              />
+          : t('storage.trendSteady', {
+              days: trend.length,
+              from: bytes(trend[0] ?? 0),
+              to: bytes(used),
+            })
+        // the labels sit under what they name: today where the line ends and the projection
+        // begins, by their shares of the chart's points (the review of HT-165's round)
+        const ago = t('storage.since', { days: trend.length })
+        const end =
+          fullOn && daysLeft !== null && ahead >= daysLeft
+            ? t('storage.until', { date: fullOn })
+            : perDay !== null
+              ? t('storage.pace', { rate: bytes(Math.max(0, perDay)) })
+              : null
+        const trendChart =
+          history.length > 1 ? (
+            <View style={{ flex: 1, minHeight: admin.widgets.graphMin, gap: s['0.5'] }}>
+              <View style={{ flex: 1, minHeight: 0 }}>
+                <TrendChart
+                  values={history}
+                  projection={projection}
+                  limit={disk.total}
+                  from={Math.min(...history) * 0.8}
+                  height="100%"
+                  label={chartLabel}
+                />
+              </View>
+              <View aria-hidden style={{ flexDirection: 'row', gap: s['2'] }}>
+                <View
+                  style={{
+                    flex: history.length - 1,
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <Fig>{ago}</Fig>
+                  <Fig>{t('storage.today')}</Fig>
+                </View>
+                {projection.length ? (
+                  <View style={{ flex: projection.length, alignItems: 'flex-end' }}>
+                    {end ? <Fig>{end}</Fig> : null}
+                  </View>
+                ) : null}
+              </View>
+              {!projection.length && end ? <Fig>{end}</Fig> : null}
             </View>
-            <View aria-hidden style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Fig>{t('storage.ago')}</Fig>
-              <Fig>{t('storage.today')}</Fig>
-              {fullOn && ahead >= daysLeft ? (
-                <Fig>{t('storage.until', { date: fullOn })}</Fig>
-              ) : (
-                <Fig>{t('storage.pace', { rate: bytes(Math.max(0, perDay)) })}</Fig>
-              )}
-            </View>
-          </View>
-        )
+          ) : null
         const headline = (
           <Stat value={free} unit={t('storage.free', { unit, total: bytes(disk.total) })} />
         )
@@ -251,30 +325,40 @@ const levelTone = { ok: 'success', notice: 'info', warning: 'warning', error: 'd
 const levelIcon = { ok: 'success', notice: 'info', warning: 'warning', error: 'error' } as const
 const NO_CHECKS: HealthCheck[] = []
 
-export function HealthRedrawn(props: DraftProps) {
+const NO_CHECKED: HealthChecked = { checks: [] }
+
+export function HealthRedrawn({ settings: _, ...props }: NewWidgetProps) {
   const t = useT(messages)
   const tc = useT(current)
   const locale = useLocale()
-  const data = useDraftData()
   const now = useNow(30_000)
-  const live = useQuery('widget:system-health', (c) => c.system.healthChecks(), [
-    'server.updated',
-    'settings.updated',
-    DOWNLOAD_TOPICS.queue,
-    DOWNLOAD_TOPICS.vpn,
-  ])
-  const query = useReviewed(live, NO_CHECKS)
+  const issues = useReviewed(
+    useQuery('widget:system-health', (c) => c.system.healthChecks(), [
+      'server.updated',
+      'settings.updated',
+      DOWNLOAD_TOPICS.queue,
+      DOWNLOAD_TOPICS.vpn,
+    ]),
+    NO_CHECKS,
+  )
+  // what the server checks changes only with a new version: asked once
+  const checked = useReviewed(
+    useQuery('widget:health-checks', (c) => c.widgets.health()),
+    NO_CHECKED,
+  )
+  const query = useBoth(issues, checked)
   const room = useRoom(props.frame)
   const clip = useClip(LIST_ROWS)
-  const checks = data.healthChecked().checks
   return (
     <Widget
       {...props}
       kind="system-health"
       query={query}
-      meta={() => t('health.meta', { count: checks.length })}
+      meta={({ a, b }) =>
+        t('health.meta', { count: Math.max(b.checks.length, new Set(a.map((h) => h.source)).size) })
+      }
     >
-      {(xs) => {
+      {({ a: xs, b: { checks } }) => {
         // every check that raised something, a notice included, as the list under it shows them
         const issues = xs.filter((h) => h.level !== 'ok')
         const worst =
@@ -283,6 +367,8 @@ export function HealthRedrawn(props: DraftProps) {
           ) ?? 'ok'
         const raised = new Set(xs.map((h) => h.source))
         const passing = checks.filter((c) => !raised.has(c))
+        // a source the list of checks doesn't name (a newer server's) still counts as one
+        const count = Math.max(checks.length, passing.length + raised.size)
         const since = (h: HealthCheck) =>
           t('health.since', { time: duration((now - Date.parse(h.since)) / 1000, locale) })
         const verdict = (
@@ -291,8 +377,8 @@ export function HealthRedrawn(props: DraftProps) {
             <View style={{ flex: 1, minWidth: 0, gap: s['0.5'] }}>
               <Ui numeric weight={600} numberOfLines={2}>
                 {issues.length
-                  ? t('health.some', { issues: issues.length, count: checks.length })
-                  : t('health.allPass', { count: checks.length })}
+                  ? t('health.some', { issues: issues.length, count })
+                  : t('health.allPass', { count })}
               </Ui>
               {xs.length ? (
                 <Text numeric variant="caption" color="text-3" numberOfLines={1}>
@@ -374,7 +460,10 @@ export function HealthRedrawn(props: DraftProps) {
             {verdict}
             {wide ? (
               <View style={{ flex: 1, minHeight: 0, flexDirection: 'row', gap: s['5'] }}>
-                <View style={[{ flex: 3, minWidth: 0 }, fill]}>{list}</View>
+                <View style={[{ flex: 3, minWidth: 0, gap: s['2'] }, fill]}>
+                  {list}
+                  <More count={clip.hidden} page={tc('page.health')} path="/system/health" />
+                </View>
                 <View style={{ flex: 2, minWidth: 0 }}>{passed}</View>
               </View>
             ) : (
@@ -401,33 +490,40 @@ const healthColor: Record<Indexer['health'], ColorRole> = {
 const HEALTHS = ['healthy', 'backoff', 'failing', 'disabled'] as const
 const NO_INDEXERS: Indexer[] = []
 
-export function IndexersRedrawn(props: DraftProps) {
+const NO_INDEXER_TREND: IndexerTrend = { indexers: [] }
+
+export function IndexersRedrawn({ settings: _, ...props }: NewWidgetProps) {
   const t = useT(messages)
   const tc = useT(current)
   const locale = useLocale()
-  const data = useDraftData()
   const now = useNow(30_000)
-  const live = useQuery('widget:indexers', (c) => c.indexers.list(), [
-    INDEXER_TOPICS.indexers,
-    INDEXER_TOPICS.health,
-  ])
-  const query = useReviewed(live, NO_INDEXERS)
+  const list = useReviewed(
+    useQuery('widget:indexers', (c) => c.indexers.list(), [
+      INDEXER_TOPICS.indexers,
+      INDEXER_TOPICS.health,
+    ]),
+    NO_INDEXERS,
+  )
+  // the hourly rows: asked again as each hour fills
+  const hourly = useReviewed(
+    useQuery('widget:indexer-trend', (c) => c.widgets.indexers(), [INDEXER_TOPICS.indexers], {
+      interval: 600_000,
+    }),
+    NO_INDEXER_TREND,
+  )
+  const query = useBoth(list, hourly)
   const room = useRoom(props.frame)
   const clip = useClip(LIST_ROWS)
   const count = useCount()
   return (
     <Widget {...props} kind="indexers" query={query}>
-      {(xs) => {
+      {({ a: xs, b: trend }) => {
         if (xs.length === 0)
           return (
             <Empty size="sm" icon="indexer" level={4} title={tc('indexers.none')}>
               {tc('indexers.noneBody')}
             </Empty>
           )
-        const trend = data.indexerTrend(
-          Math.floor(now / 3_600_000) * 3_600_000,
-          xs.map((x) => ({ id: x.id, avgResponseMs: x.stats.avgResponseMs, health: x.health })),
-        )
         const byId = new Map(trend.indexers.map((x) => [x.id, x]))
         const tally = Object.fromEntries(
           HEALTHS.map((h) => [h, xs.filter((x) => x.health === h).length]),
@@ -457,9 +553,11 @@ export function IndexersRedrawn(props: DraftProps) {
             {ring}
             <View style={{ flex: 1, minWidth: 0, gap: s['0.5'] }}>
               <Ui numeric weight={600} numberOfLines={1}>
-                {tally.healthy === asked
-                  ? t('indexers.allAnswering', { count: asked })
-                  : t('indexers.answering', { healthy: tally.healthy, count: asked })}
+                {asked === 0
+                  ? t('indexers.allOff')
+                  : tally.healthy === asked
+                    ? t('indexers.allAnswering', { count: asked })
+                    : t('indexers.answering', { healthy: tally.healthy, count: asked })}
               </Ui>
               {trouble.length ? (
                 <Lead icon="warning" color="warning">
@@ -582,7 +680,7 @@ export function IndexersRedrawn(props: DraftProps) {
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: s['2'] }}>
               <More count={clip.hidden} page={tc('page.indexers')} path="/indexers" />
-              {share ? <Fig>{`${count(grabs)} ${t('indexers.week')}`}</Fig> : null}
+              {share ? <Fig>{`${count(grabs)} ${t('indexers.day')}`}</Fig> : null}
             </View>
           </View>
         )
@@ -600,29 +698,35 @@ const NO_STATS: SubtitleStats = {
   avgConfidence: 0,
 } as SubtitleStats
 
-export function SubtitlesRedrawn(props: DraftProps) {
+const NO_WEEK: SubtitleWeek = { days: [], coverage: [] }
+
+export function SubtitlesRedrawn({ settings: _, ...props }: NewWidgetProps) {
   const t = useT(messages)
   const tc = useT(current)
   const locale = useLocale()
-  const data = useDraftData()
-  const now = useNow(60_000)
   const about = useAbout()
   const dayName = useDayName()
-  const live = useQuery('widget:subtitles', (c) => c.subtitles.stats(), [SUBTITLE_TOPICS.subtitles])
-  const query = useReviewed(live, NO_STATS)
+  const stats = useReviewed(
+    useQuery('widget:subtitles', (c) => c.subtitles.stats(), [SUBTITLE_TOPICS.subtitles]),
+    NO_STATS,
+  )
+  const weekly = useReviewed(
+    useQuery('widget:subtitle-week', (c) => c.widgets.subtitles(), [SUBTITLE_TOPICS.subtitles]),
+    NO_WEEK,
+  )
+  const query = useBoth(stats, weekly)
   const room = useRoom(props.frame)
   const count = useCount()
   return (
     <Widget {...props} kind="subtitles" query={query} meta={() => tc('subtitles.meta')}>
-      {(st) => {
+      {({ a: st, b: week }) => {
         if (st.syncedToday === 0 && st.waiting === 0)
           return (
             <Empty size="sm" icon="subtitles" level={4} title={tc('subtitles.none')}>
               {tc('subtitles.noneBody')}
             </Empty>
           )
-        const week = data.subtitleWeek(now)
-        // today's figure is the server's own; the days before are the draft's
+        // today's synced figure is the stats card's own, so the two never disagree
         const days = week.days.map((x, i) =>
           i === week.days.length - 1 ? { ...x, synced: st.syncedToday } : x,
         )
@@ -633,18 +737,25 @@ export function SubtitlesRedrawn(props: DraftProps) {
           { key: 'downloaded', label: t('subtitles.downloaded'), color: 'accent-2' },
         ]
         const narrow = room.width / 7 < 30
-        const label = t('subtitles.chart', {
-          days: days
-            .map((x) =>
-              t('subtitles.day', {
-                day: dayName(x.day),
-                synced: x.synced,
-                downloaded: x.downloaded,
-              }),
-            )
-            .join(', '),
-        })
         const tall = room.rows >= 3
+        // the words say what the bars draw: both series when tall, synced alone when not
+        const label = tall
+          ? t('subtitles.chart', {
+              days: days
+                .map((x) =>
+                  t('subtitles.day', {
+                    day: dayName(x.day),
+                    synced: x.synced,
+                    downloaded: x.downloaded,
+                  }),
+                )
+                .join(', '),
+            })
+          : t('subtitles.chartSynced', {
+              days: days
+                .map((x) => t('subtitles.daySynced', { day: dayName(x.day), synced: x.synced }))
+                .join(', '),
+            })
         const headline = (
           <Stat
             value={count(st.syncedToday)}

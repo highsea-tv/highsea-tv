@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// HT-165's review page (#/admin/widgets-next) against a fake of the API, with the mock's draft data:
-// each new widget and each redraw draws at every size it allows, loading, empty and failed as the
-// Data control sets them, with its charts named for assistive technology; the page's views; and
-// axe finds nothing in them (WCAG 2.2 AA, contrast left to the token tests).
+// The dashboard's HT-173 widgets against a fake of the API that answers their routes with the
+// mock's figures (packages/mock's dashboard-drafts.ts): each draws at every size it allows with its
+// charts named for assistive technology and axe finding nothing (WCAG 2.2 AA, contrast left to the
+// token tests); each shows the server's real loading, failure and empty answers; Watched lately
+// names no one when the server, asked by an admin who isn't the owner, sends no names; and the
+// prototype's review page draws them.
 import './dom.ts'
 import { afterEach, describe, expect, mock, test } from 'bun:test'
 import type { ReactNode } from 'react'
-import * as drafts from '../../mock/src/dashboard-drafts.ts'
+import * as figures from '../../mock/src/dashboard-drafts.ts'
 
 mock.module('../src/navigation.tsx', () => ({
   useRouter: () => ({ push: () => {} }),
@@ -28,8 +30,8 @@ const { default: userEvent } = await import('@testing-library/user-event')
 const { createClient } = await import('@highsea-tv/sdk')
 const { ClientProvider } = await import('@highsea-tv/sdk/react')
 const { ThemeProvider } = await import('@highsea-tv/ui/native')
-const review = await import('../src/widget-review.tsx')
-const { NEW_WIDGETS, REDRAWN_WIDGETS, WidgetsNext } = await import('../src/widgets-next.tsx')
+const { NEW_WIDGETS, VARIANT_WIDGETS, WidgetsNext } = await import('../src/widgets-next.tsx')
+const { widgetRenderers } = await import('../src/widgets.tsx')
 const { widgetDefinition } = await import('@highsea-tv/personalization/widgets')
 // axe reads `window` as it loads: imported once happy-dom has one (ui's parts.test.tsx)
 const { default: axe } = await import('axe-core')
@@ -61,11 +63,74 @@ const film = {
   versions: [{ id: 'v1', label: '1080p' }],
 }
 
+/** How the fake server answers the widgets' own routes: as it is, never, failing or empty. */
+type Mode = 'live' | 'loading' | 'error' | 'empty'
+let mode: Mode = 'live'
+/** Whether the asker is the owner: an admin is told no one's name, as the server does. */
+let owner = true
+const DISK = { path: '/data', total: 16_000 * GB, free: 6_200 * GB }
+
+const EMPTY: Record<string, unknown> = {
+  '/api/v1/widgets/attention': { items: [] },
+  '/api/v1/widgets/downloads': { days: [], largest: null, queued: 0 },
+  '/api/v1/widgets/watching': {
+    days: [],
+    viewers: 0,
+    people: [],
+    methods: { direct: 0, stream: 0, transcode: 0 },
+  },
+  '/api/v1/widgets/library': { kinds: [], quality: [], decades: [], genres: [], months: [] },
+  '/api/v1/widgets/storage': { disks: [] },
+  '/api/v1/widgets/health': { checks: [] },
+  '/api/v1/widgets/indexers': { indexers: [] },
+  '/api/v1/widgets/subtitles': { days: [], coverage: [] },
+  '/api/v1/system/status': { disks: [] },
+  '/api/v1/system/health': [],
+  '/api/v1/indexers': [],
+  '/api/v1/subtitles/stats': { syncedToday: 0, waiting: 0, avgOffsetMs: 0, avgConfidence: 0 },
+  '/api/v1/movies': { items: [], next: null, total: 0 },
+}
+
 async function api(url: string): Promise<Response> {
   const path = new URL(url, 'http://localhost').pathname
+  const now = Date.now()
+  if (path in EMPTY && mode !== 'live') {
+    if (mode === 'loading') return new Promise(() => {})
+    if (mode === 'error')
+      return new Response(
+        JSON.stringify({ error: { code: 'unavailable', message: 'The server is restarting.' } }),
+        { status: 503, headers: { 'content-type': 'application/json' } },
+      )
+    return json(EMPTY[path])
+  }
   switch (path) {
+    case '/api/v1/widgets/attention':
+      return json(figures.attention(now))
+    case '/api/v1/widgets/downloads':
+      return json(figures.downloadsWeek(now))
+    case '/api/v1/widgets/watching':
+      return json(figures.watching(now, owner))
+    case '/api/v1/widgets/library':
+      return json(figures.library(now))
+    case '/api/v1/widgets/storage':
+      return json(figures.storageTrend(now, [DISK]))
+    case '/api/v1/widgets/health':
+      return json(figures.healthChecked())
+    case '/api/v1/widgets/indexers':
+      return json(
+        figures.indexerTrend(now, [
+          { id: 'lighthouse', avgResponseMs: 212, health: 'healthy' },
+          { id: 'keel', avgResponseMs: 900, health: 'backoff' },
+          { id: 'old', avgResponseMs: null, health: 'disabled' },
+        ]),
+      )
+    case '/api/v1/widgets/subtitles':
+      return json(figures.subtitleWeek(now))
     case '/api/v1/system/info/public':
-      return json({ sources: ['system', 'movies', 'indexers', 'subtitles'], attributions: [] })
+      return json({
+        sources: ['system', 'movies', 'indexers', 'subtitles', 'downloads', 'playback'],
+        attributions: [],
+      })
     case '/api/v1/system/status':
       return json({
         disks: [
@@ -115,23 +180,23 @@ async function api(url: string): Promise<Response> {
   }
 }
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  mode = 'live'
+  owner = true
+})
 
 const settle = () =>
   act(async () => {
     for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0))
   })
 
-async function open(ui: ReactNode, data: (typeof review.DATA_STATES)[number] = 'live') {
+async function open(ui: ReactNode) {
   const client = createClient({ fetch: api as never })
   await act(async () => {
     render(
       <ClientProvider client={client}>
-        <ThemeProvider>
-          <review.DraftDataContext.Provider value={drafts}>
-            <review.DataStateContext.Provider value={data}>{ui}</review.DataStateContext.Provider>
-          </review.DraftDataContext.Provider>
-        </ThemeProvider>
+        <ThemeProvider>{ui}</ThemeProvider>
       </ClientProvider>,
     )
   })
@@ -166,31 +231,31 @@ const charts = () =>
 
 // ---------------------------------------------------------------- the widgets
 
-const all = [
-  ...NEW_WIDGETS.map((x) => ({ name: x.id, size: x.size as Range, Render: x.Render })),
-  ...REDRAWN_WIDGETS.map((x) => {
-    const d = widgetDefinition(x.kind)
-    return {
-      name: `${x.kind}, redrawn`,
-      size: { width: [...d.width], height: [...d.height] } as Range,
-      Render: x.Render,
-    }
-  }),
+type Kind = Parameters<typeof widgetDefinition>[0]
+/** The five new widgets, Storage and System health as redrawn, and the two charts' looks. */
+const all: { name: string; kind: Kind; variant?: string }[] = [
+  ...NEW_WIDGETS.map((kind) => ({ name: kind, kind })),
+  { name: 'storage', kind: 'storage' },
+  { name: 'system-health', kind: 'system-health' },
+  ...VARIANT_WIDGETS.map((x) => ({ name: `${x.kind}, chart`, kind: x.kind, variant: 'chart' })),
 ]
+const draw = (w: (typeof all)[number], span: number, rows: number) => {
+  const Render = widgetRenderers[w.kind]
+  const settings = widgetDefinition(w.kind).settings.parse(w.variant ? { variant: w.variant } : {})
+  return <Render key={`${span}x${rows}`} settings={settings} frame={frame(span, rows)} />
+}
+const sizeOf = (kind: Kind): Range => {
+  const d = widgetDefinition(kind)
+  return { width: [d.width[0], d.width[1]], height: [d.height[0], d.height[1]] }
+}
 
-describe('each draft and redraw', () => {
+describe('each widget', () => {
   for (const w of all)
     test(`${w.name}: draws at every size, its charts with a text equivalent, and axe finds nothing`, async () => {
-      const every = sizes(w.size)
-      await open(
-        <>
-          {every.map(({ span, rows }) => (
-            <w.Render key={`${span}x${rows}`} frame={frame(span, rows)} />
-          ))}
-        </>,
-      )
+      const every = sizes(sizeOf(w.kind))
+      await open(<>{every.map(({ span, rows }) => draw(w, span, rows))}</>)
       expect(regions()).toHaveLength(every.length)
-      // nothing still loading, and no draft failed
+      // nothing still loading, and none failed
       expect(document.querySelector('[aria-busy="true"]')).toBeNull()
       expect(document.querySelectorAll('[role="alert"]')).toHaveLength(0)
       // every chart is one image with words for what it shows
@@ -199,58 +264,68 @@ describe('each draft and redraw', () => {
     })
 
   for (const w of all)
-    test(`${w.name}: loading, empty and failed`, async () => {
-      const { span, rows } = { span: w.size.width[0], rows: w.size.height[0] + 1 }
-      await open(<w.Render frame={frame(span, rows)} />, 'loading')
+    test(`${w.name}: loading, failed with Try again, and empty, from the server`, async () => {
+      const d = widgetDefinition(w.kind)
+      const [span, rows] = [d.width[0], d.height[0] + 1]
+      mode = 'loading'
+      await open(draw(w, span, rows))
       expect(document.querySelector('[aria-busy="true"]')).not.toBeNull()
       cleanup()
-      const { page } = await open(<w.Render frame={frame(span, rows)} />, 'error')
-      expect(page.getByText(review.REVIEW_ERROR)).toBeTruthy()
+      mode = 'error'
+      const { page } = await open(draw(w, span, rows))
+      expect(page.getByText('The server is restarting.')).toBeTruthy()
       expect(page.getByRole('button', { name: 'Try again' })).toBeTruthy()
       cleanup()
-      await open(<w.Render frame={frame(span, rows)} />, 'empty')
+      mode = 'empty'
+      await open(draw(w, span, rows))
       // an empty widget says so in a heading, with no chart; health with nothing raised says all pass
-      if (w.name.startsWith('system-health'))
-        expect(document.body.textContent).toContain('checks pass')
+      if (w.kind === 'system-health') expect(document.body.textContent).toContain('pass')
       else expect(document.querySelector('[role="heading"][aria-level="4"]')).not.toBeNull()
       expect(charts()).toEqual([])
       expect(await violations()).toEqual([])
     })
 })
 
-describe('what the drafts say', () => {
+describe('what they say', () => {
   test('Needs you leads with the count and the worst of it at its smallest', async () => {
-    const NeedsYou = NEW_WIDGETS[0]?.Render
-    if (!NeedsYou) throw new Error('no Needs you draft')
-    const { page } = await open(<NeedsYou frame={frame(1, 2)} />)
+    const { page } = await open(draw({ name: 'attention', kind: 'attention' }, 1, 2))
     expect(page.getByText('5')).toBeTruthy()
     expect(page.getByText('2 broken · 3 to look at')).toBeTruthy()
-    expect(page.getByText('2 imports failed')).toBeTruthy()
-    expect(page.queryByText('12 films are missing subtitles')).toBeNull()
+    expect(page.getByText('2 downloads need importing by hand')).toBeTruthy()
+    expect(page.queryByText('12 files are missing subtitles')).toBeNull()
   })
 
-  test('Storage, redrawn, says when the disk fills at this pace', async () => {
-    const storage = REDRAWN_WIDGETS.find((x) => x.kind === 'storage')
-    if (!storage) throw new Error('no storage redraw')
-    const { page } = await open(<storage.Render frame={frame(2, 3)} />)
+  test('Storage says when the disk fills at the server’s pace', async () => {
+    const { page } = await open(draw({ name: 'storage', kind: 'storage' }, 2, 3))
     expect(page.getByText(/^Full in about \d+ months?, around/)).toBeTruthy()
     expect(charts().some((l) => l.startsWith('Used over the last 90 days'))).toBe(true)
   })
 
-  test('System health, redrawn, counts every check it lists, a notice included', async () => {
-    const health = REDRAWN_WIDGETS.find((x) => x.kind === 'system-health')
-    if (!health) throw new Error('no health redraw')
-    const { page } = await open(<health.Render frame={frame(2, 3)} />)
-    // a warning and a notice listed: the verdict counts both, as the current widget's "2 to check"
-    expect(page.getByText('2 of 12 checks need a look')).toBeTruthy()
+  test('System health counts every check it lists, a notice included', async () => {
+    const { page } = await open(draw({ name: 'system-health', kind: 'system-health' }, 2, 3))
+    // a warning and a notice listed, of the 14 checks the server runs
+    expect(page.getByText('2 of 14 checks need a look')).toBeTruthy()
     expect(page.getByText('Warning')).toBeTruthy()
     expect(page.getByText('Notice')).toBeTruthy()
   })
 
+  test('Watched lately names people to the owner, and no one to an admin', async () => {
+    const { page } = await open(draw({ name: 'watching', kind: 'watching' }, 2, 4))
+    expect(page.getByText('Who watched')).toBeTruthy()
+    expect(page.getByText('Ines')).toBeTruthy()
+    cleanup()
+    owner = false
+    const admin = await open(draw({ name: 'watching', kind: 'watching' }, 2, 4))
+    expect(admin.page.queryByText('Who watched')).toBeNull()
+    expect(admin.page.queryByText('Ines')).toBeNull()
+    expect(admin.page.getByText('Who watched what is for the owner.')).toBeTruthy()
+    // the totals stay: the hours and how many people
+    expect(admin.page.getByText(/5 people/)).toBeTruthy()
+    expect(await violations()).toEqual([])
+  })
+
   test('Library switches its make-up between quality, decade and genre where it’s wide', async () => {
-    const library = NEW_WIDGETS.find((x) => x.id === 'library')
-    if (!library) throw new Error('no library draft')
-    const { user, page } = await open(<library.Render frame={frame(4, 4)} />)
+    const { user, page } = await open(draw({ name: 'library', kind: 'library' }, 4, 4))
     // the tiers count films and episodes, under a headline that counts titles: it says which
     expect(page.getByText('2,246')).toBeTruthy()
     expect(page.getByText('72% of films and episodes in 1080p')).toBeTruthy()
@@ -259,21 +334,30 @@ describe('what the drafts say', () => {
     await user.click(page.getByRole('radio', { name: 'Genre' }))
     expect(page.getByText('Drama leads, with 612')).toBeTruthy()
   })
+
+  test('Indexers as a chart says when every indexer is off', async () => {
+    const { page } = await open(
+      draw({ name: 'indexers', kind: 'indexers', variant: 'chart' }, 2, 3),
+    )
+    expect(page.getByText('1 of 2 answering')).toBeTruthy()
+  })
 })
 
 describe('the review page', () => {
-  test('shows the new widgets, the redraws beside the current, and one at every size', async () => {
-    const { user, page } = await open(<WidgetsNext data={drafts} />)
+  test('shows the new widgets, the two looks side by side, and one at every size', async () => {
+    const { user, page } = await open(<WidgetsNext />)
     expect(page.getByRole('heading', { name: 'Needs you', level: 3 })).toBeTruthy()
     expect(regions()).toHaveLength(NEW_WIDGETS.length)
-    await user.click(page.getByRole('radio', { name: 'Redrawn' }))
+    await user.click(page.getByRole('radio', { name: 'Two looks' }))
     await settle()
-    expect(page.getAllByText('Current')).toHaveLength(REDRAWN_WIDGETS.length)
-    expect(regions()).toHaveLength(REDRAWN_WIDGETS.length * 2)
+    expect(page.getAllByText('Chart')).toHaveLength(VARIANT_WIDGETS.length)
+    expect(regions()).toHaveLength(VARIANT_WIDGETS.length * 2)
     await user.click(page.getByRole('radio', { name: 'Error' }))
     await settle()
-    // the drafts fail; the current widgets, on the live API, don't
-    expect(page.getAllByText(review.REVIEW_ERROR)).toHaveLength(REDRAWN_WIDGETS.length)
+    // the Data control fails the charts; the lists are the widgets as they were, unreviewed
+    expect(page.getAllByText('The server didn’t answer in time.')).toHaveLength(
+      VARIANT_WIDGETS.length,
+    )
     await user.click(page.getByRole('radio', { name: 'One at every size' }))
     await user.click(page.getByRole('radio', { name: 'Mock' }))
     await settle()

@@ -1,24 +1,29 @@
 'use client'
 
 // SPDX-License-Identifier: AGPL-3.0-only
-// HT-165's new dashboard widgets, drafted for the owner's review on `#/admin/widgets-next` and
-// nowhere else: Needs you, Downloads this week, Watched lately, Library and Pick for tonight. Each
+// The dashboard's five HT-173 widgets, as HT-165's round drew them and the owner chose all five
+// (2026-12-02): Needs you, Downloads this week, Watched lately, Library and Pick for tonight. Each
 // lays out by its own size (its span and rows, and its measured width), never the window's: the
 // smallest says the one figure or state that matters, larger sizes add a chart, a list or a
-// breakdown. Their data is the mock's (widget-review.tsx), but Pick for tonight's, which is the
-// library's own; the Data control shows each loading, empty or failed. None is in the registry.
+// breakdown. Each reads its own route (`widgets.*`; Pick for tonight the movies list), and the
+// review page's Data control (widget-review.tsx) can show each loading, empty or failed.
 
-import type {
-  Attention,
-  AttentionItem,
-  DownloadsWeek,
-  LibraryFigures,
-  Movie,
-  MoviePage,
-  QualityTier,
-  Watching,
+import {
+  type Attention,
+  type AttentionItem,
+  DOWNLOAD_TOPICS,
+  type DownloadsWeek,
+  DRAFT_TOPICS,
+  INDEXER_TOPICS,
+  type LibraryFigures,
+  MEDIA_TOPICS,
+  type Movie,
+  type MoviePage,
+  type QualityTier,
+  SESSIONS_TOPICS,
+  SUBTITLE_TOPICS,
+  type Watching,
 } from '@highsea-tv/api-contract'
-import { MEDIA_TOPICS } from '@highsea-tv/api-contract'
 import { bytes, duration } from '@highsea-tv/core/format'
 import { useLocale, useT } from '@highsea-tv/i18n/react'
 import { useQuery } from '@highsea-tv/sdk/react'
@@ -46,15 +51,14 @@ import { type ReactNode, useState } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import { useNow } from './time.ts'
 import { Empty, Fig, fill, LIST_ROWS, Ui, Widget, type WidgetProps } from './widget-parts.tsx'
-import { useDraft, useDraftData, useReviewed } from './widget-review.tsx'
-import { drafts as messages } from './widgets-drafts-messages.ts'
+import { useReviewed } from './widget-review.tsx'
+import { newWidgets as messages } from './widgets-new-messages.ts'
 
 const s = tokens.space
 const d = tokens.density
 
-/** A draft's sizes: columns and rows it may take, as the registry writes them. */
-export type DraftSize = { width: [number, number]; height: [number, number] }
-export type DraftProps = Omit<WidgetProps, 'settings'>
+/** What each of these widgets takes: the registry's props, its settings unread. */
+export type NewWidgetProps = Omit<WidgetProps, 'settings'> & { settings?: Record<string, unknown> }
 
 // ---------------------------------------------------------------- room
 
@@ -78,7 +82,7 @@ export const bodyHeight = (rows: number) =>
  * The room a draft's body has: measured where it can be, else guessed from its span and rows, so a
  * first draw (and a test, with no layout) already picks the layout its size calls for.
  */
-export function useRoom(frame: DraftProps['frame']) {
+export function useRoom(frame: NewWidgetProps['frame']) {
   const { onLayout, width, height } = useSize(0)
   const span = frame.span ?? 1
   const rows = frame.rows ?? 2
@@ -91,7 +95,7 @@ export function useRoom(frame: DraftProps['frame']) {
   }
 }
 
-/** The body every draft fills: its measure, and a column that grows to the frame's height. */
+/** The body every widget here fills: its measure, and a column that grows to the frame's height. */
 function Room({
   onLayout,
   style,
@@ -152,20 +156,32 @@ export function Lead({
 
 // ---------------------------------------------------------------- needs you
 
-export const ATTENTION_SIZE: DraftSize = { width: [1, 4], height: [2, 5] }
 const NO_ATTENTION: Attention = { items: [] }
 const levelIcon = { danger: 'error', warning: 'warning' } as const
 
-export function NeedsYou(props: DraftProps) {
+/** What Needs you gathers from: the queue, indexers, the library, subtitles and Health. */
+const ATTENTION_TOPICS = [
+  DOWNLOAD_TOPICS.queue,
+  INDEXER_TOPICS.health,
+  MEDIA_TOPICS.movies,
+  DRAFT_TOPICS.shows,
+  SUBTITLE_TOPICS.subtitles,
+  'server.updated',
+  'settings.updated',
+]
+
+export function NeedsYou({ settings: _, ...props }: NewWidgetProps) {
   const t = useT(messages)
-  const data = useDraftData()
   const now = useNow(60_000)
-  const query = useDraft(() => data.attention(now), [data, Math.floor(now / 60_000)], NO_ATTENTION)
+  const live = useQuery('widget:attention', (c) => c.widgets.attention(), ATTENTION_TOPICS, {
+    interval: 60_000,
+  })
+  const query = useReviewed(live, NO_ATTENTION)
   const room = useRoom(props.frame)
   return (
     <Widget
       {...props}
-      title={t('attention.title')}
+      kind="attention"
       query={query}
       meta={(a) => (a.items.length ? t('attention.meta', { count: a.items.length }) : null)}
     >
@@ -283,23 +299,26 @@ function AttentionList({
 
 // ---------------------------------------------------------------- downloads this week
 
-export const WEEK_SIZE: DraftSize = { width: [1, 4], height: [2, 4] }
 const NO_WEEK: DownloadsWeek = { days: [], largest: null, queued: 0 }
 const KIND_SERIES = ['films', 'episodes', 'albums'] as const
 /** The data-visualisation order (color.md): the first three. */
 export const SERIES_COLOR: ColorRole[] = ['accent', 'accent-2', 'info']
 
-export function DownloadsThisWeek(props: DraftProps) {
+export function DownloadsThisWeek({ settings: _, ...props }: NewWidgetProps) {
   const t = useT(messages)
-  const data = useDraftData()
-  const now = useNow(60_000)
-  const day = Math.floor(now / 86_400_000)
-  const query = useDraft(() => data.downloadsWeek(now), [data, day], NO_WEEK)
+  const live = useQuery(
+    'widget:downloads',
+    (c) => c.widgets.downloads({ query: { days: 7 } }),
+    [DOWNLOAD_TOPICS.queue, DOWNLOAD_TOPICS.history, DRAFT_TOPICS.music],
+    // the day turns over on its own: once every few minutes is plenty
+    { interval: 300_000 },
+  )
+  const query = useReviewed(live, NO_WEEK)
   const room = useRoom(props.frame)
   const dayName = useDayName()
   const count = useCount()
   return (
-    <Widget {...props} title={t('week.title')} query={query} meta={() => t('week.meta')}>
+    <Widget {...props} kind="downloads" query={query} meta={() => t('week.meta')}>
       {(w) => {
         const totals = w.days.map((x) => x.films + x.episodes + x.albums)
         const total = totals.reduce((a, v) => a + v, 0)
@@ -326,7 +345,8 @@ export function DownloadsThisWeek(props: DraftProps) {
             .map((x, i) => t('week.day', { day: dayName(x.day), count: totals[i] ?? 0 }))
             .join(', '),
         })
-        const stacked = room.rows >= 3 || room.width >= BESIDE
+        // stacked only where the legend under it says what the colours are
+        const stacked = room.rows >= 3
         const beside = room.width >= WIDE && room.rows >= 3
         const bars = (
           <Bars
@@ -370,7 +390,7 @@ export function DownloadsThisWeek(props: DraftProps) {
                 {legend}
                 {failed ? (
                   <Lead icon="warning" color="warning">
-                    {`${t('week.failed')} ${failed}`}
+                    {t('week.failed', { count: failed })}
                   </Lead>
                 ) : null}
                 {busyDay ? (
@@ -410,26 +430,26 @@ export function DownloadsThisWeek(props: DraftProps) {
 
 // ---------------------------------------------------------------- watched lately
 
-export const WATCHING_SIZE: DraftSize = { width: [1, 4], height: [2, 5] }
 const NO_WATCHING: Watching = {
   days: [],
+  viewers: 0,
   people: [],
-  top: [],
   methods: { direct: 0, stream: 0, transcode: 0 },
-  reasons: [],
 }
 const METHODS = ['direct', 'stream', 'transcode'] as const
 
-export function WatchedLately(props: DraftProps) {
+export function WatchedLately({ settings: _, ...props }: NewWidgetProps) {
   const t = useT(messages)
   const locale = useLocale()
-  const data = useDraftData()
   const now = useNow(60_000)
-  const query = useDraft(() => data.watching(now), [data, Math.floor(now / 600_000)], NO_WATCHING)
+  const live = useQuery('widget:watching', (c) => c.widgets.watching(), [SESSIONS_TOPICS.updated], {
+    interval: 600_000,
+  })
+  const query = useReviewed(live, NO_WATCHING)
   const room = useRoom(props.frame)
   const dayName = useDayName()
   return (
-    <Widget {...props} title={t('watching.title')} query={query} meta={() => t('watching.meta')}>
+    <Widget {...props} kind="watching" query={query} meta={() => t('watching.meta')}>
       {(w) => {
         const week = w.days.slice(-7)
         const plays = week.reduce((a, x) => a + x.plays, 0)
@@ -465,7 +485,7 @@ export function WatchedLately(props: DraftProps) {
           <Stat
             value={String(hours)}
             unit={t('watching.hours', { count: hours })}
-            caption={t('watching.caption', { plays, people: w.people.length })}
+            caption={t('watching.caption', { plays, people: w.viewers })}
           />
         )
         // one column; two beside each other (who watched, or how it played in a short one); three
@@ -476,7 +496,8 @@ export function WatchedLately(props: DraftProps) {
           : beside
             ? (room.width - s['4']) / 2
             : room.width
-        const people = wide || room.rows >= 3
+        // who watched is the owner's alone: for an admin the server sends no names
+        const people = w.people !== null && (wide || room.rows >= 3)
         return (
           <Room
             onLayout={room.onLayout}
@@ -485,8 +506,14 @@ export function WatchedLately(props: DraftProps) {
             <View style={{ gap: s['2'], width: beside ? first : undefined, flexShrink: 0 }}>
               {headline}
               {heat(first)}
+              {/* where the names would be, an admin is told why they aren't */}
+              {w.people === null && (wide || room.rows >= 3) ? (
+                <Text variant="caption" color="text-3">
+                  {t('watching.ownerOnly')}
+                </Text>
+              ) : null}
             </View>
-            {people ? <People people={w.people} now={now} locale={locale} /> : null}
+            {people && w.people ? <People people={w.people} now={now} locale={locale} /> : null}
             {wide || (beside && !people) ? <HowItPlayed watching={w} wide={wide} /> : null}
           </Room>
         )
@@ -500,7 +527,7 @@ function People({
   now,
   locale,
 }: {
-  people: Watching['people']
+  people: NonNullable<Watching['people']>
   now: number
   locale: string
 }) {
@@ -592,22 +619,12 @@ function HowItPlayed({ watching: w, wide }: { watching: Watching; wide: boolean 
           </View>
         ) : null}
       </View>
-      {wide && w.reasons.length ? (
-        <Text numeric variant="caption" color="text-3" numberOfLines={2}>
-          {t('watching.reasons', {
-            reasons: w.reasons
-              .map((r) => `${t(`watching.reason.${r.reason}`)} (${r.plays})`)
-              .join(', '),
-          })}
-        </Text>
-      ) : null}
     </View>
   )
 }
 
 // ---------------------------------------------------------------- library
 
-export const LIBRARY_SIZE: DraftSize = { width: [1, 4], height: [2, 5] }
 const NO_LIBRARY: LibraryFigures = { kinds: [], quality: [], decades: [], genres: [], months: [] }
 const TIER_COLOR: Record<QualityTier, ColorRole> = {
   '2160p': 'accent',
@@ -618,12 +635,16 @@ const TIER_COLOR: Record<QualityTier, ColorRole> = {
 const BREAKDOWNS = ['quality', 'decade', 'genre'] as const
 type Breakdown = (typeof BREAKDOWNS)[number]
 
-export function LibraryWidget(props: DraftProps) {
+export function LibraryWidget({ settings: _, ...props }: NewWidgetProps) {
   const t = useT(messages)
   const locale = useLocale()
-  const data = useDraftData()
-  const now = useNow(60_000)
-  const query = useDraft(() => data.library(now), [data, Math.floor(now / 86_400_000)], NO_LIBRARY)
+  const live = useQuery(
+    'widget:library',
+    (c) => c.widgets.library(),
+    [MEDIA_TOPICS.movies, DRAFT_TOPICS.shows, DRAFT_TOPICS.music],
+    { interval: 3_600_000 },
+  )
+  const query = useReviewed(live, NO_LIBRARY)
   const room = useRoom(props.frame)
   const count = useCount()
   const [by, setBy] = useState<Breakdown>('quality')
@@ -635,7 +656,7 @@ export function LibraryWidget(props: DraftProps) {
   return (
     <Widget
       {...props}
-      title={t('library.title')}
+      kind="library"
       query={query}
       meta={(l) => (l.kinds.length ? bytes(l.kinds.reduce((a, k) => a + k.bytes, 0)) : null)}
     >
@@ -852,13 +873,24 @@ function Breakdowns({
 
 // ---------------------------------------------------------------- pick for tonight
 
-export const PICK_SIZE: DraftSize = { width: [1, 2], height: [2, 4] }
 const NO_FILMS: MoviePage = { items: [], next: null, total: 0 } as unknown as MoviePage
-/** The pick stays for the day: one film a day from the library, by the day's number. */
-const pickOf = (films: Movie[], day: number, turn: number) =>
-  films.length ? films[(day * 7 + turn) % films.length] : undefined
 
-export function PickForTonight(props: DraftProps) {
+/**
+ * The pick stays for the day: one film a day from the library, by the day's number mixed (a hash
+ * of Chris Wellons's "prospecting" family), so a library of 7 or 14 films still changes each day:
+ * stepping by the day alone, times 7, gave the same film every day when the count was a multiple
+ * of 7 (the review of HT-165's round).
+ */
+export const pickOf = (films: Movie[], day: number, turn: number) => {
+  if (!films.length) return undefined
+  let h = day >>> 0
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d)
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b)
+  h = (h ^ (h >>> 16)) >>> 0
+  return films[(h + turn) % films.length]
+}
+
+export function PickForTonight({ settings: _, ...props }: NewWidgetProps) {
   const t = useT(messages)
   const locale = useLocale()
   const now = useNow(60_000)
@@ -871,7 +903,7 @@ export function PickForTonight(props: DraftProps) {
   const query = useReviewed(live, NO_FILMS)
   const room = useRoom(props.frame)
   return (
-    <Widget {...props} title={t('pick.title')} query={query}>
+    <Widget {...props} kind="pick" query={query}>
       {(page) => {
         const m = pickOf(page.items, Math.floor(now / 86_400_000), turn)
         if (!m)

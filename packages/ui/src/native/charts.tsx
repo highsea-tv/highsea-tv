@@ -14,7 +14,7 @@
 // change size over `duration.color` on the web, as the admin's bars do (admin.md › Status and live
 // data), and at once under reduced motion; nothing else moves.
 import { type ColorRole, chart, line, sparkline } from '@highsea-tv/tokens'
-import type { ReactNode } from 'react'
+import { type ReactNode, useId } from 'react'
 import { Platform, View, type ViewStyle } from 'react-native'
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg'
 import { Text } from './text.tsx'
@@ -48,7 +48,7 @@ function Figure({
 }
 
 /** A size that follows the data, on the web over `duration.color`; at once with reduced motion. */
-function useGrow(property: 'height' | 'width'): ViewStyle | null {
+function useGrow(property: 'height' | 'width' | 'flex-grow'): ViewStyle | null {
   const reduced = useMotionReduced()
   if (!web || reduced) return null
   return {
@@ -191,9 +191,12 @@ export function SplitBar({
   height?: number
 }) {
   const theme = useTheme()
-  const grow = useGrow('width')
-  const sum = parts.reduce((a, p) => a + p.value, 0)
-  const whole = Math.max(1, total ?? sum)
+  const grow = useGrow('flex-grow')
+  const shown = parts.filter((p) => p.value > 0)
+  const sum = shown.reduce((a, p) => a + p.value, 0)
+  // each part grows by its share of what's left after the gaps (flexGrow on a zero basis, CSS
+  // Flexbox § 7.1): widths in percent would add the gaps on top and clip the last part
+  const rest = Math.max(0, (total ?? sum) - sum)
   return (
     <Figure label={label} style={{ height, flexShrink: 0 }}>
       <View
@@ -206,21 +209,22 @@ export function SplitBar({
           backgroundColor: theme.colors.s3,
         }}
       >
-        {parts
-          .filter((p) => p.value > 0)
-          .map((p) => (
-            <View
-              key={p.key}
-              style={[
-                {
-                  width: `${(p.value / whole) * 100}%`,
-                  minWidth: chart.least,
-                  backgroundColor: theme.colors[p.color],
-                },
-                grow,
-              ]}
-            />
-          ))}
+        {shown.map((p) => (
+          <View
+            key={p.key}
+            style={[
+              {
+                flexGrow: p.value,
+                flexShrink: 1,
+                flexBasis: 0,
+                minWidth: chart.least,
+                backgroundColor: theme.colors[p.color],
+              },
+              grow,
+            ]}
+          />
+        ))}
+        {rest > 0 ? <View style={[{ flexGrow: rest, flexShrink: 1, flexBasis: 0 }, grow]} /> : null}
       </View>
     </Figure>
   )
@@ -512,7 +516,9 @@ export function TrendChart({
   const ahead = projection.length
     ? pathOf([values[last] ?? 0, ...projection], Math.max(0, last))
     : null
-  const gradient = `trend-${color}`
+  // one id per chart: two charts in one colour on a page would otherwise share (and on web, fight
+  // over) one gradient, since SVG ids are the document's (SVG 2 § 5.10)
+  const gradient = `trend-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   return (
     <Figure label={label} style={{ height: height as number, minHeight: 0, minWidth: 0 }}>
       <Svg width="100%" height="100%" viewBox={`0 0 ${TW} ${TH}`} preserveAspectRatio="none">

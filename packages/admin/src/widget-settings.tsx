@@ -5,7 +5,9 @@
 // in for these (Recently added's variant, the weather's units); on the dashboard they're the
 // widget's settings, in a side sheet opened from its header while customizing, or from Weather's
 // "Choose a place". Save hands the settings back; the dashboard keeps them in its draft while
-// customizing and saves the layout at once otherwise.
+// customizing and saves the layout at once otherwise. Since HT-173 Indexers and Subtitles offer a
+// second look, the chart HT-165 drew, until the history behind it is settled (the owner's answer of
+// 2026-12-02).
 //
 // The place comes from Open-Meteo's place search, run by the server when Search is pressed (never
 // as each letter is typed), or from typed coordinates. The browser's location is never asked for.
@@ -13,7 +15,9 @@
 import type { WeatherPlaceResult } from '@highsea-tv/api-contract'
 import { useLocale, useT } from '@highsea-tv/i18n/react'
 import {
+  INDEXER_VARIANTS,
   RECENT_VARIANTS,
+  SUBTITLE_VARIANTS,
   TEMPERATURE_UNITS,
   type WeatherPlace,
   WIND_UNITS,
@@ -45,7 +49,12 @@ const s = tokens.space
 const ui = tokens.adminText.ui
 
 /** The widgets with settings someone changes here. */
-export const CONFIGURABLE: readonly WidgetKind[] = ['recently-added', 'weather']
+export const CONFIGURABLE: readonly WidgetKind[] = [
+  'recently-added',
+  'weather',
+  'indexers',
+  'subtitles',
+]
 export const configurable = (kind: WidgetKind) => CONFIGURABLE.includes(kind)
 
 type Settings = Record<string, unknown>
@@ -93,6 +102,10 @@ export function WidgetSettingsSheet({
           <RecentSettings value={draft} set={set} />
         ) : widget?.kind === 'weather' ? (
           <WeatherSettings value={draft} set={set} />
+        ) : widget?.kind === 'indexers' ? (
+          <LookSettings kind="indexers" looks={INDEXER_VARIANTS} value={draft} set={set} />
+        ) : widget?.kind === 'subtitles' ? (
+          <LookSettings kind="subtitles" looks={SUBTITLE_VARIANTS} value={draft} set={set} />
         ) : null}
       </Dense>
     </Sheet>
@@ -109,6 +122,41 @@ function RecentSettings({ value, set }: { value: Settings; set: (p: Settings) =>
         value={variant}
         onValueChange={(v) => set({ variant: v })}
         options={RECENT_VARIANTS.map((v) => ({ value: v, label: t(`recent.${v}`) }))}
+      />
+    </Field>
+  )
+}
+
+/** Indexers' and Subtitles' two looks: what they were, or HT-165's chart. */
+function LookSettings({
+  kind,
+  looks,
+  value,
+  set,
+}: {
+  kind: 'indexers' | 'subtitles'
+  looks: readonly string[]
+  value: Settings
+  set: (p: Settings) => void
+}) {
+  const t = useT(messages)
+  const look = (value.variant as string | undefined) ?? looks[0] ?? 'chart'
+  const hints = {
+    'indexers.list': t('look.indexers.listHint'),
+    'indexers.chart': t('look.indexers.chartHint'),
+    'subtitles.figures': t('look.subtitles.figuresHint'),
+    'subtitles.chart': t('look.subtitles.chartHint'),
+  } as Record<string, string>
+  return (
+    <Field label={t('look.variant')} hint={hints[`${kind}.${look}`]}>
+      <SegmentedControl
+        aria-label={t('look.variant')}
+        value={look}
+        onValueChange={(v) => set({ variant: v })}
+        options={looks.map((v) => ({
+          value: v,
+          label: t(`look.${v as 'list' | 'figures' | 'chart'}`),
+        }))}
       />
     </Field>
   )

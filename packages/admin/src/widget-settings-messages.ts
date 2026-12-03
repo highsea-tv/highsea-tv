@@ -19,6 +19,16 @@ export const widgetSettings = defineMessages({
   'recent.featuredHint': 'The newest arrival with its artwork, then the ones before it.',
   'recent.postersHint': 'Posters in whole rows, each with when it was added.',
   'recent.listHint': 'The most titles in the least room, one line each.',
+  'look.variant': 'Show as',
+  'look.list': 'List',
+  'look.figures': 'Figures',
+  'look.chart': 'Chart',
+  'look.indexers.listHint': 'Each indexer on a line, with how it’s answering.',
+  'look.indexers.chartHint':
+    'How many are answering, and each indexer’s response time over the last 24 hours.',
+  'look.subtitles.figuresHint': 'Today’s syncs, what’s waiting, and how close the timing is.',
+  'look.subtitles.chartHint':
+    'The week’s syncs and downloads by day, and how much of the library has each language.',
 
   'weather.place': 'Place',
   'weather.none': 'None yet. Nothing is asked for until you choose one.',
