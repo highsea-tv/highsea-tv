@@ -509,6 +509,11 @@ export type BootOptions = {
    */
   weather?: { fetch?: Fetch }
   /**
+   * The disks the dashboard samples and forecasts (HT-173); the status' disks unless given. Tests
+   * pass their own, so a forecast never reads the machine's disk, whose free space moves under it.
+   */
+  dashboard?: { disks?: () => { path: string; free: number; total: number }[] }
+  /**
    * Restarts the server after a restore's marker is written (8b). The server entry stops and exits
    * so Docker's restart policy brings it back; tests pass their own.
    */
@@ -1414,7 +1419,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
     clock,
     logger,
     jobs,
-    disks: () => runtime.status().disks,
+    disks: options.dashboard?.disks ?? (() => runtime.status().disks),
     issues: () => runtime.issues(),
     indexers: () => indexers.list(),
     history: () => nowPlaying.history(),

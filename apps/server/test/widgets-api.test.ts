@@ -2,15 +2,16 @@
 // The dashboard widgets' routes (HT-60) through the SDK: the network's activity, the weather and
 // the place search. Open-Meteo is the fake; staff only.
 import { afterEach, describe, expect, test } from 'bun:test'
+import { type Clock, createFakeClock } from '@highsea-tv/core'
 import { createFakeWeather } from '@highsea-tv/runtime/weather-fake'
 import { createApi } from '../src/api/app.ts'
 import { addMember, bootRuntime, cleanup, clientFor, failure, withOwner } from './helpers.ts'
 
 afterEach(cleanup)
 
-async function started() {
+async function started(clock?: Clock) {
   const fake = createFakeWeather()
-  const runtime = await bootRuntime({ weather: { fetch: fake.fetch } })
+  const runtime = await bootRuntime({ weather: { fetch: fake.fetch }, clock })
   const app = createApi(runtime)
   const { owner, token } = await withOwner(runtime)
   const member = await addMember(runtime, owner.id, 'Theo')
@@ -150,11 +151,14 @@ describe('the HT-173 widgets', () => {
   })
 
   test('name who watched to the owner only: an admin gets the totals', async () => {
-    const { runtime, app, ownerId, ownerApi } = await started()
+    // a fixed time half an hour past midnight UTC: the play that ended an hour before counts on
+    // yesterday (a play counts on the day it ended), whatever the machine's clock or zone says
+    const clock = createFakeClock(Date.UTC(2026, 11, 3, 0, 30))
+    const { runtime, app, ownerId, ownerApi } = await started(clock)
     // an admin who isn't the owner, signed in as themselves
     const admin = await addMember(runtime, ownerId, 'Ruth', 'admin')
     const adminApi = clientFor(app, { token: admin.token })
-    const now = Date.now()
+    const now = clock.now()
     runtime.database.raw.run(
       `INSERT INTO playback_history (id, user_id, profile_name, device_name, client, item_id,
          tmdb_id, title, year, version, method, away, watched, finished, started_at, ended_at)
@@ -172,31 +176,35 @@ describe('the HT-173 widgets', () => {
     const told = await adminApi.widgets.watching()
     expect(told.people).toBeNull()
     expect(told.viewers).toBe(1)
-    expect(told.days.at(-1)?.plays).toBe(1)
+    expect(told.days.at(-2)).toMatchObject({ day: '2026-12-02', plays: 1 })
+    expect(told.days.at(-1)).toMatchObject({ day: '2026-12-03', plays: 0 })
     expect(JSON.stringify(told)).not.toContain('Arrival')
   })
 
   test('raise Storage’s forecast in System › Health, which a notification reads', async () => {
-    const { runtime, ownerApi } = await started()
-    const disk = (await ownerApi.widgets.storage()).disks[0]
-    if (!disk) throw new Error('the test’s data folder has a disk')
-    // a month of samples filling the disk's free space in about 20 days
-    const perDay = disk.free / 20
-    const now = Date.now()
-    for (let i = 30; i >= 1; i--)
+    // neither the machine's clock nor its disk: a fixed time half an hour before midnight UTC,
+    // so a day counted in another zone would show, and a disk whose free space stays put
+    const clock = createFakeClock(Date.UTC(2026, 11, 2, 23, 30))
+    const disk = { path: '/data', total: 1_000e9, free: 200e9 }
+    const runtime = await bootRuntime({ clock, dashboard: { disks: () => [disk] } })
+    const { token } = await withOwner(runtime)
+    const ownerApi = clientFor(createApi(runtime), { token })
+    // 30 days of samples, today's the last, filling 10 GB a day: the free 200 GB lasts 20 days
+    for (let i = 29; i >= 0; i--)
       runtime.database.raw.run(
         'INSERT INTO disk_samples (path, day, used, total, at) VALUES (?, ?, ?, ?, ?)',
         disk.path,
-        new Date(now - i * 86_400_000).toISOString().slice(0, 10),
-        Math.max(0, disk.total - disk.free - i * perDay),
+        new Date(clock.now() - i * 86_400_000).toISOString().slice(0, 10),
+        disk.total - disk.free - i * 10e9,
         disk.total,
-        now,
+        clock.now() - i * 86_400_000,
       )
     const trend = (await ownerApi.widgets.storage()).disks[0]
-    expect(trend?.fullIn).toBeGreaterThan(15)
-    expect(trend?.fullIn).toBeLessThan(25)
+    expect(trend?.days).toHaveLength(30)
+    expect(trend?.perDay).toBeCloseTo(10e9, 0)
+    expect(trend?.fullIn).toBeCloseTo(20, 6)
     const checks = await ownerApi.system.healthChecks()
-    expect(checks.find((c) => c.id === `storage-forecast:${disk.path}`)).toMatchObject({
+    expect(checks.find((c) => c.id === 'storage-forecast:/data')).toMatchObject({
       source: 'Storage',
       level: 'warning',
     })
