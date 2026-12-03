@@ -72,7 +72,15 @@ export const useReachableState = () => useContext(ReachableContext)
  * for the client to start again without it; with no token to drop (the web's session cookie, as
  * apps/web's gate did), a 401 is the sign-in.
  */
-export function useSessionGate(onRefused: (() => void) | null) {
+/**
+ * How long the gate waits for the first answer before it opens the shell anyway (HT-180), which
+ * then says the server isn't answering and draws everything once it does. A server too busy to
+ * answer (the owner's NAS, its torrent engine pinning the CPU) left the desktop app's window empty
+ * for as long as the answer took. Docker's health check, which gives up at 5 s, is the measure.
+ */
+export const GATE_WAIT_MS = 5_000
+
+export function useSessionGate(onRefused: (() => void) | null, waitMs = GATE_WAIT_MS) {
   const session = useSession()
   const refused =
     session.status === 'error' && session.error instanceof ApiError && session.error.status === 401
@@ -82,6 +90,12 @@ export function useSessionGate(onRefused: (() => void) | null) {
   useEffect(() => {
     if (session.status !== 'loading') setSettled(true)
   }, [session.status])
+  // no answer in time: the shell opens on Unreachable, and the answer still lands when it comes
+  useEffect(() => {
+    if (settled) return
+    const timer = setTimeout(() => setSettled(true), waitMs)
+    return () => clearTimeout(timer)
+  }, [settled, waitMs])
   const refuse = useRef(onRefused)
   refuse.current = onRefused
   // a token the server no longer knows (signed out from Settings › Devices): drop it, and sign in

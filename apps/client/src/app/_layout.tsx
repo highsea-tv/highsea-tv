@@ -40,7 +40,7 @@ import { WindowChrome } from '../desktop/window.tsx'
 import { useBrandFonts } from '../fonts'
 import { FrameStateContext, useFrameChannel } from '../frame-channel.ts'
 import { HOME_SERVER } from '../host'
-import { SaidProvider } from '../kit.tsx'
+import { Centered, SaidProvider } from '../kit.tsx'
 import { APP_ORIENTATION, PLAYER_ORIENTATION } from '../orientation.ts'
 import { ErrorReports } from '../shell/reports.tsx'
 import { mock, transport } from '../transport.ts'
@@ -122,7 +122,9 @@ function Root() {
   useEffect(() => {
     if (ready) void SplashScreen.hideAsync()
   }, [ready])
-  if (!ready) return null
+  // the servers come from the device (the desktop app's Rust side, the phone's store): the
+  // loading mark while they're read, never an empty window (HT-180)
+  if (!ready) return <Waiting />
   if (!current) return <Nav phase="connect" />
   // a new client per server and per sign-in or sign-out, each with its own cache of answers, so
   // a screen opened again draws at once (@highsea-tv/sdk's cache.ts) and signing out forgets them
@@ -138,7 +140,9 @@ function SignedInGate() {
   // the first answer decides the screen (@highsea-tv/native/session's useSessionGate): a refused
   // token is dropped; on the web with no token, the cookie's 401 is the sign-in
   const gate = useSessionGate(current?.token ? () => void signedOut() : null)
-  if (gate.phase === 'wait') return null
+  // the first answer's wait is drawn, and bounded: past GATE_WAIT_MS the shell opens and says the
+  // server isn't answering (@highsea-tv/native/session)
+  if (gate.phase === 'wait') return <Waiting />
   if (gate.phase === 'signIn') return <Nav phase="signIn" />
   // an unreachable server still opens the shell, which says so
   return (
@@ -152,6 +156,19 @@ function SignedInGate() {
         </Themed>
       </ReachableProvider>
     </SessionContext.Provider>
+  )
+}
+
+/**
+ * Before the first screen: the loading mark, and in the desktop app the window's own chrome, so
+ * the window can be moved and closed while it waits (HT-180).
+ */
+function Waiting() {
+  return (
+    <View style={{ flex: 1 }}>
+      <WindowChrome drag />
+      <Centered />
+    </View>
   )
 }
 
