@@ -13,6 +13,9 @@ use crate::keychain::Tokens;
 
 pub const PUBLIC_INFO: &str = "/api/v1/system/info/public";
 const PROBE_TIMEOUT: Duration = Duration::from_millis(2500);
+/// How long a connection may take to open, for everything the app sends (HT-180): without one,
+/// reqwest waits as long as the OS does (https://docs.rs/reqwest/0.13.5/reqwest/struct.ClientBuilder.html#method.connect_timeout).
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -181,6 +184,7 @@ impl Servers {
             .unwrap_or_default();
         let http = reqwest::Client::builder()
             .user_agent(concat!("highsea-desktop/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(CONNECT_TIMEOUT)
             .build()
             .expect("an HTTP client");
         Self {

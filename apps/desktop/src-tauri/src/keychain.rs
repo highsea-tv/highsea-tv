@@ -13,9 +13,7 @@
 // (https://docs.rs/keyring/4.2.0/keyring/struct.Entry.html#method.new), and only an entry with
 // both the same is the same credential. The released app's identifier is `tv.highsea.desktop`,
 // the service it has always used, so its tokens stay where they are.
-#[cfg(test)]
 use std::collections::HashMap;
-#[cfg(test)]
 use std::sync::Mutex;
 
 pub trait Tokens: Send + Sync {
@@ -58,6 +56,56 @@ impl Tokens for Keychain {
     }
 }
 
+/**
+ * The keychain read once per server and run (HT-180): every API call, poster and stream asked the
+ * keychain for the token, each a call into the OS's store, and a first read took 5.4 s in
+ * HT-180's timing. Every write and delete goes through here too, so what's remembered is what the
+ * store holds; a token the app didn't write (another copy of the app) is read at the next start.
+ */
+pub struct Remembered<T: Tokens> {
+    store: T,
+    known: Mutex<HashMap<String, Option<String>>>,
+}
+
+impl<T: Tokens> Remembered<T> {
+    pub fn new(store: T) -> Self {
+        Self {
+            store,
+            known: Mutex::new(HashMap::new()),
+        }
+    }
+}
+
+impl<T: Tokens> Tokens for Remembered<T> {
+    fn get(&self, server: &str) -> Option<String> {
+        if let Some(t) = self.known.lock().unwrap().get(server) {
+            return t.clone();
+        }
+        // read outside the lock: another server's token needn't wait on this one's
+        let t = self.store.get(server);
+        self.known
+            .lock()
+            .unwrap()
+            .entry(server.to_owned())
+            .or_insert(t)
+            .clone()
+    }
+
+    fn set(&self, server: &str, token: &str) -> Result<(), String> {
+        self.store.set(server, token)?;
+        self.known
+            .lock()
+            .unwrap()
+            .insert(server.to_owned(), Some(token.to_owned()));
+        Ok(())
+    }
+
+    fn delete(&self, server: &str) {
+        self.store.delete(server);
+        self.known.lock().unwrap().insert(server.to_owned(), None);
+    }
+}
+
 #[cfg(test)]
 #[derive(Default)]
 pub struct Memory(Mutex<HashMap<String, String>>);
@@ -96,6 +144,60 @@ mod tests {
         m.delete("srv_a");
         assert_eq!(m.get("srv_a"), None);
         m.delete("srv_a");
+    }
+
+    /// The store, counting its reads, and whether a write fails.
+    #[derive(Default)]
+    struct Counted {
+        inner: Memory,
+        reads: std::sync::atomic::AtomicUsize,
+        refuse: bool,
+    }
+
+    impl Tokens for Counted {
+        fn get(&self, server: &str) -> Option<String> {
+            self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.inner.get(server)
+        }
+        fn set(&self, server: &str, token: &str) -> Result<(), String> {
+            if self.refuse {
+                return Err("refused".into());
+            }
+            self.inner.set(server, token)
+        }
+        fn delete(&self, server: &str) {
+            self.inner.delete(server)
+        }
+    }
+
+    #[test]
+    fn reads_the_store_once_per_server() {
+        let store = Counted::default();
+        store.inner.set("srv_a", "one").unwrap();
+        let tokens = Remembered::new(store);
+        for _ in 0..50 {
+            assert_eq!(tokens.get("srv_a").as_deref(), Some("one"));
+            assert_eq!(tokens.get("srv_b"), None);
+        }
+        let reads = || tokens.store.reads.load(std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(reads(), 2);
+        // what it writes and deletes it knows without reading again
+        tokens.set("srv_b", "two").unwrap();
+        assert_eq!(tokens.get("srv_b").as_deref(), Some("two"));
+        tokens.delete("srv_a");
+        assert_eq!(tokens.get("srv_a"), None);
+        assert_eq!(tokens.store.inner.get("srv_a"), None);
+        assert_eq!(reads(), 2);
+    }
+
+    #[test]
+    fn a_write_the_store_refuses_isnt_remembered() {
+        let tokens = Remembered::new(Counted {
+            refuse: true,
+            ..Default::default()
+        });
+        assert!(tokens.set("srv_a", "one").is_err());
+        assert_eq!(tokens.get("srv_a"), None);
     }
 
     /// A test build's tokens stay apart from the app's, which keeps the service it always had.

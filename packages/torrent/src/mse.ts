@@ -103,12 +103,37 @@ const xor = (a: Uint8Array, b: Uint8Array) => {
 }
 const randomPad = () => randomBytes(randomInt(0, MAX_PAD + 1))
 
-/** Our Diffie-Hellman half: a 160-bit private key, as the specification recommends. */
-function keyPair() {
-  const dh = createDiffieHellman(PRIME, 'hex', 2)
-  dh.setPrivateKey(randomBytes(20))
+/**
+ * The specification's group, made once (HT-180). Making a DiffieHellman object checks its prime
+ * ("a check performed during initialization of the DiffieHellman object", whose results
+ * `verifyError` reports: DH_CHECK_P_NOT_PRIME, DH_CHECK_P_NOT_SAFE_PRIME;
+ * https://nodejs.org/docs/latest-v24.x/api/crypto.html#diffiehellmanverifyerror). That primality
+ * test cost about 14 ms on an M2 Max for each handshake, on the main thread; on the NAS's Celeron
+ * it was a third of the server's time (HT-180's profile). The group never changes, so it's checked
+ * once; each handshake's own key is a fresh private key set on it.
+ */
+let group: ReturnType<typeof createDiffieHellman> | null = null
+
+/**
+ * Our Diffie-Hellman half: a fresh 160-bit private key, as the specification recommends, on the
+ * shared group. `generateKeys` "only recomputes the public key from the existing private key" once
+ * one is set (https://nodejs.org/docs/latest-v24.x/api/crypto.html#diffiehellmangeneratekeysencoding),
+ * and the secret sets this handshake's key again first: both are synchronous, so no other
+ * handshake's key can come between.
+ */
+export function keyPair() {
+  group ??= createDiffieHellman(PRIME, 'hex', 2)
+  const dh = group
+  const mine = randomBytes(20)
+  dh.setPrivateKey(mine)
   const pub = pad96(dh.generateKeys())
-  return { pub, secret: (other: Uint8Array) => pad96(dh.computeSecret(other)) }
+  return {
+    pub,
+    secret: (other: Uint8Array) => {
+      dh.setPrivateKey(mine)
+      return pad96(dh.computeSecret(other))
+    },
+  }
 }
 
 const ciphers = (s: Uint8Array, skey: Uint8Array) => ({

@@ -4,9 +4,12 @@
 // server as the transport (./mock.ts): no network. On the phone, each test from a mock server and
 // a store of its own: choosing a server, a password, two-step verification, single sign-on, a
 // refused token, a server that doesn't answer, forgetting a server, Settings and signing out.
+
+import { GATE_WAIT_MS } from '@highsea-tv/native/session'
 import { act, cleanup, fireEvent, screen } from '@testing-library/react-native'
 import { router } from 'expo-router'
-import { flush, fresh, open, rewrite, server, signedIn, store, type } from './mock.ts'
+import { renderRouter } from 'expo-router/testing-library'
+import { APP, flush, fresh, hold, open, rewrite, server, signedIn, store, type } from './mock.ts'
 
 jest.mock('../src/transport.ts', () => require('./mock.ts').transportModule())
 // Bonjour is a native module; mock mode hands the servers provider the mock's own discovery
@@ -236,6 +239,24 @@ describe('the gate', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Try again' }))
     await flush(2000)
     expect(screen.queryByText('Can’t reach Harbor')).toBeNull()
+  })
+
+  // HT-180: a server too busy to answer left the desktop app's window empty for as long as it took
+  test('a server that takes its time draws the loading mark, then Unreachable, then the shell', async () => {
+    await signedIn()
+    await cleanup()
+    const answer = hold('/api/v1/auth/session')
+    await renderRouter(APP, { initialUrl: '/' })
+    await flush(1000)
+    expect(screen.getByLabelText('Loading…')).toBeTruthy()
+    // no answer by the gate's wait: the shell opens, and says so
+    await flush(GATE_WAIT_MS)
+    expect(screen.getByText('Can’t reach Harbor')).toBeTruthy()
+    // the answer lands later: the shell draws as it would have
+    answer()
+    await flush(2000)
+    expect(screen.queryByText('Can’t reach Harbor')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Home', selected: true })).toBeTruthy()
   })
 
   test('forgetting a server from its sign-in asks first, then lists it no more', async () => {

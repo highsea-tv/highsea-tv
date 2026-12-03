@@ -68,12 +68,17 @@ fn device(app: &AppHandle) -> Device {
     }
 }
 
-#[tauri::command]
+// Commands that read the keychain, the disk or run a program are `#[tauri::command(async)]`, which
+// "runs the command on the async runtime instead of blocking the main thread"
+// (https://docs.rs/tauri/2.12.4/tauri/attr.command.html#async): a plain `fn` command runs on the
+// main thread, the window's. The page's first call, `servers_list`, read the keychain there
+// (5.4 s for a first read in HT-180's timing), and the window drew nothing while it waited.
+#[tauri::command(async)]
 fn app_device(app: AppHandle) -> Device {
     device(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn servers_list(servers: State<'_, Servers>) -> Vec<ServerView> {
     servers.list()
 }
@@ -120,12 +125,12 @@ fn server_leave(servers: State<'_, Servers>) {
 /// Servers found nearby, each with its public info: one answering where a known server was takes
 /// its address, and a known server left with none is forgotten (servers.rs's `seen`). Answers the
 /// ids forgotten.
-#[tauri::command]
+#[tauri::command(async)]
 fn servers_seen(servers: State<'_, Servers>, found: Vec<servers::Seen>) -> Vec<String> {
     servers.seen(&found)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn server_forget(servers: State<'_, Servers>, id: String) {
     servers.forget(&id);
 }
@@ -325,7 +330,9 @@ pub fn run() {
             }
             let file = app.path().app_data_dir()?.join("servers.json");
             // the tokens under the app's identifier, as its data folder is (keychain.rs)
-            let tokens = keychain::Keychain::new(&app.config().identifier);
+            // each server's token read from the keychain once a run (keychain.rs's Remembered)
+            let tokens =
+                keychain::Remembered::new(keychain::Keychain::new(&app.config().identifier));
             app.manage(Servers::new(file, Arc::new(tokens)));
             app.manage(Streams::default());
             app.manage(Pending::default());
