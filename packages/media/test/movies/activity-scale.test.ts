@@ -17,6 +17,13 @@ const DAY = 86_400_000
 const BUDGET_MS = 60
 /** Wanted's counts read each matching row's status, as the library's filtered counts do. */
 const FILTERED_BUDGET_MS = 150
+/**
+ * Films under the cutoff whose upgrading the owner stopped (HT-172), through Stop upgrading itself:
+ * every tenth movie is available and under the cutoff, and two in three of those are monitored.
+ */
+const STOPPED = Array.from({ length: 1000 }, (_, k) => k * 10)
+  .filter((i) => i % 3 !== 0)
+  .slice(0, 100)
 
 let s: Awaited<ReturnType<typeof setup>>
 
@@ -78,6 +85,8 @@ beforeAll(async () => {
       )
   }
   raw.exec('COMMIT')
+  // Stop upgrading takes them off Cutoff unmet by recomputing `cutoff_unmet` (library.ts)
+  s.movies.bulk({ action: 'stopUpgrading', ids: STOPPED.map((i) => 10_000_000 + i) })
   raw.exec('ANALYZE')
 }, 60_000)
 
@@ -178,10 +187,15 @@ describe(`Wanted at ${ROWS.toLocaleString('en')} movies`, () => {
   test('Cutoff unmet: the first page, a later one and its count', () => {
     const first = timed(() => s.movies.wanted.cutoff())
     expect(first.result.items).toHaveLength(60)
+    // monitored, under the cutoff and still upgrading: the stopped films are left out
+    const count = (where: string) =>
+      s.raw.all(`SELECT count(*) AS n FROM media_items WHERE ${where}`)[0]?.n as number
     expect(first.result.total).toBe(
-      s.raw.all(`SELECT count(*) AS n FROM media_items WHERE cutoff_unmet = 1 AND monitored = 1`)[0]
-        ?.n as number,
+      count('cutoff_unmet = 1 AND monitored = 1 AND coalesce(stop_upgrading, 0) = 0'),
     )
+    expect(count('stop_upgrading = 1')).toBe(STOPPED.length)
+    // seeded under the cutoff and monitored: every tenth movie less every thirtieth, 6,666
+    expect(first.result.total).toBe(6666 - STOPPED.length)
     expect(first.result.total).toBeGreaterThan(5000)
     expect(first.ms).toBeLessThan(FILTERED_BUDGET_MS)
     let page = first.result
@@ -196,12 +210,22 @@ describe(`Wanted at ${ROWS.toLocaleString('en')} movies`, () => {
     noScan(p)
     expect(p).toContain('media_items_cutoff')
     expect(p).not.toContain('TEMP B-TREE')
-    noScan(
-      plan(
-        `SELECT status, count(*) FROM media_items WHERE type = 'movie' AND monitored = 1
-         AND cutoff_unmet = 1 GROUP BY status`,
-      ),
-    )
+    // the counts as list() runs them: the status tabs without `monitored` (HT-172), then the
+    // films not monitored, those not upgrading and the total, each over the films under the
+    // cutoff alone rather than a walk of media_items_status over every film (HT-179)
+    for (const counts of [
+      `SELECT status, count(*) FROM media_items WHERE type = 'movie' AND cutoff_unmet = 1
+       GROUP BY status`,
+      `SELECT count(*) FROM media_items WHERE type = 'movie' AND cutoff_unmet = 1 AND monitored = 0`,
+      `SELECT count(*) FROM media_items WHERE type = 'movie' AND cutoff_unmet = 1
+       AND stop_upgrading = 1`,
+      `SELECT count(*) FROM media_items WHERE type = 'movie' AND monitored = 1 AND cutoff_unmet = 1`,
+    ]) {
+      const c = plan(counts)
+      noScan(c)
+      expect(c).toContain('COVERING INDEX media_items_cutoff_status')
+      expect(c).not.toContain('TEMP B-TREE')
+    }
   })
 })
 

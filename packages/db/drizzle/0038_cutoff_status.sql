@@ -1,0 +1,1 @@
+CREATE INDEX `media_items_cutoff_status` ON `media_items` (`type`,`cutoff_unmet`,`status`,`monitored`,`stop_upgrading`);

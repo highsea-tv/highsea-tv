@@ -154,5 +154,9 @@ export const migrations: Migration[] = [
   {
     "tag": "0037_disk_samples",
     "sql": "CREATE TABLE `disk_samples` (\n\t`path` text NOT NULL,\n\t`day` text NOT NULL,\n\t`used` integer NOT NULL,\n\t`total` integer NOT NULL,\n\t`at` integer NOT NULL,\n\tPRIMARY KEY(`path`, `day`)\n);\n--> statement-breakpoint\nCREATE INDEX `disk_samples_day` ON `disk_samples` (`day`);"
+  },
+  {
+    "tag": "0038_cutoff_status",
+    "sql": "CREATE INDEX `media_items_cutoff_status` ON `media_items` (`type`,`cutoff_unmet`,`status`,`monitored`,`stop_upgrading`);"
   }
 ]
