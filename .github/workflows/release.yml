@@ -86,8 +86,8 @@ on:
 # Nothing here can be ordered or grouped to jump that queue: `concurrency` only cancels or holds
 # runs in the same group, never another workflow's. What keeps the macOS job's wait short is that
 # little else asks for macOS: since 2026-12-02 (HT-169) a push to next runs no macOS job, and
-# Native and Desktop run only on the nightly run on next and on pull requests that touch them or
-# carry `full-ci`, at most three macOS jobs each time. On 2026-11-19 four of next's Native runs
+# Native and Desktop run only on the nightly run on next and on pull requests that carry `full-ci`
+# (since 2026-12-02, HT-175), at most three macOS jobs each time. On 2026-11-19 four of next's Native runs
 # held them, and the 0.4.7 release waited 27 minutes for one.
 concurrency:
   group: release
