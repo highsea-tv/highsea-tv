@@ -6,6 +6,7 @@
 // files below their profile's cutoff. Every case is seeded so the pages have each to show.
 import type { EpisodeMarkersPatch, SeriesPreview } from '@highsea-tv/api-contract'
 import { backdropArt, posterArt } from '@highsea-tv/fixtures'
+import { READ_ONLY_SHOW, TV_ARCHIVE_ROOT } from './library-bulk-seed.ts'
 import { mockMarks } from './markers.ts'
 import type { ShowSeed } from './shows.ts'
 import type {
@@ -30,6 +31,8 @@ export type ShowAdminDeps = {
   fail: (status: number, code: string, message: string) => Error
   /** Settings › Media management's root folders for shows. */
   folders: () => string[]
+  /** Whether highsea only reads a root folder (ADR 0063): its shows aren't searched for. */
+  readOnly: (rootFolder: string) => boolean
 }
 
 type Kept = Omit<AdminShow, 'episodes' | 'size' | 'nextAiring' | 'seasons'> & {
@@ -228,7 +231,8 @@ export function showAdminApi(d: ShowAdminDeps) {
     return d.seeds().map((s, i) => {
       const show = s.show
       const profile = i % 4 === 3 ? 'qp-uhd' : 'qp-hd'
-      const rootFolder = '/data/media/tv'
+      // one show filed in a folder highsea only reads (HT-176): its page's Search is off, with why
+      const rootFolder = show.id === READ_ONLY_SHOW ? TV_ARCHIVE_ROOT : '/data/media/tv'
       const path = `${rootFolder}/${show.title} (${show.year})`
       const monitored = show.id !== 'small-town-radio'
       const seasonList: AdminSeason[] = s.seasons.map((season) => {
@@ -364,6 +368,8 @@ export function showAdminApi(d: ShowAdminDeps) {
       .sort((a, b) => a.aired.localeCompare(b.aired))[0]
     return {
       ...rest,
+      // as the server answers it: from Settings' folder now, so switching it there shows here
+      readOnly: d.readOnly(s.rootFolder),
       seasons: seasonList.filter((x) => x.number !== 0).length,
       // Sonarr's count: monitored or on disk, so a show no longer monitored still shows its files
       episodes: {
@@ -443,7 +449,8 @@ export function showAdminApi(d: ShowAdminDeps) {
     /** Monitored, aired episodes with no file, or with one below the cutoff. */
     wanted: (status: 'missing' | 'cutoff-unmet') =>
       all()
-        .filter((s) => s.monitored)
+        // a show in a folder highsea only reads is never searched, so it isn't wanted (HT-109)
+        .filter((s) => s.monitored && !d.readOnly(s.rootFolder))
         .flatMap((s) =>
           episodes(s)
             .filter((e) => e.monitored && e.status === status)
@@ -674,7 +681,15 @@ export function showAdminApi(d: ShowAdminDeps) {
     /** Search for a whole show, a season, or one episode: what's missing or below the cutoff. */
     search: (id: string, scope: { season?: number; episode?: string } = {}) => {
       d.requireStaff()
-      const eps = episodes(find(id)).filter(
+      const show = find(id)
+      // the server's refusal (packages/media/src/shows/admin.ts, HT-109)
+      if (d.readOnly(show.rootFolder))
+        throw d.fail(
+          409,
+          'conflict',
+          'highsea only reads this show’s root folder, so it doesn’t search for it.',
+        )
+      const eps = episodes(show).filter(
         (e) =>
           (scope.season === undefined || e.season === scope.season) &&
           (scope.episode === undefined || e.id === scope.episode),

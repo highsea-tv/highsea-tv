@@ -20,7 +20,7 @@
   {
     "advisory": "RUSTSEC-2026-0592",
     "package": "url",
-    "until": "2026-12-04",
-    "reason": "url 2.5.8: stack overflow in Url::origin() on nested blob: URLs. The advisory limits it to url::Url::origin and url::quirks::origin called on untrusted input. No crate in the desktop app's tree other than url itself calls either (checked across every crate that depends on url: tauri, tauri-runtime, tauri-runtime-wry, tauri-utils, tauri-codegen, wry, tao, reqwest, tower-http, urlpattern, schemars and the tauri plugins), and the app's own code in src-tauri/src never calls origin(); the window's pages are parsed by the system webview, not by this crate, and load only the bundled client and the owner's server. The fix, 2.5.9, was released on 2026-11-20 and can be pinned from 2026-12-04; no parent crate holds 2.5.8, so on that date move the lockfile with `cargo update -p url --precise 2.5.9` and remove this exception."
+    "until": "2026-12-06",
+    "reason": "url 2.5.8: stack overflow in Url::origin() on nested blob: URLs. The advisory limits it to url::Url::origin and url::quirks::origin called on untrusted input. No crate in the desktop app's tree other than url itself calls either (checked across every crate that depends on url: tauri, tauri-runtime, tauri-runtime-wry, tauri-utils, tauri-codegen, wry, tao, reqwest, tower-http, urlpattern, schemars and the tauri plugins), and the app's own code in src-tauri/src never calls origin(); the window's pages are parsed by the system webview, not by this crate, and load only the bundled client and the owner's server. The fix, 2.5.9, was released on 2026-11-20 at 23:03 UTC and can be pinned from 2026-12-04 at 23:03 UTC, an hour before an exception ending that day would run out, so this one runs to 2026-12-06 to leave room for the update to merge; no parent crate holds 2.5.8, so once it can be pinned move the lockfile with `cargo update -p url --precise 2.5.9` and remove this exception."
   }
 ]

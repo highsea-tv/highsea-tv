@@ -25,6 +25,9 @@ export const movieDetail = defineMessages({
   noIndexers: 'Add an indexer to search for releases.',
   // HT-113: a root folder highsea only reads, as a show's (shows-messages' readOnly)
   readOnly: 'highsea only reads this folder, so it doesn’t search for this film.',
+  // HT-176: why Search and Interactive search are off, and where to change it
+  'search.readOnly':
+    'highsea only reads this film’s folder, so it doesn’t search for it. To search, switch the folder to managed in Settings › Media management.',
   goToIndexers: 'Indexers',
   'search.toast': 'Searching for {title}',
   'search.toastBody': 'Follow it in Activity.',

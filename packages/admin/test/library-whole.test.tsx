@@ -209,8 +209,10 @@ describe('the whole library', () => {
   test('select all selects every movie that matches, drawn or not', async () => {
     const { user, page } = await open('table')
     await user.click(page.getByRole('checkbox', { name: 'Select every movie shown' }))
-    expect(page.getByText('450 movies selected')).toBeTruthy()
+    // the count as the bar shows it: the live region (./announce) says the same words a moment
+    // later, so a query over the whole page finds two once a slow run lets its timer fire
     const bar = within(page.getByRole('toolbar', { name: /./ }))
+    expect(bar.getByText('450 movies selected')).toBeTruthy()
     await user.click(bar.getByRole('button', { name: 'Edit' }))
     await settle()
     await user.click(page.getByRole('menuitem', { name: 'Monitor' }))

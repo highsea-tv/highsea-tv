@@ -174,7 +174,15 @@ function LibraryShow({ id, tab }: { id: string; tab: ShowTab }) {
   const actions = sh ? (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: s['2'], flexShrink: 1 }}>
       <ItemWorkMark jobs={work.jobs} look="page" item={work.item} />
-      {!sh.readOnly && (
+      {sh.readOnly ? (
+        // HT-176: shown but off in a folder highsea only reads, saying why (the owner's answer of
+        // 2026-12-03); a disabled button takes no focus, so its wrapper carries the reason
+        <Tooltip content={t('search.readOnly')} focusable>
+          <Button variant="primary" icon="search" disabled>
+            {t('search')}
+          </Button>
+        </Tooltip>
+      ) : (
         <Button
           variant="primary"
           icon="search"
@@ -780,7 +788,32 @@ function SeasonSection({
               gap: s['3'],
             }}
           >
-            {!sh.readOnly && (
+            {sh.readOnly ? (
+              // HT-176: Search and Releases off, saying why; Monitored stays hidden (HT-109)
+              <>
+                <Tooltip content={t('search.readOnly')} focusable>
+                  <Button
+                    size="sm"
+                    icon="search"
+                    accessibilityLabel={t('season.search', { season: season.title })}
+                    disabled
+                  >
+                    {t('search')}
+                  </Button>
+                </Tooltip>
+                <Tooltip content={t('search.readOnly')} focusable>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="list"
+                    accessibilityLabel={t('season.releases', { season: season.title })}
+                    disabled
+                  >
+                    {t('releases')}
+                  </Button>
+                </Tooltip>
+              </>
+            ) : (
               <>
                 {/* its name is Monitored inside the season's region, as the prototype's was */}
                 <Switch
@@ -830,7 +863,7 @@ function SeasonSection({
                   <TableHead>{t('col.aired')}</TableHead>
                   <TableHead>{t('col.status')}</TableHead>
                   <TableHead>{t('col.file')}</TableHead>
-                  {!sh.readOnly && <TableHead hidden>{t('col.search')}</TableHead>}
+                  <TableHead hidden>{t('col.search')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -865,17 +898,18 @@ function SeasonSection({
  * A season's fixed columns (HT-161), so a download's progress or a file arriving never moves them:
  * the title takes the rest, and in a narrow frame the air date hides first, then the file.
  */
+// in a folder highsea only reads, no Monitored column; Search and Releases stay, off (HT-176)
 const EPISODE_COLUMNS_READ: readonly TableColumn[] = [
   admin.showDetail.numberColumn,
   'fill',
   { width: admin.showDetail.airedColumn, hide: 1 },
   admin.showDetail.statusColumn,
   { width: admin.showDetail.titleMaxWidth, hide: 2 },
+  admin.showDetail.searchColumn * 2,
 ]
 const EPISODE_COLUMNS: readonly TableColumn[] = [
   admin.showDetail.monitoredColumn,
   ...EPISODE_COLUMNS_READ,
-  admin.showDetail.searchColumn * 2,
 ]
 
 function EpisodeRow({
@@ -951,7 +985,33 @@ function EpisodeRow({
       <TableCell>
         <EpisodeFile episode={e} />
       </TableCell>
-      {!readOnly && (
+      {readOnly ? (
+        // HT-176: off, saying why; each wrapper takes focus, as a disabled button takes none
+        <TableCell align="end">
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+            <Tooltip content={t('search.readOnly')} focusable>
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                icon="search"
+                accessibilityLabel={t('episode.search', { label })}
+                disabled
+              />
+            </Tooltip>
+            <Tooltip content={t('search.readOnly')} focusable>
+              <Button
+                size="sm"
+                variant="ghost"
+                iconOnly
+                icon="list"
+                accessibilityLabel={t('episode.releases', { label })}
+                disabled
+              />
+            </Tooltip>
+          </View>
+        </TableCell>
+      ) : (
         <TableCell align="end">
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
             <Tooltip content={t('episode.searchHint')}>
