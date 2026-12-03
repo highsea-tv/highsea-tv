@@ -9,7 +9,7 @@
 # project from `EXPO_TV=1 expo prebuild` (`prebuild:tv`, https://docs.expo.dev/guides/building-for-tv/).
 # Nothing is signed with a certificate or uploaded here, and there are no EAS builds
 # (phase-4-checkpoint-5.md's answer 10). Android joins in 4.5c. The nightly run on next builds
-# it whatever changed, and a pull request into next only when it touches the native side (below).
+# it whatever changed, and a pull request into next only with the `full-ci` label (below).
 #
 # The client's types and Jest tests ran here too until 2026-11-17, on top of CI's fast tier, which
 # runs both on every pull request and push (`bun run typecheck` takes in every workspace, and the
@@ -40,12 +40,12 @@ name: Native
 # it: nothing built here ships until there's an Apple Developer Program account, so the nightly run
 # is what finds a break, within a day.
 #
-# A pull request into next runs it without the label only when it touches the client's native
-# side (the `changes` job below has the list, since 2026-11-19, HT-111). Before HT-111 any change to the client or the packages started the workflow, since the app reaches
-# most packages through @highsea-tv/sdk and @highsea-tv/client. A break that a change
-# elsewhere (the packages, the server, the client's screens) brings here is found by the nightly
-# run on next, by the owner's choice (next-branch.md's 2026-11-19 and 2026-12-02 sections);
-# `full-ci` runs it before.
+# A pull request into next runs it only with the label, whatever it touches. Since 2026-12-03
+# (HT-175, the owner's decision: the only time anyone waits for the heaviest checks is a release)
+# there is no list of files that runs it without the label; from 2026-11-19 (HT-111) to then a
+# `changes` job ran it on a pull request touching the client's native side. A break a pull request
+# brings here is found by the nightly run on next (next-branch.md's 2026-12-02 and 2026-12-03
+# sections); `full-ci` runs it before the merge.
 #
 # So the pull request trigger has no paths. A path filter is matched against the pull request's
 # changed files for every activity type, `labeled` included, so with a narrow list adding
@@ -77,68 +77,13 @@ permissions:
   contents: read
 
 jobs:
-  # What a pull request into next must touch to run Native without `full-ci`: the client's native
-  # configuration (the Expo config, its plugins in packages/native/plugins, autolinking's
-  # react-native.config.js, Metro's config, the client's manifest), the Swift module
-  # (packages/native/ios and its expo-module.config.json and manifest), the generated project
-  # should it ever be committed (apps/client/ios, which `expo prebuild` makes and git ignores
-  # today), the bundle check (scripts/bundles.ts) and the licence audit over the pods
-  # (scripts/license-audit.ts), and this file.
-  # A dependency change runs it only with the manifest that names the app's native modules: the
-  # client's (packages/ui and packages/native take theirs as peers, which the client's manifest
-  # installs) or packages/native's. bun.lock alone doesn't (since 2026-12-02, HT-168): it changes
-  # with any workspace's dependencies, and #169's test-only axe-core in packages/admin started the
-  # iOS and tvOS builds for 32 minutes. A lockfile change that moves a pod without either manifest
-  # is found by the nightly run on next (next-branch.md's 2026-12-02 sections).
-  # The files come from `git diff --name-only` between where the pull request branched and its
-  # head (ci.yml's `changes` lists them the same way); a path filter can't be read in a job's
-  # `if:`. Any other event, or another base branch, skips this job, and the heavy jobs' own
-  # condition decides.
-  changes:
-    if: github.event_name == 'pull_request' && github.base_ref == 'next'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      run: ${{ steps.files.outputs.run }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
-      - name: Does it touch the native side?
-        id: files
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          run=false
-          while IFS= read -r file; do
-            case "$file" in
-              apps/client/app.config.ts | apps/client/package.json | apps/client/react-native.config.js \
-                | apps/client/metro.config.js | apps/client/ios/* | packages/native/ios/* \
-                | packages/native/plugins/* | packages/native/expo-module.config.json \
-                | packages/native/package.json | scripts/bundles.ts | scripts/license-audit.ts \
-                | .github/workflows/native.yml) run=true ;;
-            esac
-          done <<< "$(git diff --name-only --no-renames "$BASE...$HEAD")"
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-          if [ "$run" = true ]; then
-            echo "::notice::It touches the native side, so the iOS and tvOS builds run"
-          fi
-
   ios:
-    needs: changes
-    # The heavy tier's condition (the comment above `on:`), and a pull request into next that
-    # touches what this workflow is about (`changes`). `changes` is skipped on every other event,
-    # and a job whose `needs` was skipped is skipped too unless its `if:` has a status check
-    # function, so `!cancelled()` keeps the rest running
-    # (https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions).
+    # The heavy tier's condition (the comment above `on:`): a pull request runs it only into main
+    # or with `full-ci`, and every other event (a nightly or hand-started dispatch) runs it.
     if: &heavy >-
-      !cancelled() && (
-        (github.event_name == 'pull_request'
-          && (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')
-            || needs.changes.outputs.run == 'true'))
-        || github.event_name != 'pull_request')
+      (github.event_name == 'pull_request'
+        && (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')))
+      || github.event_name != 'pull_request'
     runs-on: macos-26
     # Without a limit a job may run for 360 minutes, GitHub's default
     # (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes);
@@ -174,7 +119,6 @@ jobs:
             -derivedDataPath build CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build
 
   tvos:
-    needs: changes
     if: *heavy
     runs-on: macos-26
     # the last 8 builds took 30 minutes on average, 37 at most (the limit's note on ios)
