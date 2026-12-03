@@ -121,6 +121,8 @@ export const WantedBulkInput = z
     all: z.enum(['missing', 'cutoff']).optional(),
     kind: z.enum(['movies', 'episodes']).optional(),
     except: z.array(z.string().max(64)).max(10_000).optional(),
+    /** Rows as an outcome named them (a film's id, `episode:{id}`): Undo sends them back. */
+    ids: z.array(z.string().max(64)).max(10_000).optional(),
   })
   .openapi('WantedBulkInput')
 

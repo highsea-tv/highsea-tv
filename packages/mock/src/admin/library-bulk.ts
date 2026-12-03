@@ -794,6 +794,17 @@ export function libraryBulkAnswers(kit: AdminKit): Answers {
         let episodes = 0
         const movieIds = [...(body.movies ?? [])]
         const epRefs = [...(body.episodes ?? [])]
+        // Undo: the rows an outcome named, a film by its id and an episode as `episode:{id}`
+        for (const id of body.ids ?? []) {
+          if (/^\d+$/.test(id)) movieIds.push(Number(id))
+          else if (id.startsWith('episode:')) {
+            const ep = ctx.api.shows
+              .list()
+              .flatMap((x) => episodesOf(ctx, x.id).map((e) => ({ show: x.id, e })))
+              .find(({ e }) => `episode:${e.id}` === id)
+            if (ep) epRefs.push({ show: ep.show, season: ep.e.season, episode: ep.e.number })
+          }
+        }
         if (body.all) {
           // every row of the list that matches, less those unticked since
           const except = new Set(body.except ?? [])
