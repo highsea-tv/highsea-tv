@@ -49,6 +49,7 @@ export const bulk = defineMessages({
   'remove.confirm': 'Remove {count, number}',
   'remove.confirmFiles': 'Remove and delete files',
   cancel: 'Cancel',
+  close: 'Close',
 
   // ---------------------------------------------------------------- keep one file
   'keep.title': 'Keep one file in {count, plural, one {# title} other {# titles}}?',
@@ -136,7 +137,7 @@ export const bulk = defineMessages({
   'duplicates.col.why': 'Why',
   'duplicates.col.files': 'Files',
   'duplicates.col.freed': 'Keeping one frees',
-  'duplicates.files': '{count, plural, one {# file} other {# files}} · {size}',
+  'duplicates.files': '{count, plural, one {# file} other {# files}}',
   'reason.same-tier': 'Two {tier} versions',
   'reason.replaced-kept': 'Old file kept after an upgrade',
   'reason.stray': 'A file not in the library',

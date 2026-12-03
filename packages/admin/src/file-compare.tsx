@@ -304,8 +304,9 @@ const ACTIONS_COLUMN = 56
 const LIST_COLUMNS: readonly TableColumn[] = [
   'fill',
   { width: 220, hide: 2 },
-  { width: admin.table.column.when, hide: 3 },
-  { width: admin.table.column.when, hide: 1 },
+  // "Keeping one frees" is wider than a time
+  { width: admin.table.column.state, hide: 3 },
+  { width: admin.table.column.state, hide: 1 },
   ACTIONS_COLUMN,
 ]
 
@@ -380,7 +381,15 @@ export function DuplicatesView({
                         {t(`reason.${row.reason}`, { tier: row.tier ?? '' })}
                       </TableCell>
                       <TableCell tall numeric>
-                        {t('duplicates.files', { count: row.files, size: bytes(row.bytes) })}
+                        {/* the count, and their size under it: one line is wider than its column */}
+                        <View style={{ alignItems: 'flex-end' }}>
+                          <Text size={form.size} leading={form.leading} numeric>
+                            {t('duplicates.files', { count: row.files })}
+                          </Text>
+                          <Text variant="caption" color="text-2" numeric>
+                            {bytes(row.bytes)}
+                          </Text>
+                        </View>
                       </TableCell>
                       <TableCell tall numeric>
                         {row.freed ? bytes(row.freed) : '—'}

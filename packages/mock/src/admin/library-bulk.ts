@@ -278,6 +278,23 @@ export function draftCounts(state: ServerState, all: Movie[]) {
   }
 }
 
+/** The episode whose two halves are on disk: the first show's second episode, as Invader Zim's. */
+export function findHalves(ctx: Ctx): Round['halves'] {
+  const r = roundOf(ctx.srv.state)
+  if (r.halves) return r.halves
+  for (const s of ctx.api.shows.list()) {
+    const ep = ctx.api.shows
+      .get(s.id)
+      .seasonList.flatMap((x) => x.episodes)
+      .find((e) => e.season === 1 && e.number === 2 && e.file)
+    if (ep) {
+      r.halves = { show: s.id, episode: ep.id, code: 'S01E02', title: s.title }
+      return r.halves
+    }
+  }
+  return null
+}
+
 /** A show with Stop upgrading, and whether one of its episodes has its halves listed. */
 export function draftSeries(state: ServerState, s: Series): Series {
   const r = roundOf(state)
@@ -433,22 +450,7 @@ export function libraryBulkAnswers(kit: AdminKit): Answers {
     }
   }
 
-  /** The episode whose two halves are on disk: the first show's second episode, as Invader Zim's. */
-  const halvesOf = (ctx: Ctx) => {
-    const r = roundOf(ctx.srv.state)
-    if (r.halves) return r.halves
-    for (const s of ctx.api.shows.list()) {
-      const ep = ctx.api.shows
-        .get(s.id)
-        .seasonList.flatMap((x) => x.episodes)
-        .find((e) => e.season === 1 && e.number === 2 && e.file)
-      if (ep) {
-        r.halves = { show: s.id, episode: ep.id, code: 'S01E02', title: s.title }
-        return r.halves
-      }
-    }
-    return null
-  }
+  const halvesOf = findHalves
   const halvesFiles = (h: NonNullable<Round['halves']>): LibraryFile[] =>
     (['A', 'B'] as const).map((part, i) => ({
       id: `half-${part}`,
@@ -526,14 +528,12 @@ export function libraryBulkAnswers(kit: AdminKit): Answers {
         conflicts.push(conflict(`c-${++n}`, 'read-only', { source: s.path, titlesCount: s.titles }))
         continue
       }
-      if (!s.sameVolume)
-        conflicts.push(
-          conflict(`c-${++n}`, 'cross-volume', {
-            source: s.path,
-            bytes: s.bytes,
-            minutes: Math.max(1, Math.round(s.bytes / (180e6 * 60))),
-          }),
-        )
+      // what crosses is what moves: filled in once the source's moves are known
+      const crossing = s.sameVolume
+        ? null
+        : conflict(`c-${++n}`, 'cross-volume', { source: s.path })
+      if (crossing) conflicts.push(crossing)
+      const before = moves.length
       for (const m of s.list) {
         const files = state.files.filter((f) => f.itemId === m.id)
         const folder = m.path.split('/').pop() ?? m.title
@@ -595,7 +595,12 @@ export function libraryBulkAnswers(kit: AdminKit): Answers {
           method: s.sameVolume ? 'rename' : seeding ? 'copy-unlinks' : 'copy',
         })
       }
+      if (crossing) {
+        const bytes = moves.slice(before).reduce((a, x) => a + x.bytes, 0)
+        Object.assign(crossing, { bytes, minutes: Math.max(1, Math.round(bytes / (180e6 * 60))) })
+      }
     }
+    const kept = conflicts.filter((c) => c.kind === 'exists' && c.choice !== 'skip')
     const copied = moves.filter((x) => x.method !== 'rename').reduce((a, x) => a + x.bytes, 0)
     const needed = copied + (copied ? MAIN_FREE_MARGIN : 0)
     const free = mainRoot.accessible ? mainRoot.free : null
@@ -608,10 +613,13 @@ export function libraryBulkAnswers(kit: AdminKit): Answers {
       sources: src.map(({ list: _, ...s }) => s),
       moves,
       conflicts,
+      // a title in both folders moves too, unless its choice is to leave it
       totals: {
-        titles: moves.length,
-        files: moves.reduce((a, x) => a + x.files, 0),
-        bytes: moves.reduce((a, x) => a + x.bytes, 0),
+        titles: moves.length + kept.length,
+        files: moves.reduce((a, x) => a + x.files, 0) + kept.length,
+        bytes:
+          moves.reduce((a, x) => a + x.bytes, 0) +
+          kept.reduce((a, c) => a + (c.files?.find((f) => f.preferred)?.size ?? 0), 0),
         copied,
       },
       free: { bytes: free, needed },

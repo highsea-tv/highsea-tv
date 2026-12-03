@@ -95,8 +95,11 @@ export function MergeDialog({
       (e: Error) => toast.error(t('merge.planning'), { description: e.message }),
     )
   const blocked = plan?.conflicts.some((c) => c.kind === 'space') ?? false
+  // the moves, and each title in both folders not left where it is
   const moving = plan
-    ? plan.moves.length - plan.conflicts.filter((c) => choices[c.id] === 'skip').length
+    ? plan.moves.length +
+      plan.conflicts.filter((c) => c.kind === 'exists' && (choices[c.id] ?? c.choice) !== 'skip')
+        .length
     : 0
   const step = runId ? 'run' : plan ? 'plan' : 'choose'
   return (

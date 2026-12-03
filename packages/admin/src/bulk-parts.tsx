@@ -80,7 +80,7 @@ export function useBulkReport(): [(r: Report) => void, ReactNode] {
       title={t('skipped.title', { count: skipped?.length ?? 0 })}
       description={t('skipped.body')}
       size="sm"
-      footer={<Button onPress={() => setSkipped(null)}>{t('cancel')}</Button>}
+      footer={<Button onPress={() => setSkipped(null)}>{t('close')}</Button>}
     >
       <View role="list" style={{ gap: s['2'] }}>
         {(skipped ?? []).map((x) => (

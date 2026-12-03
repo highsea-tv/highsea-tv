@@ -37,7 +37,7 @@ import type { AdminEpisode, AdminSeason, AdminShow, AdminShowDetail } from '../t
 import { chosenShowArt } from './artwork.ts'
 import { browse, networksOf, optionsOf, showFacts } from './discover.ts'
 import { type AdminKit, type Answers, type Ctx, refuse } from './kit.ts'
-import { draftSeries, setStopUpgrading, withReach } from './library-bulk.ts'
+import { draftSeries, findHalves, setStopUpgrading, withReach } from './library-bulk.ts'
 import { t } from './movies-shared.ts'
 
 const DAY = 86_400_000
@@ -345,13 +345,21 @@ export function showsAnswers(kit: AdminKit): Answers {
         kit.work?.queue(ctx, 'metadata.refresh', { kind: 'show', id: params.id })
         return changed(undefined)
       },
-      list: (_, ctx) => ctx.api.shows.list().map((s) => draftSeries(ctx.srv.state, showOf(s))),
+      list: (_, ctx) => {
+        findHalves(ctx)
+        return ctx.api.shows.list().map((s) => draftSeries(ctx.srv.state, showOf(s)))
+      },
       add: ({ body }, ctx) => changed(detailOf(ctx.api.shows.add(body))),
-      get: ({ params }, ctx) => ({
-        ...detailOf(ctx.api.shows.get(params.id)),
-        ...draftSeries(ctx.srv.state, showOf(ctx.api.shows.get(params.id))),
-        seasonList: detailOf(ctx.api.shows.get(params.id)).seasonList,
-      }),
+      get: ({ params }, ctx) => {
+        // the round's halves are found before a show says whether it has them
+        findHalves(ctx)
+        const show = ctx.api.shows.get(params.id)
+        return {
+          ...detailOf(show),
+          ...draftSeries(ctx.srv.state, showOf(show)),
+          seasonList: detailOf(show).seasonList,
+        }
+      },
       // a show by its id, here or not (HT-147): dated and drawn as `get` dates and draws them
       metadata: ({ params }, ctx) => {
         const p = ctx.api.shows.preview(params.id)
