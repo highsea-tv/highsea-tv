@@ -108,6 +108,8 @@ export type MediaSettings = {
   /** 0 keeps deleted files until the bin is emptied. */
   recycleBinDays: number
   unmonitorDeleted: boolean
+  /** Drafted (HT-167): what an upgrade does with the file it replaces. */
+  betterFile?: 'replace' | 'keep-both'
   /** Shows' naming; the colons, importing and the recycle bin above are every kind's. */
   episodes: EpisodeNaming
 }

@@ -43,6 +43,7 @@ import type {
 import { chosenCollectionArt } from './artwork.ts'
 import { browse, filmFacts, optionsOf, peopleOf } from './discover.ts'
 import { type AdminKit, type Answers, type Ctx, refuse } from './kit.ts'
+import { draftCounts, draftMovie, setStopUpgrading, stopsUpgrading } from './library-bulk.ts'
 import { collectionsAnswers } from './movies-collections.ts'
 import { DAY, type MoviesMemory, moviesKit, pageOf, t, titleMatches } from './movies-shared.ts'
 import { episodeWanted } from './shows.ts'
@@ -231,17 +232,25 @@ export function moviesAnswers(kit: AdminKit): Answers {
   const answers: Answers = {
     movies: {
       list: ({ query }, ctx) => {
-        const base = movies(ctx).filter(
+        const state = ctx.srv.state
+        // the round's drafted fields (HT-167): Stop upgrading, files on disk, More than one file
+        const all = movies(ctx).map((m) => draftMovie(state, m))
+        const base = all.filter(
           (m) =>
             titleMatches(m, query.title) &&
             (!query.qualityProfileId || m.qualityProfileId === query.qualityProfileId) &&
-            (!query.monitored || m.monitored === (query.monitored === 'true')) &&
             (!query.tag || m.tags.includes(query.tag)),
         )
-        const rows = query.status ? base.filter((m) => m.status === query.status) : base
-        return pageOf(rows, base, query)
+        const rows = base.filter(
+          (m) =>
+            (!query.status || m.status === query.status) &&
+            (!query.monitored || m.monitored === (query.monitored === 'true')) &&
+            (!query.stopUpgrading || Boolean(m.stopUpgrading) === (query.stopUpgrading === 'true')),
+        )
+        const page = pageOf(rows, base, query)
+        return { ...page, counts: { ...page.counts, ...draftCounts(state, base) } }
       },
-      get: ({ params }, ctx) => movieOf(inLibrary(ctx, params.id)),
+      get: ({ params }, ctx) => draftMovie(ctx.srv.state, movieOf(inLibrary(ctx, params.id))),
       add: ({ body }, ctx) => {
         const here = libraryOf(ctx.srv.state).find((m) => m.tmdbId === body.tmdbId)
         if (here) return movieOf(here)
@@ -283,6 +292,8 @@ export function moviesAnswers(kit: AdminKit): Answers {
         if (body.rootFolder !== undefined) requireFolder(ctx, body.rootFolder)
         requireLanguageProfile(ctx, body.languageProfileId)
         if (body.tags) setTags(m.tmdbId, body.tags)
+        if (body.stopUpgrading !== undefined)
+          setStopUpgrading(ctx.srv.state, `movie:${m.tmdbId}`, body.stopUpgrading)
         const patch: Partial<MediaItem> = {}
         if (body.monitored !== undefined) {
           patch.monitored = body.monitored
@@ -294,7 +305,7 @@ export function moviesAnswers(kit: AdminKit): Answers {
           patch.rootFolder = body.rootFolder
           patch.path = `${body.rootFolder}/${m.path.split('/').pop() ?? m.title}`
         }
-        return write(ctx, m, patch)
+        return draftMovie(ctx.srv.state, write(ctx, m, patch))
       },
       delete: ({ params, query }, ctx) => {
         const m = inLibrary(ctx, params.id)
@@ -560,7 +571,10 @@ export function moviesAnswers(kit: AdminKit): Answers {
         return pageOf(rows, rows, query)
       },
       cutoff: ({ query }, ctx) => {
-        const rows = wantedOf(ctx, 'cutoff-unmet').filter((m) => titleMatches(m, query.title))
+        // a film that stopped upgrading leaves Cutoff unmet (HT-167's drafted field)
+        const rows = wantedOf(ctx, 'cutoff-unmet').filter(
+          (m) => titleMatches(m, query.title) && !stopsUpgrading(ctx.srv.state, `movie:${m.id}`),
+        )
         return pageOf(rows, rows, query)
       },
       search: ({ body }, ctx) => {

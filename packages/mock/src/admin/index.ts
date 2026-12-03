@@ -10,6 +10,7 @@ import { flowsAnswers } from './flows.ts'
 import { integrationsAnswers } from './integrations.ts'
 import { itemWorkKit } from './item-work.ts'
 import type { AdminKit, Answers } from './kit.ts'
+import { libraryBulkAnswers } from './library-bulk.ts'
 import { moviesAnswers } from './movies.ts'
 import { musicAnswers } from './music.ts'
 import { peopleAnswers } from './people.ts'
@@ -42,6 +43,8 @@ export function adminAnswers(base: AdminKit): Answers {
     flowsAnswers(kit),
     settingsGeneralAnswers(kit),
     systemAnswers(kit),
+    // managing the library in bulk's prototype round (HT-167): drafted routes only
+    libraryBulkAnswers(kit),
   ] as Record<string, Record<string, unknown>>[])
     for (const [group, routes] of Object.entries(area)) out[group] = { ...out[group], ...routes }
   return out as Answers

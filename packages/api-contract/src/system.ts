@@ -48,6 +48,10 @@ export const SERVER_SOURCES = [...WIDGET_SOURCES, ...CLIENT_SOURCES] as const
 export type ClientSource = (typeof CLIENT_SOURCES)[number]
 export type ServerSource = (typeof SERVER_SOURCES)[number]
 
+/** The prototype rounds a mock can serve (PublicInfo.drafts): managing the library in bulk. */
+export const DRAFT_ROUNDS = ['library-in-bulk'] as const
+export type DraftRound = (typeof DRAFT_ROUNDS)[number]
+
 export const PublicInfo = z
   .object({
     id: z.string().openapi({ example: 'srv_5k2m9x0q4r7t1v3w' }),
@@ -72,6 +76,11 @@ export const PublicInfo = z
      * Empty when absent: discovery answers leave it out to stay small.
      */
     attributions: z.array(Attribution).default([]),
+    /**
+     * Drafted (library-in-bulk.md, HT-167): the prototype rounds the admin draws for review, served
+     * only by the prototypes' mock. A real server leaves it out, so its admin draws as signed off.
+     */
+    drafts: z.array(z.enum(DRAFT_ROUNDS)).optional(),
   })
   .openapi('PublicInfo')
 

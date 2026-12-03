@@ -1,9 +1,11 @@
 'use client'
 import {
+  BULK_TOPICS,
   type BulkInput,
   LIST_TOPICS,
   MOVIE_SORTS,
   type Movie,
+  type MovieBulkDraft,
   type MovieStatus,
   type RuleCondition,
 } from '@highsea-tv/api-contract'
@@ -33,11 +35,19 @@ import { useAction, useQuery } from '@highsea-tv/sdk/react'
 // - bulk Search is shown but disabled while no indexer is enabled (checkpoint 4 plan, decision 2);
 //   with one, it queues a search for each movie (checkpoint 5).
 // Drawn with the library's native renderer since D2 (one-client-platform-d.md).
-import { admin, line } from '@highsea-tv/tokens'
+// Managing the library in bulk (library-in-bulk.md, HT-167) moves the selection onto the library's
+// `useSelection` and `BulkBar` (shift-click ranges, the count said aloud, a disabled action saying
+// why), and, while the server lists the round (`useDraft`, the prototype's mock only), adds the
+// Unmonitored and More than one file tabs, the Not upgrading chip, Stop and Resume upgrading in
+// Edit, Keep one file with its dry run, and Remove's dialog with the files and the typed number.
+import { admin } from '@highsea-tv/tokens'
 import {
   Badge,
+  BulkAction,
+  BulkBar,
   Button,
   Checkbox,
+  Chip,
   ConfirmDialog,
   EmptyState,
   Menu,
@@ -47,6 +57,8 @@ import {
   SearchField,
   SegmentedControl,
   Select,
+  SelectBox,
+  SelectPageBox,
   Table,
   TableBody,
   TableCell,
@@ -60,19 +72,27 @@ import {
   Text,
   TitleCell,
   TitleLink,
-  Tooltip,
   toast,
   tokens,
   useMotionReduced,
-  useTheme,
+  useSelection,
   type VirtualGridHandle,
   type VirtualList,
 } from '@highsea-tv/ui/native'
-import { type ComponentRef, useDeferredValue, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  type ComponentRef,
+  useDeferredValue,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { View } from 'react-native'
 import { useAddressParam } from './address.ts'
+import { KeepOneDialog, RemoveDialog, useBulkReport, useJob } from './bulk-parts.tsx'
 import { handoff } from './collections-editor.tsx'
 import { ruleId } from './collections-rules.tsx'
+import { DuplicatesView } from './file-compare.tsx'
 import { useSearchable } from './indexer-state.ts'
 import { useLibraryWork, WithItemWork } from './item-work.tsx'
 import { LibraryPosters, STUCK, useLetters, WithLetters } from './library-grid.tsx'
@@ -81,6 +101,7 @@ import { Loadable, PosterSkeletons } from './loadable.tsx'
 import { moviePath, movieStatus } from './media-links.ts'
 import { type LibraryFilters, loadMovies } from './movie-data.ts'
 import { useRouter } from './navigation.tsx'
+import { useDraft } from './serves.tsx'
 import { AdminPage } from './shell.tsx'
 import { useTags } from './tag-picker.tsx'
 
@@ -89,7 +110,9 @@ const TABS = ['all', 'available', 'wanted', 'downloading', 'not-released'] as co
   | 'all'
   | MovieStatus
 )[]
-type Tab = (typeof TABS)[number]
+/** The round's tabs (HT-167), after them: not monitored at all, and More than one file. */
+const DRAFT_TABS = [...TABS, 'unmonitored', 'duplicates'] as const
+type Tab = (typeof DRAFT_TABS)[number]
 type Sort = (typeof MOVIE_SORTS)[number]
 /** The tag filter's "any" choice: Select needs a value that isn't empty. */
 const ANY_TAG = 'any'
@@ -139,21 +162,30 @@ export function MoviesLibrary() {
   const locale = useLocale()
   const router = useRouter()
   const [view, setView] = useStoredView()
-  const [tab, setTab] = useAddressParam<Tab>('status', 'all', TABS)
+  const draft = useDraft('library-in-bulk')
+  const [tab, setTab] = useAddressParam<Tab>('status', 'all', DRAFT_TABS)
+  const [upgrading, setUpgrading] = useAddressParam<string>('upgrading', '')
+  const notUpgrading = draft && upgrading === 'off'
   const [sort, setSort] = useAddressParam<Sort>('sort', 'title', MOVIE_SORTS)
   const [text, setText] = useAddressParam<string>('title', '')
   const [tag, setTag] = useAddressParam<string>('tag', '')
   const tags = useTags()
   const title = useDeferredValue(text.trim())
   const filters: LibraryFilters = {
-    status: tab === 'all' ? undefined : (tab as MovieStatus),
+    status:
+      (TABS as readonly string[]).includes(tab) && tab !== 'all' ? (tab as MovieStatus) : undefined,
     title: title || undefined,
     tag: tag || undefined,
     sort,
+    ...(draft && tab === 'unmonitored' ? { monitored: 'false' as const } : {}),
+    ...(notUpgrading ? { stopUpgrading: 'true' as const } : {}),
   }
-  const filterKey = `${tab}:${sort}:${title}:${tag}`
+  const filterKey = `${tab}:${sort}:${title}:${tag}:${notUpgrading}`
   // every movie for these filters; the page draws only those near the screen
-  const movies = useQuery(`movies:${filterKey}`, (c) => loadMovies(c, filters), ['movies.updated'])
+  const movies = useQuery(`movies:${filterKey}`, (c) => loadMovies(c, filters), [
+    'movies.updated',
+    BULK_TOPICS.files,
+  ])
   // HT-106: a mark on each film the server is working on
   const workOf = useLibraryWork('movie')
   const items = movies.data?.items ?? NONE
@@ -173,36 +205,77 @@ export function MoviesLibrary() {
   const languageProfiles = useQuery('language-profiles', (c) => c.subtitles.languageProfiles(), [
     'subtitles.updated',
   ])
-  const [selected, setSelected] = useState<Set<number>>(new Set())
+  // every match is read, so the page is every match: the header's box ticks them all
+  const order = useMemo(() => items.map((m) => m.id), [items])
+  const selection = useSelection({ order, total: order.length, filterKey })
   const [confirm, setConfirm] = useState(false)
+  const [keeping, setKeeping] = useState(false)
+  const [job, setJob] = useState<string | null>(null)
+  const jobLine = useJob(job)
+  const [report, details] = useBulkReport()
+  const folders = useQuery(
+    'root-folders:movies',
+    (c) => (draft ? c.rootFolders.list({ query: { kind: 'movies' } }) : Promise.resolve([])),
+    ['settings.updated'],
+  )
+  const bin = useQuery('recycle-bin', (c) => (draft ? c.files.bin() : Promise.resolve(undefined)), [
+    BULK_TOPICS.files,
+  ])
+  const draftAction = useAction((c, body: MovieBulkDraft) => c.bulk.movies({ body }))
   const [exclude, setExclude] = useState(false)
   // "Don't add them again" only means something once a list exists (checkpoint 8a)
   const lists = useQuery('import-lists', (c) => c.importLists.list(), [LIST_TOPICS.lists])
   const hasLists = (lists.data?.length ?? 0) > 0
   const bulkAction = useAction((c, body: BulkInput) => c.movies.bulk({ body }))
   const searchable = useSearchable()
-  const { colors } = useTheme()
   const editAnchor = useRef<ComponentRef<typeof View>>(null)
   const [editing, setEditing] = useState(false)
 
-  // selection survives filtering; the bar counts every movie still selected
-  const ids = [...selected]
-  const toggle = (id: number, on: boolean) => {
-    const next = new Set(selected)
-    if (on) next.add(id)
-    else next.delete(id)
-    setSelected(next)
-  }
+  // selection survives filtering and sorting; the bar counts every movie still selected
+  const ids = selection.ids
 
   const bulk = async (done: (n: number) => string, body: BulkInput) => {
     try {
       const result = await bulkAction.run(body)
       toast.success(done(result.ids.length))
-      setSelected(new Set())
+      selection.clear()
     } catch (e) {
       toast.error(t('failed'), { description: (e as Error).message })
     }
   }
+  /** The round's drafted actions: a toast counting what was skipped and why, with Details. */
+  const drafted = async (
+    done: (n: number) => string,
+    body: MovieBulkDraft,
+    undo?: MovieBulkDraft,
+  ) => {
+    try {
+      const outcome = await draftAction.run(body)
+      if (outcome.job) setJob(outcome.job)
+      report({
+        outcome,
+        done: done(outcome.ids.length),
+        undo: undo
+          ? () => {
+              draftAction.run({ ...undo, ids: outcome.ids.map(Number) } as MovieBulkDraft)
+            }
+          : undefined,
+      })
+      selection.clear()
+    } catch (e) {
+      toast.error(t('failed'), { description: (e as Error).message })
+    }
+  }
+  const readOnlyRoots = new Set((folders.data ?? []).filter((f) => f.readOnly).map((f) => f.path))
+  const targets = items
+    .filter((m) => selection.has(m.id))
+    .map((m) => ({
+      id: String(m.id),
+      title: m.title,
+      files: m.onDisk?.files ?? 0,
+      bytes: m.onDisk?.bytes ?? 0,
+      readOnly: readOnlyRoots.has(m.rootFolder),
+    }))
 
   /** A new smart collection that starts from this tab, text, tag and sort (checkpoint 8d). */
   const saveAsCollection = () => {
@@ -268,6 +341,7 @@ export function MoviesLibrary() {
       group: t('qualityProfile'),
       onSelect: () =>
         bulk((count) => t('done.profile', { count, profile: p.name }), {
+          // the plan's answer 10: a profile set in bulk reaches the first version only (the bar says so)
           action: 'setQualityProfile',
           ids,
           qualityProfileId: p.id,
@@ -300,7 +374,32 @@ export function MoviesLibrary() {
           })),
         )
       : []),
+    ...(draft
+      ? [
+          {
+            label: t('stopUpgrading'),
+            group: t('notUpgrading'),
+            onSelect: () =>
+              drafted(
+                (count) => t('done.stopUpgrading', { count }),
+                { action: 'stopUpgrading', ids },
+                { action: 'resumeUpgrading', ids },
+              ),
+          },
+          {
+            label: t('resumeUpgrading'),
+            group: t('notUpgrading'),
+            onSelect: () =>
+              drafted(
+                (count) => t('done.resumeUpgrading', { count }),
+                { action: 'resumeUpgrading', ids },
+                { action: 'stopUpgrading', ids },
+              ),
+          },
+        ]
+      : []),
   ]
+  const someHaveMore = items.some((m) => selection.has(m.id) && (m.onDisk?.files ?? 0) > 1)
 
   return (
     <AdminPage title={t('title')} actions={actions}>
@@ -311,7 +410,11 @@ export function MoviesLibrary() {
       >
         {(page) => {
           const shown = page.items
-          const everyShown = shown.length > 0 && shown.every((m) => selected.has(m.id))
+          const counts: Record<Tab, number | undefined> = {
+            ...page.counts,
+            unmonitored: page.counts.notMonitored,
+            duplicates: page.counts.moreThanOneFile,
+          }
           return page.counts.all === 0 && !title ? (
             <EmptyState
               icon="movie"
@@ -331,10 +434,10 @@ export function MoviesLibrary() {
                   aria-label={t('tabs')}
                   value={tab}
                   onValueChange={(v) => setTab(v as Tab)}
-                  options={TABS.map((k) => ({
+                  options={(draft ? DRAFT_TABS : TABS).map((k) => ({
                     value: k,
                     label: t(`tab.${k}`),
-                    count: page.counts[k],
+                    count: counts[k],
                   }))}
                 />
                 <View
@@ -347,6 +450,15 @@ export function MoviesLibrary() {
                     gap: tokens.space['2'],
                   }}
                 >
+                  {draft ? (
+                    <Chip
+                      selected={notUpgrading}
+                      accessibilityLabel={t('notUpgrading.label')}
+                      onPress={() => setUpgrading(notUpgrading ? '' : 'off')}
+                    >
+                      {t('notUpgrading')}
+                    </Chip>
+                  ) : null}
                   <View style={{ width: FILTER_WIDTH }}>
                     <SearchField
                       label={t('filter')}
@@ -382,77 +494,51 @@ export function MoviesLibrary() {
                   </Button>
                 </View>
               </TableToolbar>
-              {ids.length > 0 && (
-                <View
-                  role="toolbar"
-                  aria-label={t('bulk')}
-                  style={{
-                    flexDirection: 'row',
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    gap: tokens.space['2'],
-                    borderBottomWidth: line.thin,
-                    borderBottomColor: colors.line,
-                    backgroundColor: colors['accent-soft'],
-                    paddingHorizontal: CELL_X,
-                    paddingVertical: tokens.space['2'],
-                  }}
+              <BulkBar
+                selection={selection}
+                label={t('bulk')}
+                counted={(count) => t('selected', { count })}
+                note={draft ? (jobLine ?? t('profile.firstVersion')) : undefined}
+              >
+                <BulkAction
+                  icon="search"
+                  loading={bulkAction.pending}
+                  // decision 2: shown but inert while no indexer is enabled
+                  disabledReason={searchable.canSearch ? undefined : t('search.noIndexers')}
+                  onPress={() =>
+                    bulk((count) => t('done.search', { count }), { action: 'search', ids })
+                  }
                 >
-                  <Text
-                    numeric
-                    size={tokens.adminText.ui.size}
-                    weight={500}
-                    style={{ marginEnd: 'auto' }}
+                  {t('search')}
+                </BulkAction>
+                <BulkAction
+                  ref={editAnchor}
+                  loading={bulkAction.pending || draftAction.pending}
+                  menu={{ open: editing }}
+                  onPress={() => setEditing(true)}
+                >
+                  {t('edit')}
+                </BulkAction>
+                <Menu
+                  title={t('edit')}
+                  open={editing}
+                  onClose={() => setEditing(false)}
+                  anchor={editAnchor}
+                  items={editItems}
+                />
+                {draft ? (
+                  <BulkAction
+                    icon="copy"
+                    disabledReason={someHaveMore ? undefined : t('keepOneFile.none')}
+                    onPress={() => setKeeping(true)}
                   >
-                    {t('selected', { count: ids.length })}
-                  </Text>
-                  {searchable.canSearch ? (
-                    <Button
-                      size="sm"
-                      icon="search"
-                      loading={bulkAction.pending}
-                      onPress={() =>
-                        bulk((count) => t('done.search', { count }), { action: 'search', ids })
-                      }
-                    >
-                      {t('search')}
-                    </Button>
-                  ) : (
-                    // decision 2: shown but inert while no indexer is enabled; the tooltip's
-                    // wrapper takes focus, so the reason is reachable by keyboard (WAI-ARIA APG,
-                    // "Focusability of disabled controls")
-                    <Tooltip content={t('search.noIndexers')} focusable>
-                      <Button size="sm" icon="search" disabled>
-                        {t('search')}
-                      </Button>
-                    </Tooltip>
-                  )}
-                  <Button
-                    ref={editAnchor}
-                    size="sm"
-                    iconEnd="chevron-down"
-                    loading={bulkAction.pending}
-                    hasPopup="menu"
-                    accessibilityState={{ expanded: editing }}
-                    onPress={() => setEditing(true)}
-                  >
-                    {t('edit')}
-                  </Button>
-                  <Menu
-                    title={t('edit')}
-                    open={editing}
-                    onClose={() => setEditing(false)}
-                    anchor={editAnchor}
-                    items={editItems}
-                  />
-                  <Button size="sm" variant="danger" icon="delete" onPress={() => setConfirm(true)}>
-                    {t('remove')}
-                  </Button>
-                  <Button size="sm" variant="ghost" onPress={() => setSelected(new Set())}>
-                    {t('clear')}
-                  </Button>
-                </View>
-              )}
+                    {t('keepOneFile')}
+                  </BulkAction>
+                ) : null}
+                <BulkAction variant="danger" icon="delete" onPress={() => setConfirm(true)}>
+                  {t('remove')}
+                </BulkAction>
+              </BulkBar>
               <WithLetters
                 shown={sort === 'title' && shown.length > 0}
                 present={letters.present}
@@ -460,7 +546,14 @@ export function MoviesLibrary() {
                 inset={CELL_X}
                 onLetter={jump}
               >
-                {shown.length === 0 ? (
+                {draft && tab === 'duplicates' ? (
+                  <View style={{ padding: CELL_X }}>
+                    <DuplicatesView
+                      kind="movies"
+                      onCompare={(row) => router.push(`${moviePath(Number(row.id))}/files`)}
+                    />
+                  </View>
+                ) : shown.length === 0 ? (
                   <View style={{ paddingHorizontal: CELL_X, paddingVertical: tokens.space['8'] }}>
                     <Text variant="caption" color="text-3" align="center">
                       {t('noMatch')}
@@ -499,18 +592,7 @@ export function MoviesLibrary() {
                     <TableHeader>
                       <TableRow>
                         <TableHead>
-                          <Checkbox
-                            label={t('col.selectAll')}
-                            hideLabel
-                            checked={everyShown}
-                            onCheckedChange={(on) => {
-                              const next = new Set(selected)
-                              for (const m of shown)
-                                if (on) next.add(m.id)
-                                else next.delete(m.id)
-                              setSelected(next)
-                            }}
-                          />
+                          <SelectPageBox selection={selection} label={t('col.selectAll')} />
                         </TableHead>
                         <TableHead>{t('col.title')}</TableHead>
                         <TableHead numeric>{t('col.year')}</TableHead>
@@ -522,13 +604,12 @@ export function MoviesLibrary() {
                     </TableHeader>
                     <TableBody ref={rows} virtual={sort === 'title'}>
                       {shown.map((m) => (
-                        <TableRow key={m.id} selected={selected.has(m.id)}>
+                        <TableRow key={m.id} selected={selection.has(m.id)}>
                           <TableCell tall>
-                            <Checkbox
+                            <SelectBox
+                              selection={selection}
+                              id={m.id}
                               label={t('col.select', { title: m.title })}
-                              hideLabel
-                              checked={selected.has(m.id)}
-                              onCheckedChange={(on) => toggle(m.id, on)}
                             />
                           </TableCell>
                           <TableCell tall truncate>
@@ -575,8 +656,36 @@ export function MoviesLibrary() {
           )
         }}
       </Loadable>
+      {details}
+      {draft ? (
+        <>
+          <RemoveDialog
+            open={confirm}
+            onClose={() => setConfirm(false)}
+            what={t('moviesCount', { count: ids.length })}
+            targets={targets}
+            bin={bin.data}
+            onConfirm={(deleteFiles) =>
+              drafted((count) => t('done.remove', { count }), {
+                action: 'delete',
+                ids,
+                deleteFiles,
+              })
+            }
+          />
+          <KeepOneDialog
+            open={keeping}
+            onClose={() => setKeeping(false)}
+            kind="movie"
+            ids={ids.map(String)}
+            onConfirm={() =>
+              drafted((count) => t('done.keepOne', { count }), { action: 'keepOneFile', ids })
+            }
+          />
+        </>
+      ) : null}
       <ConfirmDialog
-        open={confirm}
+        open={confirm && !draft}
         onClose={() => {
           setConfirm(false)
           setExclude(false)

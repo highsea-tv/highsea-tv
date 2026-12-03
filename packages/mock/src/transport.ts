@@ -1134,6 +1134,8 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
       auth: { local: true, oidc: host.oidc, passkeys: host.passkeys },
       // the mock serves the drafted kinds too (B3); the real server lists none of CLIENT_SOURCES
       sources: [...WIDGET_SOURCES, ...CLIENT_SOURCES],
+      // the prototype rounds up for review (HT-167): the admin draws them only when listed here
+      drafts: ['library-in-bulk' as const],
       attributions: [
         TMDB_ATTRIBUTION,
         // the runtime's credit for OpenSubtitles.com (runtime.ts's ATTRIBUTIONS), in the mock's words

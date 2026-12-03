@@ -100,6 +100,15 @@ export const Movie = z
     gone: z.boolean(),
     /** Its tags' ids (checkpoint 8c), A to Z by label. */
     tags: z.array(z.string()),
+    /**
+     * Drafted (library-in-bulk.md › A, HT-167), served by the mock only: it stays monitored for a
+     * missing file and stops looking for a better one.
+     */
+    stopUpgrading: z.boolean().optional(),
+    /** Drafted (C, HT-167): its files on disk, for the bulk Remove's size. */
+    onDisk: z.object({ files: z.number().int(), bytes: z.number() }).optional(),
+    /** Drafted (C, HT-167): why it's listed under More than one file, if it is. */
+    duplicate: z.enum(['same-tier', 'replaced-kept', 'stray', 'halves']).nullable().optional(),
   })
   .openapi('Movie')
 
@@ -140,6 +149,8 @@ export const MovieUpdate = z
     rootFolder: z.string().min(1).max(4096),
     /** Its tags, all of them (checkpoint 8c). */
     tags: TagIds,
+    /** Drafted (library-in-bulk.md › A, HT-167): only the prototypes' mock reads it. */
+    stopUpgrading: z.boolean(),
   })
   .partial()
   .openapi('MovieUpdate')
@@ -215,6 +226,8 @@ export const MovieListQuery = z.object({
   monitored: Bool.optional(),
   /** Movies carrying this tag (checkpoint 8c). */
   tag: z.string().max(64).optional(),
+  /** Drafted (library-in-bulk.md › A, HT-167): the Not upgrading chip; the mock's only. */
+  stopUpgrading: Bool.optional(),
   sort: z.enum(MOVIE_SORTS).optional().openapi({ description: 'Title when absent' }),
   dir: z.enum(['asc', 'desc']).optional().openapi({
     description: 'A to Z for title; newest or highest first for the others, when absent',
@@ -245,6 +258,15 @@ export const MoviePage = z
       downloading: z.number().int(),
       'not-released': z.number().int(),
       unmonitored: z.number().int(),
+      /**
+       * Drafted (library-in-bulk.md › A, HT-167), served by the mock only: every film not
+       * monitored, with a file or not, for the Unmonitored tab (`monitored=false`).
+       */
+      notMonitored: z.number().int().optional(),
+      /** Drafted (HT-167): films that stopped upgrading, for the Not upgrading chip. */
+      notUpgrading: z.number().int().optional(),
+      /** Drafted (C, HT-167): films under More than one file. */
+      moreThanOneFile: z.number().int().optional(),
     }),
   })
   .openapi('MoviePage')
