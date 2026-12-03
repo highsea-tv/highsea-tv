@@ -33,6 +33,7 @@
 // (Lidarr's formats, music-library.ts's drafted route) beside episode naming under the one save
 // bar, and each Music folder's figures and Scan now, as a Movies folder has them.
 import {
+  BULK_TOPICS,
   COLON_REPLACEMENTS,
   type EpisodeNaming,
   type LanguageProfile,
@@ -61,6 +62,7 @@ import {
   Field,
   Icon,
   Input,
+  Radio,
   Select,
   Switch,
   Text,
@@ -80,10 +82,12 @@ import {
 } from './episode-naming.ts'
 import { Browse } from './folder-picker.tsx'
 import { folderPicker as pickerMessages } from './folder-picker-messages.ts'
+import { bulk as bulkMessages } from './library-bulk-messages.ts'
 import { Loadable } from './loadable.tsx'
 import { media as messages } from './media-management-messages.ts'
+import { MergeDialog } from './merge.tsx'
 import { errorReason } from './metadata-locale.ts'
-import { useServes } from './serves.tsx'
+import { useDraft, useServes } from './serves.tsx'
 import { AreaPage, Group, SaveBar } from './settings.tsx'
 import { Card, Cards, Note, WRAP_ANYWHERE } from './settings-card.tsx'
 import { TagSettings } from './tag-settings.tsx'
@@ -231,6 +235,7 @@ function Form({
   const t = useT(messages)
   const theme = useTheme()
   const regular = useRegularWindow()
+  const draft = useDraft('library-in-bulk')
   const initial = draftOf(loaded)
   const [v, setDraft] = useState(initial)
   const [errors, setErrors] = useState<Partial<Record<keyof Draft, string>>>({})
@@ -438,6 +443,14 @@ function Form({
             </Field>
           </View>
         </Columns>
+        {draft ? (
+          <BinAndUpgrades
+            betterFile={v.betterFile ?? 'replace'}
+            onBetterFile={(betterFile) => set({ betterFile })}
+            binOn={Boolean(v.recycleBin.trim())}
+            onBin={(on) => set({ recycleBin: on ? DEFAULT_BIN : '' })}
+          />
+        ) : null}
         <View
           style={{
             gap: s['4'],
@@ -634,6 +647,10 @@ function RootFolders() {
   const [removing, setRemoving] = useState<RootFolder | null>(null)
   const remove = useAction((c, id: string) => c.rootFolders.remove({ params: { id } }))
   const music = useServes('music')
+  // the round's Merge folders (HT-167), beside the movies folders once there are two
+  const draft = useDraft('library-in-bulk')
+  const tb = useT(bulkMessages)
+  const [merging, setMerging] = useState(false)
   return (
     <View style={{ gap: s['4'] }}>
       <View style={{ gap: s['0.5'] }}>
@@ -701,7 +718,21 @@ function RootFolders() {
                           ))}
                         </Cards>
                       )}
-                      <AddFolder kind={kind} onAdded={folders.refetch} />
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: s['2'] }}>
+                        <AddFolder kind={kind} onAdded={folders.refetch} />
+                        {draft && kind === 'movies' && mine.length > 1 ? (
+                          <Button icon="copy" onPress={() => setMerging(true)}>
+                            {tb('merge.open')}
+                          </Button>
+                        ) : null}
+                      </View>
+                      {draft && kind === 'movies' ? (
+                        <MergeDialog
+                          open={merging}
+                          onClose={() => setMerging(false)}
+                          folders={mine}
+                        />
+                      ) : null}
                     </View>
                   )
                 })}
@@ -1047,6 +1078,105 @@ function AddFolder({ kind, onAdded }: { kind: LibraryKind; onAdded: () => void }
           setError(null)
           setReadOnly(v)
         }}
+      />
+    </View>
+  )
+}
+
+// ---------------------------------------------------------------- the round's bin (HT-167)
+
+/** Where the recycle bin goes when it's turned on: the data folder (the owner's answer 4). */
+const DEFAULT_BIN = '/data/recycle'
+
+/**
+ * When a better file arrives (Replace, or Keep both until I choose), the recycle bin on or off, and
+ * what it holds with Empty the bin: drawn while the server lists the round.
+ */
+function BinAndUpgrades({
+  betterFile,
+  onBetterFile,
+  binOn,
+  onBin,
+}: {
+  betterFile: 'replace' | 'keep-both'
+  onBetterFile: (v: 'replace' | 'keep-both') => void
+  binOn: boolean
+  onBin: (on: boolean) => void
+}) {
+  const t = useT(bulkMessages)
+  const theme = useTheme()
+  const bin = useQuery('recycle-bin', (c) => c.files.bin(), [BULK_TOPICS.files])
+  const empty = useAction((c) => c.files.emptyBin())
+  const [asking, setAsking] = useState(false)
+  const b = bin.data
+  return (
+    <View
+      style={{
+        gap: s['4'],
+        paddingTop: s['4'],
+        borderTopWidth: line.thin,
+        borderTopColor: theme.colors.line,
+      }}
+    >
+      <View role="radiogroup" aria-label={t('better.label')} style={{ gap: s['2'] }}>
+        <Text size={ui.size} leading={ui.leading} weight={600}>
+          {t('better.label')}
+        </Text>
+        {(['replace', 'keep-both'] as const).map((k) => (
+          <Radio
+            key={k}
+            label={t(`better.${k}`)}
+            hint={t(`better.${k}Hint`)}
+            checked={betterFile === k}
+            onCheckedChange={() => onBetterFile(k)}
+          />
+        ))}
+      </View>
+      <View style={{ gap: s['2'] }}>
+        <Switch
+          label={t('bin.on')}
+          hint={t('bin.onHint')}
+          checked={binOn}
+          onCheckedChange={onBin}
+        />
+        {!binOn ? (
+          <Note>{t('bin.unset')}</Note>
+        ) : b ? (
+          <View
+            style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: s['3'] }}
+          >
+            <Text size={ui.size} leading={ui.leading} color="text-2" numeric>
+              {b.files
+                ? t('bin.holds', { files: b.files, size: bytes(b.bytes) })
+                : t('bin.emptyNothing')}
+            </Text>
+            <Button
+              size="sm"
+              variant="danger-ghost"
+              icon="delete"
+              disabled={!b.files}
+              loading={empty.pending}
+              onPress={() => setAsking(true)}
+            >
+              {t('bin.empty')}
+            </Button>
+          </View>
+        ) : null}
+      </View>
+      <ConfirmDialog
+        open={asking}
+        onClose={() => setAsking(false)}
+        title={b ? t('bin.confirm', { files: b.files, size: bytes(b.bytes) }) : ''}
+        description={t('bin.confirmBody')}
+        confirmLabel={t('bin.empty')}
+        cancelLabel={t('cancel')}
+        destructive
+        onConfirm={() =>
+          empty.run().then(
+            () => toast.success(t('bin.emptied')),
+            (e: Error) => toast.error(t('bin.empty'), { description: e.message }),
+          )
+        }
       />
     </View>
   )
