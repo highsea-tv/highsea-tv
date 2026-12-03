@@ -17,6 +17,8 @@ async function started() {
   return {
     runtime,
     fake,
+    app,
+    ownerId: owner.id,
     ownerApi: clientFor(app, { token }),
     memberApi: clientFor(app, { token: member.token }),
   }
@@ -98,5 +100,107 @@ describe('the weather', () => {
       span: 3,
       settings: { variant: 'featured' },
     })
+  })
+})
+
+// HT-173: the widgets HT-165 drew, from what the server keeps. The figures themselves are
+// packages/runtime's dashboard-figures.test.ts; here, the routes, who may ask, and what each is told.
+describe('the HT-173 widgets', () => {
+  test('answer from a new server, empty but whole', async () => {
+    const { ownerApi } = await started()
+    // a new server's one look: its TMDB key, a health warning
+    expect((await ownerApi.widgets.attention()).items.map((i) => i.kind)).toEqual(['health'])
+    const week = await ownerApi.widgets.downloads({ query: {} })
+    expect(week.days).toHaveLength(7)
+    expect(week).toMatchObject({ largest: null, queued: 0 })
+    expect((await ownerApi.widgets.downloads({ query: { days: 14 } })).days).toHaveLength(14)
+    const library = await ownerApi.widgets.library()
+    expect(library).toMatchObject({ kinds: [], quality: [], decades: [], genres: [] })
+    expect(library.months).toHaveLength(12)
+    const watching = await ownerApi.widgets.watching()
+    expect(watching.days).toHaveLength(28)
+    expect(watching).toMatchObject({ viewers: 0, people: [] })
+    const storage = await ownerApi.widgets.storage()
+    for (const d of storage.disks) expect(d).toMatchObject({ perDay: null, fullIn: null })
+    expect((await ownerApi.widgets.health()).checks).toContain('Storage')
+    expect(await ownerApi.widgets.indexers()).toEqual({ indexers: [] })
+    expect((await ownerApi.widgets.subtitles()).days).toHaveLength(7)
+  })
+
+  test('refuse a week longer than 30 days', async () => {
+    const { ownerApi } = await started()
+    expect(await failure(ownerApi.widgets.downloads({ query: { days: 31 } }))).toMatchObject({
+      code: 'invalid',
+    })
+  })
+
+  test('are for staff', async () => {
+    const { memberApi } = await started()
+    for (const call of [
+      memberApi.widgets.attention(),
+      memberApi.widgets.downloads({ query: {} }),
+      memberApi.widgets.library(),
+      memberApi.widgets.watching(),
+      memberApi.widgets.storage(),
+      memberApi.widgets.health(),
+      memberApi.widgets.indexers(),
+      memberApi.widgets.subtitles(),
+    ])
+      expect(await failure(call)).toMatchObject({ code: 'forbidden' })
+  })
+
+  test('name who watched to the owner only: an admin gets the totals', async () => {
+    const { runtime, app, ownerId, ownerApi } = await started()
+    // an admin who isn't the owner, signed in as themselves
+    const admin = await addMember(runtime, ownerId, 'Ruth', 'admin')
+    const adminApi = clientFor(app, { token: admin.token })
+    const now = Date.now()
+    runtime.database.raw.run(
+      `INSERT INTO playback_history (id, user_id, profile_name, device_name, client, item_id,
+         tmdb_id, title, year, version, method, away, watched, finished, started_at, ended_at)
+       VALUES ('h1', ?, NULL, 'TV', 'tvos', NULL, 329865, 'Arrival', 2016, '1080p', 'transcode',
+         0, 3600, 1, ?, ?)`,
+      ownerId,
+      now - 7_200_000,
+      now - 3_600_000,
+    )
+    const seen = await ownerApi.widgets.watching()
+    expect(seen.viewers).toBe(1)
+    expect(seen.people?.[0]).toMatchObject({ plays: 1, minutes: 60, last: { title: 'Arrival' } })
+    expect(seen.methods.transcode).toBe(1)
+
+    const told = await adminApi.widgets.watching()
+    expect(told.people).toBeNull()
+    expect(told.viewers).toBe(1)
+    expect(told.days.at(-1)?.plays).toBe(1)
+    expect(JSON.stringify(told)).not.toContain('Arrival')
+  })
+
+  test('raise Storage’s forecast in System › Health, which a notification reads', async () => {
+    const { runtime, ownerApi } = await started()
+    const disk = (await ownerApi.widgets.storage()).disks[0]
+    if (!disk) throw new Error('the test’s data folder has a disk')
+    // a month of samples filling the disk's free space in about 20 days
+    const perDay = disk.free / 20
+    const now = Date.now()
+    for (let i = 30; i >= 1; i--)
+      runtime.database.raw.run(
+        'INSERT INTO disk_samples (path, day, used, total, at) VALUES (?, ?, ?, ?, ?)',
+        disk.path,
+        new Date(now - i * 86_400_000).toISOString().slice(0, 10),
+        Math.max(0, disk.total - disk.free - i * perDay),
+        disk.total,
+        now,
+      )
+    const trend = (await ownerApi.widgets.storage()).disks[0]
+    expect(trend?.fullIn).toBeGreaterThan(15)
+    expect(trend?.fullIn).toBeLessThan(25)
+    const checks = await ownerApi.system.healthChecks()
+    expect(checks.find((c) => c.id === `storage-forecast:${disk.path}`)).toMatchObject({
+      source: 'Storage',
+      level: 'warning',
+    })
+    // and Needs you says it, as a health warning
+    expect((await ownerApi.widgets.attention()).items.map((i) => i.kind)).toContain('health')
   })
 })

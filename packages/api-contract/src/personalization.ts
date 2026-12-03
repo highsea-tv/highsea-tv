@@ -21,6 +21,12 @@ export const WIDGET_KINDS = [
   'now-playing',
   'clock',
   'weather',
+  // HT-173
+  'attention',
+  'downloads',
+  'library',
+  'watching',
+  'pick',
 ] as const
 
 /** What a widget reads. Public info lists the ones this server has so far. */

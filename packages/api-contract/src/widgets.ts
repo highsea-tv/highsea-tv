@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What the dashboard's newer widgets read (HT-60, drafted in HT-47): the network's whole activity
 // (the torrents both ways and the streams sent to players, sampled in memory), and the weather
-// from Open-Meteo, asked by the server for a place an admin chose and cached. All staff only,
-// like the dashboard they draw.
+// from Open-Meteo, asked by the server for a place an admin chose and cached. HT-173 adds what
+// HT-165's round drew (the owner's answers of 2026-12-02): what needs a person, the week's
+// downloads, the library's make-up, what was watched, and the history behind the redrawn Storage,
+// System health, Indexers and Subtitles. All staff only, like the dashboard they draw; who watched
+// what is the owner's alone, enforced by the server.
 import { createRoute, z } from '@hono/zod-openapi'
 import { API_PREFIX, access, errors, IsoDate, IsoDay, json } from './common.ts'
 
@@ -93,6 +96,175 @@ export const WeatherPlaceResult = z
   })
   .openapi('WeatherPlaceResult')
 
+// ---------------------------------------------------------------- needs you (HT-173)
+
+const Count = z.number().int().min(0)
+
+/** What waits on a person, by where highsea knows it. */
+export const ATTENTION_KINDS = [
+  'import-blocked',
+  'unmatched',
+  'indexer-failing',
+  'download-stalled',
+  'subtitles-missing',
+  'health',
+] as const
+
+export const AttentionItem = z
+  .object({
+    id: z.string(),
+    kind: z.enum(ATTENTION_KINDS),
+    /** `danger`: broken until someone acts. `warning`: worth a look. */
+    level: z.enum(['danger', 'warning']),
+    count: Count,
+    /** The one thing it's about, when there's one: a film, an indexer, a language. */
+    subject: z.string().nullable(),
+    /** The server's own words for the latest of them. */
+    detail: z.string(),
+    /** Since when: the oldest of them. */
+    since: IsoDate,
+    /** The admin page where it's dealt with. */
+    path: z.string(),
+  })
+  .openapi('AttentionItem')
+
+export const Attention = z.object({ items: z.array(AttentionItem) }).openapi('Attention')
+
+// ---------------------------------------------------------------- downloads this week (HT-173)
+
+export const DownloadDay = z
+  .object({
+    /** The server's calendar day (UTC). */
+    day: IsoDay,
+    /** Imported that day, by kind. */
+    films: Count,
+    episodes: Count,
+    albums: Count,
+    /** Downloads that failed that day. */
+    failed: Count,
+    /** The size of what was imported. */
+    bytes: z.number().min(0),
+  })
+  .openapi('DownloadDay')
+
+export const DownloadsWeek = z
+  .object({
+    /** Oldest first, today last. */
+    days: z.array(DownloadDay),
+    /** The largest import in those days. */
+    largest: z.object({ title: z.string(), bytes: z.number().min(0) }).nullable(),
+    /** In the queue now and not imported yet. */
+    queued: Count,
+  })
+  .openapi('DownloadsWeek')
+
+// ---------------------------------------------------------------- watched lately (HT-173)
+
+export const Watching = z
+  .object({
+    /** 28 days, oldest first, today last: films, episodes and songs played. */
+    days: z.array(z.object({ day: IsoDay, plays: Count, minutes: Count })),
+    /** How many people played something in the last 7 days. */
+    viewers: Count,
+    /**
+     * The last 7 days by person, most watched first. Only the owner is told who watched what (the
+     * owner's answer of 2026-12-02); for an admin it's null, and the totals stay.
+     */
+    people: z
+      .array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          plays: Count,
+          minutes: Count,
+          last: z.object({ title: z.string(), at: IsoDate }),
+        }),
+      )
+      .nullable(),
+    /** How the last 7 days' plays were sent. */
+    methods: z.object({ direct: Count, stream: Count, transcode: Count }),
+  })
+  .openapi('Watching')
+
+// ---------------------------------------------------------------- the library (HT-173)
+
+export const QUALITY_TIERS = ['2160p', '1080p', '720p', 'sd'] as const
+
+export const LibraryFigures = z
+  .object({
+    kinds: z.array(
+      z.object({
+        kind: z.enum(['movies', 'shows', 'music']),
+        /** Films, shows or albums. */
+        titles: Count,
+        /** Films, episodes or songs with a file. */
+        items: Count,
+        bytes: z.number().min(0),
+      }),
+    ),
+    /** Films and episodes with a file, by its resolution; one with no resolution read is `sd`. */
+    quality: z.array(z.object({ tier: z.enum(QUALITY_TIERS), count: Count })),
+    /** Films and shows by the decade they came out, oldest first. */
+    decades: z.array(z.object({ decade: z.number().int(), count: Count })),
+    /** The most common genres of films and shows, most first, at most 8. */
+    genres: z.array(z.object({ name: z.string(), count: Count })),
+    /** Films, shows and albums added each month, 12 months, oldest first. */
+    months: z.array(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), added: Count })),
+  })
+  .openapi('LibraryFigures')
+
+// ---------------------------------------------------------------- storage's forecast (HT-173)
+
+/** Under this many days to full, the forecast warns, on the dashboard and in System › Health. */
+export const STORAGE_SOON_DAYS = 60
+
+export const StorageTrend = z
+  .object({
+    disks: z.array(
+      z.object({
+        /** As `system.status` names the disk. */
+        path: z.string(),
+        total: z.number().min(0),
+        free: z.number().min(0),
+        /** A sample a day, kept 90 days, oldest first, today last: bytes used. */
+        days: z.array(z.object({ day: IsoDay, used: z.number().min(0) })),
+        /** Bytes a day the last 30 days' samples grew by; null until there are 7 of them. */
+        perDay: z.number().nullable(),
+        /** Days until it's full at that pace; null when it isn't filling or isn't known yet. */
+        fullIn: z.number().min(0).nullable(),
+      }),
+    ),
+  })
+  .openapi('StorageTrend')
+
+// ---------------------------------------------------------------- the redraws' history (HT-173)
+
+/** Every check the server runs, by the source its issues name, so the passing ones can be counted. */
+export const HealthChecked = z.object({ checks: z.array(z.string()) }).openapi('HealthChecked')
+
+export const IndexerTrend = z
+  .object({
+    indexers: z.array(
+      z.object({
+        id: z.string(),
+        /** 24 hours, oldest first: the hour's average answer in ms, null for an hour it wasn't asked. */
+        response: z.array(z.number().nullable()),
+        /** Grabs in the last 24 hours. */
+        grabs: Count,
+      }),
+    ),
+  })
+  .openapi('IndexerTrend')
+
+export const SubtitleWeek = z
+  .object({
+    /** 7 days, oldest first, today last. */
+    days: z.array(z.object({ day: IsoDay, synced: Count, downloaded: Count })),
+    /** Of the files that want each language, how many have it. */
+    coverage: z.array(z.object({ language: z.string(), have: Count, of: Count })),
+  })
+  .openapi('SubtitleWeek')
+
 const Latitude = z.coerce.number<number>().min(-90).max(90)
 const Longitude = z.coerce.number<number>().min(-180).max(180)
 
@@ -152,6 +324,108 @@ export const widgets = {
       ...errors('invalid', 'unauthorized', 'forbidden', 'unavailable'),
     },
   }),
+  attention: createRoute({
+    method: 'get',
+    path: `${WIDGETS}/attention`,
+    tags: ['Dashboard'],
+    summary: 'What waits on a person',
+    description:
+      'Downloads that need importing by hand, files that matched nothing, failing indexers, stalled downloads, subtitles no provider had, and health checks at warning or worse.',
+    ...access('staff'),
+    responses: {
+      200: json(Attention, 'What needs a look'),
+      ...errors('unauthorized', 'forbidden'),
+    },
+  }),
+  downloads: createRoute({
+    method: 'get',
+    path: `${WIDGETS}/downloads`,
+    tags: ['Dashboard'],
+    summary: 'What was imported each day, by kind, and what failed',
+    description: 'Counted from the history the library keeps. Days are the server’s UTC days.',
+    ...access('staff'),
+    request: {
+      query: z.object({
+        days: z.coerce.number<number>().int().min(1).max(30).optional().openapi({
+          description: '7 when absent',
+        }),
+      }),
+    },
+    responses: {
+      200: json(DownloadsWeek, 'The days'),
+      ...errors('invalid', 'unauthorized', 'forbidden'),
+    },
+  }),
+  library: createRoute({
+    method: 'get',
+    path: `${WIDGETS}/library`,
+    tags: ['Dashboard'],
+    summary: 'The library’s make-up and growth',
+    ...access('staff'),
+    responses: {
+      200: json(LibraryFigures, 'The figures'),
+      ...errors('unauthorized', 'forbidden'),
+    },
+  }),
+  watching: createRoute({
+    method: 'get',
+    path: `${WIDGETS}/watching`,
+    tags: ['Dashboard'],
+    summary: 'What was watched lately, and how it played',
+    description:
+      'From the 30 days of plays Now playing keeps. `people` is the owner’s alone: for an admin it’s null.',
+    ...access('staff'),
+    responses: {
+      200: json(Watching, 'The plays'),
+      ...errors('unauthorized', 'forbidden'),
+    },
+  }),
+  storage: createRoute({
+    method: 'get',
+    path: `${WIDGETS}/storage`,
+    tags: ['Dashboard'],
+    summary: 'Space used each day, and when each disk fills at this pace',
+    description:
+      'The server samples each disk once a day and keeps 90 days. The forecast needs 7 days of samples.',
+    ...access('staff'),
+    responses: {
+      200: json(StorageTrend, 'The disks'),
+      ...errors('unauthorized', 'forbidden'),
+    },
+  }),
+  health: createRoute({
+    method: 'get',
+    path: `${WIDGETS}/health`,
+    tags: ['Dashboard'],
+    summary: 'Every check System › Health runs',
+    ...access('staff'),
+    responses: {
+      200: json(HealthChecked, 'The checks'),
+      ...errors('unauthorized', 'forbidden'),
+    },
+  }),
+  indexers: createRoute({
+    method: 'get',
+    path: `${WIDGETS}/indexers`,
+    tags: ['Dashboard'],
+    summary: 'Each indexer’s answer times by the hour, over a day',
+    ...access('staff'),
+    responses: {
+      200: json(IndexerTrend, 'The indexers'),
+      ...errors('unauthorized', 'forbidden'),
+    },
+  }),
+  subtitles: createRoute({
+    method: 'get',
+    path: `${WIDGETS}/subtitles`,
+    tags: ['Dashboard'],
+    summary: 'Subtitles synced and downloaded each day, and each language’s coverage',
+    ...access('staff'),
+    responses: {
+      200: json(SubtitleWeek, 'The week'),
+      ...errors('unauthorized', 'forbidden'),
+    },
+  }),
 } as const
 
 export type NetworkActivity = z.infer<typeof NetworkActivity>
@@ -159,3 +433,15 @@ export type NetworkSample = z.infer<typeof NetworkSample>
 export type Weather = z.infer<typeof Weather>
 export type WeatherCondition = z.infer<typeof WeatherCondition>
 export type WeatherPlaceResult = z.infer<typeof WeatherPlaceResult>
+export type AttentionItem = z.infer<typeof AttentionItem>
+export type Attention = z.infer<typeof Attention>
+export type AttentionKind = (typeof ATTENTION_KINDS)[number]
+export type DownloadDay = z.infer<typeof DownloadDay>
+export type DownloadsWeek = z.infer<typeof DownloadsWeek>
+export type Watching = z.infer<typeof Watching>
+export type LibraryFigures = z.infer<typeof LibraryFigures>
+export type QualityTier = (typeof QUALITY_TIERS)[number]
+export type StorageTrend = z.infer<typeof StorageTrend>
+export type HealthChecked = z.infer<typeof HealthChecked>
+export type IndexerTrend = z.infer<typeof IndexerTrend>
+export type SubtitleWeek = z.infer<typeof SubtitleWeek>

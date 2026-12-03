@@ -21,6 +21,12 @@ export const WIDGET_KINDS = [
   'now-playing',
   'clock',
   'weather',
+  // HT-173: HT-165's new widgets, all five built (the owner's answer of 2026-12-02)
+  'attention',
+  'downloads',
+  'library',
+  'watching',
+  'pick',
 ] as const
 export type WidgetKind = (typeof WIDGET_KINDS)[number]
 
@@ -76,7 +82,7 @@ export const widgetMessages = defineMessages({
   'network.title': 'Network',
   'network.description': 'Downloads, uploads and streams over the last minutes.',
   'storage.title': 'Storage',
-  'storage.description': 'Free space on each disk, and what uses it.',
+  'storage.description': 'Free space, what uses it, and when the disk fills at this pace.',
   'indexers.title': 'Indexers',
   'indexers.description': 'Which indexers are healthy, slow or backing off.',
   'subtitles.title': 'Subtitles',
@@ -92,18 +98,37 @@ export const widgetMessages = defineMessages({
   'calendar.title': 'Calendar',
   'calendar.description': 'This month’s releases at a glance.',
   'system-health.title': 'System health',
-  'system-health.description': 'Health checks that need attention.',
+  'system-health.description': 'How many checks pass, and what needs a look.',
   'now-playing.title': 'Now playing',
   'now-playing.description': 'Who’s watching what, and how each stream is sent.',
   'clock.title': 'Date and time',
   'clock.description': 'The server’s date and time, and yours when they differ.',
   'weather.title': 'Weather',
   'weather.description': 'The weather where you choose, from Open-Meteo.',
+  'attention.title': 'Needs you',
+  'attention.description': 'Everything waiting on a person, and how long it has waited.',
+  'downloads.title': 'Downloads this week',
+  'downloads.description': 'What came in each day, what failed, and the largest.',
+  'library.title': 'Library',
+  'library.description': 'What the library holds, its quality, and how it grew.',
+  'watching.title': 'Watched lately',
+  'watching.description': 'Hours watched, the last four weeks, and how it played.',
+  'pick.title': 'Pick for tonight',
+  'pick.description': 'A film from the library, a new one each day.',
 })
 
 /** How Recently added draws (HT-47's drafts): Featured is the owner's pick of 2026-11-17. */
 export const RECENT_VARIANTS = ['featured', 'posters', 'list'] as const
 export type RecentVariant = (typeof RECENT_VARIANTS)[number]
+
+/**
+ * How Indexers and Subtitles draw (HT-173): as they did, or HT-165's redraw with its charts, a
+ * choice per widget until the owner settles it (the owner's answer of 2026-12-02).
+ */
+export const INDEXER_VARIANTS = ['list', 'chart'] as const
+export const SUBTITLE_VARIANTS = ['figures', 'chart'] as const
+export type IndexerVariant = (typeof INDEXER_VARIANTS)[number]
+export type SubtitleVariant = (typeof SUBTITLE_VARIANTS)[number]
 
 export const TEMPERATURE_UNITS = ['celsius', 'fahrenheit'] as const
 export const WIND_UNITS = ['kmh', 'mph', 'ms'] as const
@@ -167,6 +192,7 @@ export const widgetDefinitions: WidgetDefinition[] = [
     defaultRows: 2,
     roles: staff,
     source: 'indexers',
+    settings: z.strictObject({ variant: z.enum(INDEXER_VARIANTS).default('list') }),
   }),
   define('subtitles', {
     width: [1, 4],
@@ -175,6 +201,7 @@ export const widgetDefinitions: WidgetDefinition[] = [
     defaultRows: 2,
     roles: staff,
     source: 'subtitles',
+    settings: z.strictObject({ variant: z.enum(SUBTITLE_VARIANTS).default('figures') }),
   }),
   define('upcoming', {
     width: [1, 4],
@@ -260,6 +287,47 @@ export const widgetDefinitions: WidgetDefinition[] = [
       temperature: z.enum(TEMPERATURE_UNITS).default('celsius'),
       wind: z.enum(WIND_UNITS).default('kmh'),
     }),
+  }),
+  // HT-173: HT-165's new widgets, at the sizes it drew them
+  define('attention', {
+    width: [1, 4],
+    height: [2, 5],
+    defaultSpan: 2,
+    defaultRows: 3,
+    roles: staff,
+    source: 'system',
+  }),
+  define('downloads', {
+    width: [1, 4],
+    height: [2, 4],
+    defaultSpan: 2,
+    defaultRows: 3,
+    roles: staff,
+    source: 'downloads',
+  }),
+  define('library', {
+    width: [1, 4],
+    height: [2, 5],
+    defaultSpan: 2,
+    defaultRows: 3,
+    roles: staff,
+    source: 'movies',
+  }),
+  define('watching', {
+    width: [1, 4],
+    height: [2, 5],
+    defaultSpan: 2,
+    defaultRows: 3,
+    roles: staff,
+    source: 'playback',
+  }),
+  define('pick', {
+    width: [1, 2],
+    height: [2, 4],
+    defaultSpan: 1,
+    defaultRows: 3,
+    roles: staff,
+    source: 'movies',
   }),
 ]
 
