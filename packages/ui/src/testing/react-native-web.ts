@@ -55,6 +55,7 @@ export async function drawWithReactNativeWeb(): Promise<void> {
     Circle: none,
     Defs: none,
     G: none,
+    Line: none,
     LinearGradient: none,
     Mask: none,
     Path: none,

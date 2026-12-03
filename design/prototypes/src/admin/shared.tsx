@@ -56,6 +56,7 @@ import { Users } from '@highsea-tv/admin/users.tsx'
 import { Vpn } from '@highsea-tv/admin/vpn.tsx'
 import { Wanted, type WantedTab } from '@highsea-tv/admin/wanted.tsx'
 import { WidgetsNext } from '@highsea-tv/admin/widgets-next.tsx'
+import * as dashboardDrafts from '@highsea-tv/mock/dashboard-drafts'
 import { userFor } from '@highsea-tv/mock/mock'
 import { browserStorage, createMockFetch, type MockTransport } from '@highsea-tv/mock/transport'
 import { createClient, type HighseaClient } from '@highsea-tv/sdk'
@@ -241,9 +242,9 @@ export function SharedAdmin() {
         <Route path="/">
           <Dashboard />
         </Route>
-        {/* the widgets' next round (HT-47): the prototype's alone, the server has no such page */}
+        {/* the widgets' review (HT-47, HT-165): the prototype's alone, the server has no such page */}
         <Route path="/widgets-next">
-          <WidgetsNext />
+          <WidgetsNext data={dashboardDrafts} />
         </Route>
         <Route path="/movies">
           <MoviesLibrary />

@@ -64,23 +64,25 @@ export function Fig(props: Omit<Parameters<typeof Text>[0], 'size' | 'leading' |
 /** A widget's frame, with its data's loading and error states handled. */
 export function Widget<T>({
   kind,
+  title: named,
   frame,
   actions,
   meta,
   query,
   skeleton,
   children,
-}: Omit<WidgetProps, 'settings'> & {
-  kind: WidgetKind
-  meta?: (data: T) => ReactNode
-  query: Query<T>
-  skeleton?: ReactNode
-  children: (data: T) => ReactNode
-}) {
+}: Omit<WidgetProps, 'settings'> &
+  // a registry widget's title is its kind's; a draft not in the registry (HT-165) names itself
+  ({ kind: WidgetKind; title?: undefined } | { kind?: undefined; title: string }) & {
+    meta?: (data: T) => ReactNode
+    query: Query<T>
+    skeleton?: ReactNode
+    children: (data: T) => ReactNode
+  }) {
   const t = useT(messages)
   const tw = useT(widgetMessages)
   const locale = useLocale()
-  const title = tw(`${kind}.title`)
+  const title = named ?? tw(`${kind}.title`)
   return (
     <Short.Provider value={isShort(frame)}>
       <WidgetFrame
