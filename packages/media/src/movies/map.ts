@@ -80,6 +80,7 @@ export function toApiMovie(
       })),
     gone: meta?.goneAt != null,
     tags,
+    stopUpgrading: row.stopUpgrading ?? false,
   }
 }
 

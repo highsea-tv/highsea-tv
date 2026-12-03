@@ -521,6 +521,8 @@ describe('the list', () => {
       downloading: 0,
       'not-released': 1,
       unmonitored: 1,
+      notMonitored: 1,
+      notUpgrading: 0,
     })
     const wanted = movies.list({ status: 'wanted' })
     expect(wanted.total).toBe(6)

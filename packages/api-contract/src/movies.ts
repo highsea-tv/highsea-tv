@@ -101,10 +101,10 @@ export const Movie = z
     /** Its tags' ids (checkpoint 8c), A to Z by label. */
     tags: z.array(z.string()),
     /**
-     * Drafted (library-in-bulk.md › A, HT-167), served by the mock only: it stays monitored for a
-     * missing file and stops looking for a better one.
+     * Stop upgrading (library-in-bulk.md › A, HT-172): it stays monitored for a missing file and
+     * stops looking for a better one, so it's off Wanted › Cutoff unmet.
      */
-    stopUpgrading: z.boolean().optional(),
+    stopUpgrading: z.boolean(),
     /** Drafted (C, HT-167): its files on disk, for the bulk Remove's size. */
     onDisk: z.object({ files: z.number().int(), bytes: z.number() }).optional(),
     /** Drafted (C, HT-167): why it's listed under More than one file, if it is. */
@@ -149,7 +149,7 @@ export const MovieUpdate = z
     rootFolder: z.string().min(1).max(4096),
     /** Its tags, all of them (checkpoint 8c). */
     tags: TagIds,
-    /** Drafted (library-in-bulk.md › A, HT-167): only the prototypes' mock reads it. */
+    /** Stop upgrading, or resume (HT-172): its file stays; Cutoff unmet follows. */
     stopUpgrading: z.boolean(),
   })
   .partial()
@@ -183,6 +183,9 @@ export const BulkInput = z
     }),
     z.object({ action: z.literal('search'), ids: Ids }),
     z.object({ action: z.literal('refresh'), ids: Ids }),
+    /** Stop upgrading and Resume upgrading (library-in-bulk.md › A, HT-172). */
+    z.object({ action: z.literal('stopUpgrading'), ids: Ids }),
+    z.object({ action: z.literal('resumeUpgrading'), ids: Ids }),
     /**
      * Tags (checkpoint 8c), as Radarr's movie editor applies them: `add` puts them on, `remove`
      * takes them off, `replace` leaves each movie with exactly these.
@@ -226,7 +229,7 @@ export const MovieListQuery = z.object({
   monitored: Bool.optional(),
   /** Movies carrying this tag (checkpoint 8c). */
   tag: z.string().max(64).optional(),
-  /** Drafted (library-in-bulk.md › A, HT-167): the Not upgrading chip; the mock's only. */
+  /** The Not upgrading chip (library-in-bulk.md › A, HT-172). */
   stopUpgrading: Bool.optional(),
   sort: z.enum(MOVIE_SORTS).optional().openapi({ description: 'Title when absent' }),
   dir: z.enum(['asc', 'desc']).optional().openapi({
@@ -250,7 +253,10 @@ export const MoviePage = z
     next: z.string().nullable(),
     /** Movies matching every filter. */
     total: z.number().int(),
-    /** The status tabs' counts: every filter but `status`. */
+    /**
+     * The status tabs' counts: every filter but `status`, `monitored` and `stopUpgrading`, so each
+     * tab keeps its count while the Unmonitored tab or the Not upgrading chip is on (HT-172).
+     */
     counts: z.object({
       all: z.number().int(),
       available: z.number().int(),
@@ -259,12 +265,12 @@ export const MoviePage = z
       'not-released': z.number().int(),
       unmonitored: z.number().int(),
       /**
-       * Drafted (library-in-bulk.md › A, HT-167), served by the mock only: every film not
-       * monitored, with a file or not, for the Unmonitored tab (`monitored=false`).
+       * Every film not monitored, with a file or not, for the Unmonitored tab (`monitored=false`;
+       * library-in-bulk.md › A, HT-172). `unmonitored` is the status of one without a file.
        */
-      notMonitored: z.number().int().optional(),
-      /** Drafted (HT-167): films that stopped upgrading, for the Not upgrading chip. */
-      notUpgrading: z.number().int().optional(),
+      notMonitored: z.number().int(),
+      /** Films that stopped upgrading, for the Not upgrading chip (HT-172). */
+      notUpgrading: z.number().int(),
       /** Drafted (C, HT-167): films under More than one file. */
       moreThanOneFile: z.number().int().optional(),
     }),

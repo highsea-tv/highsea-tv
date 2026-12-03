@@ -396,6 +396,10 @@ export const mediaItems = sqliteTable(
     index('media_items_wanted')
       .on(t.type, t.nextSearchAt)
       .where(sql`monitored = 1 AND (status = 'wanted' OR cutoff_unmet = 1)`),
+    // the Not upgrading chip and its count (HT-172): only the few titles stopped by hand
+    index('media_items_stop_upgrading')
+      .on(t.type, t.sortTitle, t.id)
+      .where(sql`stop_upgrading = 1`),
     index('media_items_digital').on(t.type, t.digitalRelease),
     index('media_items_physical').on(t.type, t.physicalRelease),
   ],

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c96cca88-9707-450f-aa82-dc9b80dcc186",
+  "id": "b77feb21-450e-4bcc-8737-9e9b0681c04e",
   "prevId": "e30a8644-f891-4cb0-b577-17fd724bf1ac",
   "tables": {
     "account_links": {
@@ -4484,6 +4484,16 @@
           ],
           "isUnique": false,
           "where": "monitored = 1 AND (status = 'wanted' OR cutoff_unmet = 1)"
+        },
+        "media_items_stop_upgrading": {
+          "name": "media_items_stop_upgrading",
+          "columns": [
+            "type",
+            "sort_title",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "stop_upgrading = 1"
         },
         "media_items_digital": {
           "name": "media_items_digital",

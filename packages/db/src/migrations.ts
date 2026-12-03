@@ -145,6 +145,6 @@ export const migrations: Migration[] = [
   },
   {
     "tag": "0035_stop_upgrading",
-    "sql": "ALTER TABLE `media_items` ADD `stop_upgrading` integer;"
+    "sql": "ALTER TABLE `media_items` ADD `stop_upgrading` integer;--> statement-breakpoint\nCREATE INDEX `media_items_stop_upgrading` ON `media_items` (`type`,`sort_title`,`id`) WHERE stop_upgrading = 1;"
   }
 ]

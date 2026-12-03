@@ -248,6 +248,24 @@ describe('decide', () => {
       })
     })
 
+    // library-in-bulk.md › A (HT-172): the owner stopped upgrading the title
+    test('upgrading stopped: a better release is rejected, and says why', () => {
+      const d = decide(input({ existing: { ...existingWeb, stopUpgrading: true } }))
+      expect(d.approved).toBe(false)
+      expect(d.reasons).toContainEqual({
+        kind: 'rejected',
+        message: 'There’s a file already, and upgrading is stopped for this title',
+      })
+      expect(d.reasons.some((r) => r.kind === 'accepted' && r.message.startsWith('Upgrades'))).toBe(
+        false,
+      )
+    })
+
+    test('a title not stopped upgrades as before', () => {
+      const d = decide(input({ existing: { ...existingWeb, stopUpgrading: false } }))
+      expect(d.approved).toBe(true)
+    })
+
     test('the cutoff is met', () => {
       const existing = { quality: 'Bluray-1080p' as const, revision: revision(), formatScore: 100 }
       expect(messages({ existing })).toContainEqual({

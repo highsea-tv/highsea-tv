@@ -58,6 +58,8 @@ export type ListQuery = {
   monitored?: boolean | 'true' | 'false'
   /** Wanted › Cutoff unmet (checkpoint 8a): a version's file is under its profile's cutoff. */
   cutoffUnmet?: boolean
+  /** The Not upgrading chip (library-in-bulk.md › A): the owner stopped upgrading it. */
+  stopUpgrading?: boolean | 'true' | 'false'
   sort?: Sort
   dir?: Dir
   cursor?: string
@@ -327,18 +329,29 @@ export function createLibrary(ctx: Ctx, media: Media) {
 
   // ------------------------------------------------------------ the list
 
+  /**
+   * The list's conditions. The status tabs' counts leave out `status` and, with `picks: false`,
+   * the Unmonitored tab's `monitored` and the Not upgrading chip's `stopUpgrading` (HT-172), so
+   * every tab keeps its count while one of them is open.
+   */
   function conditions(
     query: ListQuery & ExtraFilters,
-    { withStatus }: { withStatus: boolean },
+    { withStatus, picks = true }: { withStatus: boolean; picks?: boolean },
   ): SQL | undefined {
     const where: (SQL | undefined)[] = [eq(mediaItems.type, 'movie')]
     if (withStatus && query.status) where.push(eq(mediaItems.status, query.status))
+    if (picks && query.stopUpgrading !== undefined)
+      where.push(
+        query.stopUpgrading === true || query.stopUpgrading === 'true'
+          ? sql`stop_upgrading = 1`
+          : sql`coalesce(stop_upgrading, 0) = 0`,
+      )
     if (query.qualityProfileId) where.push(eq(mediaItems.qualityProfileId, query.qualityProfileId))
     if (query.tag)
       where.push(
         sql`${mediaItems.id} IN (SELECT ${mediaItemTags.itemId} FROM ${mediaItemTags} WHERE ${mediaItemTags.tagId} = ${query.tag})`,
       )
-    if (query.monitored !== undefined)
+    if (picks && query.monitored !== undefined)
       where.push(eq(mediaItems.monitored, query.monitored === true || query.monitored === 'true'))
     if (query.cutoffUnmet !== undefined) where.push(eq(mediaItems.cutoffUnmet, query.cutoffUnmet))
     if (query.title?.trim()) where.push(titleMatch(query.title))
@@ -368,7 +381,10 @@ export function createLibrary(ctx: Ctx, media: Media) {
     })
   }
 
-  /** The status tabs' counts, applying every filter but the status. */
+  /**
+   * The status tabs' counts, applying every filter but the status, the Unmonitored tab's and the
+   * Not upgrading chip's; with the films not monitored and those not upgrading (HT-172).
+   */
   function countsOf(query: ListQuery & ExtraFilters) {
     const counts = {
       all: 0,
@@ -377,26 +393,47 @@ export function createLibrary(ctx: Ctx, media: Media) {
       downloading: 0,
       'not-released': 0,
       unmonitored: 0,
+      notMonitored: 0,
+      notUpgrading: 0,
     }
+    const base = conditions(query, { withStatus: false, picks: false })
     for (const r of db
       .select({ status: mediaItems.status, n: sql<number>`count(*)` })
       .from(mediaItems)
-      .where(conditions(query, { withStatus: false }))
+      .where(base)
       .groupBy(mediaItems.status)
       .all()) {
       counts[r.status] = r.n
       counts.all += r.n
     }
+    // each over its own index: media_items_monitored, and the partial media_items_stop_upgrading,
+    // whose WHERE the query repeats word for word (https://sqlite.org/partialindex.html)
+    const count = (also: SQL) =>
+      db.select({ n: sql<number>`count(*)` }).from(mediaItems).where(and(base, also)).get()?.n ?? 0
+    counts.notMonitored = count(eq(mediaItems.monitored, false))
+    counts.notUpgrading = count(sql`stop_upgrading = 1`)
     return counts
+  }
+
+  /** Films matching every filter. */
+  function totalOf(query: ListQuery & ExtraFilters): number {
+    return (
+      db
+        .select({ n: sql<number>`count(*)` })
+        .from(mediaItems)
+        .where(conditions(query, { withStatus: true }))
+        .get()?.n ?? 0
+    )
   }
 
   function list(query: ListQuery & Pick<ExtraFilters, 'also'> = {}): MoviePage {
     const { rows, next } = pageOf(query)
     const counts = countsOf(query)
+    const picked = query.monitored !== undefined || query.stopUpgrading !== undefined
     return {
       items: toMovies(rows),
       next,
-      total: query.status ? counts[query.status] : counts.all,
+      total: picked ? totalOf(query) : query.status ? counts[query.status] : counts.all,
       counts,
     }
   }
@@ -580,6 +617,15 @@ export function createLibrary(ctx: Ctx, media: Media) {
   }
 
   /**
+   * The file a search judges against, with the owner's Stop upgrading (HT-172): the decision then
+   * rejects every release while there's a file, as for a profile without upgrades, and a version
+   * with no file is looked for as before. RSS, the sweep and Search all read this; the import
+   * doesn't, so a release the owner grabs by hand still imports.
+   */
+  const stopped = (existing: ExistingFile | null, row: ItemRow): ExistingFile | null =>
+    existing && row.stopUpgrading ? { ...existing, stopUpgrading: true } : existing
+
+  /**
    * What a release search for a movie is judged by: its ids, title and year, TMDB's facts, and a
    * version's profile and file (checkpoint 8a), so a release that isn't an upgrade is rejected.
    * Without a version it's the first: the Search tab has no version picker.
@@ -604,7 +650,7 @@ export function createLibrary(ctx: Ctx, media: Media) {
       profile,
       formats: media.customFormats(),
       sizes: media.qualitySizes(),
-      existing: version ? existingOf(version, profile, meta) : null,
+      existing: version ? stopped(existingOf(version, profile, meta), row) : null,
       versionId: version?.id ?? null,
       // an indexer with tags serves only movies sharing one (checkpoint 8c)
       tags: media.tags.ofItems([row.id]).get(row.id) ?? [],
@@ -615,6 +661,8 @@ export function createLibrary(ctx: Ctx, media: Media) {
 
   /** Whether each of a movie's versions with a file is under its cutoff, where upgrades are allowed. */
   function unmetVersions(row: ItemRow): string[] {
+    // stopped by the owner (HT-172): its file stays, so it isn't under a cutoff it looks for
+    if (row.stopUpgrading) return []
     const meta = cached(row.tmdbId)
     const out: string[] = []
     for (const v of versionsOf([row.id]).get(row.id) ?? []) {
@@ -636,7 +684,7 @@ export function createLibrary(ctx: Ctx, media: Media) {
    * Recomputes `cutoff_unmet` for items, after an import, a scan, or a change of version or profile.
    * A movie whose state changes starts its sweep afresh. Returns the TMDB ids that changed.
    */
-  function refreshCutoff(itemIds: string[]): number[] {
+  function refreshCutoff(itemIds: string[], { quiet = false }: { quiet?: boolean } = {}): number[] {
     const changed: number[] = []
     for (const part of chunks([...new Set(itemIds)]))
       for (const row of db.select().from(mediaItems).where(inArray(mediaItems.id, part)).all()) {
@@ -649,7 +697,7 @@ export function createLibrary(ctx: Ctx, media: Media) {
         changed.push(row.tmdbId)
       }
     if (changed.length) {
-      announce(events, changed, { many: changed.length > 1 })
+      if (!quiet) announce(events, changed, { many: changed.length > 1 })
       events.emit({ topic: TOPICS.wanted })
     }
     return changed
@@ -673,6 +721,7 @@ export function createLibrary(ctx: Ctx, media: Media) {
       set.languageProfileId = patch.languageProfileId
     }
     if (patch.tags !== undefined) media.tags.apply([row.id], patch.tags, 'replace')
+    if (patch.stopUpgrading !== undefined) set.stopUpgrading = patch.stopUpgrading
     const next = { ...row, ...set }
     if (!keepStatus(row.status))
       set.status = statusOf(
@@ -683,6 +732,9 @@ export function createLibrary(ctx: Ctx, media: Media) {
       .set({ ...set, updatedAt: clock.now() })
       .where(eq(mediaItems.id, row.id))
       .run()
+    // Stop upgrading takes it off Cutoff unmet, and Resume puts it back (HT-172)
+    if (patch.stopUpgrading !== undefined && patch.stopUpgrading !== (row.stopUpgrading ?? false))
+      refreshCutoff([row.id])
     announce(events, [tmdbId])
     return get(tmdbId)
   }
@@ -790,6 +842,14 @@ export function createLibrary(ctx: Ctx, media: Media) {
           setFirstProfile(itemIds, input.qualityProfileId, now)
           refreshCutoff(itemIds)
           break
+        case 'stopUpgrading':
+        case 'resumeUpgrading':
+          for (const part of chunks(itemIds))
+            tx.update(mediaItems)
+              .set({ stopUpgrading: input.action === 'stopUpgrading', updatedAt: now })
+              .where(inArray(mediaItems.id, part))
+              .run()
+          break
         case 'setLanguageProfile':
           for (const part of chunks(itemIds))
             tx.update(mediaItems)
@@ -809,6 +869,9 @@ export function createLibrary(ctx: Ctx, media: Media) {
     })
     // tags write in their own transaction (`apply`), after the ids were checked above
     if (input.action === 'setTags') media.tags.apply(itemIds, input.tagIds, input.mode)
+    // off Cutoff unmet, or back on it (HT-172); its own announce is folded into the one below
+    if (input.action === 'stopUpgrading' || input.action === 'resumeUpgrading')
+      refreshCutoff(itemIds, { quiet: true })
     if (input.action === 'refresh') for (const id of tmdbIds) metadata.refresh(id)
     else announce(events, tmdbIds, { many: tmdbIds.length > 1 })
     return { ids: tmdbIds, missing }

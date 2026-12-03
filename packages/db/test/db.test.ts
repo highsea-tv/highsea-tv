@@ -1007,7 +1007,7 @@ describe('0020_shows', () => {
       })
 
       // HT-172 (library-in-bulk.md › A): Stop upgrading, unset on every earlier film, show and episode
-      test('0035_stop_upgrading only adds a nullable column, unset on the earlier rows', () => {
+      test('0035_stop_upgrading only adds a nullable column and its partial index, unset on the earlier rows', () => {
         const { raw } = withUnmatched()
         migrate(raw, { all: migrations.filter((m) => m.tag < '0035') })
         const was = everything(raw)
@@ -1022,6 +1022,11 @@ describe('0020_shows', () => {
           notnull: 0,
           dflt_value: null,
         })
+        expect(
+          raw.all(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'media_items_stop_upgrading'",
+          ),
+        ).toEqual([{ name: 'media_items_stop_upgrading' }])
         // every earlier row as it was, with the new column unset
         expect(everything(raw)).toEqual(was)
         expect(

@@ -24,6 +24,7 @@ export const qualityMessages = defineMessages({
   'language.wrongOriginal': 'In {languages}; {profile} wants the original language, {language}',
   // Upgrades
   'upgrade.notAllowed': 'There’s a file already, and {profile} doesn’t allow upgrades',
+  'upgrade.stopped': 'There’s a file already, and upgrading is stopped for this title',
   'upgrade.cutoffMet': 'The file already meets the cutoff: {quality}, format score {score}',
   'upgrade.quality': 'Upgrades {from} to {to}',
   'upgrade.revision': 'A newer revision of {quality}',
