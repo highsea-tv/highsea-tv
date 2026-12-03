@@ -97,6 +97,7 @@ import { ArtworkDialog } from './artwork-dialog.tsx'
 import { artwork as artworkMessages } from './artwork-messages.ts'
 import { useDownloadSource } from './download-source.ts'
 import { torrentTone } from './downloads-status.ts'
+import { FileCompareTable } from './file-compare.tsx'
 import { useSearchable } from './indexer-state.ts'
 import { ItemWorkMark, useItemWork } from './item-work.tsx'
 import { library } from './library-messages.ts'
@@ -120,6 +121,7 @@ import { movieDetail as messages, torrentState } from './movie-detail-messages.t
 import { useRouter } from './navigation.tsx'
 import { AdminNotFound } from './not-found.tsx'
 import { Caption, ReleaseList, TableNone, TitleTd, Words } from './release-list.tsx'
+import { useDraft } from './serves.tsx'
 import { AdminPage } from './shell.tsx'
 import { HISTORY_COLUMNS } from './table-parts.tsx'
 import { useTabAddress } from './tabs.ts'
@@ -613,6 +615,22 @@ function LibrarySummary({
   const t = useT(messages)
   const tl = useT(library)
   const st = movieStatus[m.status]
+  // the round's Stop upgrading (HT-167): the film keeps the file it has
+  const draft = useDraft('library-in-bulk')
+  const [stopping, setStopping] = useState<boolean | null>(null)
+  const upgrade = useAction((c, stop: boolean) =>
+    c.movies.update({ params: { id: m.id }, body: { stopUpgrading: stop } }),
+  )
+  const onStop = (stop: boolean) => {
+    setStopping(stop)
+    upgrade.run(stop).then(
+      () => setStopping(null),
+      (e: Error) => {
+        setStopping(null)
+        toast.error(t('stopUpgrading.failed'), { description: e.message })
+      },
+    )
+  }
   return (
     <MediaSummary
       item={m}
@@ -650,6 +668,16 @@ function LibrarySummary({
         <View>
           <Switch label={t('monitored')} checked={monitored} onCheckedChange={onMonitor} />
         </View>
+        {draft ? (
+          <View>
+            <Switch
+              label={t('stopUpgrading')}
+              hint={t('stopUpgrading.hint')}
+              checked={stopping ?? Boolean(m.stopUpgrading)}
+              onCheckedChange={onStop}
+            />
+          </View>
+        ) : null}
       </View>
     </MediaSummary>
   )
@@ -1193,6 +1221,14 @@ type Stream = MediaFile['streams'][number]
 
 /** One card per version: its file with the probe's streams, or why it has none. */
 function Files({ movie: m }: { movie: Movie }) {
+  const draft = useDraft('library-in-bulk')
+  // the round (HT-167): more than one file, a stray among them, becomes the compare
+  if (draft && (m.onDisk?.files ?? 0) > 1)
+    return <FileCompareTable kind="movie" id={String(m.id)} />
+  return <FileCards movie={m} />
+}
+
+function FileCards({ movie: m }: { movie: Movie }) {
   const t = useT(messages)
   const theme = useTheme()
   const files = useQuery(`files:${m.id}`, (c) => c.movies.files({ params: { id: m.id } }), [

@@ -284,4 +284,19 @@ export const shows = defineMessages({
   'matched.file': 'Filed under the episodes you gave',
   'match.failed': 'Couldn’t match it',
   'refresh.failed': 'Couldn’t refresh it',
+  // managing the library in bulk, drafted (HT-167)
+  'filter.duplicates': 'More than one file',
+  notUpgrading: 'Not upgrading',
+  'notUpgrading.label': 'Show only shows that stopped upgrading',
+  stopUpgrading: 'Stop upgrading',
+  'stopUpgrading.hint': 'Keeps the files it has: no better release is grabbed for its episodes.',
+  resumeUpgrading: 'Resume upgrading',
+  keepOneFile: 'Keep one file',
+  'keepOneFile.none': 'None of these has more than one file.',
+  'profile.firstVersion':
+    'A quality profile set here applies to each episode’s first version; set the others on the show’s page.',
+  'done.stopUpgrading': '{count, plural, one {# show} other {# shows}} stopped upgrading',
+  'done.resumeUpgrading': '{count, plural, one {# show} other {# shows}} upgrading again',
+  'done.keepOne': 'Keeping one file in {count, plural, one {# show} other {# shows}}',
+  showsCount: '{count, plural, one {# show} other {# shows}}',
 })

@@ -192,6 +192,10 @@ export const movieDetail = defineMessages({
   'gone.body':
     'It may have been merged with another entry. The library keeps it as it is. Find its new match on Discover, add it, then remove this one.',
   'gone.action': 'Find it on Discover',
+  // managing the library in bulk, drafted (HT-167)
+  stopUpgrading: 'Stop upgrading',
+  'stopUpgrading.hint': 'Keeps the file it has: no better release is grabbed for it.',
+  'stopUpgrading.failed': 'Couldn’t change upgrading',
 })
 
 /** A download's state, as a badge says it (the prototype's status.ts); A6 and the Queue widget. */

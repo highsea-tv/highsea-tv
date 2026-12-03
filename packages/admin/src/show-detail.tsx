@@ -8,6 +8,7 @@ import type {
   SeriesSeason,
   SeriesUpdate,
 } from '@highsea-tv/api-contract'
+import { BULK_TOPICS } from '@highsea-tv/api-contract'
 import { bytes } from '@highsea-tv/core/format'
 import { useLocale, useT } from '@highsea-tv/i18n/react'
 import type { ApiError, HighseaClient } from '@highsea-tv/sdk'
@@ -71,6 +72,7 @@ import { ArtworkDialog } from './artwork-dialog.tsx'
 import { artwork as artworkMessages } from './artwork-messages.ts'
 import { FormError } from './collections-rules.tsx'
 import { EpisodeMarks } from './episode-marks.tsx'
+import { FileCompareTable } from './file-compare.tsx'
 import { useSearchable } from './indexer-state.ts'
 import { ItemWorkMark, useItemWork } from './item-work.tsx'
 import { Loadable } from './loadable.tsx'
@@ -79,7 +81,7 @@ import { media } from './media-sections-messages.ts'
 import { useRouter } from './navigation.tsx'
 import { AdminNotFound } from './not-found.tsx'
 import { ReleaseList } from './release-list.tsx'
-import { Served } from './serves.tsx'
+import { Served, useDraft } from './serves.tsx'
 import { AdminPage } from './shell.tsx'
 import {
   airDate,
@@ -138,6 +140,7 @@ function LibraryShow({ id, tab }: { id: string; tab: ShowTab }) {
   const more = useRef<ComponentRef<typeof View>>(null)
 
   const edit = useAction((c, body: SeriesUpdate) => c.series.update({ params: { id }, body }))
+  const draft = useDraft('library-in-bulk')
   const search = useAction((c, body: Scope) => c.series.search({ params: { id }, body }))
   const refresh = useAction((c) => c.series.refresh({ params: { id } }))
   const monitorSeason = useAction((c, season: number, monitored: boolean) =>
@@ -243,6 +246,11 @@ function LibraryShow({ id, tab }: { id: string; tab: ShowTab }) {
             show={sh}
             profile={profileName(sh.qualityProfileId)}
             onMonitor={(monitored) => edit.run({ monitored }).catch(fail(t('saveFailed')))}
+            onStopUpgrading={
+              draft
+                ? (stopUpgrading) => edit.run({ stopUpgrading }).catch(fail(t('saveFailed')))
+                : undefined
+            }
           />
         ) : undefined
       }
@@ -570,10 +578,13 @@ function Summary({
   show: sh,
   profile,
   onMonitor,
+  onStopUpgrading,
 }: {
   show: SeriesDetail
   profile: string
   onMonitor: (on: boolean) => void
+  /** The round's Stop upgrading (HT-167), drawn only while the server lists it. */
+  onStopUpgrading?: (on: boolean) => void
 }) {
   const t = useT(messages)
   const locale = useLocale()
@@ -646,6 +657,16 @@ function Summary({
             <Switch label={t('monitored')} checked={sh.monitored} onCheckedChange={onMonitor} />
           </View>
         )}
+        {onStopUpgrading && !sh.readOnly ? (
+          <View>
+            <Switch
+              label={t('stopUpgrading')}
+              hint={t('stopUpgrading.hint')}
+              checked={Boolean(sh.stopUpgrading)}
+              onCheckedChange={onStopUpgrading}
+            />
+          </View>
+        ) : null}
       </View>
     </MediaSummary>
   )
@@ -1006,6 +1027,36 @@ function EpisodeFile({ episode: e }: { episode: SeriesEpisode }) {
 // ---------------------------------------------------------------- files
 
 function Files({ show: sh }: { show: SeriesDetail }) {
+  const draft = useDraft('library-in-bulk')
+  return (
+    <View style={{ gap: tokens.space['5'] }}>
+      {draft && sh.duplicate ? <EpisodeCompares show={sh.id} /> : null}
+      <FileList show={sh} />
+    </View>
+  )
+}
+
+/** The round (HT-167): each of the show's episodes with more than one file, as a compare. */
+function EpisodeCompares({ show }: { show: string }) {
+  const rows = useQuery(
+    'duplicates:shows',
+    (c) => c.files.duplicates({ query: { kind: 'shows' } }),
+    [BULK_TOPICS.files],
+  )
+  const mine = (rows.data?.items ?? []).filter((r) => r.href === showPath(show))
+  return (
+    <>
+      {mine.map((r) => (
+        <View key={r.id} style={{ gap: tokens.space['2'] }}>
+          <Text weight={500}>{r.code ?? r.title}</Text>
+          <FileCompareTable kind="episode" id={r.id} />
+        </View>
+      ))}
+    </>
+  )
+}
+
+function FileList({ show: sh }: { show: SeriesDetail }) {
   const t = useT(messages)
   const files = [
     ...new Map(

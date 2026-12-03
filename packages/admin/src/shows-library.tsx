@@ -1,5 +1,11 @@
 'use client'
-import type { ItemJob, Series, SeriesUpdate } from '@highsea-tv/api-contract'
+import {
+  BULK_TOPICS,
+  type ItemJob,
+  type Series,
+  type SeriesBulkInput,
+  type SeriesUpdate,
+} from '@highsea-tv/api-contract'
 import { bytes } from '@highsea-tv/core/format'
 import { useLocale, useT } from '@highsea-tv/i18n/react'
 import { useAction, useQuery } from '@highsea-tv/sdk/react'
@@ -16,11 +22,13 @@ import { useAction, useQuery } from '@highsea-tv/sdk/react'
 //
 // As Movies' (HT-57): the grid and the table draw only what's near the screen, and sorted by title
 // the clients' A–Z index stands beside the frame (./library-grid.tsx).
-import { admin, line } from '@highsea-tv/tokens'
+import { admin } from '@highsea-tv/tokens'
 import {
   Badge,
+  BulkAction,
+  BulkBar,
   Button,
-  Checkbox,
+  Chip,
   ConfirmDialog,
   EmptyState,
   Menu,
@@ -30,6 +38,8 @@ import {
   SearchField,
   SegmentedControl,
   Select,
+  SelectBox,
+  SelectPageBox,
   Table,
   TableBody,
   TableCell,
@@ -45,17 +55,20 @@ import {
   toast,
   tokens,
   useMotionReduced,
-  useTheme,
+  useSelection,
   type VirtualGridHandle,
   type VirtualList,
 } from '@highsea-tv/ui/native'
 import { type ComponentRef, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import { useAddressParam } from './address.ts'
+import { KeepOneDialog, RemoveDialog, useBulkReport, useJob } from './bulk-parts.tsx'
+import { DuplicatesView } from './file-compare.tsx'
 import { useLibraryWork, WithItemWork } from './item-work.tsx'
 import { LibraryPosters, STUCK, useLetters, WithLetters } from './library-grid.tsx'
 import { Loadable, PosterSkeletons } from './loadable.tsx'
-import { Served } from './serves.tsx'
+import { useRouter } from './navigation.tsx'
+import { Served, useDraft } from './serves.tsx'
 import { AdminPage } from './shell.tsx'
 import {
   airDate,
@@ -75,13 +88,16 @@ import { useTabAddress } from './tabs.ts'
 export { SHOWS_TOPICS }
 
 const FILTERS = ['all', 'missing', 'airing', 'ended', 'unmonitored'] as const
-type Filter = (typeof FILTERS)[number]
+/** The round's view (HT-167): More than one file, after the filters. */
+const DRAFT_FILTERS = [...FILTERS, 'duplicates'] as const
+type Filter = (typeof DRAFT_FILTERS)[number]
 const matches: Record<Filter, (s: Series) => boolean> = {
   all: () => true,
   missing: (s) => s.monitored && missing(s) > 0,
   airing: (s) => s.airing,
   ended: (s) => !s.airing,
   unmonitored: (s) => !s.monitored,
+  duplicates: (s) => Boolean(s.duplicate),
 }
 
 const SORTS = ['title', 'added', 'next', 'year', 'size'] as const
@@ -189,18 +205,31 @@ function Library({ tab }: { tab: ShowsSection }) {
 function Shows() {
   const t = useT(messages)
   const locale = useLocale()
-  const { colors } = useTheme()
-  const shows = useQuery('admin-shows', (c) => c.series.list(), SHOWS_TOPICS)
+  const draft = useDraft('library-in-bulk')
+  const router = useRouter()
+  const shows = useQuery('admin-shows', (c) => c.series.list(), [
+    ...SHOWS_TOPICS,
+    BULK_TOPICS.files,
+  ])
   // HT-106: a mark on each show the server is working on, its episodes' work with it
   const workOf = useLibraryWork('show')
   const profiles = useQuery('quality-profiles', (c) => c.quality.profiles())
   const [view, setView] = useStoredView()
   // in the address, so Back keeps them (HT-119), as Movies does
-  const [filter, setFilter] = useAddressParam<Filter>('filter', 'all', FILTERS)
+  const [filter, setFilter] = useAddressParam<Filter>('filter', 'all', DRAFT_FILTERS)
+  const [upgrading, setUpgrading] = useAddressParam<string>('upgrading', '')
+  const notUpgrading = draft && upgrading === 'off'
   const [sort, setSort] = useAddressParam<Sort>('sort', 'title', SORTS)
   const [text, setText] = useAddressParam<string>('q', '')
-  const [selected, setSelected] = useState<Set<string>>(new Set())
   const [confirm, setConfirm] = useState(false)
+  const [keeping, setKeeping] = useState(false)
+  const [job, setJob] = useState<string | null>(null)
+  const jobLine = useJob(job)
+  const [report, details] = useBulkReport()
+  const bin = useQuery('recycle-bin', (c) => (draft ? c.files.bin() : Promise.resolve(undefined)), [
+    BULK_TOPICS.files,
+  ])
+  const draftAction = useAction((c, body: SeriesBulkInput) => c.bulk.series({ body }))
   const editAnchor = useRef<ComponentRef<typeof View>>(null)
   const [editing, setEditing] = useState(false)
 
@@ -217,12 +246,13 @@ function Shows() {
 
   const all = shows.data ?? NONE
   const counts = Object.fromEntries(
-    FILTERS.map((k) => [k, all.filter(matches[k]).length]),
+    DRAFT_FILTERS.map((k) => [k, all.filter(matches[k]).length]),
   ) as Record<Filter, number>
   const shown = useMemo(() => {
     const q = text.trim().toLowerCase()
     return all
       .filter(matches[filter])
+      .filter((s) => !notUpgrading || Boolean(s.stopUpgrading))
       .filter(
         (s) =>
           !q ||
@@ -231,16 +261,16 @@ function Shows() {
           String(s.year).includes(q),
       )
       .sort(compare[sort])
-  }, [all, filter, text, sort])
+  }, [all, filter, text, sort, notUpgrading])
 
-  const ids = [...selected].filter((id) => all.some((s) => s.id === id))
-  const toggle = (id: string, on: boolean) => {
-    const next = new Set(selected)
-    if (on) next.add(id)
-    else next.delete(id)
-    setSelected(next)
-  }
-  const everyShown = shown.length > 0 && shown.every((s) => selected.has(s.id))
+  // every show is read, so the page is every match; the ids survive the filter and the sort
+  const order = useMemo(() => shown.map((s) => s.id), [shown])
+  const selection = useSelection({
+    order,
+    total: order.length,
+    filterKey: `${filter}:${text}:${notUpgrading}`,
+  })
+  const ids = selection.ids.filter((id) => all.some((s) => s.id === id))
   const letters = useLetters(shown, sortedOf, sort === 'title')
   const reduced = useMotionReduced()
   const posters = useRef<VirtualGridHandle>(null)
@@ -256,25 +286,52 @@ function Shows() {
     try {
       await run()
       toast.success(label)
-      setSelected(new Set())
+      selection.clear()
     } catch (e) {
       toast.error(t('failed'), { description: (e as Error).message })
     }
   }
   const count = ids.length
+  /** The round's actions in one call (bulk.series), with a toast counting what was skipped. */
+  const drafted = async (
+    done: (n: number) => string,
+    body: SeriesBulkInput,
+    undo?: SeriesBulkInput,
+  ) => {
+    try {
+      const outcome = await draftAction.run(body)
+      if (outcome.job) setJob(outcome.job)
+      report({
+        outcome,
+        done: done(outcome.ids.length),
+        undo: undo
+          ? () => {
+              draftAction.run({ ...undo, ids: outcome.ids } as SeriesBulkInput)
+            }
+          : undefined,
+      })
+      selection.clear()
+    } catch (e) {
+      toast.error(t('failed'), { description: (e as Error).message })
+    }
+  }
 
   const editItems: MenuOption[] = [
     {
       label: t('monitor'),
       icon: 'bookmark',
       onSelect: () =>
-        bulk(t('done.monitor', { count }), () => bulkEdit.run(ids, { monitored: true })),
+        draft
+          ? drafted((n) => t('done.monitor', { count: n }), { action: 'monitor', ids })
+          : bulk(t('done.monitor', { count }), () => bulkEdit.run(ids, { monitored: true })),
     },
     {
       label: t('unmonitor'),
       icon: 'close',
       onSelect: () =>
-        bulk(t('done.unmonitor', { count }), () => bulkEdit.run(ids, { monitored: false })),
+        draft
+          ? drafted((n) => t('done.unmonitor', { count: n }), { action: 'unmonitor', ids })
+          : bulk(t('done.unmonitor', { count }), () => bulkEdit.run(ids, { monitored: false })),
     },
     ...(profiles.data ?? []).map((p) => ({
       label: p.name,
@@ -284,7 +341,41 @@ function Shows() {
           bulkEdit.run(ids, { qualityProfileId: p.id }),
         ),
     })),
+    ...(draft
+      ? [
+          {
+            label: t('stopUpgrading'),
+            group: t('notUpgrading'),
+            onSelect: () =>
+              drafted(
+                (n) => t('done.stopUpgrading', { count: n }),
+                { action: 'stopUpgrading', ids },
+                { action: 'resumeUpgrading', ids },
+              ),
+          },
+          {
+            label: t('resumeUpgrading'),
+            group: t('notUpgrading'),
+            onSelect: () =>
+              drafted(
+                (n) => t('done.resumeUpgrading', { count: n }),
+                { action: 'resumeUpgrading', ids },
+                { action: 'stopUpgrading', ids },
+              ),
+          },
+        ]
+      : []),
   ]
+  const someHaveMore = all.some((s) => selection.has(s.id) && s.duplicate)
+  const targets = all
+    .filter((s) => selection.has(s.id))
+    .map((s) => ({
+      id: s.id,
+      title: s.title,
+      files: s.episodes.have,
+      bytes: s.size,
+      readOnly: false,
+    }))
 
   const actions = (
     <>
@@ -332,7 +423,7 @@ function Shows() {
                     aria-label={t('filters')}
                     value={filter}
                     onValueChange={(v) => setFilter(v as Filter)}
-                    options={FILTERS.map((k) => ({
+                    options={(draft ? DRAFT_FILTERS : FILTERS).map((k) => ({
                       value: k,
                       label: t(`filter.${k}`),
                       count: counts[k],
@@ -348,6 +439,15 @@ function Shows() {
                       gap: tokens.space['2'],
                     }}
                   >
+                    {draft ? (
+                      <Chip
+                        selected={notUpgrading}
+                        accessibilityLabel={t('notUpgrading.label')}
+                        onPress={() => setUpgrading(notUpgrading ? '' : 'off')}
+                      >
+                        {t('notUpgrading')}
+                      </Chip>
+                    ) : null}
                     <View style={{ width: FILTER_WIDTH }}>
                       <SearchField
                         label={t('filter.label')}
@@ -367,69 +467,51 @@ function Shows() {
                     </View>
                   </View>
                 </TableToolbar>
-                {count > 0 && (
-                  <View
-                    role="toolbar"
-                    aria-label={t('bulk')}
-                    style={{
-                      flexDirection: 'row',
-                      flexWrap: 'wrap',
-                      alignItems: 'center',
-                      gap: tokens.space['2'],
-                      borderBottomWidth: line.thin,
-                      borderBottomColor: colors.line,
-                      backgroundColor: colors['accent-soft'],
-                      paddingHorizontal: CELL_X,
-                      paddingVertical: tokens.space['2'],
-                    }}
+                <BulkBar
+                  selection={selection}
+                  label={t('bulk')}
+                  counted={(n) => t('selected', { count: n })}
+                  note={draft ? (jobLine ?? t('profile.firstVersion')) : undefined}
+                >
+                  <BulkAction
+                    icon="search"
+                    loading={bulkSearch.pending || draftAction.pending}
+                    onPress={() =>
+                      draft
+                        ? drafted((n) => t('done.search', { count: n }), { action: 'search', ids })
+                        : bulk(t('done.search', { count }), () => bulkSearch.run(ids))
+                    }
                   >
-                    <Text
-                      numeric
-                      size={tokens.adminText.ui.size}
-                      weight={500}
-                      style={{ marginEnd: 'auto' }}
+                    {t('search')}
+                  </BulkAction>
+                  <BulkAction
+                    ref={editAnchor}
+                    loading={bulkEdit.pending}
+                    menu={{ open: editing }}
+                    onPress={() => setEditing(true)}
+                  >
+                    {t('edit')}
+                  </BulkAction>
+                  <Menu
+                    title={t('edit')}
+                    open={editing}
+                    onClose={() => setEditing(false)}
+                    anchor={editAnchor}
+                    items={editItems}
+                  />
+                  {draft ? (
+                    <BulkAction
+                      icon="copy"
+                      disabledReason={someHaveMore ? undefined : t('keepOneFile.none')}
+                      onPress={() => setKeeping(true)}
                     >
-                      {t('selected', { count })}
-                    </Text>
-                    <Button
-                      size="sm"
-                      icon="search"
-                      loading={bulkSearch.pending}
-                      onPress={() => bulk(t('done.search', { count }), () => bulkSearch.run(ids))}
-                    >
-                      {t('search')}
-                    </Button>
-                    <Button
-                      ref={editAnchor}
-                      size="sm"
-                      iconEnd="chevron-down"
-                      loading={bulkEdit.pending}
-                      hasPopup="menu"
-                      accessibilityState={{ expanded: editing }}
-                      onPress={() => setEditing(true)}
-                    >
-                      {t('edit')}
-                    </Button>
-                    <Menu
-                      title={t('edit')}
-                      open={editing}
-                      onClose={() => setEditing(false)}
-                      anchor={editAnchor}
-                      items={editItems}
-                    />
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      icon="delete"
-                      onPress={() => setConfirm(true)}
-                    >
-                      {t('remove')}
-                    </Button>
-                    <Button size="sm" variant="ghost" onPress={() => setSelected(new Set())}>
-                      {t('clear')}
-                    </Button>
-                  </View>
-                )}
+                      {t('keepOneFile')}
+                    </BulkAction>
+                  ) : null}
+                  <BulkAction variant="danger" icon="delete" onPress={() => setConfirm(true)}>
+                    {t('remove')}
+                  </BulkAction>
+                </BulkBar>
                 <WithLetters
                   shown={sort === 'title' && shown.length > 0}
                   present={letters.present}
@@ -437,7 +519,14 @@ function Shows() {
                   inset={CELL_X}
                   onLetter={jump}
                 >
-                  {shown.length === 0 ? (
+                  {draft && filter === 'duplicates' ? (
+                    <View style={{ padding: CELL_X }}>
+                      <DuplicatesView
+                        kind="shows"
+                        onCompare={(row) => router.push(`${row.href}/files`)}
+                      />
+                    </View>
+                  ) : shown.length === 0 ? (
                     <View style={{ paddingHorizontal: CELL_X, paddingVertical: tokens.space['8'] }}>
                       <Text variant="caption" color="text-3" align="center">
                         {t('noMatch')}
@@ -458,14 +547,7 @@ function Shows() {
                       <TableHeader>
                         <TableRow>
                           <TableHead width={admin.table.checkColumn}>
-                            <Checkbox
-                              label={t('col.selectAll')}
-                              hideLabel
-                              checked={everyShown}
-                              onCheckedChange={(on) =>
-                                setSelected(on ? new Set(shown.map((s) => s.id)) : new Set())
-                              }
-                            />
+                            <SelectPageBox selection={selection} label={t('col.selectAll')} />
                           </TableHead>
                           <TableHead>{t('col.title')}</TableHead>
                           <TableHead>{t('col.network')}</TableHead>
@@ -482,13 +564,12 @@ function Shows() {
                           const state = showState(s)
                           const line = t('episodesLine', s.episodes)
                           return (
-                            <TableRow key={s.id} selected={selected.has(s.id)}>
+                            <TableRow key={s.id} selected={selection.has(s.id)}>
                               <TableCell tall>
-                                <Checkbox
+                                <SelectBox
+                                  selection={selection}
+                                  id={s.id}
                                   label={t('col.select', { title: s.title })}
-                                  hideLabel
-                                  checked={selected.has(s.id)}
-                                  onCheckedChange={(on) => toggle(s.id, on)}
                                 />
                               </TableCell>
                               <TableCell tall truncate>
@@ -570,8 +651,32 @@ function Shows() {
           }
         </Loadable>
       </View>
+      {details}
+      {draft ? (
+        <>
+          <RemoveDialog
+            open={confirm}
+            onClose={() => setConfirm(false)}
+            what={t('showsCount', { count })}
+            targets={targets}
+            bin={bin.data}
+            onConfirm={(deleteFiles) =>
+              drafted((n) => t('done.remove', { count: n }), { action: 'delete', ids, deleteFiles })
+            }
+          />
+          <KeepOneDialog
+            open={keeping}
+            onClose={() => setKeeping(false)}
+            kind="show"
+            ids={ids}
+            onConfirm={() =>
+              drafted((n) => t('done.keepOne', { count: n }), { action: 'keepOneFile', ids })
+            }
+          />
+        </>
+      ) : null}
       <ConfirmDialog
-        open={confirm}
+        open={confirm && !draft}
         onClose={() => setConfirm(false)}
         title={t('confirm.title', { count })}
         description={t('confirm.body')}
