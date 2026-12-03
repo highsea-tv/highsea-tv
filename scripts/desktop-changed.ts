@@ -24,7 +24,7 @@
 // client starts to depend on counts from that commit on. The dependencies' resolved versions count
 // too (bun.lock's entries reachable from those workspaces, the root's overrides and patches), and
 // so do what the release's `desktop` job itself runs (its job in release.yml, the apt script, the
-// page check, `.nvmrc`). Tests and markdown in those workspaces don't. A release commit's own
+// Mac app's signing check, the page check, `.nvmrc`). Tests and markdown in those workspaces don't. A release commit's own
 // version edits (release-versions.ts' VERSIONED) are read past: a bump alone changes no screen.
 //
 // It fails toward building: no Latest feed, a feed whose installers aren't all on its release, a
@@ -207,7 +207,7 @@ export type Change = { file: string; before?: string | null; after?: string | nu
 export type Match = { file: string; why: string }
 
 /** Files the release's `desktop` job runs or installs with, beside the workspaces. */
-const JOB_FILES = ['.nvmrc', '.github/scripts/apt.sh']
+const JOB_FILES = ['.nvmrc', '.github/scripts/apt.sh', 'scripts/mac-signing.ts']
 const RELEASE_WORKFLOW = '.github/workflows/release.yml'
 
 /** The files whose rule reads their text (the CLI reads only these). */

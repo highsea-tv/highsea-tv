@@ -153,7 +153,14 @@ describe('the release mode', () => {
   })
 
   test('what the release’s desktop job runs builds', () => {
-    expect(files('.nvmrc', '.github/scripts/apt.sh', 'scripts/sweeps/desktop.ts').length).toBe(3)
+    expect(
+      files(
+        '.nvmrc',
+        '.github/scripts/apt.sh',
+        'scripts/mac-signing.ts',
+        'scripts/sweeps/desktop.ts',
+      ).length,
+    ).toBe(4)
   })
 
   test('a version-only commit: the release commit’s own edits are read past', () => {

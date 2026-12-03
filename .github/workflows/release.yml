@@ -587,9 +587,11 @@ jobs:
 
   # the desktop app on each stable release (ADR 0050's 4.4 section), as Tauri's pipeline guide
   # builds it (https://v2.tauri.app/distribute/pipelines/github/), with the updater's artifacts
-  # signed (https://v2.tauri.app/plugin/updater/#building). The Mac app is signed and notarized
-  # once the Apple secrets are there (https://v2.tauri.app/distribute/sign/macos/); Windows'
-  # installer stays unsigned until 1.0 (the owner's answer of 2026-10-29)
+  # signed (https://v2.tauri.app/plugin/updater/#building). The Mac app is signed one of three ways
+  # (ADR 0058's 2026-12-03 section, scripts/mac-signing.ts): with Developer ID and notarized once the
+  # Apple secrets are there (https://v2.tauri.app/distribute/sign/macos/), with the owner's
+  # self-signed certificate until then, or ad hoc with neither; Windows' installer stays unsigned
+  # until 1.0 (the owner's answer of 2026-10-29)
   # (built beside the checks: it uploads artifacts, which `github-release` attaches after its gate)
   # Only when `prepare` decided it (its `desktop` output, false on a prerelease too); otherwise
   # `desktop-carry` below stands in for it and `desktop-feed`.
@@ -658,19 +660,54 @@ jobs:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           DRY_RUN: ${{ inputs.dry-run }}
-      # Tauri signs and notarizes when these are set, and builds an unsigned app when they aren't
-      - name: The Mac app's signing, when the owner has added it
+      # The Mac app's signing, one of three ways (scripts/mac-signing.ts says which secrets choose
+      # which). Developer ID: Tauri imports APPLE_CERTIFICATE itself, signs with
+      # APPLE_SIGNING_IDENTITY (which wins over tauri.conf.json's `-`: tauri-cli 2.12.3's
+      # src/interface/rust.rs) and notarizes with the App Store Connect key. Self-signed: Tauri's
+      # own import finds only Apple-named certificates (tauri-macos-sign's keychain/identity.rs,
+      # `list`), so the certificate goes into a keychain of the run's own, on the search list, as
+      # Tauri's guide does it (https://v2.tauri.app/distribute/sign/macos/#signing-in-cicd-platforms),
+      # and its SHA-1 is the identity codesign signs with (TN3161: "pass in the SHA-1 hash of the
+      # identity's certificate"); with no notarization secrets Tauri skips notarizing. Ad hoc:
+      # nothing is set and tauri.conf.json's `-` stands.
+      - name: The Mac app's signing
         if: runner.os == 'macOS'
         run: |
-          if [ -n "$APPLE_CERTIFICATE" ]; then
-            for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER APPLE_API_KEY; do
-              { echo "$name<<EOF"; printenv "$name"; echo 'EOF'; } >> "$GITHUB_ENV"
-            done
-            printf '%s' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
-            echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
-          else
-            echo "::warning::The Mac app is unsigned: the release environment has no Apple certificate yet."
-          fi
+          MODE="$(bun scripts/mac-signing.ts mode)"
+          echo "MAC_SIGNING=$MODE" >> "$GITHUB_ENV"
+          case "$MODE" in
+            developer-id)
+              for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER APPLE_API_KEY; do
+                { echo "$name<<EOF"; printenv "$name"; echo 'EOF'; } >> "$GITHUB_ENV"
+              done
+              printf '%s' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+              echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+              ;;
+            self-signed)
+              KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+              KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+              echo "::add-mask::$KEYCHAIN_PASSWORD"
+              printf '%s' "$MACOS_SELF_SIGNED_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+              security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+              security set-keychain-settings -t 3600 -u "$KEYCHAIN"
+              security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+              security import "$RUNNER_TEMP/signing.p12" -k "$KEYCHAIN" -P "$MACOS_SELF_SIGNED_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+              rm -f "$RUNNER_TEMP/signing.p12"
+              security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+              # shellcheck disable=SC2046 # the search list's paths, one word each
+              security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+              # a self-signed certificate isn't trusted, so it's listed without -v (TN3161)
+              SHA1="$(security find-identity -p codesigning "$KEYCHAIN" | awk '$1 == "1)" { print $2; exit }')"
+              if [ -z "$SHA1" ]; then
+                echo "MACOS_SELF_SIGNED_CERTIFICATE holds no code-signing identity (apps/desktop/keys/README.md)." >&2
+                exit 1
+              fi
+              { echo "APPLE_SIGNING_IDENTITY=$SHA1"; echo "MAC_SIGNING_CERTIFICATE=$SHA1"; } >> "$GITHUB_ENV"
+              ;;
+            ad-hoc)
+              echo "::warning::The Mac app is signed ad hoc: the release environment has no certificate for it, so each update asks again for the keychain and the local network."
+              ;;
+          esac
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -678,12 +715,20 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          MACOS_SELF_SIGNED_CERTIFICATE: ${{ secrets.MACOS_SELF_SIGNED_CERTIFICATE }}
+          MACOS_SELF_SIGNED_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SELF_SIGNED_CERTIFICATE_PASSWORD }}
       - name: The app, its installers and the updater's artifacts
         working-directory: apps/desktop
         run: bun run tauri build --ci --target ${{ matrix.target }} --config '{"bundle":{"createUpdaterArtifacts":true}}' -- --locked
         # Tauri runs the client's desktop export first (tauri.conf.json's beforeBuildCommand)
         env:
           EXPO_NO_TELEMETRY: 1
+      # the app is signed as the step above chose, or the release stops here: a release with a
+      # certificate whose app came out ad hoc would ask for the keychain again at every update
+      # (scripts/mac-signing.ts), and the run's summary says which of the three it was
+      - name: The Mac app's signature
+        if: runner.os == 'macOS'
+        run: bun scripts/mac-signing.ts check "apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/highsea.app"
       # before anything is gathered: a page that doesn't come alive stops the release (HT-107,
       # desktop.yml's step of the same name)
       - name: The page comes alive under Tauri's policy
@@ -704,6 +749,11 @@ jobs:
         with:
           name: desktop-${{ matrix.target }}
           path: ${{ runner.temp }}/desktop/
+      # the run's own keychain goes with the run (the runner is thrown away too)
+      - name: The signing keychain, removed
+        if: ${{ always() && runner.os == 'macOS' }}
+        run: |
+          if [ -f "$RUNNER_TEMP/signing.keychain-db" ]; then security delete-keychain "$RUNNER_TEMP/signing.keychain-db"; fi
 
   # the updater's feed and the installers' sums, from all three (skipped with `desktop`)
   desktop-feed:
