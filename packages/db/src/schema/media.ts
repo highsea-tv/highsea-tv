@@ -391,6 +391,19 @@ export const mediaItems = sqliteTable(
     index('media_items_monitored_status').on(t.type, t.monitored, t.status),
     // Wanted and the calendar (checkpoint 8a)
     index('media_items_cutoff').on(t.type, t.cutoffUnmet, t.sortTitle, t.id),
+    // Cutoff unmet's counts (HT-179): its status tabs leave out `monitored` since HT-172, and with
+    // only sqlite_stat1's average for cutoff_unmet the planner chose to walk media_items_status over
+    // every film to spare GROUP BY its sort (https://sqlite.org/optoverview.html#multi_index and
+    // #order_by). This index reads only the films under the cutoff, already in status order, with
+    // every column the counts test, so each is a covering search with no temp B-tree
+    // (https://sqlite.org/queryplanner.html#srchsortcovidx)
+    index('media_items_cutoff_status').on(
+      t.type,
+      t.cutoffUnmet,
+      t.status,
+      t.monitored,
+      t.stopUpgrading,
+    ),
     // the backlog sweep and RSS: only the rows they read, so 100k movies with files cost nothing
     // (https://sqlite.org/partialindex.html); the queries repeat this WHERE word for word
     index('media_items_wanted')

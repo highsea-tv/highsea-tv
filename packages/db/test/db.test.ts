@@ -310,6 +310,7 @@ describe('0018_profiles', () => {
       '0035_indexer_address',
       '0036_stop_upgrading',
       '0037_disk_samples',
+      '0038_cutoff_status',
     ])
     expect(result.backup).not.toBeNull()
     const once = state(first)
@@ -427,6 +428,7 @@ describe('0020_shows', () => {
       '0035_indexer_address',
       '0036_stop_upgrading',
       '0037_disk_samples',
+      '0038_cutoff_status',
     ])
     expect(films(raw)).toEqual(was)
     expect(raw.all('SELECT count(*) AS n FROM media_items')).toEqual([{ n: 300 }])
@@ -590,6 +592,7 @@ describe('0020_shows', () => {
         '0035_indexer_address',
         '0036_stop_upgrading',
         '0037_disk_samples',
+        '0038_cutoff_status',
       ])
       expect(all(raw)).toEqual(was)
       expect(raw.all('SELECT count(*) AS n FROM unmatched_files')).toEqual([{ n: 0 }])
@@ -665,6 +668,7 @@ describe('0020_shows', () => {
           '0035_indexer_address',
           '0036_stop_upgrading',
           '0037_disk_samples',
+          '0038_cutoff_status',
         ])
         expect(migrate(raw).applied).toEqual([])
         raw.close()
@@ -790,6 +794,7 @@ describe('0020_shows', () => {
           '0035_indexer_address',
           '0036_stop_upgrading',
           '0037_disk_samples',
+          '0038_cutoff_status',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         expect(raw.all('SELECT * FROM music_artists')).toEqual(
@@ -852,6 +857,7 @@ describe('0020_shows', () => {
           '0035_indexer_address',
           '0036_stop_upgrading',
           '0037_disk_samples',
+          '0038_cutoff_status',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         // a file's markers, the owner's beside the found, go with the file
@@ -889,6 +895,7 @@ describe('0020_shows', () => {
           '0035_indexer_address',
           '0036_stop_upgrading',
           '0037_disk_samples',
+          '0038_cutoff_status',
         ])
         const downloads = raw.all('SELECT * FROM downloads ORDER BY id') as Record<
           string,
@@ -942,6 +949,7 @@ describe('0020_shows', () => {
           '0035_indexer_address',
           '0036_stop_upgrading',
           '0037_disk_samples',
+          '0038_cutoff_status',
         ])
         expect({ ...everything(raw), tracks: raw.all('SELECT * FROM music_tracks') }).toEqual(was)
         raw.run(
@@ -1084,7 +1092,8 @@ describe('0020_shows', () => {
         const { raw } = withUnmatched()
         migrate(raw, { all: migrations.filter((m) => m.tag < '0037') })
         const was = everything(raw)
-        expect(migrate(raw).applied).toEqual(['0037_disk_samples'])
+        const upTo38 = { all: migrations.filter((m) => m.tag < '0038') }
+        expect(migrate(raw, upTo38).applied).toEqual(['0037_disk_samples'])
         const columns = (raw.all('PRAGMA table_info(disk_samples)') as { name: string }[]).map(
           (c) => c.name,
         )
@@ -1093,6 +1102,24 @@ describe('0020_shows', () => {
         expect(() =>
           raw.run("INSERT INTO disk_samples VALUES ('/data', '2026-12-02', 1, 2, 4)"),
         ).toThrow()
+        expect(everything(raw)).toEqual(was)
+        expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
+        expect(migrate(raw, upTo38).applied).toEqual([])
+        raw.close()
+      })
+
+      // HT-179: Cutoff unmet's counts read the films under the cutoff alone, in status order
+      test('0038_cutoff_status only adds its index, and leaves every row as it was', () => {
+        const { raw } = withUnmatched()
+        migrate(raw, { all: migrations.filter((m) => m.tag < '0038') })
+        const was = everything(raw)
+        expect((was.items as unknown[]).length).toBeGreaterThan(0)
+        expect(migrate(raw).applied).toEqual(['0038_cutoff_status'])
+        expect(
+          (raw.all('PRAGMA index_info(media_items_cutoff_status)') as { name: string }[]).map(
+            (c) => c.name,
+          ),
+        ).toEqual(['type', 'cutoff_unmet', 'status', 'monitored', 'stop_upgrading'])
         expect(everything(raw)).toEqual(was)
         expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
         expect(migrate(raw).applied).toEqual([])
