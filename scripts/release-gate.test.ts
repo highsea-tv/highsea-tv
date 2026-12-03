@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // scripts/release-gate.ts, the rule for whether a release may publish, and release.yml's job
-// conditions, which run 44267473765 showed can skip every build when `ci` and `e2e` are reused,
-// and run 44371744243 showed can publish before every build has passed.
+// conditions, which run 44267473765 showed can skip every build when `ci` and `e2e` are skipped,
+// and run 44371744243 showed can publish before every build has passed; and, since 2026-12-02
+// (HT-169), that the checks run beside the builds and still come before anything is published.
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -27,9 +28,17 @@ describe('whether a release may publish', () => {
     expect(gate(allPassed(), STABLE).go).toBe('yes')
   })
 
-  test('ci and e2e skipped because next’s results were reused: go, since checks speaks for them', () => {
-    const results = { ...allPassed(), ci: 'skipped', e2e: 'skipped', reuse: 'success' }
-    expect(gate(results, STABLE).go).toBe('yes')
+  test('the checks failed, or never ran: no, on a dry run too', () => {
+    for (const result of ['failure', 'cancelled', 'skipped']) {
+      expect(gate({ ...allPassed(), checks: result }, STABLE).go).toBe('no')
+      expect(gate({ ...allPassed(), checks: result }, DRY_RUN, BUILDS).go).toBe('no')
+    }
+  })
+
+  test('the image’s push waits for checks alone', () => {
+    expect(gate({ checks: 'pending' }, STABLE, ['checks']).go).toBe('wait')
+    expect(gate({ checks: 'success', image: 'pending' }, STABLE, ['checks']).go).toBe('yes')
+    expect(gate({ checks: 'failure' }, STABLE, ['checks']).go).toBe('no')
   })
 
   test('a prerelease: spk and the desktop app skipped on purpose', () => {
@@ -227,22 +236,36 @@ describe('a re-run of failed jobs', () => {
   })
 })
 
-// The class of mistake behind run 44267473765: a job after `checks` whose `if:` has no status
-// function inherits a skip from anywhere in its chain (`ci`, `e2e`, `spk`, `desktop`). Each must
-// run on `!cancelled()` and name the result of every job it needs.
+// The class of mistake behind run 44267473765: a job after prepare whose `if:` has no status
+// function inherits a skip from anywhere in its chain (`checks`, `spk`, `desktop`). Each must
+// run on `!cancelled()` and name the result of every job it needs. (`spk` needs prepare alone,
+// which is never skipped on purpose, so its plain condition can't inherit a skip.)
 describe('release.yml’s conditions', () => {
-  type Job = { needs?: string | string[]; if?: string }
+  type Step = {
+    name?: string
+    if?: string
+    run?: string
+    uses?: string
+    with?: Record<string, unknown>
+  }
+  type Job = {
+    needs?: string | string[]
+    if?: string
+    uses?: string
+    environment?: unknown
+    steps?: Step[]
+  }
   const workflow = Bun.YAML.parse(
     readFileSync(join(import.meta.dir, '..', '.github', 'workflows', 'release.yml'), 'utf8'),
   ) as { jobs: Record<string, Job> }
   const needsOf = (job: Job) => (typeof job.needs === 'string' ? [job.needs] : (job.needs ?? []))
   const after = (name: string, seen = new Set<string>()): boolean =>
     needsOf(workflow.jobs[name] as Job).some(
-      (n) => n === 'checks' || (!seen.has(n) && after(n, seen.add(n))),
+      (n) => n === 'prepare' || (!seen.has(n) && after(n, seen.add(n))),
     )
-  const downstream = Object.keys(workflow.jobs).filter((name) => after(name))
+  const downstream = Object.keys(workflow.jobs).filter((name) => name !== 'spk' && after(name))
 
-  test('the jobs after checks are the ones the rule reads, and outcome', () => {
+  test('the jobs after prepare are the ones the rule reads but checks and spk, and outcome', () => {
     expect(downstream.sort()).toEqual(
       [...JOBS.filter((j) => j !== 'checks' && j !== 'spk'), 'outcome'].sort(),
     )
@@ -266,7 +289,48 @@ describe('release.yml’s conditions', () => {
     for (const job of JOBS) expect(needs).toContain(job)
   })
 
-  // Whether a job after `checks` runs, from its `if:`: every term is `!cancelled()`,
+  // the checks beside the builds (HT-169): they start at once, and every keyed job needs prepare
+  // alone, so they all reach the `release` environment together and one approval covers them
+  test('ci and e2e need nothing, and checks needs only them', () => {
+    for (const name of ['ci', 'e2e']) {
+      expect(needsOf(workflow.jobs[name] as Job), name).toEqual([])
+      expect((workflow.jobs[name] as Job).if, name).toBeUndefined()
+    }
+    expect(needsOf(workflow.jobs.checks as Job).sort()).toEqual(['ci', 'e2e'])
+    expect(workflow.jobs.reuse).toBeUndefined()
+  })
+
+  test('every job in the release environment needs prepare alone', () => {
+    const keyed = Object.keys(workflow.jobs).filter((name) => {
+      const env = (workflow.jobs[name] as Job).environment
+      return env === 'release' || (env as { name?: string } | undefined)?.name === 'release'
+    })
+    expect(keyed.sort()).toEqual(['catalog', 'desktop', 'github-release', 'image'])
+    for (const name of keyed) expect(needsOf(workflow.jobs[name] as Job), name).toEqual(['prepare'])
+  })
+
+  test('the image is pushed only after its wait for checks', () => {
+    const steps = (workflow.jobs.image as Job).steps ?? []
+    const wait = steps.findIndex((s) => s.run === 'bun scripts/release-gate.ts wait checks')
+    expect(wait).toBeGreaterThan(-1)
+    expect(steps[wait]?.if).toContain('!inputs.dry-run')
+    const pushes = steps
+      .map((s, i) => ({ s, i }))
+      .filter(
+        ({ s }) =>
+          String(s.with?.outputs ?? '').includes('push=true') || /docker login/.test(s.run ?? ''),
+      )
+    expect(pushes.length).toBe(2)
+    for (const { s, i } of pushes) {
+      expect(i, s.name).toBeGreaterThan(wait)
+      expect(s.if, s.name).toContain('!inputs.dry-run')
+    }
+    // and the build beside the checks writes only the local layout
+    for (const s of steps.slice(0, wait))
+      expect(String(s.with?.outputs ?? ''), s.name).not.toContain('push')
+  })
+
+  // Whether a job after prepare runs, from its `if:`: every term is `!cancelled()`,
   // `!inputs.dry-run` or `needs.<job>.result == 'success'`, joined by `&&`
   const runs = (name: string, results: Record<string, string>, release: Release): boolean => {
     const condition = (workflow.jobs[name] as Job).if ?? ''

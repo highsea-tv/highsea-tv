@@ -8,12 +8,15 @@
 # image on both platforms: built, booted healthy, with its labels and attestations. Nothing is
 # pushed (phase-3-checkpoint-9.md › Images: "CI builds both platforms … and pushes nothing").
 #
-# The heavy jobs share one condition, `&heavy` on `playback` below: they run on a push to next, a
-# pull request into main, a pull request with the `full-ci` label, and a release (called from
-# release.yml, whose event is workflow_dispatch, since a called workflow's `github` context is its
-# caller's). A push to main runs only the fast tier: the pull request from next already ran
-# everything on the same result, and a release runs it all again (the owner's answer 3). A job its
-# `if:` skips reports success, so the condition never leaves a required check pending
+# The heavy jobs share one condition, `&heavy` on `playback` below: they run on a pull request into
+# main, a pull request with the `full-ci` label, a release (called from release.yml, whose event is
+# workflow_dispatch, since a called workflow's `github` context is its caller's) and the nightly
+# run on next (nightly.yml dispatches this workflow on next: workflow_dispatch again). Since
+# 2026-12-02 (HT-169, the owner's word: "the only time we should be waiting for all of the
+# heaviest checks and jobs is when actually releasing") a push to next runs only the fast tier, as
+# a push to main always has: the release runs the heavy jobs as its gate, and the nightly run finds
+# a break within a day. A job its `if:` skips reports success, so the condition never leaves a
+# required check pending
 # (https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks).
 # `github.base_ref` is a pull request's base branch, and the label is in
 # `github.event.pull_request.labels`, matched with `contains()` over the names
@@ -22,21 +25,17 @@
 # written once and repeated with YAML aliases
 # (https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#yaml-anchors-and-aliases).
 #
-# On the next → main pull request each heavy job first asks whether the same job already passed in
-# next's push run for the same commit (.github/scripts/reuse-next.sh says exactly when), and if it
-# did, skips its own steps and passes under its own name: main's ruleset requires playback, leak
-# and both images, and a job whose steps are all skipped still reports success (2026-11-17, ADR
-# 0062's section of that date). The steps are skipped, not the job, so the matrix still expands to
-# the names main requires. A release never reuses anything: its event isn't a pull request.
+# The pull request from next into main, when there is one, builds every heavy job itself: main's
+# ruleset requires playback, leak and both images. Until 2026-12-02 each first reused next's push
+# run of the same job (reuse-next.sh); next's pushes no longer run them, so that went. A release
+# moves main without that pull request (release.yml's `github-release`).
 #
 # Each action is pinned to a full commit SHA, with its version beside it, as GitHub's security
 # guidance advises: a tag can be moved, a commit can't
 # (https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
 name: CI
 
-# A push to next or main runs whatever it changed, the internal docs alone included (2026-11-17):
-# the next → main pull request reuses next's run only for its exact commit, and next's commit is
-# often one that touches only the docs, such as a release's record.
+# A push to next or main runs the fast tier whatever it changed, the internal docs alone included.
 #
 # A pull request has no path filter: next and main require `check`, and a workflow its paths skip
 # leaves its required checks pending, which blocks the merge (troubleshooting-required-status-checks,
@@ -55,28 +54,26 @@ on:
     branches: [next, main]
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-  # the release runs it whole before building anything (release.yml)
+  # the release runs it whole beside its builds (release.yml)
   workflow_call:
+  # the nightly run on next (nightly.yml), or by hand: every tier
+  workflow_dispatch:
 
 # A pull request's newer run cancels its older one, which tested a commit that's no longer its
-# head. Since 2026-11-19 a push to next does too: the group is the branch's, with
-# `cancel-in-progress`, so a newer push cancels the run of the commit it replaces, pending or in
-# progress, and only next's newest commit keeps a run
+# head. A push to next does too: the group is the branch's, with `cancel-in-progress`, so a newer
+# push cancels the run of the commit it replaces, pending or in progress, and only next's newest
+# commit keeps a run
 # (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency,
 # https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
-# Nothing reads a superseded commit's run: the next → main pull request reuses next's run only
-# when its head is next's commit now (.github/scripts/reuse-next.sh), and a release starts from
-# next's commit and reuses next's run for that one alone (.github/scripts/reuse-release.sh). Before,
-# each push to next had a group of its own so that no run of next was ever cancelled; after a night
+# Nothing reads a superseded commit's run: the release and the nightly run check the commit they
+# start from themselves. Before 2026-11-19 each push to next had a group of its own; after a night
 # of merges four runs of each workflow were queued, and the 0.4.7 release's macOS job waited 27
-# minutes for a runner (2026-11-19). A merge into next while a release waits on next's run cancels
-# that run, and the release then runs the checks itself; the release fast-forwards next at its
-# end, so nothing should be merged into next while one runs anyway.
+# minutes for a runner.
 #
-# A push to main and a release are never cancelled: the group is the run's own (`github.run_id`),
-# so nothing else is ever in it, and `cancel-in-progress` is false for them. A called workflow's
-# `github` context is its caller's, so a release's run is its own as well, its event being
-# workflow_dispatch even when it runs from next
+# A push to main, a release and a dispatched run (the nightly one) are never cancelled: the group
+# is the run's own (`github.run_id`), so nothing else is ever in it, and `cancel-in-progress` is
+# false for them. A called workflow's `github` context is its caller's, so a release's run is its
+# own as well, its event being workflow_dispatch even when it runs from next
 # (https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations).
 concurrency:
   group: ci-${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/next')) && github.ref || github.run_id }}
@@ -410,52 +407,15 @@ jobs:
     if: &heavy >-
       (github.event_name == 'pull_request'
         && (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')))
-      || (github.event_name == 'push' && github.ref == 'refs/heads/next')
       || (github.event_name != 'pull_request' && github.event_name != 'push')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    # `actions: read` for next's runs and jobs, which the reuse step reads
-    # (https://docs.github.com/en/rest/actions/workflow-runs); a job's `permissions` replace the
-    # workflow's, so `contents: read` is repeated
-    # (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions)
-    permissions: &reuse-permissions
-      contents: read
-      actions: read
     steps:
       - *checkout
-      # Passed on next for this commit? Then every step after it is skipped (the header above). It
-      # waits up to the minutes given for next's run when that's still going, which leaves this
-      # job time to build after all within its limit.
-      # (the arguments: this workflow's file, the job's check name, the minutes to wait)
-      - name: Reuse next's result for this commit
-        id: reuse
-        if: &next-to-main github.event_name == 'pull_request' && github.base_ref == 'main'
-        run: bash .github/scripts/reuse-next.sh ci.yml playback 0
-        env: &reuse-env
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_REF: ${{ github.head_ref }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          MERGE_SHA: ${{ github.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      - if: &build steps.reuse.outputs.reused != 'true'
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.4
-      - if: *build
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version-file: .nvmrc
-      - if: *build
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - if: *build
-        run: bun install --frozen-lockfile
+      - *bun
+      - *node
+      - *bun-cache
+      - *install
       # ffmpeg and the browsers' system packages come through apt the way the tests' ffmpeg does
       # (the note on `tests`): Azure's mirror once sent them so slowly that the two apt steps took
       # 14 and 5+ minutes and the 0.4.2 release run hit this job's limit (run 44227620609,
@@ -466,11 +426,9 @@ jobs:
       # download in about 20 s and aren't cached, as Playwright advises: restoring takes about as
       # long (https://playwright.dev/docs/ci#caching-browsers).
       - name: The apt index
-        if: *build
         timeout-minutes: 4
         run: bash .github/scripts/apt.sh update
       - name: The apt packages and their versions
-        if: *build
         id: apt
         run: |
           browsers=$(bunx playwright-core install-deps --dry-run chromium firefox | sed -n 's/^  \([^ ]*\)$/\1/p' | tr '\n' ' ' || true)
@@ -483,8 +441,7 @@ jobs:
       # download), and saved straight after the install, so a slow first download is kept even if
       # a later step fails (the cache action's restore and save actions, whose save runs whatever
       # follows: https://github.com/actions/cache/blob/v5.1.0/save/README.md)
-      - if: *build
-        id: apt-cache
+      - id: apt-cache
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/apt-archives
@@ -493,7 +450,6 @@ jobs:
             apt-${{ runner.os }}-${{ runner.arch }}-playback-
             apt-${{ runner.os }}-${{ runner.arch }}-ffmpeg-unar-
       - name: ffmpeg and the browsers' system packages
-        if: *build
         timeout-minutes: 12
         env:
           PACKAGES: ${{ steps.apt.outputs.packages }}
@@ -504,17 +460,15 @@ jobs:
           sudo apt-get autoclean -o Dir::Cache::Archives="$archives"
           sudo rm -rf "$archives/lock" "$archives/partial"
           sudo chown -R "$(id -u):$(id -g)" "$archives"
-      - if: steps.reuse.outputs.reused != 'true' && steps.apt-cache.outputs.cache-hit != 'true'
+      - if: steps.apt-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/apt-archives
           key: ${{ steps.apt.outputs.key }}
       - name: Chromium and Firefox for Playwright
-        if: *build
         timeout-minutes: 5
         run: bunx playwright-core install chromium firefox
       - name: Playback in Chromium and Firefox
-        if: *build
         run: bun scripts/sweeps/playback.ts
         env:
           NEXT_TELEMETRY_DISABLED: 1
@@ -526,41 +480,21 @@ jobs:
     runs-on: ubuntu-24.04
     # its last 30 runs took under 1.5 minutes (the default limit is 360, the check job's note)
     timeout-minutes: 10
-    permissions: *reuse-permissions
     steps:
       - *checkout
-      - name: Reuse next's result for this commit
-        id: reuse
-        if: *next-to-main
-        run: bash .github/scripts/reuse-next.sh ci.yml leak 0
-        env: *reuse-env
-      - if: *build
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.4
+      - *bun
       # the test's connections run under Node, as highsea does: Bun reports a route's EHOSTUNREACH
       # as ECONNREFUSED (packages/vpn/test/leak.test.ts)
-      - if: *build
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version-file: .nvmrc
-      - if: *build
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-      - if: *build
-        run: bun install --frozen-lockfile
+      - *node
+      - *bun-cache
+      - *install
       # through the shared apt steps (.github/scripts/apt.sh), each with its own limit
       - name: Install wireguard-tools and iproute2
-        if: *build
         timeout-minutes: 8
         run: |
           bash .github/scripts/apt.sh update
           bash .github/scripts/apt.sh install wireguard-tools iproute2
       - name: The leak test
-        if: *build
         run: sudo env "PATH=$PATH" HIGHSEA_LEAK_TEST=1 "$(command -v bun)" test packages/vpn/test/leak.test.ts
 
   # Each platform on its own runner, as Docker documents for multi-platform builds: native, so
@@ -578,10 +512,9 @@ jobs:
           - platform: linux/arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    # its last 30 runs took up to 12 minutes on either platform, and it may wait 15 for next's
-    # run first (the default limit is 360, the check job's note)
+    # its last 30 runs took up to 12 minutes on either platform (the default limit is 360, the
+    # check job's note)
     timeout-minutes: 30
-    permissions: *reuse-permissions
     # the size budget's history, kept for the record:
     # set from the first slim builds (2026-10-22: amd64 1907 MB, arm64 1836 MB), about 5% above the
     # larger; raising it needs a reason here.
@@ -597,26 +530,14 @@ jobs:
     # hermes-compiler); the step below reports the size and its largest folders, and fails on nothing
     steps:
       - *checkout
-      # the check's name for a matrix job is the job's id and its values, the name main requires
-      - name: Reuse next's result for this commit
-        id: reuse
-        if: *next-to-main
-        run: bash .github/scripts/reuse-next.sh ci.yml "image (${{ matrix.platform }}, ${{ matrix.runner }})" 15
-        env: *reuse-env
-      - if: *build
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.4
-      - if: *build
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - *bun
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - name: The image's version and dates
-        if: *build
         id: meta
         run: |
           echo "version=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       - name: Build the image
-        if: *build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
@@ -633,7 +554,6 @@ jobs:
           cache-from: type=gha,scope=image-${{ matrix.platform }}
           cache-to: type=gha,scope=image-${{ matrix.platform }},mode=max
       - name: It boots and reports healthy
-        if: *build
         run: |
           docker run -d --name highsea -p 3000:3000 highsea:ci
           for _ in $(seq 1 30); do
@@ -647,23 +567,18 @@ jobs:
           docker stop highsea
           test "$(docker inspect --format '{{.State.ExitCode}}' highsea)" = 0
       - name: Its size and largest folders
-        if: *build
         run: bun scripts/image.ts size highsea:ci
       - name: Its hardware encoders, filters and drivers
-        if: *build
         run: bun scripts/image.ts hardware highsea:ci
       - name: The user its entrypoint runs highsea as
-        if: *build
         run: bun scripts/image.ts user highsea:ci
       - name: The TUN device the built-in VPN makes its interface on
-        if: *build
         run: bun scripts/image.ts tun highsea:ci
       # The same build again from the cache, exported as an OCI layout with what a release pushes:
       # BuildKit's provenance (mode=min, its default) and the SBOM, which is opt-in
       # (https://docs.docker.com/build/metadata/attestations/). `tar=false` writes a folder
       # (https://docs.docker.com/build/exporters/oci-docker/).
       - name: Export it with its attestations
-        if: *build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
@@ -677,5 +592,4 @@ jobs:
           outputs: type=oci,dest=${{ runner.temp }}/highsea-oci,tar=false
           cache-from: type=gha,scope=image-${{ matrix.platform }}
       - name: Its labels, provenance and SBOM
-        if: *build
         run: bun scripts/image.ts attestations "$RUNNER_TEMP/highsea-oci"

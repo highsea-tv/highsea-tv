@@ -8,8 +8,8 @@
 # scripts/sweeps/phone.ts found. The Apple TV's is built the same way for the tvOS simulator, its
 # project from `EXPO_TV=1 expo prebuild` (`prebuild:tv`, https://docs.expo.dev/guides/building-for-tv/).
 # Nothing is signed with a certificate or uploaded here, and there are no EAS builds
-# (phase-4-checkpoint-5.md's answer 10). Android joins in 4.5c. A push to next builds whatever it
-# changed, and a pull request into next only what touches the native side (below).
+# (phase-4-checkpoint-5.md's answer 10). Android joins in 4.5c. The nightly run on next builds it whatever
+# changed, and a pull request into next only when it touches the native side (below).
 #
 # The client's types and Jest tests ran here too until 2026-11-17, on top of CI's fast tier, which
 # runs both on every pull request and push (`bun run typecheck` takes in every workspace, and the
@@ -34,17 +34,18 @@
 # version beside it.
 name: Native
 
-# The heavy tier (ADR 0062, next-branch.md › CI by branch): it runs on a push to next, a pull
-# request into main, and a pull request with the `full-ci` label. A push to main runs
-# only ci.yml's fast tier (the owner's answer 3). A push to next runs it whatever it changed
-# (2026-11-17): the next → main pull request reuses next's result only for its exact commit, so
-# next needs one for every commit it may stand at.
+# The heavy tier (ADR 0062, next-branch.md › CI by branch): it runs on a pull request into main, a
+# pull request with the `full-ci` label, and the nightly run on next (nightly.yml dispatches it
+# there). Since 2026-12-02 (HT-169) a push to next doesn't run it, and the release doesn't wait on
+# it: nothing built here ships until there's an Apple Developer Program account, so the nightly run
+# is what finds a break, within a day.
 #
 # A pull request into next runs it without the label only when it touches the client's native
 # side (the `changes` job below has the list, since 2026-11-19, HT-111). Before HT-111 any change to the client or the packages started the workflow, since the app reaches
 # most packages through @highsea-tv/sdk and @highsea-tv/client. A break that a change
 # elsewhere (the packages, the server, the client's screens) brings here is found on next after
-# the merge, by the owner's choice (next-branch.md's 2026-11-19 section); `full-ci` runs it before.
+# the nightly run, by the owner's choice (next-branch.md's 2026-11-19 and 2026-12-02 sections);
+# `full-ci` runs it before.
 #
 # So the pull request trigger has no paths. A path filter is matched against the pull request's
 # changed files for every activity type, `labeled` included, so with a narrow list adding
@@ -60,19 +61,17 @@ name: Native
 # the base branch, and `contains()` looks for the label among `github.event.pull_request.labels`'
 # names (https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#contains).
 on:
-  push:
-    branches: [next]
   pull_request:
     types: [opened, synchronize, reopened, labeled]
+  # the nightly run on next (nightly.yml), or by hand
+  workflow_dispatch:
 
-# A pull request's newer run cancels its older one, and since 2026-11-19 so does a push to next:
-# the group is the branch's, so only next's newest commit keeps a run, and nothing reads a
-# superseded commit's run (ci.yml's note on `concurrency`,
+# A pull request's newer run cancels its older one (ci.yml's note on `concurrency`,
 # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency).
-# Anything else, a release among them, is in a group of its own and never cancelled.
+# Anything else, a nightly run among them, is in a group of its own and never cancelled.
 concurrency:
-  group: native-${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/next')) && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/next') }}
+  group: native-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -134,63 +133,35 @@ jobs:
         (github.event_name == 'pull_request'
           && (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')
             || needs.changes.outputs.run == 'true'))
-        || (github.event_name == 'push' && github.ref == 'refs/heads/next')
-        || (github.event_name != 'pull_request' && github.event_name != 'push'))
+        || github.event_name != 'pull_request')
     runs-on: macos-26
     # Without a limit a job may run for 360 minutes, GitHub's default
     # (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes);
     # the last 8 builds took 47 minutes on average, 58 at most, 20 of them the Jest tests it no
-    # longer runs, and it may wait 30 for next's run first
+    # longer runs
     timeout-minutes: 90
-    # `actions: read` for the reuse step (ci.yml's note on `playback`)
-    permissions: &reuse-permissions
-      contents: read
-      actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # On the next → main pull request: passed on next for this commit? Then every step after
-      # it is skipped and the job passes (.github/scripts/reuse-next.sh, ci.yml's header). The
-      # arguments: this workflow's file, the job's check name, the minutes to wait.
-      - name: Reuse next's result for this commit
-        id: reuse
-        if: &next-to-main github.event_name == 'pull_request' && github.base_ref == 'main'
-        run: bash .github/scripts/reuse-next.sh native.yml ios 30
-        env: &reuse-env
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          EVENT: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_REF: ${{ github.head_ref }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          MERGE_SHA: ${{ github.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-      - if: &build steps.reuse.outputs.reused != 'true'
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-      - if: *build
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
-      - if: *build
-        run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
       # the phone's bundle draws with ui's native renderer only, and no `.web` side (ADR 0060, 0061)
       - name: The bundle carries no web renderer
-        if: *build
         run: bun scripts/bundles.ts client-phone
       # the generated project, with its pods installed (prebuild runs `pod install`)
       - name: The iOS project
-        if: *build
         working-directory: apps/client
         env:
           CI: '1'
           EXPO_NO_TELEMETRY: '1'
         run: bun run prebuild
       - name: Licences, with the pods
-        if: *build
         run: bun run licenses
       - name: The app, for the simulator
-        if: *build
         working-directory: apps/client/ios
         run: |
           xcodebuild -workspace highsea.xcworkspace -scheme highsea -configuration Release \
@@ -201,43 +172,29 @@ jobs:
     needs: changes
     if: *heavy
     runs-on: macos-26
-    # the last 8 builds took 30 minutes on average, 37 at most (the limit's note on ios), and it
-    # may wait 20 for next's run first
+    # the last 8 builds took 30 minutes on average, 37 at most (the limit's note on ios)
     timeout-minutes: 60
-    permissions: *reuse-permissions
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Reuse next's result for this commit
-        id: reuse
-        if: *next-to-main
-        run: bash .github/scripts/reuse-next.sh native.yml tvos 20
-        env: *reuse-env
-      - if: *build
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
-      - if: *build
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
-      - if: *build
-        run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
       # the TV's bundle draws with ui's native renderer only, and no `.web` side (ADR 0060, 0061)
       - name: The bundle carries no web renderer
-        if: *build
         run: bun scripts/bundles.ts client-tv
       - name: The tvOS project
-        if: *build
         working-directory: apps/client
         env:
           CI: '1'
           EXPO_NO_TELEMETRY: '1'
         run: bun run prebuild:tv
       - name: Licences, with the pods
-        if: *build
         run: bun run licenses
       - name: The app, for the simulator
-        if: *build
         working-directory: apps/client/ios
         run: |
           xcodebuild -workspace highsea.xcworkspace -scheme highsea -configuration Release \

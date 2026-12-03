@@ -12,15 +12,16 @@
 #      commit: on next, its parents are next's commit and, when main isn't already its ancestor,
 #      main's, so both branches can fast-forward to it. From main nothing is written: a real
 #      release there must be prepared in a commit first, as before.
-#   2. checks: the whole of CI and the end-to-end run, as reusable workflows from this commit. A
-#      release from next reuses next's own push runs of both for the same commit when they passed
-#      (.github/scripts/reuse-release.sh); the bump only changes versions and notes, which the
-#      checks in 1 and the builds below cover. `checks` passes only when each part passed or was
-#      reused, and every keyed job waits on it, so they all ask for the `release` environment at
-#      the same moment and one approval lets them all go.
+#   2. checks: the whole of CI and the end-to-end run, as reusable workflows from the commit the
+#      run started from, beside the builds below. This is the one full gate: since 2026-12-02
+#      (HT-169) a push to next runs only CI's fast tier, so nothing before the release has run the
+#      heavy jobs for this commit (the nightly run on next may have; nothing reads it). The bump on
+#      top changes only versions and notes, which prepare's own checks and the builds cover.
+#      `checks` passes only when both passed. Native isn't here: nothing it builds ships yet.
 #   3. image: each platform on its own runner, with highsea's keys as build secrets, labels,
-#      provenance and an SBOM. A dry run keeps each as an OCI layout and uploads it; a real one also
-#      pushes it by digest, the way Docker's GitHub Builder distributes a build
+#      provenance and an SBOM, built beside the checks as an OCI layout and its attestations
+#      checked. A dry run uploads it; a real one waits for `checks` to pass and then pushes it by
+#      digest, the way Docker's GitHub Builder distributes a build
 #      (https://docs.docker.com/build/ci/github-actions/multi-platform/,
 #      https://docs.docker.com/build/exporters/image-registry/).
 #   4. catalog: built and signed with the release key, with the release's entry in it.
@@ -29,9 +30,10 @@
 #   6. desktop: the desktop app for a stable release (ADR 0058), built on macOS, Windows and Linux
 #      and signed for the updater with TAURI_SIGNING_PRIVATE_KEY (a dry run without it signs with
 #      the development key), then `latest.json` and the installers' SHA-256 sums from them.
-#   7. publishable: every build ended as the release needs (scripts/release-gate.ts). Nothing
-#      below runs until it has passed, so a build that failed, was cancelled or never got a runner
-#      leaves nothing published (ADR 0050's second 2026-11-18 note).
+#   7. publishable: the checks and every build ended as the release needs
+#      (scripts/release-gate.ts). Nothing below runs until it has passed, so a check or a build that
+#      failed, was cancelled or never got a runner leaves nothing published (ADR 0050's second
+#      2026-11-18 note).
 #   8. publish, only when it isn't a dry run, in order of how hard each is to take back: the
 #      platforms merged under their tags (`docker buildx imagetools create`), the catalog deployed
 #      to GitHub Pages, and last `github-release`: the tag on the release commit, the GitHub
@@ -64,11 +66,11 @@ on:
 # jobs or workflows: a job waits for a free runner of its label, and GitHub Free runs at most 5
 # macOS jobs at once across the account (https://docs.github.com/en/actions/reference/limits).
 # Nothing here can be ordered or grouped to jump that queue: `concurrency` only cancels or holds
-# runs in the same group, never another workflow's. What keeps the macOS job's wait short is
-# CI's own concurrency since 2026-11-19 (ci.yml's note): a push to next cancels next's older runs,
-# so at most one Native run (ios and tvos) and one Desktop run (one macOS job) hold macOS runners,
-# leaving the release's `desktop (macos-15)` room. On 2026-11-19, before it, four Native runs held
-# them, and the 0.4.7 release waited 27 minutes for one.
+# runs in the same group, never another workflow's. What keeps the macOS job's wait short is that
+# little else asks for macOS: since 2026-12-02 (HT-169) a push to next runs no macOS job, and
+# Native and Desktop run only on the nightly run on next and on pull requests that touch them or
+# carry `full-ci`, at most three macOS jobs each time. On 2026-11-19 four of next's Native runs
+# held them, and the 0.4.7 release waited 27 minutes for one.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -245,88 +247,44 @@ jobs:
           name: release-bundle
           path: ${{ runner.temp }}/release.bundle
 
-  # Whether next already ran CI and the end-to-end run for this commit and passed. Their push runs
-  # on next are of exactly this SHA and so of this tree and these workflow files, and the bump on
-  # top changes only versions and notes, which prepare's own checks and the builds below cover
-  # (ADR 0050's 2026-11-17 section). Reading other runs needs `actions: read`
-  # (https://docs.github.com/en/rest/actions/workflow-runs).
-  reuse:
-    runs-on: ubuntu-24.04
-    # up to 13 minutes in the last six releases (2026-11-18 and 19), and it may wait 45 for each of
-    # next's two runs
-    timeout-minutes: 100
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      ci: ${{ steps.ci.outputs.reused }}
-      e2e: ${{ steps.e2e.outputs.reused }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - id: ci
-        run: bash .github/scripts/reuse-release.sh ci.yml 45
-        env: &reuse-env
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          REF: ${{ github.ref }}
-          SHA: ${{ github.sha }}
-      - id: e2e
-        run: bash .github/scripts/reuse-release.sh e2e.yml 45
-        env: *reuse-env
-
-  # The heavy jobs in ci.yml and e2e.yml read next's runs to reuse a result on the next → main pull
-  # request, which needs `actions: read`; a called workflow can only lower the permissions its
-  # caller gives, so they're given here
-  # (https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations).
-  # A release's event isn't a pull request, so inside them nothing is reused; the release skips a
-  # whole call instead when `reuse` found next's run of it passed. A job skipped by its `if:`
-  # reports success, which is why `checks` below looks at `reuse` too.
+  # The checks, beside the builds: CI whole (both tiers) and the end-to-end run, as reusable
+  # workflows. They need nothing, so they start with prepare; they check the commit the run started
+  # from (a called workflow's `github` context is its caller's, so its checkout is `github.sha`,
+  # https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations).
+  # Their event is workflow_dispatch, which their heavy jobs' `if:` lets through. Until 2026-12-02
+  # they came first and every build waited on them, unless next's push runs of both for the same
+  # commit had passed (reuse-release.sh); next's pushes no longer run the heavy jobs, so a release
+  # runs them every time, and beside the builds rather than before them, which costs no minutes
+  # when they end before the desktop builds (about 7 against 13 to 26 in the releases of
+  # 2026-12-02). Nothing waits on them but what publishes: `publishable` (so `merge` and `pages`),
+  # the image's push and `github-release`'s gate.
   ci:
-    needs: [prepare, reuse]
-    if: ${{ needs.reuse.outputs.ci != 'true' }}
     uses: ./.github/workflows/ci.yml
-    permissions:
-      contents: read
-      actions: read
 
   e2e:
-    needs: [prepare, reuse]
-    if: ${{ needs.reuse.outputs.e2e != 'true' }}
     uses: ./.github/workflows/e2e.yml
-    permissions:
-      contents: read
-      actions: read
 
-  # Every check, passed or reused; the keyed jobs wait on this one alone, so they reach the
-  # `release` environment together and one approval covers them (GitHub asks for each job as it
-  # reaches the environment). It runs whatever the others did (`!cancelled()`) and fails unless
-  # each result is right: a job whose `needs` failed is skipped, and a skipped job counts as
-  # passing (https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#needs-context,
+  # Both checks passed. It runs whatever they did (`!cancelled()`) and fails unless each result is
+  # success: a job whose `needs` failed is skipped, and a skipped job counts as passing
+  # (https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#needs-context,
   # https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions).
+  # scripts/release-gate.ts reads it as one of the builds: `publishable` needs it, and the image's
+  # push and `github-release` wait for it through the jobs API.
   checks:
     if: ${{ !cancelled() }}
-    needs: [prepare, reuse, ci, e2e, spk]
+    needs: [ci, e2e]
     runs-on: ubuntu-24.04
     # seconds in the last six releases (2026-11-18 and 19)
     timeout-minutes: 5
     steps:
-      - name: Every check passed, or passed on next for this commit
+      - name: CI and the end-to-end run passed
         run: |
-          ok=true
-          check() { if [ "$2" = success ] || { [ "$2" = skipped ] && [ "$3" = true ]; }; then echo "$1: $2"; else echo "$1: $2" >&2; ok=false; fi; }
-          check prepare "$PREPARE" false
-          check ci "$CI" "$CI_REUSED"
-          check e2e "$E2E" "$E2E_REUSED"
-          check spk "$SPK" "$PRERELEASE"
-          $ok
+          echo "ci: $CI"
+          echo "e2e: $E2E"
+          [ "$CI" = success ] && [ "$E2E" = success ]
         env:
-          PREPARE: ${{ needs.prepare.result }}
           CI: ${{ needs.ci.result }}
-          CI_REUSED: ${{ needs.reuse.outputs.ci }}
           E2E: ${{ needs.e2e.result }}
-          E2E_REUSED: ${{ needs.reuse.outputs.e2e }}
-          SPK: ${{ needs.spk.result }}
-          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
 
   # Every job from here on names the results it needs and runs on `!cancelled()`. Without a status
   # function an `if:` is `success() && …`, and GitHub skips a job when any job before it in its
@@ -334,14 +292,22 @@ jobs:
   # chain from the point of failure or skip onwards"
   # (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds,
   # https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions).
-  # `ci` and `e2e` are skipped on purpose when next's results are reused, and they're in the chain
-  # through `checks`, so run 44267473765 (2026-11-18) skipped every build and only `github-release`,
-  # which had `!cancelled()`, went on (ADR 0050's 2026-11-18 note). `!cancelled()` still stops on a
-  # cancel, and `needs.<job>.result == 'success'` keeps a failure upstream from going on.
-  # scripts/release-gate.test.ts holds every job after `checks` to this.
+  # Run 44267473765 (2026-11-18) skipped every build that way, after `ci` and `e2e` were skipped on
+  # purpose, and only `github-release`, which had `!cancelled()`, went on (ADR 0050's 2026-11-18
+  # note). `!cancelled()` still stops on a cancel, and `needs.<job>.result == 'success'` keeps a
+  # failure upstream from going on. scripts/release-gate.test.ts holds every job after prepare to
+  # this.
+  #
+  # The keyed jobs (image, catalog, desktop and github-release) need prepare alone, so they reach
+  # the `release` environment at the same moment and the owner's one approval lets them all go
+  # (GitHub asks for each job as it reaches the environment,
+  # https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+  # That's why none of them names `checks` in `needs`, which would bring it to the environment
+  # after the checks and ask a second time: what publishes reads `checks` instead (`publishable`
+  # in its `needs`, the image's push and `github-release` through the jobs API).
   image:
-    needs: [prepare, checks]
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.checks.result == 'success' }}
+    needs: [prepare]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     environment: release
     strategy:
       matrix:
@@ -353,11 +319,15 @@ jobs:
             runner: ubuntu-24.04-arm
             name: arm64
     runs-on: ${{ matrix.runner }}
-    # 6 minutes at most in the last six releases (2026-11-18 and 19); ci.yml's `image` has 30
-    timeout-minutes: 30
+    # 6 minutes at most in the last six releases (2026-11-18 and 19), and since 2026-12-02 it may
+    # wait up to 45 for the checks before it pushes
+    timeout-minutes: 75
     permissions:
       contents: read
       packages: write
+      # the run's jobs, which the wait for `checks` reads
+      # (https://docs.github.com/en/rest/actions/workflow-jobs)
+      actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -403,14 +373,13 @@ jobs:
           HIGHSEA_CATALOG_KEY_ID: ${{ secrets.HIGHSEA_CATALOG_KEY_ID }}
           DRY_RUN: ${{ inputs.dry-run }}
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-      - name: Sign in to GHCR
-        if: ${{ !inputs.dry-run }}
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Labels
         id: meta
         run: echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      # Built beside the checks as an OCI layout, which nothing reads outside this job. Pushing it
+      # waits for them (below), so a release whose checks fail pushes nothing, not even an untagged
+      # digest.
       - name: Build
-        id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
@@ -432,14 +401,65 @@ jobs:
             fanart=${{ secrets.HIGHSEA_FANART_KEY }}
           provenance: mode=min
           sbom: true
-          # A dry run writes an OCI layout to check and keep; a real release pushes by digest, as
-          # Docker's multi-platform guide does, and nothing else. Both at once leave the layout's
-          # index.json naming the pushed manifest list, whose attestation manifest differs from the
-          # layout's and isn't in it (buildx 0.37.2, seen in 0.1.0's first run and again locally)
-          outputs: ${{ inputs.dry-run && format('type=oci,dest={0}/highsea-oci,tar=false', runner.temp) || format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) }}
+          outputs: type=oci,dest=${{ runner.temp }}/highsea-oci,tar=false
       - name: Labels and attestations are there
-        if: ${{ inputs.dry-run }}
         run: bun scripts/image.ts attestations "$RUNNER_TEMP/highsea-oci"
+      - name: The image, for a dry run's review
+        if: ${{ inputs.dry-run }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-${{ matrix.name }}
+          path: ${{ runner.temp }}/highsea-oci
+          retention-days: 7
+      # Nothing is pushed before CI and the end-to-end run passed: `checks` is read from the run's
+      # jobs, as `github-release` reads its builds (scripts/release-gate.ts), and this step fails
+      # unless it passed. A re-run of failed jobs runs this job again with `checks`.
+      - name: Every check passed, before it's pushed
+        if: ${{ !inputs.dry-run }}
+        timeout-minutes: 50
+        run: bun scripts/release-gate.ts wait checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          WAIT_MINUTES: '45'
+      - name: Sign in to GHCR
+        if: ${{ !inputs.dry-run }}
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      # The same build again, pushed by digest, as Docker's multi-platform guide does, and nothing
+      # else. Without `no-cache` it may take its layers from this job's own builder, which made
+      # them above with the same secrets (each builder keeps its own cache,
+      # https://docs.docker.com/build/cache/optimize/#use-an-external-cache). Docker's docs say
+      # `--no-cache` only stops a build using the cache, not whether it fills it, so this may also
+      # build afresh: the same inputs and secrets either way, only slower, and what's pushed is
+      # what the next step reads back from GHCR. Both outputs in one build left the layout's
+      # index.json naming the pushed manifest list, whose attestation manifest differs from the
+      # layout's and isn't in it (buildx 0.37.2, seen in 0.1.0's first run and again locally), so
+      # they stay two builds.
+      - name: Push
+        id: build
+        if: ${{ !inputs.dry-run }}
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        # GitHub documents YAML anchors and aliases, not merge keys, so the inputs are repeated:
+        # the same but `no-cache` and the output
+        # (https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#yaml-anchors-and-aliases)
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          build-args: VERSION=${{ needs.prepare.outputs.version }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
+            org.opencontainers.image.revision=${{ needs.prepare.outputs.commit }}
+            org.opencontainers.image.created=${{ steps.meta.outputs.created }}
+          secrets: |
+            opensubtitles=${{ secrets.HIGHSEA_OPENSUBTITLES_KEY }}
+            trakt_id=${{ secrets.HIGHSEA_TRAKT_CLIENT_ID }}
+            trakt_secret=${{ secrets.HIGHSEA_TRAKT_CLIENT_SECRET }}
+            tmdb=${{ secrets.HIGHSEA_TMDB_READ_TOKEN }}
+            fanart=${{ secrets.HIGHSEA_FANART_KEY }}
+          provenance: mode=min
+          sbom: true
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
       # what was pushed, read back from GHCR
       - name: Labels and attestations are there, in GHCR
         if: ${{ !inputs.dry-run }}
@@ -458,17 +478,11 @@ jobs:
         with:
           name: digest-${{ matrix.name }}
           path: ${{ runner.temp }}/digests/*
-      - name: The image, for a dry run's review
-        if: ${{ inputs.dry-run }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: image-${{ matrix.name }}
-          path: ${{ runner.temp }}/highsea-oci
-          retention-days: 7
 
+  # built and signed beside the checks; it's deployed by `pages`, after `publishable`
   catalog:
-    needs: [prepare, checks]
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.checks.result == 'success' }}
+    needs: [prepare]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-24.04
     # under a minute in the last six releases (2026-11-18 and 19)
     timeout-minutes: 10
@@ -515,11 +529,12 @@ jobs:
   # signed (https://v2.tauri.app/plugin/updater/#building). The Mac app is signed and notarized
   # once the Apple secrets are there (https://v2.tauri.app/distribute/sign/macos/); Windows'
   # installer stays unsigned until 1.0 (the owner's answer of 2026-10-29)
+  # (built beside the checks: it uploads artifacts, which `github-release` attaches after its gate)
   desktop:
     if: >-
-      ${{ !cancelled() && needs.prepare.result == 'success' && needs.checks.result == 'success'
+      ${{ !cancelled() && needs.prepare.result == 'success'
         && needs.prepare.outputs.prerelease == 'false' }}
-    needs: [prepare, checks]
+    needs: [prepare]
     environment: release
     strategy:
       matrix:
@@ -663,7 +678,7 @@ jobs:
           name: desktop
           path: ${{ runner.temp }}/desktop/
 
-  # May the release publish? Every build ended as the release needs: passed, or skipped on purpose
+  # May the release publish? The checks passed, and every build ended as the release needs: passed, or skipped on purpose
   # (spk and the desktop app on a prerelease), by scripts/release-gate.ts's rule. It runs whatever
   # the builds did (`!cancelled()`) and fails unless the rule says go; `merge` and `pages` need it
   # to have passed, and `github-release` reads its result before the tag. GitHub's docs give a
@@ -771,9 +786,9 @@ jobs:
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
 
   # The tag, the GitHub release and, from next, next and main moved to the release commit. It
-  # names the `release` environment, for the deploy key, and waits on `checks` like the other
+  # names the `release` environment, for the deploy key, and needs prepare alone like the other
   # keyed jobs so the owner's one approval covers it too; then, before it pushes anything, it waits
-  # for every job it publishes after, `publishable`, `merge` and `pages` among them, and stops
+  # for every job it publishes after, `checks`, `publishable`, `merge` and `pages` among them, and stops
   # unless each ended as the release needs: passed, or skipped on purpose (spk and the desktop app
   # on a prerelease). It reads them instead of naming them in `needs`, which would bring it to the
   # `release` environment after the builds and ask the owner for a second approval. That rule is
@@ -790,8 +805,8 @@ jobs:
   # (https://docs.github.com/en/actions/concepts/security/github_token), so next runs CI on the
   # release commit and main's push deploys docs.highsea.tv (ADR 0050's 2026-10-23 section).
   github-release:
-    if: ${{ !cancelled() && !inputs.dry-run && needs.prepare.result == 'success' && needs.checks.result == 'success' }}
-    needs: [prepare, checks]
+    if: ${{ !cancelled() && !inputs.dry-run && needs.prepare.result == 'success' }}
+    needs: [prepare]
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 240
