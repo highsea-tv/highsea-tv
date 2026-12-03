@@ -31,7 +31,7 @@
 //   `challenge`, the solver and Settings' "Pass browser checks" (X2). At a phone's width the badges
 //   take their own line under the name, so the name is whole.
 // - choosing an address (indexer-catalog-upkeep.md, part D; prototyped in HT-164, the owner's
-//   answers of 2026-12-03, built in HT-174): when a definition lists several addresses
+//   answers of 2026-12-02, built in HT-174): when a definition lists several addresses
 //   (`addresses`), Edit has an Address choice, hosts in mono: Automatic (the first, then the next
 //   when one can't be reached: the engine's fallback) or one address only, which turns the
 //   fallback off; and Installed says "Answering at …" under the health of an indexer on Automatic

@@ -142,7 +142,7 @@ export const indexers = defineMessages({
   'form.saved': '{name} saved',
 
   // choosing the address of a site whose definition lists several, in Edit
-  // (indexer-catalog-upkeep.md, part D; the owner's answers of 2026-12-03, built in HT-174)
+  // (indexer-catalog-upkeep.md, part D; the owner's answers of 2026-12-02, built in HT-174)
   'form.address': 'Address',
   'form.addressAutomatic': 'Automatic',
   'form.addressAutomaticHint':

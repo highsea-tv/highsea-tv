@@ -128,7 +128,7 @@ export type IndexerView = {
   /** Where its site's browser check stands (ADR 0071); absent when the site shows none. */
   browserCheck?: BrowserCheck
   /**
-   * The one address the owner chose from its definition's (ADR 0033, 2026-12-03), which turns the
+   * The one address the owner chose from its definition's (ADR 0033, 2026-12-02), which turns the
    * fallback off for it; null for Automatic. Absent when the definition offers no choice
    * (`choiceOf`).
    */
@@ -211,7 +211,7 @@ export type IndexerPatch = {
 }
 
 /**
- * The addresses an owner can choose between for a definition (ADR 0033, 2026-12-03): its `links`,
+ * The addresses an owner can choose between for a definition (ADR 0033, 2026-12-02): its `links`,
  * in order, when it lists more than one. None for a generic definition, whose one address is a
  * setting the owner typed, nor a Local one, written by the owner and kept to its first address.
  */
@@ -327,7 +327,7 @@ export function createIndexers(deps: IndexersDeps) {
   }
 
   /**
-   * The one address the owner chose for an installed indexer (ADR 0033, 2026-12-03), and how many
+   * The one address the owner chose for an installed indexer (ADR 0033, 2026-12-02), and how many
    * of its definition's others it leaves untried; null on Automatic, before it's installed, or once
    * the definition no longer lists it (`reconcile` then puts it back on Automatic).
    */
@@ -340,7 +340,7 @@ export function createIndexers(deps: IndexersDeps) {
 
   /**
    * A chosen address that couldn't be reached says it's the only one used, so the owner knows
-   * highsea didn't try the others (the owner's answer 4 of 2026-12-03); any other failure as it is.
+   * highsea didn't try the others (the owner's answer 4 of 2026-12-02); any other failure as it is.
    */
   function onlyChosen(err: IndexerError, chosen: { address: string; others: number } | null) {
     if (!chosen || !err.unreachable) return err
@@ -1028,7 +1028,7 @@ export function createIndexers(deps: IndexersDeps) {
       const r = required(id)
       const set: Partial<Row> = { updatedAt: clock.now() }
       let healthChanged = false
-      // the address it uses (ADR 0033, 2026-12-03): one of its definition's, or null for Automatic
+      // the address it uses (ADR 0033, 2026-12-02): one of its definition's, or null for Automatic
       const address = patch.address
       if (address !== undefined && address !== null) {
         const choice = choiceOf(definitionOf(r))

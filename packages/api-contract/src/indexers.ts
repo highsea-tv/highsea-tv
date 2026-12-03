@@ -135,7 +135,7 @@ export const CatalogIndexer = z
     browserCheck: z.boolean().optional(),
     /**
      * The addresses the owner can choose between in Edit (indexer-catalog-upkeep.md, part D; ADR
-     * 0033, 2026-12-03), in the definition's order, first the default: the definition's `links`
+     * 0033, 2026-12-02), in the definition's order, first the default: the definition's `links`
      * when it lists more than one and the owner types no address (not a generic one), and not a
      * Local one, which keeps to its one address; absent otherwise, and Edit draws no choice.
      */
@@ -221,7 +221,7 @@ export const Indexer = z
     browserCheck: z.enum(BROWSER_CHECK_STATES).optional(),
     /**
      * The one address the owner chose from its definition's `addresses` (part D; ADR 0033,
-     * 2026-12-03), which turns the fallback off for it; null for Automatic (the first, then the
+     * 2026-12-02), which turns the fallback off for it; null for Automatic (the first, then the
      * next when one can't be reached). Absent when its definition offers no choice.
      */
     address: z.string().nullable().optional(),
@@ -270,7 +270,7 @@ export const IndexerPatch = z
     tags: TagIds.optional(),
     /**
      * One of the definition's `addresses` to use alone, or null for Automatic (part D; ADR 0033,
-     * 2026-12-03). An address the definition doesn't list is refused (`invalid`, field `address`).
+     * 2026-12-02). An address the definition doesn't list is refused (`invalid`, field `address`).
      * A change starts the indexer over, as new settings do; leave it out to keep the choice.
      */
     address: z.string().nullable().optional(),

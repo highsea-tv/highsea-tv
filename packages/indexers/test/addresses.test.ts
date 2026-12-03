@@ -577,7 +577,7 @@ describe('a grab through the release’s page', () => {
   })
 })
 
-describe('the address the owner chose (ADR 0033, 2026-12-03)', () => {
+describe('the address the owner chose (ADR 0033, 2026-12-02)', () => {
   test('the catalog offers the choice only for a public site listing several addresses', async () => {
     const t = withHosts(mirrored(A, B, C))
     expect(t.indexers.catalog().find((d) => d.id === 'fake-json')?.addresses).toEqual([A, B, C])

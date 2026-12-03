@@ -30,8 +30,8 @@ export const indexerMessages = defineMessages({
   'addresses.outOfTime':
     'The indexer couldn’t be reached at {tried}, and highsea stopped trying its other addresses after {seconds, plural, one {# second} other {# seconds}}.',
   /**
-   * The one address the owner chose in Edit couldn't be reached at all (ADR 0033, 2026-12-03; the
-   * owner's answer 4 of 2026-12-03): the fallback is off for it, so the words say so, without
+   * The one address the owner chose in Edit couldn't be reached at all (ADR 0033, 2026-12-02; the
+   * owner's answer 4 of 2026-12-02): the fallback is off for it, so the words say so, without
    * naming the dialog. `others` is how many of the definition's addresses weren't tried.
    */
   'addresses.chosenUnreached':

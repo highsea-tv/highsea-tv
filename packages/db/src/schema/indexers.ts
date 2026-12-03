@@ -56,7 +56,7 @@ export const indexers = sqliteTable(
     /** Tags (checkpoint 8c): when set, the indexer is used only for movies carrying one of them, as in Radarr. Ids from `tags`. */
     tags: text('tags', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
     /**
-     * The one address the owner chose from its definition's `links` (ADR 0033, 2026-12-03): the
+     * The one address the owner chose from its definition's `links` (ADR 0033, 2026-12-02): the
      * fallback to the next address is off for it. Null for Automatic, the first address and then the
      * next when one can't be reached.
      */
