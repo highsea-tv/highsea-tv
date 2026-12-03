@@ -38,6 +38,8 @@ import {
   LIST_TOPICS,
   MEDIA_TOPICS,
   type MediaFile,
+  type MergeConflict,
+  type MergePlan,
   type MinimumAvailability,
   type Movie,
   type MovieUpdate,
@@ -100,6 +102,7 @@ import { torrentTone } from './downloads-status.ts'
 import { FileCompareTable } from './file-compare.tsx'
 import { useSearchable } from './indexer-state.ts'
 import { ItemWorkMark, useItemWork } from './item-work.tsx'
+import { bulk as bulkMessages } from './library-bulk-messages.ts'
 import { library } from './library-messages.ts'
 import { Loadable } from './loadable.tsx'
 import { movieStatus } from './media-links.ts'
@@ -115,6 +118,7 @@ import {
   useMovieMetadata,
 } from './media-sections.tsx'
 import { media } from './media-sections-messages.ts'
+import { PlanReview } from './merge.tsx'
 import { shell } from './messages.ts'
 import { AVAILABILITY, loadHistory } from './movie-data.ts'
 import { movieDetail as messages, torrentState } from './movie-detail-messages.ts'
@@ -1096,6 +1100,7 @@ function EditDialog({
 }) {
   const t = useT(messages)
   const tt = useT(tagsMessages)
+  const tb = useT(bulkMessages)
   // two columns in a regular window, as the add dialog has them
   const two = useRegularWindow()
   const initial = () => ({
@@ -1111,9 +1116,24 @@ function EditDialog({
     if (open) setForm(initial())
   }, [open])
   const save = useAction((c, body: MovieUpdate) => c.movies.update({ params: { id: m.id }, body }))
+  // the round (HT-167): a folder change shows the move's plan, and Save runs it
+  const draft = useDraft('library-in-bulk')
+  const moving = draft && form.rootFolder !== m.rootFolder
+  const [move, setMove] = useState<{
+    plan: MergePlan
+    choices: Record<string, MergeChoice>
+  } | null>(null)
+  const startMove = useAction((c, id: string, choices: Record<string, MergeChoice>) =>
+    c.merge.start({ params: { id }, body: { choices } }),
+  )
   const submit = async () => {
     try {
-      const next = await save.run(form)
+      if (moving && move) {
+        // the move files it where the plan says; the rest of the form saves as before
+        await startMove.run(move.plan.id, move.choices)
+        toast.success(tb('move.started', { title: m.title, folder: form.rootFolder }))
+      }
+      const next = await save.run(moving ? { ...form, rootFolder: m.rootFolder } : form)
       onSaved(next)
       onClose()
       toast.success(t('saved', { title: m.title }))
@@ -1159,6 +1179,14 @@ function EditDialog({
                   ).map((p) => ({ value: p, label: p }))}
                 />
               </Field>
+              {moving ? (
+                <MovePreview
+                  id={String(m.id)}
+                  rootFolder={form.rootFolder}
+                  value={move}
+                  onChange={setMove}
+                />
+              ) : null}
               <View style={{ flexDirection: two ? 'row' : 'column', gap: s['4'] }}>
                 <View style={half}>
                   <Field label={t('languageProfile')}>
@@ -1963,5 +1991,50 @@ function SubtitleSearch({
           </Loadable>
         ))}
     </View>
+  )
+}
+
+type MergeChoice = NonNullable<MergeConflict['choice']>
+
+/** Edit's folder change in the round (HT-167): the merge's plan for this one film. */
+function MovePreview({
+  id,
+  rootFolder,
+  value,
+  onChange,
+}: {
+  id: string
+  rootFolder: string
+  value: { plan: MergePlan; choices: Record<string, MergeChoice> } | null
+  onChange: (v: { plan: MergePlan; choices: Record<string, MergeChoice> }) => void
+}) {
+  const tb = useT(bulkMessages)
+  const plan = useQuery(`move-plan:${id}:${rootFolder}`, (c) =>
+    c.merge.movePlan({ body: { kind: 'movie', ids: [id], rootFolder } }),
+  )
+  // the plan as loaded, with each conflict's default choice, until one is changed
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new plan starts its choices over
+  useEffect(() => {
+    const p = plan.data
+    if (p)
+      onChange({
+        plan: p,
+        choices: Object.fromEntries(
+          p.conflicts.flatMap((c) => (c.choice ? [[c.id, c.choice]] : [])),
+        ),
+      })
+  }, [plan.data])
+  return (
+    <Loadable query={plan} what={tb('move.planning')}>
+      {(p) => (
+        <PlanReview
+          plan={p}
+          choices={value?.plan.id === p.id ? value.choices : {}}
+          onChoose={(cid, choice) =>
+            onChange({ plan: p, choices: { ...(value?.choices ?? {}), [cid]: choice } })
+          }
+        />
+      )}
+    </Loadable>
   )
 }

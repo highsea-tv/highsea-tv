@@ -20,4 +20,9 @@ export const discover = defineMessages({
   'noKey.link': 'Go to Settings › General',
   /** The next page failed: “Couldn’t load more results”. */
   'more.what': 'more results',
+  // managing the library in bulk, drafted (HT-167)
+  bulk: 'Add many',
+  selected: '{count, plural, one {# film} other {# films}} selected',
+  select: 'Select {title}',
+  addMany: 'Add {count, number}',
 })

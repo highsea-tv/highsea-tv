@@ -152,6 +152,7 @@ export const bulk = defineMessages({
   // ---------------------------------------------------------------- moving and merging
   'move.title': 'Move {count, plural, one {# title} other {# titles}} to {folder}?',
   'move.planning': 'Working out what would move',
+  'move.started': 'Moving {title} to {folder}',
   'move.nothing': 'Every title chosen is in that folder already.',
   'move.start': 'Move {count, plural, one {# title} other {# titles}}',
   'merge.open': 'Merge folders',
