@@ -1,9 +1,9 @@
 # Plan: a release that skips the desktop builds when only the server changed
 
-- **Status:** scoped on 2026-12-02 (HT-170); nothing built, no questions answered yet.
+- **Status:** scoped on 2026-12-02 (HT-170); approved the same day with [the owner's answers of 2026-12-02](#the-owners-answers), every recommendation taken; nothing built. The build starts from `next` after HT-169 lands (below).
 - **Asked for by the owner on 2026-12-02,** in their words: "i would really prefer to not have to wait 30-60 minutes per new feature release while still in active development and testing."
 - **Gate:** one gated part ([below](#the-size-of-this-and-its-parts)); the owner reviews it before a release uses it.
-- **Parent plans:** [next-branch.md](next-branch.md) (CI by branch), [ADR 0050](../adr/0050-release-and-versioning.md) (releases), [ADR 0058](../adr/0058-desktop-app.md) (the desktop app and its updater). [Phase 3's standing rules](phase-3-server.md) apply. A sibling plan, moving the heavy checks from pushes to `next` to the release, is being written at the same time; [where the two meet](#where-this-meets-the-heavy-checks-moving-to-the-release) says how.
+- **Parent plans:** [next-branch.md](next-branch.md) (CI by branch), [ADR 0050](../adr/0050-release-and-versioning.md) (releases), [ADR 0058](../adr/0058-desktop-app.md) (the desktop app and its updater). [Phase 3's standing rules](phase-3-server.md) apply. A sibling plan (HT-169), moving the heavy checks from pushes to `next` to the release, is being written at the same time; [where the two meet](#where-this-meets-the-heavy-checks-moving-to-the-release) says how.
 
 ## Read first
 
@@ -129,10 +129,12 @@ All in one part (A):
 
 ## Where this meets the heavy checks moving to the release
 
+**Update, 2026-12-02:** HT-169 (the heavy checks move from pushes to `next` to the release, with a nightly run) is being built now and changes `release.yml` and `desktop.yml`. This plan's build starts from `next` after HT-169 lands, and the points below are re-read against what it did.
+
 I couldn't read the sibling plan: `docs/plans/next-branch.md` hasn't gained its entry on `next`, which is at `b67137c3` and holds the release workflow quoted above. From the task's description and `CLAUDE.md`'s memory line (heavy checks only when releasing), they meet in four places:
 
 1. **`desktop.yml` and `native.yml` become part of the release.** Today the release calls only `ci.yml` and `e2e.yml` (`release.yml:287`, `:295`); `desktop.yml` (three unsigned builds, 16 to 21 minutes) and `native.yml` (iOS and tvOS on macOS) run on pushes to `next`. If they move into the release, `desktop.yml`'s builds are a second 16 to 21 minutes of the same app, and **this plan saves nothing unless `desktop.yml` skips on the same answer** as `release.yml`'s `desktop` job. So the decision has to be made in one place and read by both: `prepare`'s `desktop` output, passed to `desktop.yml` as a `workflow_call` input. Recommended in either order of landing.
-2. **One list of what the app embeds, not two.** HT-111's `changes` job in `desktop.yml` (`:85`) and this plan's `desktop-changed` answer the same question; they differ only because a pull request may leave out the packages and a release may not. `desktop-changed` should be the script both call, with a mode flag, and HT-111's list retired or reduced to the pull-request mode.
+2. **One list of what the app embeds, not two.** HT-111's `changes` job in `desktop.yml` (`:85`) and this plan's `desktop-changed` answer the same question; they differ only because a pull request may leave out the packages and a release may not. `desktop-changed` is the script both call, with a mode flag. **Decided by the owner (2026-12-02): a pull request into `next` must not wait on heavy builds more than it does today** ("the only time we should be waiting for all of the heaviest checks and jobs is when actually releasing"). So the **pull-request mode keeps HT-111's narrow list** and starts Desktop on no more pull requests than that list does; **only the release mode uses the full closure.** The two lists live side by side in the script, so a release can't forget a package the narrow list leaves out.
 3. **`native.yml` is a different question** (the client's native side: iOS and tvOS), not the desktop app's. It may be a separate skip decision (the client's native files and `packages/native`); this plan leaves it alone and says so, since it holds macOS runners too and may be the next long pole once the desktop builds are skipped.
 4. **The workflow file.** Both change `release.yml` (`checks`' `needs`, `reuse`, the inputs). Whichever lands second rebases. If `reuse` goes away because next no longer runs the checks, `checks`' `needs` list and `check()` lines (`:308`, `:317-320`) change with it; nothing in this plan depends on `reuse`.
 
@@ -177,7 +179,7 @@ One gated part, A, about half a day for one worker on Opus: the workflow and the
    **Recommended:** one number everywhere, the app's older than the server's when it hasn't changed, and two sentences in the guide saying so.
    Or: a separate version for the app. Tells the truth more precisely, at the cost of a second version story and a feed that no longer matches the release's tag.
 6. **The sibling plan's `desktop.yml` and `native.yml` runs.**
-   **Recommended:** `prepare`'s `desktop` output is the one answer, passed to `desktop.yml`, and HT-111's `changes` list in it is replaced by the same script in a pull-request mode. `native.yml` stays as it is until the owner says the iOS and tvOS runs are the next wait.
+   **Recommended:** `prepare`'s `desktop` output is the one answer, passed to `desktop.yml`, and HT-111's `changes` list in it is replaced by the same script in a pull-request mode that keeps the narrow list (no more pull requests start Desktop than today). `native.yml` stays as it is until the owner says the iOS and tvOS runs are the next wait.
    Or: leave `desktop.yml` with its own HT-111 list. Simpler to land, but the release can build the app twice when the app changed, and it skips the check on a release that changes only the packages, which the app embeds.
 7. **The dry run.**
    **Recommended:** the owner approves one dry run with `desktop: never` after it is built, to see the gate and the notes line; nothing is published.
@@ -186,3 +188,15 @@ One gated part, A, about half a day for one worker on Opus: the workflow and the
 ## The owner's changes
 
 ## The owner's answers
+
+On 2026-12-02 the owner took every recommendation for questions 1 to 7:
+
+1. A `desktop` input (auto, always, never), `auto` the default, deciding from the paths changed since the feed's version.
+2. A skipped release carries the previous `latest.json`, the installers and `SHA256SUMS`, copied unchanged from the baseline release.
+3. A minor or major release always builds the desktop app.
+4. A prerelease is unchanged: no app, no package.
+5. One version number everywhere; the app's may be older than the server's, and the guide says so.
+6. One shared rule for the release and `desktop.yml` (`prepare`'s `desktop` output). **Constraint from the owner, the same day:** a pull request into `next` must not wait on heavy builds more than it does today, so the script's pull-request mode keeps HT-111's narrow list and only the release uses the full closure. `native.yml` stays as it is.
+7. One dry run with `desktop: never`, approved once it is built; nothing published.
+
+**Order of work:** HT-169 changes `release.yml` and `desktop.yml` and lands first; this plan's build starts from `next` after it.
