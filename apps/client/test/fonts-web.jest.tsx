@@ -37,8 +37,9 @@ function fakeFonts(never: string[] = []) {
   return faces
 }
 
-const { FACES_WAIT_MS, useBrandFonts } =
-  require('../src/fonts.web.ts') as typeof import('../src/fonts.web.ts')
+const { useBrandFonts } = require('../src/fonts.web.ts') as typeof import('../src/fonts.web.ts')
+/** fonts.web.ts's bound on the wait; it isn't exported, since its native side has no such wait. */
+const FACES_WAIT_MS = 3_000
 
 beforeEach(() => jest.useFakeTimers())
 afterEach(() => {

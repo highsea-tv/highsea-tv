@@ -13,7 +13,7 @@ const FAMILIES = new Set(Object.keys(NATIVE_FONT_ASSETS))
 /** How often to look at the faces useFonts adds, until they've all settled. */
 const LOOK_MS = 50
 /** The longest the client waits on its faces; past it, text draws in the browser's own until they come. */
-export const FACES_WAIT_MS = 3_000
+const FACES_WAIT_MS = 3_000
 
 /**
  * The brand's faces, loaded and watched one by one (HT-180). useFonts waits on the set's
