@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The desktop app's own words (desktop-app.md, client-settings.md › Offline; ADR 0021): the
-// window's chrome, Back and Forward, the update waiting, and Kept in. From the prototype's
+// window's chrome, Back and Forward, the app's update and What's new, and Kept in. From the prototype's
 // web/window.tsx, web/shell.tsx and web/kept-in.tsx, and apps/web's desktopWindow and updates.
 import { defineMessages } from '@highsea-tv/i18n'
 
@@ -13,14 +13,55 @@ export const desktopWindowMessages = defineMessages({
 })
 
 export const updateMessages = defineMessages({
-  restart: 'Restart to update',
-  menuDetail: 'highsea {version} is ready. You have {current}.',
-  ready: 'highsea {version} is ready. It’s used the next time the app starts.',
-  upToDate: 'Up to date. highsea checks for a new version by itself, last {when}.',
-  notChecked: 'highsea checks for a new version by itself.',
+  // the update's dialog, a step at a time
+  availableTitle: 'highsea {version} is available',
+  availableBody:
+    'You have {current}. Nothing is downloaded until you choose Update now, and highsea restarts only when you say.',
+  firstChange: 'Among the changes: {change}',
+  later: 'Later',
+  updateNow: 'Update now',
+  updatingTitle: 'Updating to highsea {version}',
+  downloaded: 'Downloaded',
+  downloading: 'Downloading, {percent}%',
+  downloadingSize: 'Downloading, {size} so far',
+  installing: 'Installing. This takes a moment.',
+  hide: 'Hide',
+  readyTitle: 'highsea {version} is installed',
+  readyTitleWindows: 'highsea {version} is downloaded',
+  readyBody: 'Restart highsea to finish. It opens again where you are.',
+  readyBodyWindows: 'Restart highsea to install it. It opens again where you are.',
+  restart: 'Restart to finish',
+  failedTitle: 'Couldn’t update to highsea {version}',
+  failedDownload: 'The download stopped: {message}',
+  failedInstall: 'The update couldn’t be installed: {message}',
+  failedRestart: 'The installer didn’t start: {message}',
+  failedCheck: 'Couldn’t check for updates: {message}',
+  close: 'Close',
+  tryAgain: 'Try again',
   restarting: 'Restarting into highsea {version}',
-  restartFailed: 'Couldn’t install the update. Try again later.',
-  profileUpdate: 'An update is ready.',
+  restartFailed: 'Couldn’t restart into the update. Try again from Settings, under About.',
+  // the profile button and its menu
+  profileUpdate: 'An update is available.',
+  menuUpdate: 'Update to highsea {version}',
+  menuDetail: 'You have {current}.',
+  menuUpdating: 'Updating to highsea {version}',
+  menuReady: 'highsea {version} is installed.',
+  menuFailed: 'The update didn’t finish.',
+  // Settings › About
+  upToDate: 'Up to date. Last checked {when}.',
+  notChecked: 'Not checked yet.',
+  checking: 'Checking for updates',
+  check: 'Check for updates',
+  noChecks: 'This copy of highsea doesn’t check for updates itself.',
+  aboutAvailable: 'highsea {version} is available.',
+  aboutReady: 'highsea {version} is installed. Restart to finish.',
+  aboutReadyWindows: 'highsea {version} is downloaded. Restart to install it.',
+  showProgress: 'Show progress',
+  whatsNewSwitch: 'Show what’s new after an update',
+  whatsNewHint: 'The first start on a new version lists what changed.',
+  // What's new, after the restart
+  whatsNewTitle: 'What’s new in highsea {version}',
+  whatsNewWhere: 'You can turn this off in Settings, under About.',
 })
 
 export const keptInMessages = defineMessages({

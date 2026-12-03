@@ -22,7 +22,7 @@ import { useMedia } from '@highsea-tv/native/media'
 import { Banner, Button, Dialog, InlineText, tokens, useFormFactor } from '@highsea-tv/ui'
 import { TvAcknowledge } from '@highsea-tv/ui/tv'
 import { Image } from 'expo-image'
-import { type ComponentProps, useEffect, useRef, useState } from 'react'
+import { type ComponentProps, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import { useBack, useLeaveOnBack } from '../back.tsx'
 import { openBrowser } from '../browser.ts'
@@ -120,6 +120,29 @@ function useAcknowledge() {
   return { done, pending, failed }
 }
 
+// whether one that must be acknowledged is up, so the desktop app's update waits for Got it
+// (../desktop/update.tsx) rather than opening over it
+let acknowledging = false
+const acknowledgingListeners = new Set<() => void>()
+const setAcknowledging = (up: boolean) => {
+  if (acknowledging === up) return
+  acknowledging = up
+  for (const l of acknowledgingListeners) l()
+}
+
+/** Whether an announcement that must be acknowledged is up now. */
+export const useAcknowledging = () =>
+  useSyncExternalStore(
+    (l) => {
+      acknowledgingListeners.add(l)
+      return () => {
+        acknowledgingListeners.delete(l)
+      }
+    },
+    () => acknowledging,
+    () => false,
+  )
+
 /**
  * One that must be acknowledged, with a pointer or touch: a dialog at the prototypes' small size
  * (web/shell.tsx's AnnouncementModal, mobile/shell.tsx's AnnouncementDialog) that only Got it or
@@ -135,6 +158,11 @@ function AcknowledgeDialog() {
   const media = useMedia()
   const ack = useAcknowledge()
   const m = a.modal
+  const up = !!m
+  useEffect(() => {
+    setAcknowledging(up)
+    return () => setAcknowledging(false)
+  }, [up])
   const gotIt = m && (
     <Button
       variant="primary"

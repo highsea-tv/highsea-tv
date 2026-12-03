@@ -36,6 +36,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { BackKeys } from '../back.tsx'
 import { desktop } from '../desktop/app.ts'
+import { UpdateDialog, WhatsNewDialog } from '../desktop/update.tsx'
 import { WindowChrome } from '../desktop/window.tsx'
 import { useBrandFonts } from '../fonts'
 import { FrameStateContext, useFrameChannel } from '../frame-channel.ts'
@@ -261,12 +262,15 @@ function Nav({ phase }: { phase: Phase }) {
   if (tv) return <BackKeys>{stack}</BackKeys>
   // the desktop app's window chrome above every screen but the player, which lays it over the
   // film itself (WindowChrome's `overlay`); on a Mac, where there's no top bar, a strip moves the
-  // window. Nothing outside the desktop app
+  // window. The app's update and What's new ask over every screen but the player, so a film is
+  // never interrupted. Nothing outside the desktop app
   if (pathname.startsWith('/play/')) return stack
   return (
     <View style={{ flex: 1 }}>
       <WindowChrome drag={phase !== 'in' || GATE.has(pathname)} />
       <View style={{ flex: 1 }}>{stack}</View>
+      <UpdateDialog />
+      <WhatsNewDialog />
     </View>
   )
 }
