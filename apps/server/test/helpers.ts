@@ -49,6 +49,7 @@ export async function bootRuntime(
     clock?: BootOptions['clock']
     containerNetwork?: BootOptions['containerNetwork']
     weather?: BootOptions['weather']
+    dashboard?: BootOptions['dashboard']
     catalog?: BootOptions['catalog']
   } = {},
 ): Promise<Runtime> {
@@ -76,6 +77,7 @@ export async function bootRuntime(
     // a restore's restart never ends the test process
     restart: options.restart ?? (() => {}),
     clock: options.clock,
+    dashboard: options.dashboard,
     // outside a container, whatever this machine is, unless a test plays one
     containerNetwork: options.containerNetwork ?? null,
     // Open-Meteo is never asked: the fake answers, as HIGHSEA_WEATHER_FAKE=1 does

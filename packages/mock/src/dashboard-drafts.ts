@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// What HT-165's widget drafts show in the prototype (packages/api-contract's widget-drafts.ts has
-// the shapes): what needs the owner, the week's downloads, who watched what, the library's make-up
-// and growth, and the history Storage, Indexers and Subtitles' redraws add. Made from the time
+// What the dashboard's HT-173 widgets show in the prototype (`widgets.*` in the contract, answered
+// in admin/dashboard.ts), drawn first in HT-165's round: what needs the owner, the week's
+// downloads, who watched what, the library's make-up and growth, and the history Storage,
+// Indexers and Subtitles' redraws add. Made from the time
 // alone, never from a network call, so the same day always draws the same picture: a household
 // that watches in the evenings and more at the weekend, a library grown over a year, a disk
 // filling at its own pace. The figures line up with the mock's own: a 16 TB disk with 6.2 TB free
@@ -48,11 +49,11 @@ export function attention(now: number): Attention {
   return {
     items: [
       {
-        id: 'import-failed',
-        kind: 'import-failed',
+        id: 'import-blocked',
+        kind: 'import-blocked',
         level: 'danger',
         count: 2,
-        subject: 'Arrival (2016)',
+        subject: null,
         detail: 'Not enough space left in /data/media/movies to move the file.',
         since: iso(now - 3 * HOUR - 12 * MINUTE),
         path: '/activity',
@@ -92,7 +93,7 @@ export function attention(now: number): Attention {
         kind: 'subtitles-missing',
         level: 'warning',
         count: 12,
-        subject: 'Portuguese',
+        subject: 'pt',
         detail: 'None of the providers had them.',
         since: iso(now - 5 * DAY),
         path: '/subtitles',
@@ -131,7 +132,8 @@ const PEOPLE = [
   { id: 'kids', name: 'Kids', share: 0.05, last: 'Bluey · S03E12' },
 ]
 
-export function watching(now: number): Watching {
+/** `owner`: whether the asker is the owner; an admin is told no one's name (HT-173). */
+export function watching(now: number, owner = true): Watching {
   const days = lastDays(now, 28, (n) => {
     // evenings and weekends: most days a few plays, the weekend more, now and then a quiet day
     const base = weekend(n) ? 6 : 3
@@ -143,29 +145,21 @@ export function watching(now: number): Watching {
   const minutes = week.reduce((a, d) => a + d.minutes, 0)
   return {
     days,
-    people: PEOPLE.map((p, i) => ({
-      id: p.id,
-      name: p.name,
-      plays: Math.max(1, Math.round(plays * p.share)),
-      minutes: Math.round(minutes * p.share),
-      last: { title: p.last, at: iso(now - (i * 7 + 2) * HOUR - i * 13 * MINUTE) },
-    })),
-    top: [
-      { title: 'Severance', kind: 'episode', plays: 9 },
-      { title: 'Arrival', kind: 'movie', plays: 4 },
-      { title: 'Kind of Blue', kind: 'song', plays: 4 },
-      { title: 'Bluey', kind: 'episode', plays: 3 },
-    ],
+    viewers: PEOPLE.length,
+    people: owner
+      ? PEOPLE.map((p, i) => ({
+          id: p.id,
+          name: p.name,
+          plays: Math.max(1, Math.round(plays * p.share)),
+          minutes: Math.round(minutes * p.share),
+          last: { title: p.last, at: iso(now - (i * 7 + 2) * HOUR - i * 13 * MINUTE) },
+        }))
+      : null,
     methods: {
       direct: Math.round(plays * 0.62),
       stream: Math.round(plays * 0.21),
       transcode: plays - Math.round(plays * 0.62) - Math.round(plays * 0.21),
     },
-    reasons: [
-      { reason: 'codec', plays: 3 },
-      { reason: 'subtitles', plays: 2 },
-      { reason: 'bitrate', plays: 1 },
-    ],
   }
 }
 
@@ -216,20 +210,33 @@ export function library(now: number): LibraryFigures {
 
 // ---------------------------------------------------------------- redraws
 
-/** 90 days of the disk's use, rising about 19 GB a day to today's 9.8 TB (seed.ts: 16 TB, 6.2 free). */
-export function storageTrend(now: number, used = 9.8 * TB): StorageTrend {
+/**
+ * 90 days of each disk's use, rising about 19 GB a day to what it uses now (seed.ts: 16 TB, 6.2
+ * free), with the pace over the last 30 days and when that fills it, as the server works it out.
+ */
+export function storageTrend(
+  now: number,
+  disks: { path: string; total: number; free: number }[],
+): StorageTrend {
   return {
-    days: lastDays(now, 90, (n, i) => {
-      const left = 89 - i
-      // imports come in steps, and a clean-up 40 days ago gave some back
-      const wobble = (noise(n) - 0.5) * 30 * GB
-      const cleanup = left > 40 ? 120 * GB : 0
-      return { day: isoDay(n), used: Math.max(0, used - left * 19 * GB + wobble + cleanup) }
+    disks: disks.map((d) => {
+      const used = Math.max(0, d.total - d.free)
+      const days = lastDays(now, 90, (n, i) => {
+        const left = 89 - i
+        // imports come in steps, and a clean-up 40 days ago gave some back
+        const wobble = left ? (noise(n) - 0.5) * 30 * GB : 0
+        const cleanup = left > 40 ? 120 * GB : 0
+        return { day: isoDay(n), used: Math.max(0, used - left * 19 * GB + wobble + cleanup) }
+      })
+      const month = days.slice(-30)
+      const perDay = ((month.at(-1)?.used ?? 0) - (month[0]?.used ?? 0)) / (month.length - 1)
+      const fullIn = perDay > 0 && d.free / perDay <= 3650 ? d.free / perDay : null
+      return { path: d.path, total: d.total, free: d.free, days, perDay, fullIn }
     }),
   }
 }
 
-/** Each indexer's answers over the last 24 hours around its average, and its grabs this week. */
+/** Each indexer's answers over the last 24 hours around its average, and its grabs in them. */
 export function indexerTrend(
   now: number,
   indexers: { id: string; avgResponseMs: number | null; health: string }[],
@@ -267,22 +274,24 @@ export function subtitleWeek(now: number): SubtitleWeek {
   }
 }
 
-/** Every check the server runs, by its source as System › Health names it. */
+/** Every check the server runs, by its source as System › Health names it (the runtime's list). */
 export function healthChecked(): HealthChecked {
   return {
     checks: [
-      'Disk space',
+      'database',
+      'Network',
+      'Metadata',
+      'Catalog',
       'Indexers',
       'Downloads',
       'VPN',
-      'Metadata',
       'Subtitles',
+      'Connections',
+      'Import',
       'Backups',
-      'Updates',
-      'Reverse proxy',
-      'Hardware acceleration',
-      'Database',
-      'Time',
+      'Library',
+      'Storage',
+      'Playback',
     ],
   }
 }

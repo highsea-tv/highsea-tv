@@ -2,7 +2,8 @@
 // The admin's dashboard routes (one-client-platform-d.md › D2), answered from the mock's api: the
 // layouts and the role defaults (packages/personalization's layouts.ts, with its refusals and
 // words), and what the dashboard's widgets read: the speeds, the people, the VPN's line, Now
-// playing with its history and Stop, the tags, the movies' root folders and the quality profiles.
+// playing with its history and Stop, the tags, the movies' root folders and the quality profiles,
+// and HT-173's widgets (dashboard-drafts.ts), Watched lately naming people to the owner only.
 // `preferences.get` is the transport's own answer, which wins.
 //
 // The mock's own writes raise their topics (`layout.updated`, `sessions.updated`) through the
@@ -15,6 +16,16 @@ import { widgetDefinition } from '@highsea-tv/personalization/widgets'
 import { seedProfiles } from '@highsea-tv/quality'
 import type { Output } from '@highsea-tv/sdk'
 import { EPOCH } from '../clock.ts'
+import {
+  attention,
+  downloadsWeek,
+  healthChecked,
+  indexerTrend,
+  library,
+  storageTrend,
+  subtitleWeek,
+  watching,
+} from '../dashboard-drafts.ts'
 import type { PlayingItem, StreamSession, WatchRecord } from '../sessions.ts'
 import { networkActivity, weather } from '../widget-drafts.ts'
 import { allowed, normalize, type WidgetPlacement, type WidgetRole } from '../widgets.ts'
@@ -265,6 +276,28 @@ export function dashboardAnswers({ wall, wallMs, userOf }: AdminKit): Answers {
       },
       places: ({ query }) =>
         MOCK_PLACES.filter((p) => p.name.toLowerCase().startsWith(query.name.toLowerCase())),
+      // HT-173's widgets, from the time alone as HT-165's round drew them; the week's days are
+      // asked for by count, and who watched what is told to the owner only, as the server does
+      attention: () => attention(Date.now()),
+      downloads: ({ query }) => {
+        const week = downloadsWeek(Date.now())
+        const days = query.days ?? 7
+        return { ...week, days: week.days.slice(-days) }
+      },
+      library: () => library(Date.now()),
+      watching: (_, ctx) => watching(Date.now(), roleOf(ctx) === 'owner'),
+      storage: (_, ctx) => storageTrend(Date.now(), ctx.api.system.status().disks),
+      health: () => healthChecked(),
+      indexers: (_, ctx) =>
+        indexerTrend(
+          Date.now(),
+          ctx.api.indexers.list().map((x) => ({
+            id: x.id,
+            avgResponseMs: x.stats.avgResponseMs,
+            health: x.health,
+          })),
+        ),
+      subtitles: () => subtitleWeek(Date.now()),
     },
 
     system: {

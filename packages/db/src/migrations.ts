@@ -150,5 +150,9 @@ export const migrations: Migration[] = [
   {
     "tag": "0036_stop_upgrading",
     "sql": "ALTER TABLE `media_items` ADD `stop_upgrading` integer;--> statement-breakpoint\nCREATE INDEX `media_items_stop_upgrading` ON `media_items` (`type`,`sort_title`,`id`) WHERE stop_upgrading = 1;"
+  },
+  {
+    "tag": "0037_disk_samples",
+    "sql": "CREATE TABLE `disk_samples` (\n\t`path` text NOT NULL,\n\t`day` text NOT NULL,\n\t`used` integer NOT NULL,\n\t`total` integer NOT NULL,\n\t`at` integer NOT NULL,\n\tPRIMARY KEY(`path`, `day`)\n);\n--> statement-breakpoint\nCREATE INDEX `disk_samples_day` ON `disk_samples` (`day`);"
   }
 ]

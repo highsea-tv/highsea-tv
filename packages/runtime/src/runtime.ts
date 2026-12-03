@@ -140,6 +140,7 @@ import { type Config, workDir } from './config.ts'
 import { guardConfigDir } from './config-guard.ts'
 import { type ContainerNetwork, detectContainerNetwork } from './container-network.ts'
 import { createCurationLibrary } from './curation-library.ts'
+import { createDashboardFigures, type DashboardFigures } from './dashboard-figures.ts'
 import { scheduleFileFacts } from './file-facts.ts'
 import { createHardware, type Host } from './hardware.ts'
 import { homeRows } from './home-rows.ts'
@@ -341,6 +342,11 @@ export type Runtime = {
   networkActivity: NetworkActivityService
   /** The dashboard's Weather (HT-60): Open-Meteo, asked by the server and kept 15 minutes. */
   weather: WeatherService
+  /**
+   * The dashboard's HT-173 widgets: what needs a person, the week's downloads, the library, what
+   * was watched, and the history behind Storage's forecast and the redrawn widgets.
+   */
+  dashboard: DashboardFigures
   /** Settings › Playback: transcodes at once, the encoder, the remote ceiling and the cache (4.3a). */
   playbackSettings: PlaybackSettingsService
   /** Subtitles for the movie library (checkpoint 7a). */
@@ -502,6 +508,11 @@ export type BootOptions = {
    * `@highsea-tv/runtime/weather-fake`'s (`HIGHSEA_WEATHER_FAKE=1`).
    */
   weather?: { fetch?: Fetch }
+  /**
+   * The disks the dashboard samples and forecasts (HT-173); the status' disks unless given. Tests
+   * pass their own, so a forecast never reads the machine's disk, whose free space moves under it.
+   */
+  dashboard?: { disks?: () => { path: string; free: number; total: number }[] }
   /**
    * Restarts the server after a restore's marker is written (8b). The server entry stops and exits
    * so Docker's restart policy brings it back; tests pass their own.
@@ -1402,6 +1413,18 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
   const stopNetworkActivity = options.manualTicks ? () => {} : networkActivity.start()
   // the dashboard's Weather (HT-60): asks nothing until a widget has a place
   const weather = createWeather({ fetch: options.weather?.fetch ?? outside, clock, logger })
+  // the dashboard's HT-173 widgets, and the daily disk sample Storage's forecast reads
+  const dashboard = createDashboardFigures({
+    raw: database.raw,
+    clock,
+    logger,
+    jobs,
+    disks: options.dashboard?.disks ?? (() => runtime.status().disks),
+    issues: () => runtime.issues(),
+    indexers: () => indexers.list(),
+    history: () => nowPlaying.history(),
+  })
+  dashboard.schedule(clock.now())
   // the watch folder (6b): a timer the runtime owns; tests tick it by hand
   const watchFolder = createWatchFolder({
     clock,
@@ -1675,6 +1698,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
     nowPlaying,
     networkActivity,
     weather,
+    dashboard,
     playbackSettings,
     subtitles,
     catalog,
@@ -2049,6 +2073,8 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
         })
       for (const i of hardware.issues())
         out.push({ ...i, source: 'Playback', level: 'notice', since: startedAt })
+      // Storage's forecast (HT-173): a disk that fills within 60 days at its pace
+      out.push(...dashboard.forecastIssues())
       return out
     },
     health() {
