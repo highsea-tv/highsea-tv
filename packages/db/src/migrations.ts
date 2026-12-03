@@ -142,5 +142,9 @@ export const migrations: Migration[] = [
   {
     "tag": "0034_tmdb_networks",
     "sql": "CREATE TABLE `tmdb_networks` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`name` text NOT NULL,\n\t`search_name` text NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `tmdb_networks_search` ON `tmdb_networks` (`search_name`);"
+  },
+  {
+    "tag": "0035_stop_upgrading",
+    "sql": "ALTER TABLE `media_items` ADD `stop_upgrading` integer;"
   }
 ]
