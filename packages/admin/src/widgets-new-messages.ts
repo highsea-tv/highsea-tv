@@ -112,7 +112,7 @@ export const newWidgets = defineMessages({
   'storage.full': 'Full in about {time}, around {date}',
   'storage.fullSoon': 'Full in about {time}',
   'storage.notFilling': 'Not filling: about the same as 30 days ago',
-  'storage.learning': 'The forecast starts after a week of daily samples',
+  'storage.learning': 'Forecast after a week of samples',
   'storage.pace': '{rate} a day over the last 30 days',
   'storage.movies': 'Movies',
   'storage.shows': 'Shows',

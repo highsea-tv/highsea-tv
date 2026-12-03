@@ -82,3 +82,22 @@ These hold, and the follow-up keeps them:
 - **Custom CSS and launcher tiles:** in or out (see the table above).
 - **Saved layouts:** how existing ones convert. Positions follow from today's order and sizes, so no one's dashboard changes when the new editor arrives.
 - **Prototype:** the new customize mode is prototyped in `design/prototypes` and approved by the owner before it's built (standing rule: locked layouts change only with approval).
+
+## HT-165's widgets: the owner's answers
+
+HT-165 (pull request #169) prototyped five new widgets and redraws of Storage, System health, Indexers and Subtitles on the review page `#/admin/widgets-next`, and asked four questions. On 2026-12-02 the owner answered:
+
+1. **Changed by the owner:** all five new widgets are built now: Needs you, Downloads this week, Library, Watched lately and Pick for tonight.
+2. Storage and System health are replaced by their redraws. Indexers and Subtitles get the redraw as a variant chosen per widget, until the history behind their charts exists.
+3. Storage's forecast warns below 60 days, on the dashboard and as a System › Health warning, so it reaches a notification.
+4. Watched lately's people list is for the owner only; other admins see the totals. The server enforces it, not only the admin.
+
+## Progress
+
+- **HT-165's widgets built, on 2026-12-02 (HT-173):** the owner's answers above, on the live dashboard.
+  - **Server:** eight staff routes under `/api/v1/widgets/` in `@highsea-tv/api-contract`: `attention`, `downloads` (`?days`, 7 by default), `library`, `watching`, `storage`, `health`, `indexers` and `subtitles`. `packages/runtime/src/dashboard-figures.ts` gathers each from what the server already keeps. `watching` sends `people: null` to anyone but the owner.
+  - **The forecast:** a new `disk_samples` table (migration 0035) samples each disk every six hours and keeps one row a day for 90 days. The pace is a least-squares line over the last 30 days, once 7 days are in; until then the widget says it's still learning. A disk full in under 60 days raises a Storage warning on System › Health, so it reaches a notification.
+  - **Admin:** the five widgets join the registry and the dashboard (`widgets-new.tsx`). Storage and System health are the redraws (`widgets-redrawn.tsx`). Indexers and Subtitles draw theirs when the settings sheet's new **Show as** says Chart. The review page draws everything through the registry, with Indexers and Subtitles' two looks side by side.
+  - **The review of #169** (code-review at medium) found ten issues, all fixed here: Pick's rotation repeating when the library's size was a multiple of 7; Storage's days-left overflowing (now capped at 10 years on the server); Indexers saying "All 0 answering" when every indexer is off; Storage's axis labels not under what they name; Downloads' stacked bars without a legend; SplitBar clipping its last part; TrendChart's gradient id shared between charts of one colour; Subtitles' chart label naming a series it doesn't draw at two rows; Health's wide layout without More; two strings outside i18n.
+  - **Calls made on the data that exists:** transcode reasons aren't kept after a session, so How it played shows the methods without reasons; Downloads' albums are music albums added, since music isn't downloaded; Library's genres are films' only; Indexers' chart covers 24 hours, the time `indexer_stats` keeps; subtitle coverage counts external and embedded languages against what the profiles want; Watched lately's people are by profile; Pick for tonight picks from every available film, since what a profile has watched isn't on the movie list; Needs you drops the prototype's disk-low kind, which Health's warning covers; the default layout is unchanged.
+  - The public guide's Dashboard page lists the new widgets and looks, with its screenshots retaken.

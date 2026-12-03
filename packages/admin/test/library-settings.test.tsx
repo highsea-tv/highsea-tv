@@ -1045,7 +1045,7 @@ describe('the widgets the library switches on', () => {
   // folders it listed (the owner's answer of 2026-12-02)
   test('Storage says what uses the disk, and waits for a week of samples before a forecast', async () => {
     const { page } = await open(<W.storage frame={frame('s', 2, 3)} settings={{}} />)
-    expect(page.getByText('The forecast starts after a week of daily samples')).toBeTruthy()
+    expect(page.getByText('Forecast after a week of samples')).toBeTruthy()
     expect(requested('GET', '/api/v1/widgets/storage')).toHaveLength(1)
     expect(requested('GET', '/api/v1/rootfolders')).toHaveLength(0)
   })

@@ -12,10 +12,14 @@ description: The first page after you sign in, and how to arrange its widgets fo
   - Network, Recently added, Date and time and Weather: network-widget.tsx, recent-widget.tsx,
     clock-weather-widgets.tsx and widget-settings.tsx in packages/admin/src; the sampling in
     packages/runtime/src/network-activity.ts; Open-Meteo in packages/runtime/src/weather.ts.
+  - Needs you, Downloads this week, Library, Watched lately, Pick for tonight, and Storage, System
+    health, Indexers and Subtitles as drawn since HT-173: widgets-new.tsx and widgets-redrawn.tsx
+    in packages/admin/src; their figures, the disk samples and the forecast in
+    packages/runtime/src/dashboard-figures.ts.
   - The product spec docs/product/dashboard.md, for intent.
 */}
 
-Written for highsea 0.4.4.
+Written for highsea 0.4.20.
 
 The **Dashboard** is the first page you see after signing in. It answers two questions at a glance: is everything working, and what's happening right now. It's made of widgets, and each person who opens the admin arranges their own.
 
@@ -32,18 +36,23 @@ Only Owners and Admins open the admin, so only they have a dashboard. Users watc
 | Widget | What it shows |
 | --- | --- |
 | **Network** | Everything going in and out over the last 10 minutes, in one chart: **Downloads** and **Uploads** from the torrent client, and **Streams**, what the server sends to people watching, direct play and transcodes alike. The legend beside the chart is also its filter: pick **All**, or one line on its own. Where there's room, each line says what's behind it, such as "2 downloads" or "1 local · 1 remote", and "stopped while the VPN is down" when it is. |
-| **Storage** | Free space on the disk that holds your data, a bar of how much is used, and each root folder on it with how many films, shows or albums it holds. |
-| **Indexers** | How many of your indexers are healthy, and each one's state: Healthy, Backing off (with when it retries), Failing or Disabled. |
-| **Subtitles** | Subtitles synced today, how many are still waiting, and the average offset corrected. |
+| **Storage** | Free space on the disk that holds your data, a bar of what uses it (films, shows, music, downloads and the rest), and when it's full at the pace of the last 30 days, with a chart of its use. The forecast starts once the server has a week of daily samples. When the disk would be full in under 60 days, **System › Health** warns too, so it can reach you as a [notification](/settings/notifications/). |
+| **Indexers** | How many of your indexers are healthy, and each one's state: Healthy, Backing off (with when it retries), Failing or Disabled. Set **Show as** to **Chart** in its settings for a ring of how many answer, and each indexer's response time over the last 24 hours. |
+| **Subtitles** | Subtitles synced today, how many are still waiting, and the average offset corrected. Set **Show as** to **Chart** in its settings for the week's syncs and downloads by day, and how much of the library has each language your profiles want. |
 | **Upcoming** | Monitored films released in the next 14 days, each linked to its page. |
 | **Announcement** | The announcement that's live now, who sees it and when it ends. With none, **Write one** opens [Curation](/curation/announcements/). |
 | **Queue** | Everything downloading, importing or waiting, live, with tabs for All, Downloading, Seeding and Issues. |
 | **Recently added** | The newest films in the library, in one of three looks you choose in its settings: **Featured**, the newest one large with its artwork, then the ones before it; **Posters**, whole rows of posters; or **List**, one line each. |
 | **Calendar** | This month as a calendar, with release days marked. |
-| **System health** | Health checks that need attention, each marked OK, Notice, Warning or Error. "Everything looks healthy" when there are none. |
+| **System health** | How many of the server's checks pass, then each one that needs attention, marked Notice, Warning or Error, with how long it has. |
 | **Date and time** | The server's date and time, in its language and time zone (Settings › General), with the week number. When your own time zone differs, it also shows "Your time". |
 | **Weather** | The weather where you choose, from Open-Meteo: now, and the next days. It's off until you choose a place; see [Weather](#weather). |
 | **Now playing** | Who is watching what, with how each stream is sent or **Can't keep up**, the progress, and the Mbps sent in all. "Nobody is watching" when nobody is. See [Now playing](/now-playing/). |
+| **Needs you** | Everything that's waiting for a person, worst first: downloads to import by hand, files that matched nothing, failing indexers, downloads that stopped moving for 30 minutes, files without the subtitles you want, and Health's warnings. Each links to the page where you deal with it. |
+| **Downloads this week** | What came in each day of the last 7, films, episodes and albums, with any that failed, the largest, and how many are still in the queue. |
+| **Library** | How many films, shows and albums you have and the space they take, the library's quality (4K, 1080p, 720p, SD), its decades and the films' leading genres, and what was added each month this year. |
+| **Watched lately** | The last 4 weeks of plays day by day, the hours this week, and how each played: direct, direct stream or transcoded. The Owner also sees who watched, with each person's hours and what they watched last; other Admins see only the totals. |
+| **Pick for tonight** | One film from your library, a different one each day; **Another** picks again. |
 
 When a widget has more than fits, its last line reads, for example, "3 more in Activity", and links to the page with the rest. A film's title in a widget opens the film's page.
 
@@ -65,6 +74,6 @@ Open-Meteo is free for non-commercial use and keeps its request logs, which may 
 
 ## The starting layout
 
-Until you change it, your dashboard shows Now playing first, then Network, Storage, Indexers, Subtitles, Upcoming and Announcement, with the Queue across the full width below them. Recently added, Calendar, System health, Date and time and Weather are there to add.
+Until you change it, your dashboard shows Now playing first, then Network, Storage, Indexers, Subtitles, Upcoming and Announcement, with the Queue across the full width below them. Recently added, Calendar, System health, Date and time, Weather, Needs you, Downloads this week, Library, Watched lately and Pick for tonight are there to add.
 
 On a new server most widgets start empty, and say what fills them: "No indexers yet" with **Add indexers**, "The queue is empty", "Nothing added yet". They fill in as you add indexers and films. To change the layout, see [Arrange your dashboard](/dashboard/customize/).
