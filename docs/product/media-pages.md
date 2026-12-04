@@ -48,7 +48,7 @@ The anatomy every media page shares.
   - Main:
     - **In the queue** while it downloads;
     - **Cast**: the top-billed ten as a row of portraits, with **All cast and crew**;
-    - **Trailers**: stills (the movie's backdrop) with their kind and date. TMDB gives no length, so there's none (checkpoint 4);
+    - **Trailers**: each video's own still, its YouTube thumbnail fetched and served by the server (the movie's backdrop when YouTube has none; HT-184), with their kind and date. TMDB gives no length, so there's none (checkpoint 4);
     - **Collection**: its name, how many parts are here, the parts as posters in release order with **Add {n} missing**;
     - **More like this**: recommendations as posters, each marked if it's in the library.
   - Aside:
@@ -123,7 +123,7 @@ Through `@highsea-tv/sdk` (the contract is `@highsea-tv/api-contract`'s `metadat
 - `metadata.movie({ params: { id } })` → `GET /api/v1/movies/{id}/metadata`, for any movie on TMDB, from the cache or from TMDB: `MovieMetadata`, a `DiscoverMovie` (title, year, runtime, genres, synopsis, `rating` out of 5, `voteCount`, release date, `art`, `inLibrary`) with the original title and language, tagline, `certification`, budget, revenue, studios, `imdbId` and `wikidataId` (either may be null), `cast`, `crew`, `videos`, `collection` (`{ id, name }`), `gone` and `fetchedAt`.
   - **Certification by region:** the server's region (Settings › General › Metadata), from the theatrical release first, then digital, then any release there; null when there's none.
   - `Credit` is `personId`, `name`, `photo`, `department` (one of TMDB's 12), `character` (cast) or `job` (crew), and an `id` that's only a key within the list.
-  - `Video` is `name`, `kind` (Trailer, Teaser, Clip, Featurette, Behind the Scenes, Bloopers, Opening Credits), `site` and `key`, `official`, `publishedAt`, and `still`, the movie's backdrop. No length.
+  - `Video` is `name`, `kind` (Trailer, Teaser, Clip, Featurette, Behind the Scenes, Bloopers, Opening Credits), `site` and `key`, `official`, `publishedAt`, and `still`, the video's YouTube thumbnail through highsea's image route (`/api/v1/images/movie/{id}/backdrop/{size}/yt_{key}.jpg`), the movie's backdrop standing in when YouTube has none; a video YouTube reports gone is left out (HT-184, ADR 0030's 2026-12-04 section). No length.
 - `metadata.recommendations({ params: { id } })` → `GET /api/v1/movies/{id}/recommendations`: up to 20 `DiscoverMovie`s, each with `inLibrary`. TMDB's recommendations, or its "similar" list when those are empty.
 - `metadata.collection({ params: { id } })` → `GET /api/v1/collections/{id}`: `Collection` (`name`, `overview`, `art`) with its `parts` as `DiscoverMovie`s, oldest first.
 - `metadata.person({ params: { id } })` → `GET /api/v1/people/{id}`: `Person` (`name`, `photo`, `knownFor` as a department, `bio`, `born` as `{ date, place }` with either missing, `died` as `{ date }`, `imdbId`, `wikidataId`) with `credits`: a `DiscoverMovie` per title and department, with the `role` (the character, or the jobs) and the `department`, newest first.
@@ -140,7 +140,7 @@ Through `@highsea-tv/sdk` (the contract is `@highsea-tv/api-contract`'s `metadat
 - **No member states** (owner's decision, 2026-10-20). Only the owner and admins open the admin ([ADR 0032](../adr/0032-administrative-and-normal-access.md)), and every one of them can add titles, so **Add** shows wherever a title isn't in the library.
 - **One page, two layers** ([ADR 0014](../adr/0014-universal-media-pages.md)). Discover and the library open the same page; adding a title adds a layer instead of moving you somewhere else.
 - **Addresses are the provider's ids, not slugs** (owner's decision, 2026-10-20, as Seerr does). A title has its address before it's added and keeps it after, so a link shared before adding still works with no redirect, any title on Discover opens with its information straight away, and two films called *The Stranger* never fight over `/movies/the-stranger`.
-- **Trailers embed on click,** from `youtube-nocookie.com`. Nothing loads from Google until someone asks for a video.
+- **Trailers embed on click,** from `youtube-nocookie.com`. Nothing loads from Google until someone asks for a video: the trailers' pictures are YouTube's thumbnails, but fetched and served by the server (HT-184), so a page tells Google nothing.
 - **Not added means no Files, History, Search or Subtitles tabs,** rather than empty ones. Interactive search before adding was considered and left out: adding is one dialog, and searching a title highsea isn't tracking would grab outside any profile.
 - **Collections add their missing parts in one dialog,** with one set of options, since parts of a collection are usually wanted the same way.
 - **Person pages are shared across types,** so an actor in movies and shows, or an author who also narrates, is one page.
