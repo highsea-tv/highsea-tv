@@ -26,6 +26,12 @@ import { setupOpen } from './system.ts'
  */
 export const IMAGE_CACHE_CONTROL = 'private, max-age=31536000, immutable'
 
+/**
+ * A picture standing in for the one an address names (a trailer's title's backdrop while YouTube
+ * has no thumbnail for it, HT-184): an hour, so the real one shows once it can be had.
+ */
+export const STAND_IN_CACHE_CONTROL = 'private, max-age=3600'
+
 export function registerMetadata(app: OpenAPIHono<Env>) {
   const md = (c: Context<Env>) => c.get('runtime').metadata
   const inLibrary =
@@ -102,10 +108,10 @@ export function registerMetadata(app: OpenAPIHono<Env>) {
     }
     const image = await md(c).images.get(parts)
     // the address names the content (size and TMDB's file name), so it is the validator
-    const etag = `"${parts.size}-${parts.file}-${image.bytes}"`
+    const etag = `"${parts.size}-${parts.file}-${image.bytes}${image.standIn ? '-stand-in' : ''}"`
     const headers: Record<string, string> = {
       ETag: etag,
-      'Cache-Control': IMAGE_CACHE_CONTROL,
+      'Cache-Control': image.standIn ? STAND_IN_CACHE_CONTROL : IMAGE_CACHE_CONTROL,
       // MDN, X-Content-Type-Options: the browser keeps to the declared type
       'X-Content-Type-Options': 'nosniff',
     }

@@ -683,6 +683,7 @@ function videos(t: DiscoverMovie, upcoming: boolean): Video[] {
     key: `mock-${slug(t.title)}-${n}`,
     lengthSeconds: 60 + ((h >>> (n * 4)) % 120),
     publishedAt: iso(published),
+    // each video's own picture, as the server serves its YouTube thumbnail (HT-184)
     still: stillArt(`${t.title} ${name}`),
   })
   const released = Date.parse(t.releaseDate)

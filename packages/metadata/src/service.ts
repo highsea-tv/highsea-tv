@@ -19,6 +19,7 @@ import { createCache } from './cache.ts'
 import { METADATA_TOPIC, type MetadataDeps } from './context.ts'
 import { FANART_KEY_REJECTED, FANART_UNAVAILABLE } from './fanart/client.ts'
 import { createFanart, type FanartSubject, isFanartFile } from './fanart/source.ts'
+import { parseImageUrl } from './image-url.ts'
 import { createImages, TMDB_IMAGE_BASE } from './images.ts'
 import {
   automaticLogo,
@@ -61,6 +62,7 @@ import type {
   ShowMetadata,
   TvdbMatch,
 } from './types.ts'
+import { createYoutubeThumbnails } from './youtube.ts'
 
 const { movieMetadata, people, collections, credits, mediaItems, showMetadata } = schema
 const imageRows = schema.images
@@ -159,13 +161,27 @@ export function createMetadataCore(deps: MetadataDeps) {
     const tvdb = cache.show(id)?.tvdbId
     return tvdb ? ['show', String(tvdb)] : null
   }
-  const images = createImages(deps, client, imageBase, artwork, {
-    url: (owner, id, file, width) => {
-      const subject = subjectOf(owner, id)
-      return subject ? fanart.urlOf(subject[0], subject[1], file, width) : null
+  const images = createImages(
+    deps,
+    client,
+    imageBase,
+    artwork,
+    {
+      url: (owner, id, file, width) => {
+        const subject = subjectOf(owner, id)
+        return subject ? fanart.urlOf(subject[0], subject[1], file, width) : null
+      },
+      image: fanart.image,
     },
-    image: fanart.image,
-  })
+    {
+      thumbnail: createYoutubeThumbnails(deps.fetch),
+      // the title's backdrop as its page shows it, standing in for a trailer YouTube has no picture for
+      backdrop: (owner, id) => {
+        const title = owner === 'movie' ? cachedMovie(id) : owner === 'show' ? cachedShow(id) : null
+        return title?.art.backdrop ? (parseImageUrl(title.art.backdrop)?.file ?? null) : null
+      },
+    },
+  )
 
   function requireKey(): Credential {
     const credential = settings.credential()
@@ -384,6 +400,7 @@ export function createMetadataCore(deps: MetadataDeps) {
       language: row.language,
       pick,
       fallbackLogo: fanartLogo(id, row.language),
+      goneVideos: images.goneVideos('movie', id),
     })
   }
 
@@ -398,6 +415,7 @@ export function createMetadataCore(deps: MetadataDeps) {
           language: row.language,
           pick,
           fallbackLogo: fanartLogo(id, row.language),
+          goneVideos: images.goneVideos('movie', id),
         })
       : null
   }
@@ -409,6 +427,7 @@ export function createMetadataCore(deps: MetadataDeps) {
       goneAt: row.goneAt,
       language: row.language,
       pick,
+      goneVideos: images.goneVideos('show', row.tmdbId),
     })
 
   /**

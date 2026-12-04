@@ -11,9 +11,11 @@ import {
   automaticLogo,
   date,
   departmentOf,
+  NONE_GONE,
   noPick,
   photo,
   text,
+  videosOf,
   yearOf,
 } from './map.ts'
 import type {
@@ -23,16 +25,13 @@ import type {
   TmdbShow,
   TmdbShowItem,
 } from './tmdb/types.ts'
-import {
-  type Credit,
-  type DiscoverShow,
-  type EpisodeMetadata,
-  type SeasonMetadata,
-  type ShowListing,
-  type ShowMetadata,
-  VIDEO_KINDS,
-  type Video,
-  type VideoKind,
+import type {
+  Credit,
+  DiscoverShow,
+  EpisodeMetadata,
+  SeasonMetadata,
+  ShowListing,
+  ShowMetadata,
 } from './types.ts'
 
 /**
@@ -155,26 +154,6 @@ function runtimeOf(show: TmdbShow, seasons: SeasonMetadata[]): number | null {
   return minutes.length ? (minutes[Math.floor(minutes.length / 2)] as number) : null
 }
 
-function videosOf(show: TmdbShow, still: string | null): Video[] {
-  // embedded from youtube-nocookie.com (media-pages.md), so YouTube's alone
-  return (show.videos?.results ?? []).flatMap((v) => {
-    const kind = VIDEO_KINDS.find((k) => k === v.type)
-    if (v.site !== 'YouTube' || !kind || !v.key) return []
-    return [
-      {
-        id: v.id,
-        name: v.name,
-        kind: kind as VideoKind,
-        site: 'YouTube' as const,
-        key: v.key,
-        official: v.official ?? false,
-        publishedAt: date(v.published_at),
-        still,
-      },
-    ]
-  })
-}
-
 export function toShowMetadata(
   show: TmdbShow,
   seasons: TmdbSeason[],
@@ -184,6 +163,7 @@ export function toShowMetadata(
     goneAt,
     language = 'en-US',
     pick = noPick,
+    goneVideos = NONE_GONE,
   }: {
     region: string
     fetchedAt: number
@@ -191,6 +171,8 @@ export function toShowMetadata(
     /** The metadata language, for the automatic logo. */
     language?: string
     pick?: ArtPick
+    /** The ids of videos YouTube reports gone (images.ts › goneVideos), left out. */
+    goneVideos?: ReadonlySet<string>
   },
 ): ShowMetadata {
   const firstAired = date(show.first_air_date)
@@ -270,7 +252,7 @@ export function toShowMetadata(
     creators,
     cast,
     crew,
-    videos: videosOf(show, showArt.still),
+    videos: videosOf('show', show.id, show.videos?.results, showArt.still, goneVideos),
     seasons: seasonList,
     recommendations: (show.recommendations?.results ?? []).map((s) => toDiscoverShow(s, pick)),
     fetchedAt,
