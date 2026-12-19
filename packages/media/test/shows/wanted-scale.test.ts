@@ -155,7 +155,9 @@ describe(`the shows’ cutoff at ${SHOWS * EPISODES} episodes`, () => {
     t.shows.libraryScan.queue(`${t.root}/Show 7`)
     await t.runJobs()
     const after = new Set(unmet())
-    const moved = [...new Set([...before, ...after])].filter((id) => before.has(id) !== after.has(id))
+    const moved = [...new Set([...before, ...after])].filter(
+      (id) => before.has(id) !== after.has(id),
+    )
     expect(moved.length).toBeGreaterThan(0)
     expect(moved.every((id) => id.startsWith('itm_ep_7_'))).toBe(true)
     // the whole backfill still finds the others

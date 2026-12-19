@@ -61,6 +61,25 @@ describe('watching the root folders', () => {
     w.stop()
   })
 
+  test('what the NAS and desktops write for themselves asks for no scan (HT-187)', async () => {
+    const { watch, live } = fakeWatch()
+    const asked: string[] = []
+    const w = createLibraryWatch({ onChange: (f) => asked.push(f), watch, quietMs: 30 })
+    w.sync(['/media/shows'])
+    const fire = (file: string) => live.get('/media/shows')?.listener('rename', file)
+    fire('The Office/Season 01/@eaDir/The.Office.S01E01.mkv/SYNOVIDEO_VIDEO_SCREENSHOT.jpg')
+    fire('@eaDir/SYNO@.fileindexdb')
+    fire('#recycle/old.mkv')
+    fire('The Office/.DS_Store')
+    fire('The Office/Season 01/._The.Office.S01E02.mkv')
+    await sleep(80)
+    expect(asked).toEqual([])
+    fire('The Office/Season 01/The.Office.S01E02.mkv')
+    await sleep(80)
+    expect(asked).toEqual(['/media/shows/The Office'])
+    w.stop()
+  })
+
   test('a watch that can’t start is a note, and the others still run', () => {
     const { watch } = fakeWatch((root) => (root === '/nas/movies' ? errno('ENOSPC') : null))
     const warned: string[] = []

@@ -13,9 +13,9 @@ import type { LibraryStatus } from '@highsea-tv/db/schema'
 import type { EpisodeMetadata, SeasonMetadata, ShowMetadata } from '@highsea-tv/metadata'
 import { and, eq, inArray, isNotNull } from 'drizzle-orm'
 import { invalid } from '../shared/context.ts'
-import { isWithin } from '../shared/paths.ts'
 import type { Media } from '../shared/index.ts'
 import { dayOf, sortTitleOf, titlePath } from '../shared/names.ts'
+import { isWithin } from '../shared/paths.ts'
 import { announce, type ShowsDeps } from './context.ts'
 
 const { mediaItems, versions, mediaFiles, showDetails, languageProfiles } = schema
