@@ -4,23 +4,5 @@
     "package": "picomatch",
     "until": "2027-01-19",
     "reason": "Picomatch through 4.0.7: a single-branch repeated extglob such as +(*) or +(*a) skips analyzeRepeatedExtglob and compiles to a regular expression that backtracks exponentially, so an attacker who can supply the glob pattern can block the event loop. highsea resolves picomatch 4.0.7 and 2.3.2 only through build and test tools (Expo's CLI and Metro config, Metro's file map, Jest, React Native's codegen, @parcel/watcher, Vite and tinyglobby, Fumadocs, anymatch), which reach the server image as peers of expo, never as the server's own dependencies, and which the running server never loads; Next's compiled copy compiles only the image patterns in next.config, and highsea sets none. No highsea code imports picomatch, micromatch, anymatch or minimatch, so no pattern ever comes from a request, a setting or a file name. The advisory still names no fixed release (vulnerable through 4.0.7, no first patched version), and 4.0.7 is still the latest on 2026-12-19. Look again by 2027-01-19, or sooner once a fixed release can be pinned."
-  },
-  {
-    "advisory": "RUSTSEC-2026-0650",
-    "package": "serde_json",
-    "until": "2026-12-22",
-    "reason": "serde_json 1.0.154: parsing a Value from untrusted input can overflow the stack. The advisory limits it to input that nests the \"$serde_json::private::RawValue\" key, which bypasses the deserializer's nesting limit of 128 (the raw_value feature, which tauri turns on). The desktop app parses JSON text into a Value only in proxy.rs's keep_token, on a sign-in answer from the owner's own highsea server, and in updates.rs, on the update state file it writes itself; tauri's IPC carries messages from the bundled client only. A crafted reply could crash the desktop app, no more, and only a server the owner signed in to could send one. The fix, 1.0.157, was released on 2026-12-07 at 03:08 UTC and can be pinned from 2026-12-21 at 03:08 UTC, so this runs to 2026-12-22 to leave room for the update to merge; the app pins serde_json = \"=1.0.154\" in src-tauri/Cargo.toml, so on that date move that line and the lockfile to 1.0.157 and remove all three serde_json exceptions."
-  },
-  {
-    "advisory": "RUSTSEC-2026-0649",
-    "package": "serde_json",
-    "until": "2026-12-22",
-    "reason": "serde_json 1.0.154: deserializing a RawValue from a Map skips JSON validation. The advisory limits it to code that deserializes serde_json::value::RawValue from a serde_json::Map<String, Value> holding untrusted data; deserializing RawValue from JSON text or from a Value isn't affected. The app's own code in src-tauri/src never uses RawValue, and tauri, the only crate in the tree that does, builds it with RawValue::from_string from JSON text (tauri/src/ipc/format_callback.rs). The fix, 1.0.157, was released on 2026-12-07 at 03:08 UTC and can be pinned from 2026-12-21 at 03:08 UTC, so this runs to 2026-12-22 to leave room for the update to merge; the app pins serde_json = \"=1.0.154\" in src-tauri/Cargo.toml, so on that date move that line and the lockfile to 1.0.157 and remove all three serde_json exceptions."
-  },
-  {
-    "advisory": "RUSTSEC-2026-0659",
-    "package": "serde_json",
-    "until": "2026-12-22",
-    "reason": "serde_json 1.0.154: deserializing a map with bool keys can produce a non-UTF-8 error message. The advisory limits it to deserializing JSON text straight into a strongly typed map with a boolean key type, such as HashMap<bool, ...>, when a key starts with a non-ASCII character. The app's own code in src-tauri/src has no map with bool keys; it parses JSON only into serde_json::Value and its own structs. The fix, 1.0.157, was released on 2026-12-07 at 03:08 UTC and can be pinned from 2026-12-21 at 03:08 UTC, so this runs to 2026-12-22 to leave room for the update to merge; the app pins serde_json = \"=1.0.154\" in src-tauri/Cargo.toml, so on that date move that line and the lockfile to 1.0.157 and remove all three serde_json exceptions."
   }
 ]
