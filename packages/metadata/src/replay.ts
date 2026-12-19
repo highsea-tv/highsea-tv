@@ -8,6 +8,7 @@
 // are replayed from their own recordings (test/fixtures/musicbrainz), made by
 // `bun run record:musicbrainz`; their images come back as placeholders too. TMDB's network export
 // (HT-152) is a few of its real lines, gzipped for any day's file (test/fixtures/exports).
+// YouTube's trailer thumbnails (HT-184) are placeholders too, one per video.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -189,6 +190,14 @@ export function createReplayFetch({
       return new Response(JSON.stringify(found.response.body), {
         status: found.response.status,
         headers: found.response.headers,
+      })
+    }
+    // a trailer's thumbnail (HT-184): one placeholder per video, the same at every size
+    if (url.hostname === 'i.ytimg.com') {
+      const video = url.pathname.split('/')[2] ?? ''
+      return new Response(placeholderFor(`/${video}`, false), {
+        status: 200,
+        headers: { 'content-type': 'image/jpeg' },
       })
     }
     if (

@@ -62,7 +62,7 @@ describe('the adapter, against the recordings', () => {
       department: 'Directing',
     })
     expect(m.art.poster).toBe('/api/v1/images/movie/19/poster/w342/kr9wXRN23zLuWJIelahas1mtnYj.jpg')
-    expect(m.videos[0]?.still).toBe(m.art.still)
+    expect(m.videos[0]?.still).toBe('/api/v1/images/movie/19/backdrop/w780/yt_ZAvzaOxDt2c.jpg')
     expect(m.videos[0]?.kind).toBe('Trailer')
     expect(m.collection).toBeNull()
     // opening a movie caches it and writes nothing to the library

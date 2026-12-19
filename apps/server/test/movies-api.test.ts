@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { createReplayFetch } from '@highsea-tv/metadata/replay'
 import type { Runtime } from '@highsea-tv/runtime'
 import { createApi } from '../src/api/app.ts'
-import { IMAGE_CACHE_CONTROL } from '../src/api/metadata.ts'
+import { IMAGE_CACHE_CONTROL, STAND_IN_CACHE_CONTROL } from '../src/api/metadata.ts'
 import {
   addMember,
   bootRuntime,
@@ -351,6 +351,36 @@ describe('discover and media pages', () => {
     expect(bad.status).toBe(404)
     const anon = await app.request(`${ORIGIN}${poster}`)
     expect(anon.status).toBe(401)
+  })
+
+  test('a trailer’s picture is its YouTube thumbnail through the image route; the backdrop stands in briefly (HT-184)', async () => {
+    let youtubeDown = false
+    const replay = createReplayFetch({
+      onRequest: (url) =>
+        youtubeDown && url.hostname === 'i.ytimg.com'
+          ? new Response('', { status: 503 })
+          : undefined,
+    })
+    const runtime = await bootRuntime({ fetch: replay })
+    const { token } = await withOwner(runtime)
+    await withTmdb(runtime)
+    const api = clientFor(createApi(runtime), { token })
+    const app = createApi(runtime)
+    const auth = { authorization: `Bearer ${token}` }
+    const m = await api.metadata.movie({ params: { id: METROPOLIS } })
+    const still = m.videos[0]?.still as string
+    expect(still).toBe('/api/v1/images/movie/19/backdrop/w780/yt_ZAvzaOxDt2c.jpg')
+    // the thumbnail itself: kept as any art is
+    const res = await app.request(`${ORIGIN}${still}`, { headers: auth })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('image/jpeg')
+    expect(res.headers.get('cache-control')).toBe(IMAGE_CACHE_CONTROL)
+    // a card's size once YouTube stops answering: the backdrop, for an hour only
+    youtubeDown = true
+    const card = still.replace('w780', 'w300')
+    const standIn = await app.request(`${ORIGIN}${card}`, { headers: auth })
+    expect(standIn.status).toBe(200)
+    expect(standIn.headers.get('cache-control')).toBe(STAND_IN_CACHE_CONTROL)
   })
 
   test('a request the recordings don’t have answers tmdb-unreachable, not a crash', async () => {

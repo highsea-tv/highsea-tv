@@ -222,7 +222,11 @@ export const Video = z
     key: z.string(),
     official: z.boolean(),
     publishedAt: IsoDate.nullable(),
-    /** The movie's backdrop: a site's thumbnail would load from it before anyone asks. */
+    /**
+     * The video's own thumbnail, fetched from YouTube by the server and served from the image route
+     * as the title's art is (HT-184), so a page tells YouTube nothing before someone presses play;
+     * the title's backdrop stands in when YouTube has none.
+     */
     still: ImageUrl.nullable(),
   })
   .openapi('Video')

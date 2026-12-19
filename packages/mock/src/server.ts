@@ -3494,7 +3494,8 @@ export function createApi(srv: MockServer, ctx: Ctx) {
                     key: `mock-${id}-trailer`,
                     lengthSeconds: 96 + (show.title.length % 60),
                     publishedAt: `${show.year}-01-15`,
-                    still: show.art.backdrop,
+                    // its own thumbnail, as the server serves YouTube's (HT-184), not the backdrop
+                    still: stillArt(`${show.title} Official trailer`),
                   },
                 ]
               : [],

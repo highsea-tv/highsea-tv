@@ -10,6 +10,7 @@ import type {
   TmdbPage,
   TmdbPerson,
   TmdbReleaseDate,
+  TmdbVideo,
 } from './tmdb/types.ts'
 import {
   type Collection,
@@ -26,6 +27,7 @@ import {
   type Video,
   type VideoKind,
 } from './types.ts'
+import { youtubeFile } from './youtube.ts'
 
 /**
  * TMDB's movie genres (`/3/genre/movie/list`), in English. List results carry only genre ids; a
@@ -112,6 +114,42 @@ export function art(
   }
 }
 
+export const NONE_GONE: ReadonlySet<string> = new Set()
+
+/**
+ * A film's or a show's videos: YouTube's alone, as they're embedded from youtube-nocookie.com
+ * (media-pages.md). Each one's picture is its own thumbnail (HT-184, youtube.ts), served through
+ * the image route as the title's backdrop is, which stands in when YouTube has none; a video
+ * YouTube reports gone is left out.
+ */
+export function videosOf(
+  owner: 'movie' | 'show',
+  id: number,
+  results: TmdbVideo[] | undefined,
+  backdrop: string | null,
+  gone: ReadonlySet<string>,
+): Video[] {
+  return (results ?? []).flatMap((v) => {
+    const kind = VIDEO_KINDS.find((k) => k === v.type)
+    if (v.site !== 'YouTube' || !kind || !v.key || gone.has(v.key)) return []
+    const thumbnail = youtubeFile(v.key)
+    return [
+      {
+        id: v.id,
+        name: v.name,
+        kind: kind as VideoKind,
+        site: 'YouTube' as const,
+        key: v.key,
+        official: v.official ?? false,
+        publishedAt: date(v.published_at),
+        still: thumbnail
+          ? imageUrl(owner, id, 'backdrop', DEFAULT_SIZES.still, thumbnail)
+          : backdrop,
+      },
+    ]
+  })
+}
+
 export function toDiscoverMovie(item: TmdbMovieItem, pick: ArtPick = noPick): DiscoverMovie {
   const releaseDate = date(item.release_date)
   return {
@@ -184,6 +222,7 @@ export function toMovieMetadata(
     language = 'en-US',
     pick = noPick,
     fallbackLogo = () => null,
+    goneVideos = NONE_GONE,
   }: {
     region: string
     fetchedAt: number
@@ -193,6 +232,8 @@ export function toMovieMetadata(
     pick?: ArtPick
     /** The logo when TMDB has none: fanart.tv's (HT-74, ADR 0070), asked only then. */
     fallbackLogo?: () => string | null
+    /** The ids of videos YouTube reports gone (images.ts › goneVideos), left out. */
+    goneVideos?: ReadonlySet<string>
   },
 ): MovieMetadata {
   const releaseDate = date(movie.release_date)
@@ -205,7 +246,6 @@ export function toMovieMetadata(
     },
     pick,
   )
-  const still = movieArt.still
   const cast: Credit[] = [...(movie.credits?.cast ?? [])]
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
     .map((c) => ({
@@ -224,23 +264,7 @@ export function toMovieMetadata(
     character: null,
     job: text(c.job),
   }))
-  // embedded from youtube-nocookie.com (media-pages.md), so YouTube's alone
-  const videos: Video[] = (movie.videos?.results ?? []).flatMap((v) => {
-    const kind = VIDEO_KINDS.find((k) => k === v.type)
-    if (v.site !== 'YouTube' || !kind || !v.key) return []
-    return [
-      {
-        id: v.id,
-        name: v.name,
-        kind: kind as VideoKind,
-        site: 'YouTube' as const,
-        key: v.key,
-        official: v.official ?? false,
-        publishedAt: date(v.published_at),
-        still,
-      },
-    ]
-  })
+  const videos = videosOf('movie', movie.id, movie.videos?.results, movieArt.still, goneVideos)
   const external = movie.external_ids ?? {}
   return {
     id: movie.id,
