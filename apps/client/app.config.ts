@@ -19,6 +19,7 @@ import { nativeFontPaths } from '../../packages/brand/src/native-fonts.ts'
 import {
   withAndroidReleaseSigning,
   withAppleTVIcons,
+  withLocalHttp,
   withReactNativeDir,
 } from '../../packages/native/plugins/index.ts'
 import { defaultTheme } from '../../packages/tokens/src/themes.ts'
@@ -198,5 +199,5 @@ const tvApp: ExpoConfig = {
 // (https://docs.expo.dev/config-plugins/plugins/#apply-a-plugin); Bun's isolated store hides
 // react-native from the Podfile's scripts (packages/native/plugins)
 export default tv
-  ? withAndroidReleaseSigning(withAppleTVIcons(withReactNativeDir(tvApp)))
+  ? withLocalHttp(withAndroidReleaseSigning(withAppleTVIcons(withReactNativeDir(tvApp))))
   : withReactNativeDir(phone)

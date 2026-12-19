@@ -3,7 +3,9 @@
 import { cpSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  AndroidConfig,
   type ConfigPlugin,
+  withAndroidManifest,
   withAppBuildGradle,
   withDangerousMod,
   withPodfile,
@@ -122,3 +124,19 @@ export function releaseSigning(gradle: string): string {
       `$1signingConfig findProperty('${SIGNING_PROPERTIES.storeFile}') ? signingConfigs.release : signingConfigs.debug$2`,
     )
 }
+
+/**
+ * Plain HTTP on Android, as the Apple apps' NSAllowsLocalNetworking: servers at home answer by
+ * their LAN address or .local name over HTTP, which Android refuses by default from API 28
+ * ("cleartext support is disabled by default", https://developer.android.com/privacy-and-security/security-config#CleartextTrafficPermitted).
+ * A network security config can't name the local network's addresses (its domain-config lists
+ * domains), so the application allows it, `android:usesCleartextTraffic`
+ * (https://developer.android.com/guide/topics/manifest/application-element#usesCleartextTraffic),
+ * as React Native's template already does in its debug build.
+ */
+export const withLocalHttp: ConfigPlugin = (config) =>
+  withAndroidManifest(config, (c) => {
+    const app = AndroidConfig.Manifest.getMainApplicationOrThrow(c.modResults)
+    app.$['android:usesCleartextTraffic'] = 'true'
+    return c
+  })

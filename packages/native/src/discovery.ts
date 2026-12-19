@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The Bonjour browser's JavaScript side (../ios/HighseaDiscoveryModule.swift, on iOS and tvOS): start, stop, and the
-// servers and states it sends as it goes. Android has no side yet (docs/plans/android-tv.md › T2,
-// NsdManager), so there the module is missing and browsing fails at once, as on the web
-// (./discovery.web.ts). `requireOptionalNativeModule` is "the same as `requireNativeModule`, but
-// returns `null` when the module cannot be found instead of throwing" (expo-modules-core's
-// requireNativeModule.d.ts).
+// The network browser's JavaScript side: Bonjour's NWBrowser on iOS and tvOS
+// (../ios/HighseaDiscoveryModule.swift) and NsdManager on Android TV
+// (../android/src/main/java/tv/highsea/discovery/HighseaDiscoveryModule.kt, docs/plans/android-tv.md
+// › Discovery): start, stop, and the servers and states it sends as it goes. Where the module is
+// missing, browsing fails at once, as on the web (./discovery.web.ts). `requireOptionalNativeModule`
+// is "the same as `requireNativeModule`, but returns `null` when the module cannot be found instead
+// of throwing" (expo-modules-core's requireNativeModule.d.ts).
 import { type EventSubscription, requireOptionalNativeModule } from 'expo-modules-core'
 
 export type Found = { id: string; name: string; host: string; port: number }
