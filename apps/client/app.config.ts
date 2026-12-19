@@ -16,7 +16,11 @@
 // (https://developer.apple.com/documentation/security/sharing-access-to-keychain-items-among-a-collection-of-apps).
 import type { ExpoConfig } from 'expo/config'
 import { nativeFontPaths } from '../../packages/brand/src/native-fonts.ts'
-import { withAppleTVIcons, withReactNativeDir } from '../../packages/native/plugins/index.ts'
+import {
+  withAndroidReleaseSigning,
+  withAppleTVIcons,
+  withReactNativeDir,
+} from '../../packages/native/plugins/index.ts'
 import { defaultTheme } from '../../packages/tokens/src/themes.ts'
 import pkg from './package.json'
 
@@ -120,38 +124,79 @@ const phone: ExpoConfig = {
 }
 
 /**
- * The TV's config, for the Apple TV and Android TV alike: `expo prebuild --platform ios` reads its
- * `ios` and `--platform android` its `android`, and config-tv's `isTV` makes either a TV app
- * (https://docs.expo.dev/guides/building-for-tv/). On Android it adds the leanback launcher's
- * intent and drops the phone's touchscreen and portrait requirements (its withTVAndroidManifest).
+ * The Apple TV's part of the TV config: `expo prebuild --platform ios` reads it.
  */
-const appleTV: ExpoConfig = {
-  ...shared,
-  // Android TV's first lines (docs/plans/android-tv.md › T0): the application id a prebuild needs,
-  // the Apple TV's identifier (the owner's answer 6 of 2026-11-30); the banner, the TV-only
-  // `leanback` requirement and signing are T1's
-  android: { package: 'tv.highsea.tv' },
-  ios: {
-    bundleIdentifier: 'tv.highsea.tv',
-    infoPlist: {
-      // tvOS never asks for the local network, but browsing still declares the type (Apple TN3179)
-      NSBonjourServices: ['_highsea._tcp'],
-      NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
-      ITSAppUsesNonExemptEncryption: false,
-    },
+const appleTV: ExpoConfig['ios'] = {
+  bundleIdentifier: 'tv.highsea.tv',
+  infoPlist: {
+    // tvOS never asks for the local network, but browsing still declares the type (Apple TN3179)
+    NSBonjourServices: ['_highsea._tcp'],
+    NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
+    ITSAppUsesNonExemptEncryption: false,
   },
-  plugins: [
-    ['@react-native-tvos/config-tv', { isTV: true, tvosDeploymentTarget: '16.4' }],
-    'expo-router',
-    'expo-secure-store',
-    fonts,
-    'expo-video',
-    audio,
-    splash(160),
-  ],
+}
+
+/**
+ * Android TV's part (docs/plans/android-tv.md › T1): `expo prebuild --platform android` reads it.
+ * - `package`: the application id an installed app is updated by, the Apple TV's identifier (the
+ *   owner's answer 6 of 2026-11-30).
+ * - `adaptiveIcon`: the brand's Android icon (docs/brand/logo.md), which the TV's settings and app
+ *   lists draw; the apps row draws config-tv's banner (below).
+ * - `blockedPermissions`: the TV has no camera and never records. Expo's prebuild applies
+ *   expo-camera's config plugin whenever the package is installed (@expo/prebuild-config's
+ *   withDefaultPlugins lists it among the legacy plugins), and that plugin adds CAMERA and, by
+ *   default, RECORD_AUDIO; expo-camera's own library manifest declares CAMERA too. A blocked
+ *   permission is written with `tools:node="remove"`, so the manifest merger drops it from every
+ *   library as well (https://docs.expo.dev/versions/latest/config/app/#blockedpermissions).
+ * - expo-camera itself is left out of Android's autolinking (package.json's
+ *   `expo.autolinking.android.exclude`, https://docs.expo.dev/modules/autolinking/): the TV never
+ *   loads it (src/account/camera.tsx), and its native side brings CameraX's ML Kit, Google Play
+ *   services and Firebase, which aren't open source, and ML Kit's portrait-only scanner activities.
+ *   The Android phone's build, a later plan, links it again.
+ */
+const androidTV: ExpoConfig['android'] = {
+  package: 'tv.highsea.tv',
+  adaptiveIcon: {
+    foregroundImage: `${brand}/android/adaptive-foreground.png`,
+    backgroundImage: `${brand}/android/adaptive-background.png`,
+    monochromeImage: `${brand}/android/adaptive-monochrome.png`,
+  },
+  blockedPermissions: ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO'],
+}
+
+/**
+ * config-tv's options for both TVs (https://github.com/react-native-tvos/config-tv#readme):
+ * `isTV` makes either a TV app; on Android it adds the leanback launcher's intent, marks the
+ * touchscreen and faketouch not required and drops the phone's portrait lock (its
+ * withTVAndroidManifest). `androidTVRequired` marks `android.software.leanback` required, "for
+ * Android TV only", since the phone's Android build is a separate app (the plan's Building (T1));
+ * `androidTVBanner` is the 320×180 banner Android asks for as an xhdpi resource, text included
+ * (https://developer.android.com/design/ui/tv/guides/system/tv-app-icon-guidelines#banner).
+ */
+const configTV: Plugin = [
+  '@react-native-tvos/config-tv',
+  {
+    isTV: true,
+    tvosDeploymentTarget: '16.4',
+    androidTVRequired: true,
+    androidTVBanner: `${brand}/android-tv/banner.png`,
+  },
+]
+
+/**
+ * The TV's config, for the Apple TV and Android TV alike: each platform's prebuild reads its own
+ * part, and config-tv's `isTV` makes either a TV app (https://docs.expo.dev/guides/building-for-tv/).
+ */
+const tvApp: ExpoConfig = {
+  ...shared,
+  ios: appleTV,
+  android: androidTV,
+  plugins: [configTV, 'expo-router', 'expo-secure-store', fonts, 'expo-video', audio, splash(160)],
 }
 
 // plugins written here are applied directly, since ExpoConfig's `plugins` lists names only
 // (https://docs.expo.dev/config-plugins/plugins/#apply-a-plugin); Bun's isolated store hides
 // react-native from the Podfile's scripts (packages/native/plugins)
-export default tv ? withAppleTVIcons(withReactNativeDir(appleTV)) : withReactNativeDir(phone)
+export default tv
+  ? withAndroidReleaseSigning(withAppleTVIcons(withReactNativeDir(tvApp)))
+  : withReactNativeDir(phone)
