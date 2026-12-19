@@ -4,6 +4,7 @@ import {
   type Clock,
   type EventBus,
   type Logger,
+  labelled,
   newId,
   silentLogger,
   systemClock,
@@ -532,12 +533,16 @@ export function createJobQueue({
     atWork,
     workOf,
     tasks,
+    /** The types of the jobs running now, from memory: what the event loop's watch names (HT-187). */
+    runningTypes: (): string[] => [...new Set([...running.values()].map((r) => r.type))],
     runNow,
     /** Ticks every `intervalMs` until stopped. */
     startTicking(intervalMs = 1000) {
       accepting = true
       timer ??= setInterval(() => {
-        tick().catch((e) => log.error('tick failed', { error: (e as Error).message }))
+        labelled('jobs.tick', tick).catch((e) =>
+          log.error('tick failed', { error: (e as Error).message }),
+        )
       }, intervalMs)
     },
     /**

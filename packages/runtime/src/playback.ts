@@ -39,6 +39,7 @@ import type {
 } from '@highsea-tv/api-contract'
 import { DEVICE_CAPS, deviceCap, QUALITY_CHOICES, SESSIONS_TOPICS } from '@highsea-tv/api-contract'
 import { AppError, type Clock, type EventBus, type Logger } from '@highsea-tv/core'
+import { labelled } from '@highsea-tv/core/loop'
 import { unref } from '@highsea-tv/core/timers'
 import { type Db, schema } from '@highsea-tv/db'
 import type { Movies, PlaySource } from '@highsea-tv/media/movies'
@@ -352,12 +353,16 @@ export function createPlayback(deps: {
       )
     }
   })
-  const timer = setInterval(() => {
-    sessions.sweep()
-    transcodes.sweep()
-    const t = clock.now()
-    for (const [id, n] of notices) if (t - n.at >= NOTICE_MS) notices.delete(id)
-  }, SWEEP_MS)
+  const timer = setInterval(
+    () =>
+      labelled('playback sweep', () => {
+        sessions.sweep()
+        transcodes.sweep()
+        const t = clock.now()
+        for (const [id, n] of notices) if (t - n.at >= NOTICE_MS) notices.delete(id)
+      }),
+    SWEEP_MS,
+  )
   unref(timer)
 
   /** The device's profile: the built-in one it names (or reported from), with its report over it. */

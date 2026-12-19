@@ -10,6 +10,7 @@
 
 import type net from 'node:net'
 import { AppError, type Clock, type Logger, newId, systemClock } from '@highsea-tv/core'
+import { labelled } from '@highsea-tv/core/loop'
 import { unref } from '@highsea-tv/core/timers'
 import { type Db, readSetting, schema, writeSetting } from '@highsea-tv/db'
 import { asc, eq } from 'drizzle-orm'
@@ -226,6 +227,8 @@ export function createTorrentEngine(options: {
   // refills smoothly, so the attempts spread over the second rather than come in a burst.
   let allowance = CONNECTION_SPEED
   let allowanceAt = Date.now()
+  /** The turn's count of open connections (`connectionsThisTurn`), null until it's asked for. */
+  let counted: number | null = null
   const mayConnect = () => {
     const now = Date.now()
     allowance = Math.min(
@@ -235,6 +238,8 @@ export function createTorrentEngine(options: {
     allowanceAt = now
     if (allowance < 1) return false
     allowance--
+    // the attempt counts against the limit for the rest of the turn
+    if (counted !== null) counted++
     return true
   }
 
@@ -242,6 +247,22 @@ export function createTorrentEngine(options: {
     let n = 0
     for (const s of sessions.values()) n += s.connections()
     return n
+  }
+  /**
+   * The open connections as a torrent's connection timer asks for them (HT-187): every torrent's
+   * timer fires each second and asked for the sum over every torrent, square in the torrents, about
+   * 1 s of each 81 in the owner's NAS profile. Counted once a turn of the event loop and reused:
+   * the timers started together run in one turn, and the count only bounds attempts, which
+   * `mayConnect` paces anyway and adds each attempt to.
+   */
+  const connectionsThisTurn = () => {
+    if (counted === null) {
+      counted = connections()
+      setImmediate(() => {
+        counted = null
+      })
+    }
+    return counted
   }
 
   const writeFiles = (id: string, m: Metainfo, priorities: Priority[]) => {
@@ -416,7 +437,7 @@ export function createTorrentEngine(options: {
           if (!u) return null
           return sockets.adopt(u.connect(host, p), family, addressKey(host, p))
         },
-        connectionsFree: () => limits.maxConnections - connections(),
+        connectionsFree: () => limits.maxConnections - connectionsThisTurn(),
         mayConnect,
         changed: () => markChanged(r.id),
         gotMetadata: (meta) => {
@@ -638,7 +659,10 @@ export function createTorrentEngine(options: {
           }
         } else if ((await s.storage()?.fileStats())?.some((f) => f !== null)) queueCheck(r.id)
       }
-      resumeTimer = setInterval(() => void persistAll(), RESUME_EVERY_MS)
+      resumeTimer = setInterval(
+        () => void labelled('torrent resume data', persistAll),
+        RESUME_EVERY_MS,
+      )
       unref(resumeTimer)
       schedule()
     },
