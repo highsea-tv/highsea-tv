@@ -70,8 +70,10 @@ export function createShows(deps: ShowsDeps, media: Media) {
     timeoutMs: 12 * 60 * 60 * 1000,
     async run({ folder }) {
       await libraryScan.scan({ folder })
-      // what the scan filed may be under its cutoff (HT-109)
-      wanted.backfill()
+      // what the scan filed may be under its cutoff (HT-109): a folder's scan weighs only the
+      // shows it touched (HT-187), since each change seen by watching asks for one, and weighing
+      // the whole library each time held the owner's NAS for 10 s and more
+      await wanted.backfill(folder ? library.internal.showsAt(folder) : undefined)
     },
   })
   /** Each episode's cutoff, once at boot: the shows filed before HT-109 never had it weighed. */
@@ -81,7 +83,7 @@ export function createShows(deps: ShowsDeps, media: Media) {
     attempts: 2,
     timeoutMs: 60 * 60_000,
     async run() {
-      wanted.backfill()
+      await wanted.backfill()
     },
   })
   /** Asks for a scan of a show's folder, or of every Shows root folder; one waits per folder. */
