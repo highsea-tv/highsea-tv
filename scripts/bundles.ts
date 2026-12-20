@@ -18,9 +18,11 @@
 //   It's a figure for the report with no budget: the owner doesn't consider it to matter
 //   (one-client-platform-c.md, answer 4).
 // No bundle built without mock mode (EXPO_PUBLIC_HIGHSEA_MOCK) carries the prototypes' mock.
-// `bun scripts/bundles.ts [client-phone] [client-tv] [client-web] [client-desktop]` checks the
-// ones named, or all four. CI runs it for client-web and client-desktop (ci.yml) and for
-// client-phone and client-tv (native.yml).
+// Android TV's bundle (`client-androidtv`, Metro's for `--platform android` with EXPO_TV=1) is
+// held to the Apple TV's rules.
+// `bun scripts/bundles.ts [client-phone] [client-tv] [client-androidtv] [client-web]
+// [client-desktop]` checks the ones named, or all five. CI runs it for client-web and
+// client-desktop (ci.yml) and for client-phone, client-tv and client-androidtv (native.yml).
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -104,6 +106,10 @@ export const FORBIDDEN = {
     ...PAIRS.map(({ web }) => [`${web}, a web side`, exactly(web)] as const),
   ],
   'client-tv': [
+    ...NATIVE,
+    ...PAIRS.map(({ web }) => [`${web}, a web side`, exactly(web)] as const),
+  ],
+  'client-androidtv': [
     ...NATIVE,
     ...PAIRS.map(({ web }) => [`${web}, a web side`, exactly(web)] as const),
   ],
@@ -196,10 +202,15 @@ function clientDesktop() {
   return TAURI[1].test(all) ? found : [...found, 'no @tauri-apps: its host is missing']
 }
 
-type NativeKind = 'client-phone' | 'client-tv'
+type NativeKind = 'client-phone' | 'client-tv' | 'client-androidtv'
 
-/** A React Native app's iOS bundle, built into .dev/bundles/<kind> and checked. */
-function native(kind: NativeKind, app: string, env: Record<string, string> = {}) {
+/** A React Native app's bundle for `platform`, built into .dev/bundles/<kind> and checked. */
+function native(
+  kind: NativeKind,
+  app: string,
+  env: Record<string, string> = {},
+  platform: 'ios' | 'android' = 'ios',
+) {
   const out = join(ROOT, `.dev/bundles/${kind}`)
   mkdirSync(out, { recursive: true })
   const run = spawnSync(
@@ -208,7 +219,7 @@ function native(kind: NativeKind, app: string, env: Record<string, string> = {})
       'expo',
       'export:embed',
       '--platform',
-      'ios',
+      platform,
       '--dev',
       'false',
       '--entry-file',
@@ -235,6 +246,7 @@ const BUILDS: Record<string, () => string[]> = {
   'client-desktop': clientDesktop,
   'client-phone': () => native('client-phone', 'apps/client'),
   'client-tv': () => native('client-tv', 'apps/client', { EXPO_TV: '1' }),
+  'client-androidtv': () => native('client-androidtv', 'apps/client', { EXPO_TV: '1' }, 'android'),
 }
 
 if (import.meta.main) {

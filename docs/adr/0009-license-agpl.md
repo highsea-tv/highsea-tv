@@ -22,3 +22,7 @@ Two licences were reviewed. `Unicode-3.0`, which ICU4X's crates use, is allowed:
 ## 2026-10-29: the audit covers CocoaPods' pods (checkpoint 4.5a)
 
 The phone app's native side is CocoaPods' pods, which a prebuild writes into `apps/mobile/ios/`. `bun run licenses` reads each pod named in `Podfile.lock`, and takes its licence from its spec in `Pods/Local Podspecs`, as CocoaPods keeps it ([CocoaPods › license](https://guides.cocoapods.org/syntax/podspec.html#license): a string, or `{ type, file }`). The rules and exceptions are the same as for packages and crates. The iOS project isn't committed, so without a prebuild the audit says it read no pods; CI's `native.yml` runs it after one. On 2026-10-29 the audit read 121 pods, all compatible ([ADR 0059](0059-native-apps.md)).
+
+## 2026-12-19: the Android build's Maven libraries (android-tv.md › T1, HT-186)
+
+`bun run licenses` also reads, once a prebuild has made `apps/client/android`, the libraries the release build resolves (`gradlew :app:dependencies --configuration releaseRuntimeClasspath`) and each one's licence from its POM, or its parent POM's, several being a choice ([Maven › POM reference, Licenses](https://maven.apache.org/pom.html#Licenses)). Libraries from Maven repositories inside npm packages (Expo's precompiled modules) are their packages' and audited as npm packages. The first read: 176 libraries, Apache-2.0, MIT and BSD; Google's ML Kit and Play services, under the Android SDK licence, were kept out of the build rather than excepted.

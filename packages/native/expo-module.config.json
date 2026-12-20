@@ -1,4 +1,5 @@
 {
-  "platforms": ["apple"],
-  "apple": { "modules": ["HighseaDiscoveryModule"] }
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["HighseaDiscoveryModule"] },
+  "android": { "modules": ["tv.highsea.discovery.HighseaDiscoveryModule"] }
 }

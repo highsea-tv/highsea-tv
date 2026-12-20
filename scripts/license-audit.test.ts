@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { testFolder } from '../packages/core/src/testing.ts'
-import { compatible, pods } from './license-audit.ts'
+import { compatible, gradleLibraries, pods, pomLicense, spdxOfPom } from './license-audit.ts'
 
 describe('license audit', () => {
   test('reads SPDX expressions: any side of OR, all of AND', () => {
@@ -62,5 +62,62 @@ describe('license audit', () => {
         ['Unspecced@1.0.0', 'UNKNOWN'],
       ]),
     )
+  })
+
+  test('reads the libraries Gradle resolved: rewritten versions and libraries, not constraints or projects', () => {
+    const tree = [
+      'releaseRuntimeClasspath - Resolved configuration for runtime for variant: release',
+      '+--- project :expo',
+      '|    +--- androidx.core:core-ktx:1.17.0 -> 1.18.0 (*)',
+      '|    +--- com.facebook.react:react-android -> io.github.react-native-tvos:react-android:0.88.0-0 (*)',
+      '|    +--- androidx.camera:camera-mlkit-vision:1.6.0 (c)',
+      '|    \\--- org.jetbrains:annotations:23.0.0',
+      '\\--- com.squareup.okhttp3:okhttp:{strictly 4.12.0} -> 4.12.0',
+    ].join('\n')
+    expect([...gradleLibraries(tree)].sort()).toEqual([
+      'androidx.core:core-ktx:1.18.0',
+      'com.squareup.okhttp3:okhttp:4.12.0',
+      'io.github.react-native-tvos:react-android:0.88.0-0',
+      'org.jetbrains:annotations:23.0.0',
+    ])
+  })
+
+  test('names a POM’s licence in SPDX, from its words or its address', () => {
+    expect(spdxOfPom('The Apache Software License, Version 2.0')).toBe('Apache-2.0')
+    expect(spdxOfPom('APACHE-2')).toBe('Apache-2.0')
+    expect(spdxOfPom('Apache License', 'https://www.apache.org/licenses/LICENSE-2.0.txt')).toBe(
+      'Apache-2.0',
+    )
+    expect(spdxOfPom('MIT License')).toBe('MIT')
+    expect(spdxOfPom('New BSD License')).toBe('BSD-3-Clause')
+    expect(spdxOfPom('Android Software Development Kit License')).toBe(
+      'Android Software Development Kit License',
+    )
+    expect(compatible(spdxOfPom('Android Software Development Kit License'))).toBe(false)
+  })
+
+  test('reads a POM’s licences as a choice, or its parent’s when it has none', () => {
+    const dir = testFolder('poms')
+    const pom = (name: string, body: string) => {
+      writeFileSync(join(dir, `${name}.pom`), `<project>${body}</project>`)
+    }
+    pom(
+      'dual',
+      '<licenses><license><name>BSD 2-Clause</name></license><license><name>The Apache License, Version 2.0</name></license></licenses>',
+    )
+    pom(
+      'child',
+      '<parent><groupId>g</groupId><artifactId>parent</artifactId><version>1</version></parent>',
+    )
+    pom('parent', '<licenses><license><name>MIT</name></license></licenses>')
+    pom('bare', '')
+    const find = (_g: string, artifact: string) => {
+      const file = join(dir, `${artifact}.pom`)
+      return ['dual', 'child', 'parent', 'bare'].includes(artifact) ? file : undefined
+    }
+    expect(pomLicense(find, 'g', 'dual', '1')).toBe('BSD-2-Clause OR Apache-2.0')
+    expect(pomLicense(find, 'g', 'child', '1')).toBe('MIT')
+    expect(pomLicense(find, 'g', 'bare', '1')).toBe('UNKNOWN')
+    expect(pomLicense(find, 'g', 'missing', '1')).toBe('UNKNOWN (no POM)')
   })
 })

@@ -77,3 +77,7 @@ So, on the owner's choice of 2026-11-19 (the easiest to set up, and zero-configu
 - **The advertised address.** Off host networking, setup offers the address the browser opened, as on a bridge before. `HIGHSEA_PUBLISHED_URL` overrides it.
 
 Consequences: NAT-PMP and UPnP router forwarding from inside the container's network don't reach the router, so the Docker guide asks the owner to forward 6881 for incoming peers. With the built-in VPN connected, the provider's forwarded port takes its place. What was proven: the installer's avahi step, against stand-in commands in `apps/docs/test/install.test.ts`. What wasn't: the iPhone finding a bridged server on a plain Linux host and on the DS1520+ after the update. Both are on HT-90's NAS checklist.
+
+## 2026-12-19: discovery on Android TV (android-tv.md, HT-186)
+
+The local discovery module gains its Android side: `NsdManager` browses `_highsea._tcp` and resolves each service to its address, port and TXT id, sending the same events as `NWBrowser` ([Android › NsdManager](https://developer.android.com/reference/android/net/nsd/NsdManager)). Before API 34 `resolveService` takes one service at a time, so services wait their turn; from 34 `registerServiceInfoCallback` is used. Brought forward from T2 into T1 on the owner's word, since the TV only lists servers it finds. No permission is needed while the app targets API 36; Android 17's `ACCESS_LOCAL_NETWORK` applies when a later Expo SDK targets 37 (the plan's Discovery).
