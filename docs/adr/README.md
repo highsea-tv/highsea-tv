@@ -12,7 +12,7 @@ Short records of decisions that shape the system. Each one is immutable once acc
 | [0006](0006-public-api-openapi-sdk.md) | Public API: Hono + OpenAPI, typed SDK | Accepted |
 | [0007](0007-signed-independent-catalogs.md) | Signed catalogs released independently of apps | Accepted |
 | [0008](0008-clients-react-everywhere.md) | Clients: React everywhere | Accepted; amended 2026-11-01, 2026-11-03 and 2026-11-15, and by 0061 |
-| [0009](0009-license-agpl.md) | License: AGPL-3.0-only | Accepted; amended 2026-10-29 (twice) |
+| [0009](0009-license-agpl.md) | License: AGPL-3.0-only | Accepted; amended 2026-10-29 (twice), 2026-12-19 |
 | [0010](0010-optional-highsea-cloud.md) | Optional highsea cloud | Accepted |
 | [0011](0011-no-compatibility-apis.md) | No compatibility APIs | Accepted |
 | [0012](0012-unified-media-item-model.md) | Unified media item model | Accepted; amended 2026-11-18 and 2026-11-19 |
@@ -23,7 +23,7 @@ Short records of decisions that shape the system. Each one is immutable once acc
 | [0017](0017-web-home-full-bleed-hero.md) | The web home uses a full-bleed hero | Accepted |
 | [0018](0018-admin-data-through-the-api.md) | The admin UI reads and writes through the public API | Accepted; amended 2026-11-04 and 2026-11-05 (twice) |
 | [0019](0019-database-driver-seam.md) | One schema, two SQLite drivers | Accepted |
-| [0020](0020-discovery-port.md) | LAN discovery on UDP 7368, plus mDNS | Accepted; amended 2026-10-28, 2026-10-29 (three times), 2026-11-06 and 2026-11-19 |
+| [0020](0020-discovery-port.md) | LAN discovery on UDP 7368, plus mDNS | Accepted; amended 2026-10-28, 2026-10-29 (three times), 2026-11-06 and 2026-11-19, 2026-12-19 |
 | [0021](0021-i18n-message-catalogs.md) | Strings live in typed message catalogs | Accepted |
 | [0022](0022-job-queue.md) | A SQLite job queue, at least once | Accepted |
 | [0023](0023-accounts-sessions-devices.md) | Every sign-in is a device | Accepted; amended 2026-10-20 and 2026-11-18 |
@@ -62,10 +62,10 @@ Short records of decisions that shape the system. Each one is immutable once acc
 | [0056](0056-hardware-acceleration.md) | Hardware acceleration: four paths, each used only once a check on this host passes | Accepted; amended 2026-10-28 |
 | [0057](0057-installing-without-configuration.md) | Installing without configuration: graphics handed over by default, the user, time zone, folders and address detected, and highsea's own TMDB key | Accepted; amended 2026-10-29, 2026-11-06, 2026-11-15, 2026-11-17 and 2026-11-19 |
 | [0058](0058-desktop-app.md) | The desktop app: Tauri around the web build, with the server reached through Rust | Accepted; amended 2026-10-29, 2026-11-03, 2026-11-04, 2026-11-19, 2026-11-30, 2026-12-02 (twice) and 2026-12-03 (three times), and by 0061 |
-| [0059](0059-native-apps.md) | The native apps: Expo on React Native, two apps sharing ui-native and the client | Proposed; amended 2026-10-29, 2026-11-01, 2026-11-02, 2026-11-03, 2026-11-04 (twice) and 2026-11-15, and by 0061 |
+| [0059](0059-native-apps.md) | The native apps: Expo on React Native, two apps sharing ui-native and the client | Proposed; amended 2026-10-29, 2026-11-01, 2026-11-02, 2026-11-03, 2026-11-04 (twice) and 2026-11-15, and by 0061, 2026-12-19 |
 | [0060](0060-one-design-system-one-library.md) | One design system and one component library, adaptive to the app it's in | Accepted 2026-11-15; amended 2026-11-02 (twice), 2026-11-03 (twice) and 2026-11-04 (three times), 2026-11-05 (twice), 2026-11-06, 2026-11-10 and 2026-11-15, and by 0061 |
 | [0061](0061-one-client-platform.md) | One client platform: every client and its prototype in one Expo project, drawn once in React Native | Accepted 2026-11-15; amended 2026-11-03, 2026-11-04 (six times), 2026-11-05 (twice), 2026-11-06, 2026-11-15 and 2026-11-18 |
-| [0062](0062-next-branch-and-ci-by-branch.md) | The `next` branch and CI by branch: a fast check on every pull request, the heavy jobs once per push to `next` | Accepted; amended 2026-11-19, 2026-11-30 and 2026-12-02 |
+| [0062](0062-next-branch-and-ci-by-branch.md) | The `next` branch and CI by branch: a fast check on every pull request, the heavy jobs once per push to `next` | Accepted; amended 2026-11-19, 2026-11-30 and 2026-12-02, 2026-12-19 |
 | [0063](0063-libraries-highsea-only-reads.md) | Libraries highsea only reads: read-only root folders, one check before every write | Accepted; amended 2026-11-16, 2026-11-17 and 2026-11-19 |
 | [0064](0064-shows-on-the-server.md) | Shows on the server: shows, seasons and episodes in the item tree, TMDB's TV metadata and the parser's numbering | Accepted; amended 2026-11-19 |
 | [0065](0065-music-on-the-server.md) | Music on the server: its own tables, tags first, MusicBrainz where an id is known | Accepted; amended 2026-11-19 and 2026-11-30 |
