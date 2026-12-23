@@ -7,6 +7,14 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.24] - 2026-12-23
+
+### Changed
+
+- HT-186 Android TV, T1: highsea on the owner's Sony Google TV ([#191](https://github.com/highsea-tv/highsea-tv/pull/191))
+- Keep the server answering at 1,700 downloads: dashboard, Downloads, Activity and movie pages ([#192](https://github.com/highsea-tv/highsea-tv/pull/192))
+- HT-187 Server: the main thread stops for about 10 seconds once a minute on the NAS ([#190](https://github.com/highsea-tv/highsea-tv/pull/190))
+
 ## [0.4.23] - 2026-12-19
 
 ### Changed
@@ -396,7 +404,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.23...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.24...HEAD
+[0.4.24]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.23...v0.4.24
 [0.4.23]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.22...v0.4.23
 [0.4.22]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.21...v0.4.22
 [0.4.21]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.20...v0.4.21
