@@ -83,7 +83,10 @@ export const movieMetadata = sqliteTable(
     index('movie_metadata_fetched').on(t.fetchedAt),
     index('movie_metadata_collection').on(t.collectionId),
     index('movie_metadata_language').on(t.originalLanguage),
-    index('movie_metadata_imdb').on(t.imdbId),
+    // what RSS matches every wanted film by, and a name's IMDb id: answered from here alone, since the
+    // rows are strewn among the stored answers, a page of the disk each
+    // (https://sqlite.org/queryplanner.html#covidx)
+    index('movie_metadata_imdb').on(t.imdbId, t.originalTitle),
   ],
 )
 
@@ -420,6 +423,26 @@ export const mediaItems = sqliteTable(
     index('media_items_stop_upgrading')
       .on(t.type, t.sortTitle, t.id)
       .where(sql`stop_upgrading = 1`),
+    // RSS's titles of every type, each fifteen minutes, with each column its lists read, so none
+    // fetches a row from the disk; what's below a title (a season, an episode) stays out of it
+    index('media_items_rss')
+      .on(
+        t.type,
+        t.monitored,
+        t.id,
+        t.tmdbId,
+        t.title,
+        t.year,
+        t.path,
+        t.status,
+        t.cutoffUnmet,
+        t.showId,
+      )
+      .where(sql`show_id IS NULL`),
+    // whether a title still wants something below it (the sweep and RSS), without those rows
+    index('media_items_wants_below')
+      .on(t.showId, t.type, t.monitored, t.releaseDate, t.cutoffUnmet, t.id)
+      .where(sql`show_id IS NOT NULL`),
     index('media_items_digital').on(t.type, t.digitalRelease),
     index('media_items_physical').on(t.type, t.physicalRelease),
   ],
@@ -445,7 +468,8 @@ export const versions = sqliteTable(
     createdAt: integer('created_at').notNull(),
   },
   (t) => [
-    index('versions_item').on(t.itemId, t.position),
+    // with `file_id`, so whether an item has a file is read here alone
+    index('versions_item').on(t.itemId, t.position, t.fileId),
     index('versions_profile').on(t.qualityProfileId),
     // a multi-episode file's episodes: each holds a version pointing at the one file (ADR 0064)
     index('versions_file').on(t.fileId),

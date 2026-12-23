@@ -281,6 +281,13 @@
       "when": 1798047760359,
       "tag": "0039_movie_imdb_id",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1798054238838,
+      "tag": "0040_rss_covering_indexes",
+      "breakpoints": true
     }
   ]
 }

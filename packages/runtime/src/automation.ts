@@ -158,6 +158,8 @@ export function createAutomation(deps: {
   /** RSS: the indexers' newest releases against every movie and show still wanted. */
   async function rss() {
     const targets = movies.wanted.rssTargets()
+    // each media type's list in a turn of its own, so requests are answered between them
+    await new Promise((r) => setImmediate(r))
     const showSide = deps.shows?.rssInput() ?? { targets: [], inputFor: () => null }
     if ((!targets.length && !showSide.targets.length) || !indexers.hasEnabled())
       return {

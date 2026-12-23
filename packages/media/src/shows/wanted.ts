@@ -28,7 +28,7 @@ import {
   isQualityName,
   qualityOf,
 } from '@highsea-tv/quality'
-import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm'
 import { SWEEP_BACKOFF_DAYS } from '../movies/wanted.ts'
 import type { Media } from '../shared/index.ts'
 import { artOf, type ItemRow } from '../shared/map.ts'
@@ -327,8 +327,11 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
         and(
           eq(mediaItems.type, 'show'),
           eq(mediaItems.monitored, true),
+          // a show never has one; it's what the partial index `media_items_rss` is on
+          isNull(mediaItems.showId),
           wantsSomething(tomorrow),
-          looksAfter(mediaItems.id),
+          // `looksAfter` for the row in hand, whose folder the index has
+          notUnderRoots(media.rootFolders.readOnlyRoots(), sql`${mediaItems.path}`),
         ),
       )
       .all()

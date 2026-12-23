@@ -13,7 +13,7 @@
 // its dates. The folders are read on each call, so switching one to managed brings its movies back.
 import type { MovieCalendarEntry as CalendarEntry, MoviePage } from '@highsea-tv/api-contract'
 import { schema } from '@highsea-tv/db'
-import { and, asc, eq, gte, inArray, isNotNull, lte, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm'
 import type { Media } from '../shared/index.ts'
 import type { ItemRow } from '../shared/map.ts'
 import { CHUNK, notUnderRoots } from '../shared/sql.ts'
@@ -119,17 +119,19 @@ export function createWanted(ctx: Ctx, deps: { media: Media; library: Library })
   /** Every movie RSS could grab for, with what a release name is matched by. */
   function rssTargets(): RssTarget[] {
     const out: RssTarget[] = []
-    // From the index alone (a covering index, https://sqlite.org/queryplanner.html): in the row,
-    // the id comes after TMDB's answer, whose overflow pages SQLite walks through to reach it
-    // (https://sqlite.org/fileformat2.html#cell_payload_overflow_pages), so asking for it beside
-    // the title reads 100 KB and more a film.
-    const imdbIds = new Map(
+    // Both lists come from an index alone (https://sqlite.org/queryplanner.html#covidx). The rows
+    // are strewn among TMDB's stored answers, 100 KB and more each, so reading them is a page of
+    // the disk a film: a second and more on a NAS whose memory no longer holds them.
+    const facts = new Map(
       db
-        .select({ tmdbId: movieMetadata.tmdbId, imdbId: movieMetadata.imdbId })
+        .select({
+          tmdbId: movieMetadata.tmdbId,
+          imdbId: movieMetadata.imdbId,
+          originalTitle: movieMetadata.originalTitle,
+        })
         .from(movieMetadata)
-        .where(isNotNull(movieMetadata.imdbId))
         .all()
-        .map((r) => [r.tmdbId, r.imdbId]),
+        .map((r) => [r.tmdbId, r]),
     )
     let after = ''
     for (;;) {
@@ -139,12 +141,17 @@ export function createWanted(ctx: Ctx, deps: { media: Media; library: Library })
           tmdbId: mediaItems.tmdbId,
           title: mediaItems.title,
           year: mediaItems.year,
-          originalTitle: movieMetadata.originalTitle,
         })
         .from(mediaItems)
-        .leftJoin(movieMetadata, eq(movieMetadata.tmdbId, mediaItems.tmdbId))
         .where(
-          and(eq(mediaItems.type, 'movie'), WANTED, looksAfter(), sql`${mediaItems.id} > ${after}`),
+          and(
+            eq(mediaItems.type, 'movie'),
+            WANTED,
+            // a film never has one; it's what the partial index `media_items_rss` is on
+            isNull(mediaItems.showId),
+            looksAfter(),
+            sql`${mediaItems.id} > ${after}`,
+          ),
         )
         .orderBy(asc(mediaItems.id))
         .limit(CHUNK)
@@ -152,9 +159,9 @@ export function createWanted(ctx: Ctx, deps: { media: Media; library: Library })
       for (const r of rows)
         out.push({
           tmdbId: r.tmdbId,
-          imdbId: imdbIds.get(r.tmdbId) ?? null,
+          imdbId: facts.get(r.tmdbId)?.imdbId ?? null,
           title: r.title,
-          originalTitle: r.originalTitle ?? null,
+          originalTitle: facts.get(r.tmdbId)?.originalTitle ?? null,
           year: r.year,
         })
       const last = rows[rows.length - 1]
