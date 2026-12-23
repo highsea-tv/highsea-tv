@@ -47,7 +47,7 @@ mock.module('../src/shell.tsx', () => ({
   ),
 }))
 
-const { act, cleanup, render, within } = await import('@testing-library/react')
+const { act, cleanup, render, waitFor, within } = await import('@testing-library/react')
 const { default: userEvent } = await import('@testing-library/user-event')
 const { createClient } = await import('@highsea-tv/sdk')
 const { ClientProvider } = await import('@highsea-tv/sdk/react')
@@ -993,6 +993,8 @@ describe('a movie in the library', () => {
       }),
     ]
     await act(async () => state.push?.('queue.updated'))
+    // asked again once the last answer's own time has passed (the SDK's cache), so wait for it
+    await waitFor(() => expect(page.getByText('Import blocked')).toBeTruthy())
     await settle()
     const blocked = page.getByRole('region', { name: 'In the queue' })
     expect(within(blocked).getByText('Import blocked')).toBeTruthy()
@@ -1000,8 +1002,7 @@ describe('a movie in the library', () => {
 
     state.queue = []
     await act(async () => state.push?.('queue.updated'))
-    await settle()
-    expect(page.queryByRole('region', { name: 'In the queue' })).toBeNull()
+    await waitFor(() => expect(page.queryByRole('region', { name: 'In the queue' })).toBeNull())
   })
 
   test('Files: a version’s file with its streams; History pages with Show more', async () => {
@@ -1127,8 +1128,7 @@ describe('a movie in the library', () => {
       const [t1] = state.tracks
       if (t1) t1.sync = { status: 'synced', confidence: 0.98, offsetMs: -900, detail: null }
       await act(async () => state.push?.('subtitles.updated'))
-      await settle()
-      expect(page.getByText('Synced English to the audio')).toBeTruthy()
+      await waitFor(() => expect(page.getByText('Synced English to the audio')).toBeTruthy())
       expect(page.getByText('Offset −900 ms, 98% confidence.')).toBeTruthy()
     })
 
@@ -1343,10 +1343,11 @@ describe('a movie in the library', () => {
       state.push?.('movies.updated')
       await new Promise((r) => setTimeout(r, 10))
     })
-    await settle()
-    expect(
-      within(page.getByRole('region', { name: 'Summary' })).getByText('Available'),
-    ).toBeTruthy()
+    await waitFor(() =>
+      expect(
+        within(page.getByRole('region', { name: 'Summary' })).getByText('Available'),
+      ).toBeTruthy(),
+    )
   })
 })
 
@@ -1425,8 +1426,7 @@ describe('a collection', () => {
       state.push?.('movies.updated')
       await new Promise((r) => setTimeout(r, 10))
     })
-    await settle()
-    expect(page.getAllByText('3 of 3 in the library')).toHaveLength(2)
+    await waitFor(() => expect(page.getAllByText('3 of 3 in the library')).toHaveLength(2))
     expect(page.queryByRole('button', { name: /missing/ })).toBeNull()
   })
 })

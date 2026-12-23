@@ -30,7 +30,7 @@ mock.module('../src/shell.tsx', () => ({
   ),
 }))
 
-const { act, cleanup, render, within } = await import('@testing-library/react')
+const { act, cleanup, render, waitFor, within } = await import('@testing-library/react')
 const { default: userEvent } = await import('@testing-library/user-event')
 const { createClient } = await import('@highsea-tv/sdk')
 const { ClientProvider } = await import('@highsea-tv/sdk/react')
@@ -200,8 +200,7 @@ describe('an item’s work', () => {
     // the work ends: the next read has none, and the mark goes without a reload
     state.active = []
     await act(async () => state.push('jobs.updated'))
-    await settle()
-    expect(page.queryByRole('img', { name: /Refreshing metadata/ })).toBeNull()
+    await waitFor(() => expect(page.queryByRole('img', { name: /Refreshing metadata/ })).toBeNull())
   })
 
   test('two kinds of work on a show and its episodes read as a count', async () => {
@@ -245,9 +244,8 @@ describe('an item’s work', () => {
     ]
     state.active = []
     await act(async () => state.push('jobs.updated'))
-    await settle()
+    await waitFor(() => expect(page.getByText('Refreshing metadata didn’t finish')).toBeTruthy())
     expect(page.queryByText('Refreshing metadata, waiting to start')).toBeNull()
-    expect(page.getByText('Refreshing metadata didn’t finish')).toBeTruthy()
     expect(page.getByText('TMDB answered 503. Try again in a minute.')).toBeTruthy()
   })
 

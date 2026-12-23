@@ -27,7 +27,7 @@ mock.module('../src/shell.tsx', () => ({
   ),
 }))
 
-const { act, cleanup, render, within } = await import('@testing-library/react')
+const { act, cleanup, render, waitFor, within } = await import('@testing-library/react')
 const { default: userEvent } = await import('@testing-library/user-event')
 const { createClient } = await import('@highsea-tv/sdk')
 const { ClientProvider } = await import('@highsea-tv/sdk/react')
@@ -441,10 +441,11 @@ describe('System › Health', () => {
       since,
     })
     await act(async () => state.push?.('queue.updated'))
-    await settle()
-    expect(
-      within(page.getByRole('list', { name: 'Health checks' })).getByText('Warning'),
-    ).toBeTruthy()
+    await waitFor(() =>
+      expect(
+        within(page.getByRole('list', { name: 'Health checks' })).getByText('Warning'),
+      ).toBeTruthy(),
+    )
   })
 })
 
@@ -683,8 +684,7 @@ describe('the Queue widget', () => {
 
     state.queue = []
     await act(async () => state.push?.('queue.updated'))
-    await settle()
-    expect(page.getByText('The queue is empty')).toBeTruthy()
+    await waitFor(() => expect(page.getByText('The queue is empty')).toBeTruthy())
   })
 
   test('starts on the placement’s filter', async () => {
@@ -727,8 +727,7 @@ describe('the Subtitles widget', () => {
 
     state.subtitleStats = { syncedToday: 0, waiting: 0, avgOffsetMs: 0, avgConfidence: 0 }
     await act(async () => state.push?.('subtitles.updated'))
-    await settle()
-    expect(page.getByText('No subtitles yet')).toBeTruthy()
+    await waitFor(() => expect(page.getByText('No subtitles yet')).toBeTruthy())
   })
 
   test('without the subtitles source: the empty state, and no calls', async () => {
