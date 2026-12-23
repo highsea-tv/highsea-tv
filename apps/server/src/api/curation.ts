@@ -95,14 +95,16 @@ export function registerCuration(app: OpenAPIHono<Env>) {
 
   app.openapi(routes.curation.ruleOptions, (c) => c.json(curation(c).ruleOptions(), 200))
 
-  app.openapi(routes.curation.preview, (c) => c.json(curation(c).preview(c.req.valid('json')), 200))
+  app.openapi(routes.curation.preview, async (c) =>
+    c.json(await curation(c).preview(c.req.valid('json')), 200),
+  )
 
   // ----------------------------------------------------- the apps' own reads
 
-  app.openapi(routes.home.sections, (c) => {
+  app.openapi(routes.home.sections, async (c) => {
     const p = me(c)
     return c.json(
-      curation(c).home(p.user.id, c.req.valid('query').client ?? 'web', p.profileId),
+      await curation(c).home(p.user.id, c.req.valid('query').client ?? 'web', p.profileId),
       200,
     )
   })

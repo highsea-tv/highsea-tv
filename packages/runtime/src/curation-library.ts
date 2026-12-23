@@ -8,8 +8,14 @@
 // facts 8d keeps beside the cache (`movie_terms`), through their index; the rest of what the
 // composer offers is read from TMDB's own JSON with SQLite's json_each and json_extract
 // (https://sqlite.org/json1.html).
+import type { ClientItem } from '@highsea-tv/api-contract'
 import type { Clock } from '@highsea-tv/core'
-import type { BuiltInRow, CurationLibrary, LibraryPick } from '@highsea-tv/curation/service'
+import type {
+  BuiltInRow,
+  CurationLibrary,
+  HomeReader,
+  LibraryPick,
+} from '@highsea-tv/curation/service'
 import { type Db, schema } from '@highsea-tv/db'
 import type { Movies } from '@highsea-tv/media/movies'
 import type { Music } from '@highsea-tv/media/music'
@@ -107,6 +113,80 @@ export function createCurationLibrary(deps: {
   const items = (tmdbIds: number[], profileId: string): ReturnType<CurationLibrary['items']> =>
     movies.client.byIds(tmdbIds, profileId)
 
+  /**
+   * One read of Home, each film read once however many rows it's in: the best rated top several
+   * genres' rows, and a featured section often repeats them. Films and shows are read a few a turn,
+   * so other requests are answered meanwhile.
+   */
+  function home(profileId: string): HomeReader {
+    const read = new Map<number, ClientItem | null>()
+    const items = async (tmdbIds: number[]): Promise<ClientItem[]> => {
+      const missing = [...new Set(tmdbIds)].filter((id) => !read.has(id))
+      for (const id of missing) read.set(id, null)
+      for (const m of await movies.client.byIdsInTurns(missing, profileId)) read.set(m.id, m)
+      return tmdbIds.flatMap((id) => read.get(id) ?? [])
+    }
+    return { items, builtIn: () => builtIn(profileId, items) }
+  }
+
+  async function builtIn(profileId: string, items: HomeReader['items']): Promise<BuiltInRow[]> {
+    // Continue watching: the profile's, started and not finished, most recent first (4.1a, ADR
+    // 0068); a show's place joins it once, at its episode part way (Phase 5 B)
+    const started = db.all<{ tmdbId: number; at: number }>(
+      sql`SELECT mi.tmdb_id AS tmdbId, w.updated_at AS at FROM watch_positions w
+          JOIN media_items mi ON mi.id = w.item_id
+          WHERE w.profile_id = ${profileId} AND ${HAS_FILE}
+          ORDER BY w.updated_at DESC LIMIT ${ROW_MAX}`,
+    )
+    const atOf = new Map(started.map((r) => [r.tmdbId, r.at]))
+    const films = (await items(started.map((r) => r.tmdbId)))
+      .filter((m) => m.progress !== null)
+      .map((item) => ({ at: atOf.get(item.id) ?? 0, item }))
+    const shows = await deps.shows?.client.home(profileId)
+    const continuing = [...films, ...(shows?.continuing ?? [])]
+      .sort((a, b) => b.at - a.at)
+      .slice(0, ROW_MAX)
+      .map((x) => x.item)
+    const rows: BuiltInRow[] = [{ id: 'continue', title: null, items: continuing }]
+    if (shows) {
+      rows.push({ id: 'next-up', title: 'Next up', layout: 'episodes', items: shows.nextUp })
+      rows.push({
+        id: 'new-episodes',
+        title: 'New episodes',
+        layout: 'episodes',
+        items: shows.fresh,
+      })
+      rows.push({
+        id: 'recent-shows',
+        title: 'Recently added shows',
+        layout: 'shows',
+        items: shows.recent,
+      })
+    }
+    const played = deps.music?.client.recent(profileId) ?? []
+    if (played.length)
+      rows.push({ id: 'recent-music', title: 'Recently played', layout: 'music', items: played })
+    for (const r of homeRows(db)) {
+      if (r.id === 'recent')
+        rows.push({
+          id: 'recent',
+          title: null,
+          items: await items(pickWhere(sql`1 = 1`, sql`mi.added_at DESC, mi.id`, ROW_MAX)),
+        })
+      else if (r.id.startsWith('genre:')) {
+        const genreId = Number(r.id.slice('genre:'.length))
+        const where = sql`mi.tmdb_id IN (SELECT t.movie_id FROM movie_terms t
+          WHERE t.kind = 'genre' AND t.value = ${String(genreId)})`
+        rows.push({
+          id: r.id,
+          title: r.title,
+          items: await items(pickWhere(where, sql`mi.rating DESC, mi.sort_title, mi.id`, ROW_MAX)),
+        })
+      }
+    }
+    return rows
+  }
+
   return {
     itemIds: byTmdb,
     tmdbIds(itemIds) {
@@ -132,69 +212,7 @@ export function createCurationLibrary(deps: {
       return { tmdbIds: total ? pickWhere(where, order, limit) : [], total }
     },
     items,
-    builtIn(profileId) {
-      // Continue watching: the profile's, started and not finished, most recent first (4.1a, ADR
-      // 0068); a show's place joins it once, at its episode part way (Phase 5 B)
-      const started = db.all<{ tmdbId: number; at: number }>(
-        sql`SELECT mi.tmdb_id AS tmdbId, w.updated_at AS at FROM watch_positions w
-            JOIN media_items mi ON mi.id = w.item_id
-            WHERE w.profile_id = ${profileId} AND ${HAS_FILE}
-            ORDER BY w.updated_at DESC LIMIT ${ROW_MAX}`,
-      )
-      const atOf = new Map(started.map((r) => [r.tmdbId, r.at]))
-      const films = items(
-        started.map((r) => r.tmdbId),
-        profileId,
-      )
-        .filter((m) => m.progress !== null)
-        .map((item) => ({ at: atOf.get(item.id) ?? 0, item }))
-      const shows = deps.shows?.client.home(profileId)
-      const continuing = [...films, ...(shows?.continuing ?? [])]
-        .sort((a, b) => b.at - a.at)
-        .slice(0, ROW_MAX)
-        .map((x) => x.item)
-      const rows: BuiltInRow[] = [{ id: 'continue', title: null, items: continuing }]
-      if (shows) {
-        rows.push({ id: 'next-up', title: 'Next up', layout: 'episodes', items: shows.nextUp })
-        rows.push({
-          id: 'new-episodes',
-          title: 'New episodes',
-          layout: 'episodes',
-          items: shows.fresh,
-        })
-        rows.push({
-          id: 'recent-shows',
-          title: 'Recently added shows',
-          layout: 'shows',
-          items: shows.recent,
-        })
-      }
-      const played = deps.music?.client.recent(profileId) ?? []
-      if (played.length)
-        rows.push({ id: 'recent-music', title: 'Recently played', layout: 'music', items: played })
-      for (const r of homeRows(db)) {
-        if (r.id === 'recent')
-          rows.push({
-            id: 'recent',
-            title: null,
-            items: items(pickWhere(sql`1 = 1`, sql`mi.added_at DESC, mi.id`, ROW_MAX), profileId),
-          })
-        else if (r.id.startsWith('genre:')) {
-          const genreId = Number(r.id.slice('genre:'.length))
-          const where = sql`mi.tmdb_id IN (SELECT t.movie_id FROM movie_terms t
-            WHERE t.kind = 'genre' AND t.value = ${String(genreId)})`
-          rows.push({
-            id: r.id,
-            title: r.title,
-            items: items(
-              pickWhere(where, sql`mi.rating DESC, mi.sort_title, mi.id`, ROW_MAX),
-              profileId,
-            ),
-          })
-        }
-      }
-      return rows
-    },
+    home,
     ruleOptions() {
       const genres = db
         .all<{ name: string }>(

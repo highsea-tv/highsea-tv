@@ -24,7 +24,7 @@ import {
   type CurationLibrary,
   createCuration,
 } from '../src/service/index.ts'
-import { parseFilter, rulePick, statusOf } from '../src/service/rules.ts'
+import { CLIENTS, parseFilter, rulePick, statusOf } from '../src/service/rules.ts'
 
 const HOUR = 3_600_000
 
@@ -73,7 +73,7 @@ function fakeLibrary() {
       return { tmdbIds: ids.slice(0, limit), total: ids.length }
     },
     items: (ids) => ids.map(item),
-    builtIn: () => builtIn,
+    home: () => ({ items: async (ids) => ids.map(item), builtIn: async () => builtIn }),
     ruleOptions: () => ({ genres: ['Comedy', 'Drama'], collections: [] }),
   }
   return { library, files, builtIn, item }
@@ -304,13 +304,13 @@ describe('announcements', () => {
 })
 
 describe('featured sections', () => {
-  test('a manual section keeps its order, by TMDB id, and drops titles without a file', () => {
+  test('a manual section keeps its order, by TMDB id, and drops titles without a file', async () => {
     const { curation, clock } = setup()
     const s = curation.addSection(
       section(clock, { source: { kind: 'manual', itemIds: [40, 20, 10] } }),
     )
     expect(s.source).toEqual({ kind: 'manual', itemIds: [40, 20, 10] })
-    const home = curation.home('ruth', 'web').filter(isFilmRow)
+    const home = (await curation.home('ruth', 'web')).filter(isFilmRow)
     expect(home.map((h) => h.id)).toEqual([s.id])
     expect(home[0]?.items.map((m) => m.id)).toEqual([20, 10])
     expect(home[0]?.suffix).toBe('by Ines')
@@ -341,19 +341,31 @@ describe('featured sections', () => {
     ).toBe('Choose a collection.')
   })
 
-  test('a rule with no matches hides its section', () => {
+  test('every kind of app’s home is read a few titles at a time, never all at once', async () => {
     const { curation, clock, fake } = setup()
     const s = curation.addSection(
       section(clock, { source: { kind: 'rule', rule: 'genre', value: 'Comedy' } }),
     )
-    expect(curation.home('ruth', 'web').map((h) => h.id)).toEqual([s.id])
+    fake.library.items = () => {
+      throw new Error('Home read its titles in one go')
+    }
+    for (const client of CLIENTS)
+      expect((await curation.home('ruth', client)).map((h) => h.id)).toEqual([s.id])
+  })
+
+  test('a rule with no matches hides its section', async () => {
+    const { curation, clock, fake } = setup()
+    const s = curation.addSection(
+      section(clock, { source: { kind: 'rule', rule: 'genre', value: 'Comedy' } }),
+    )
+    expect((await curation.home('ruth', 'web')).map((h) => h.id)).toEqual([s.id])
     fake.files.delete(10)
     fake.files.delete(30)
-    expect(curation.home('ruth', 'web')).toEqual([])
+    expect(await curation.home('ruth', 'web')).toEqual([])
     expect(curation.sections()[0]?.itemCount).toBe(0)
   })
 
-  test('the first hero leads, Continue watching follows, and the person’s order applies below', () => {
+  test('the first hero leads, Continue watching follows, and the person’s order applies below', async () => {
     const { curation, clock, fake, arrangements } = setup()
     const row = curation.addSection(section(clock, { title: 'Row' }))
     const hero = curation.addSection(
@@ -369,7 +381,7 @@ describe('featured sections', () => {
       { id: 'recent', title: null, items: [fake.item(10)] },
       { id: 'genre:35', title: 'Comedy', items: [] },
     )
-    const home = curation.home('ruth', 'web').filter(isFilmRow)
+    const home = (await curation.home('ruth', 'web')).filter(isFilmRow)
     expect(home.map((h) => [h.id, h.layout])).toEqual([
       [hero.id, 'hero'],
       ['continue', 'continue'],
@@ -380,7 +392,7 @@ describe('featured sections', () => {
     expect(home[0]?.items[0]?.tagline).toBe('Our pick')
 
     arrangements.set('ruth', { order: ['recent', row.id], hidden: ['continue'] })
-    expect(curation.home('ruth', 'web').map((h) => h.id)).toEqual([
+    expect((await curation.home('ruth', 'web')).map((h) => h.id)).toEqual([
       hero.id,
       'recent',
       row.id,
@@ -405,10 +417,10 @@ describe('featured sections', () => {
 })
 
 describe('the preview', () => {
-  test('shows a draft as live, for one person on one app, and saves nothing', () => {
+  test('shows a draft as live, for one person on one app, and saves nothing', async () => {
     const { curation, clock, sent } = setup()
     sent.length = 0
-    const preview = curation.preview({
+    const preview = await curation.preview({
       client: 'web',
       userId: 'ruth',
       draft: {
@@ -424,7 +436,7 @@ describe('the preview', () => {
     expect(curation.sections()).toEqual([])
     expect(sent).toEqual([])
 
-    const outside = curation.preview({
+    const outside = await curation.preview({
       client: 'web',
       userId: 'ruth',
       draft: {

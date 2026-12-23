@@ -139,7 +139,7 @@ describe('the apps’ shows', () => {
 describe('Home', () => {
   test('Continue watching, Next up and Recently added shows; a show taken off stays off until played', async () => {
     const t = await library()
-    const empty = t.client.home(t.ines.profileId)
+    const empty = await t.client.home(t.ines.profileId)
     expect(empty.continuing).toEqual([])
     expect(empty.nextUp).toEqual([])
     expect(empty.recent.map((s) => s.id).sort()).toEqual([THE_OFFICE, CHERNOBYL].sort())
@@ -147,19 +147,21 @@ describe('Home', () => {
     t.playback.position(t.ines, CH.e2, 600)
     t.clock.advance(1000)
     t.playback.played(t.ines, OF.s1e1)
-    const home = t.client.home(t.ines.profileId)
+    const home = await t.client.home(t.ines.profileId)
     expect(home.continuing.map((c) => c.item.id)).toEqual([CH.e2])
     expect(home.nextUp.map((i) => i.id)).toEqual([OF.s1e2])
     // nothing of the other profile's
-    expect(t.client.home(t.theo.profileId).continuing).toEqual([])
+    expect((await t.client.home(t.theo.profileId)).continuing).toEqual([])
 
     t.playback.dismiss(t.ines, CH.e2)
-    expect(t.client.home(t.ines.profileId).continuing).toEqual([])
+    expect((await t.client.home(t.ines.profileId)).continuing).toEqual([])
     // its place went with it
     expect(t.client.show(CHERNOBYL, t.ines.profileId).show.next).toMatchObject({ kind: 'start' })
     t.clock.advance(1000)
     t.playback.position(t.ines, CH.e1, 60)
-    expect(t.client.home(t.ines.profileId).continuing.map((c) => c.item.id)).toEqual([CH.e1])
+    expect((await t.client.home(t.ines.profileId)).continuing.map((c) => c.item.id)).toEqual([
+      CH.e1,
+    ])
   })
 })
 

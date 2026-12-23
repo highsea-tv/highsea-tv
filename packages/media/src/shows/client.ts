@@ -35,10 +35,10 @@ import {
 import { matchScore, rankByMatch, SEARCH_LIMIT, SEARCH_MOVIE_POOL } from '../shared/search.ts'
 import { chunks, escapeLike } from '../shared/sql.ts'
 import { audioTracks, versionDetail, versionQuality } from '../shared/tracks.ts'
+import { nextTurn, SHOWS_A_TURN } from '../shared/turns.ts'
 import { createWatch, type Watcher } from '../shared/watch.ts'
 import type { ShowsDeps } from './context.ts'
 import { clientMarks, type ShowMarkers } from './markers.ts'
-import { nextTurn, SHOWS_A_TURN } from './turns.ts'
 
 const {
   mediaItems,
@@ -227,6 +227,20 @@ export function createShowClient(ctx: ShowsDeps, deps: { markers: ShowMarkers })
         meta: metaByShow.get(showId)?.get(r.tmdbId) ?? null,
       })
       out.set(showId, list)
+    }
+    return out
+  }
+
+  /** `episodesOf`, a few shows a turn of the event loop: Home reads up to 52. */
+  async function episodesInTurns(
+    shows: ItemRow[],
+    profileId: string,
+    metaOf: (tmdbId: number) => ShowMetadata | null,
+  ): Promise<Map<string, Ep[]>> {
+    const out = new Map<string, Ep[]>()
+    for (const some of chunks(shows, SHOWS_A_TURN)) {
+      await nextTurn()
+      for (const [id, eps] of episodesOf(some, profileId, metaOf)) out.set(id, eps)
     }
     return out
   }
@@ -586,12 +600,12 @@ export function createShowClient(ctx: ShowsDeps, deps: { markers: ShowMarkers })
    * watched or already on a card; and Recently added shows. A show taken off (`dismiss`) stays off
    * until one of its episodes is played again.
    */
-  function home(profileId: string): {
+  async function home(profileId: string): Promise<{
     continuing: { at: number; item: ClientItem }[]
     nextUp: ClientItem[]
     fresh: ClientItem[]
     recent: ClientShow[]
-  } {
+  }> {
     const active = db.all<{ id: string; at: number }>(sql`
       SELECT e.show_id AS id, max(a.at) AS at FROM (
         SELECT item_id, updated_at AS at FROM watch_positions WHERE profile_id = ${profileId}
@@ -607,7 +621,7 @@ export function createShowClient(ctx: ShowsDeps, deps: { markers: ShowMarkers })
     const shows = typed(active)
     const atOf = new Map(active.map((a) => [a.id, a.at]))
     const metaOf = metas()
-    const eps = episodesOf(shows, profileId, metaOf)
+    const eps = await episodesInTurns(shows, profileId, metaOf)
     const continuing: { at: number; item: ClientItem }[] = []
     const nextUp: ClientItem[] = []
     const onCards = new Set<number>()
@@ -635,12 +649,16 @@ export function createShowClient(ctx: ShowsDeps, deps: { markers: ShowMarkers })
         WHERE e.show_id = s.id AND e.type = 'episode' AND v.file_id IS NOT NULL)
       ORDER BY s.added_at DESC, s.id LIMIT ${RECENT_SHOWS}`)
     const recentShows = typed(recentRows)
-    const recentEps = episodesOf(recentShows, profileId, metaOf)
+    const recentEps = await episodesInTurns(recentShows, profileId, metaOf)
     return {
       continuing: continuing.slice(0, ROW_MAX),
       nextUp: nextUp.slice(0, ROW_MAX),
       fresh: fresh.slice(0, ROW_MAX),
-      recent: recentShows.map((s) => showOf(s, metaOf(s.tmdbId), recentEps.get(s.id) ?? [])),
+      // a show whose files went while Home was being read has nothing to play any more
+      recent: recentShows.flatMap((s) => {
+        const mine = recentEps.get(s.id)
+        return mine?.length ? [showOf(s, metaOf(s.tmdbId), mine)] : []
+      }),
     }
   }
 
