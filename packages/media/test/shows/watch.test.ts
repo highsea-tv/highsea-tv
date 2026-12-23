@@ -51,7 +51,7 @@ async function library() {
 describe('the apps’ shows', () => {
   test('only what has a file: its seasons and episodes, specials last and out of the counts', async () => {
     const t = await library()
-    const list = t.client.list(t.ines.profileId)
+    const list = await t.client.list(t.ines.profileId)
     expect(list.map((s) => [s.id, s.seasons, s.episodes, s.unwatched])).toEqual([
       [CHERNOBYL, 1, 3, 3],
       [THE_OFFICE, 2, 3, 3],
@@ -85,7 +85,7 @@ describe('the apps’ shows', () => {
     t.client.setWatched(t.ines, THE_OFFICE, null, true)
     // the whole show is its regular episodes: the special stays as it was
     expect(t.marks(THE_OFFICE)).toEqual({ S1E1: true, S1E2: true, S2E1: true, S0E1: false })
-    const office = t.client.list(t.ines.profileId).find((x) => x.id === THE_OFFICE)
+    const office = (await t.client.list(t.ines.profileId)).find((x) => x.id === THE_OFFICE)
     expect(office).toMatchObject({ watched: true, unwatched: 0, next: { kind: 'again' } })
     t.client.setWatched(t.ines, THE_OFFICE, null, false)
     expect(t.marks(THE_OFFICE)).toEqual({ S1E1: false, S1E2: false, S2E1: false, S0E1: false })
@@ -186,7 +186,7 @@ describe('the admin’s shows', () => {
   test('a show by its TMDB id, its counts and episodes; a multi-episode file counted once', async () => {
     const t = await library()
     const { admin } = t.shows
-    expect(admin.list().map((s) => s.id)).toEqual([String(CHERNOBYL), String(THE_OFFICE)])
+    expect((await admin.list()).map((s) => s.id)).toEqual([String(CHERNOBYL), String(THE_OFFICE)])
     const show = admin.get(String(CHERNOBYL))
     expect(show).toMatchObject({ id: '87108', tmdbId: CHERNOBYL, seasonFolders: true })
     expect(show.episodes).toEqual({ monitored: 5, have: 3, total: 5 })
@@ -246,7 +246,7 @@ describe('the admin’s shows', () => {
       t.db.select().from(schema.mediaFiles).where(eq(schema.mediaFiles.path, path)).all(),
     ).toEqual([])
     expect(existsSync(path)).toBe(true)
-    expect(t.client.list(t.ines.profileId).map((s) => s.id)).toEqual([THE_OFFICE])
+    expect((await t.client.list(t.ines.profileId)).map((s) => s.id)).toEqual([THE_OFFICE])
   })
 })
 

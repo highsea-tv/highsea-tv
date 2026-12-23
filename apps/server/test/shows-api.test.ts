@@ -10,6 +10,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { takeAnswering } from '@highsea-tv/core'
 import { schema } from '@highsea-tv/db'
 import type { Runtime } from '@highsea-tv/runtime'
 import { createApi } from '../src/api/app.ts'
@@ -519,4 +520,12 @@ describe('the admin’s unmatched and refresh', () => {
       code: 'not-found',
     })
   })
+})
+
+test('a request is named by its route for the log of a held event loop, never by its id', async () => {
+  const runtime = await bootRuntime()
+  const api = createApi(runtime)
+  takeAnswering()
+  await api.request(`/api/v1/shows/${CHERNOBYL}?token=secret`, {}, { meta })
+  expect(takeAnswering()).toEqual(['GET /api/v1/shows/{id}'])
 })
