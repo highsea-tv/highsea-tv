@@ -922,6 +922,7 @@
     },
   },
   "patchedDependencies": {
+    "domutils@3.2.2": "patches/domutils@3.2.2.patch",
     "react-native-screens@4.30.0": "patches/react-native-screens@4.30.0.patch",
     "expo-video@58.0.11": "patches/expo-video@58.0.11.patch",
   },

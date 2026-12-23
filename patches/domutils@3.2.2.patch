@@ -1,0 +1,114 @@
+diff --git a/lib/esm/helpers.js b/lib/esm/helpers.js
+index f3a90d99bb125a689c723d61d082beec22c4a444..c14e667d07f732f597e70945e08c1ea77e043399 100644
+--- a/lib/esm/helpers.js
++++ b/lib/esm/helpers.js
+@@ -8,29 +8,31 @@ import { hasChildren } from "domhandler";
+  * @returns Remaining nodes that aren't contained by other nodes.
+  */
+ export function removeSubsets(nodes) {
+-    let idx = nodes.length;
+-    /*
+-     * Check if each node (or one of its ancestors) is already contained in the
+-     * array.
+-     */
+-    while (--idx >= 0) {
+-        const node = nodes[idx];
+-        /*
+-         * Remove the node if it is not unique.
+-         * We are going through the array from the end, so we only
+-         * have to check nodes that preceed the node under consideration in the array.
+-         */
+-        if (idx > 0 && nodes.lastIndexOf(node, idx - 1) >= 0) {
+-            nodes.splice(idx, 1);
+-            continue;
++    // highsea: domutils 4.1.0's version, for GHSA-42h4-gpjh-8xhf. Each member is looked up in a
++    // set and each shared ancestor walked once, where 3.2.2 searched the array for every one.
++    if (nodes.length < 2)
++        return nodes;
++    var members = new Set(nodes);
++    var known = new Map();
++    var kept = 0;
++    members.forEach(function (node) {
++        var ancestor = node.parent;
++        while (ancestor && !members.has(ancestor) && !known.has(ancestor)) {
++            ancestor = ancestor.parent;
+         }
+-        for (let ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
+-            if (nodes.includes(ancestor)) {
+-                nodes.splice(idx, 1);
+-                break;
+-            }
++        var isContained = Boolean(ancestor) &&
++            (members.has(ancestor) || known.get(ancestor) === true);
++        for (var walked = node.parent; walked && walked !== ancestor; walked = walked.parent) {
++            known.set(walked, isContained);
+         }
+-    }
++        if (!isContained) {
++            if (nodes[kept] !== node)
++                nodes[kept] = node;
++            kept++;
++        }
++    });
++    if (kept !== nodes.length)
++        nodes.length = kept;
+     return nodes;
+ }
+ /**
+diff --git a/lib/helpers.js b/lib/helpers.js
+index 4aec318580cbb8a141763c91697ff79c2beb65fa..c13c29b00c1f65ffdca70ce381d97b3fb37d7f9a 100644
+--- a/lib/helpers.js
++++ b/lib/helpers.js
+@@ -14,29 +14,31 @@ var domhandler_1 = require("domhandler");
+  * @returns Remaining nodes that aren't contained by other nodes.
+  */
+ function removeSubsets(nodes) {
+-    var idx = nodes.length;
+-    /*
+-     * Check if each node (or one of its ancestors) is already contained in the
+-     * array.
+-     */
+-    while (--idx >= 0) {
+-        var node = nodes[idx];
+-        /*
+-         * Remove the node if it is not unique.
+-         * We are going through the array from the end, so we only
+-         * have to check nodes that preceed the node under consideration in the array.
+-         */
+-        if (idx > 0 && nodes.lastIndexOf(node, idx - 1) >= 0) {
+-            nodes.splice(idx, 1);
+-            continue;
++    // highsea: domutils 4.1.0's version, for GHSA-42h4-gpjh-8xhf. Each member is looked up in a
++    // set and each shared ancestor walked once, where 3.2.2 searched the array for every one.
++    if (nodes.length < 2)
++        return nodes;
++    var members = new Set(nodes);
++    var known = new Map();
++    var kept = 0;
++    members.forEach(function (node) {
++        var ancestor = node.parent;
++        while (ancestor && !members.has(ancestor) && !known.has(ancestor)) {
++            ancestor = ancestor.parent;
+         }
+-        for (var ancestor = node.parent; ancestor; ancestor = ancestor.parent) {
+-            if (nodes.includes(ancestor)) {
+-                nodes.splice(idx, 1);
+-                break;
+-            }
++        var isContained = Boolean(ancestor) &&
++            (members.has(ancestor) || known.get(ancestor) === true);
++        for (var walked = node.parent; walked && walked !== ancestor; walked = walked.parent) {
++            known.set(walked, isContained);
+         }
+-    }
++        if (!isContained) {
++            if (nodes[kept] !== node)
++                nodes[kept] = node;
++            kept++;
++        }
++    });
++    if (kept !== nodes.length)
++        nodes.length = kept;
+     return nodes;
+ }
+ /**
