@@ -29,7 +29,7 @@ mock.module('../src/shell.tsx', () => ({
   ),
 }))
 
-const { act, cleanup, render, within } = await import('@testing-library/react')
+const { act, cleanup, render, waitFor, within } = await import('@testing-library/react')
 const { default: userEvent } = await import('@testing-library/user-event')
 const { createClient } = await import('@highsea-tv/sdk')
 const { cacheFor } = await import('../../sdk/src/cache.ts')
@@ -295,8 +295,8 @@ describe('pages seen before (HT-119)', () => {
     // the server says movies changed: the page on view asks again at once and shows it
     const moviesAsked = asked('/api/v1/movies')
     state.push?.('movies.updated')
+    await waitFor(() => expect(asked('/api/v1/movies')).toBe(moviesAsked + 1))
     await settle()
-    expect(asked('/api/v1/movies')).toBe(moviesAsked + 1)
     expect(state.monitored).toBe(false)
     // the queue, hidden and fresh, was marked stale by the save: back to it, it's asked again
     expect(asked('/api/v1/queue/page')).toBe(queueAsked)
