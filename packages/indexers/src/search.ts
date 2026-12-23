@@ -28,6 +28,7 @@ import {
 import { type Definition, isAudioCategory, isMovieCategory } from '@highsea-tv/schemas/indexers'
 import { and, asc, eq, gt, inArray, lte } from 'drizzle-orm'
 import type { RunResult, SearchQuery } from './engine.ts'
+import { prune } from './prune.ts'
 import type { IndexerRelease } from './release.ts'
 
 const { releases: releasesTable, rssSeen } = schema
@@ -559,11 +560,9 @@ export function createSearch<R extends IndexerRow>(deps: {
         .map(({ rank: _rank, ...view }) => view)
     },
 
-    prune() {
-      db.delete(releasesTable).where(lte(releasesTable.expiresAt, clock.now())).run()
-      db.delete(rssSeen)
-        .where(lte(rssSeen.seenAt, clock.now() - RSS_SEEN_MS))
-        .run()
+    async prune() {
+      await prune(db, releasesTable, lte(releasesTable.expiresAt, clock.now()))
+      await prune(db, rssSeen, lte(rssSeen.seenAt, clock.now() - RSS_SEEN_MS))
     },
   }
 }

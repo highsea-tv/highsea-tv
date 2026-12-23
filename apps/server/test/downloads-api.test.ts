@@ -77,9 +77,24 @@ describe('grabbing', () => {
 
     const queue = await adminApi.queue.list()
     expect(queue.map((q) => q.id)).toEqual([item.id])
+    const summary = await adminApi.queue.summary()
+    expect(summary.counts.all).toBe(1)
+    expect(summary.items.map((q) => q.id)).toEqual([item.id])
+    const queued = await adminApi.queue.page({ query: {} })
+    expect(queued).toMatchObject({ counts: { all: 1 }, items: [{ id: item.id }] })
+    expect(await adminApi.movies.queue({ params: { id: SINTEL } })).toMatchObject([{ id: item.id }])
+    expect(await failure(adminApi.movies.queue({ params: { id: 603 } }))).toMatchObject({
+      code: 'not-found',
+    })
     const torrents = await adminApi.downloads.list()
     expect(torrents).toHaveLength(1)
     expect(torrents[0]).toMatchObject({ movieId: SINTEL, category: 'movies' })
+    // Downloads' page: the same torrent, without what only its sheet shows
+    const page = await adminApi.downloads.page({ query: { category: 'movies' } })
+    expect(page).toMatchObject({ total: 1, counts: { all: 1 }, categories: ['movies'] })
+    expect(page.items[0]).toMatchObject({ id: torrents[0]?.id })
+    expect(page.items[0]).not.toHaveProperty('files')
+    expect((await adminApi.downloads.page({ query: { category: 'books' } })).total).toBe(0)
     const one = await adminApi.downloads.get({ params: { id: torrents[0]?.id ?? '' } })
     expect(one.files.length).toBeGreaterThan(0)
 

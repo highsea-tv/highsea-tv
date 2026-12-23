@@ -11,13 +11,20 @@ import {
   type BlocklistEntry,
   DOWNLOAD_TOPICS,
   type HistoryEvent,
+  LIST_PAGE,
+  QUEUE_SUMMARY_ROWS,
+  type QueueFilter,
   type QueueItem,
+  queueFilters,
   type Torrent,
   type TorrentCategory,
+  type TorrentFilter,
+  torrentFilters,
 } from '@highsea-tv/api-contract'
 import { type ServerState, webSeedsOf } from '../seed.ts'
 import type { Torrent as MockTorrent } from '../types.ts'
 import { type AdminKit, type Answers, type Ctx, refuse } from './kit.ts'
+import { t } from './movies-shared.ts'
 import { importAnswers } from './work-imports.ts'
 import { indexerAnswers } from './work-indexers.ts'
 import { movieOf, tw } from './work-shared.ts'
@@ -99,6 +106,12 @@ export function workAnswers(kit: AdminKit): Answers {
       stateReason: t.stateReason,
     }
   }
+
+  const queueRows = (ctx: Ctx): QueueItem[] =>
+    ctx.api.queue.list().flatMap((q) => {
+      const t = ctx.srv.state.torrents.find((x) => x.id === q.torrentId)
+      return t ? [queueOf(ctx, t)] : []
+    })
 
   /** A queue id's torrent: the queue holds a library's grabs until they're done. */
   const queued = (ctx: Ctx, id: string) => {
@@ -197,13 +210,44 @@ export function workAnswers(kit: AdminKit): Answers {
       : (link.split('/').pop() ?? 'Custom.Torrent.Release')
 
   const own: Answers = {
+    movies: {
+      queue: ({ params }, ctx) => {
+        if (!ctx.srv.state.items.some((m) => m.type === 'movie' && m.tmdbId === params.id))
+          throw refuse('not-found', t('movies.notInLibrary'))
+        return queueRows(ctx).filter((q) => q.movieId === params.id)
+      },
+    },
     queue: {
-      list: (_, ctx) => {
-        const s = ctx.srv.state
-        return ctx.api.queue.list().flatMap((q) => {
-          const t = s.torrents.find((x) => x.id === q.torrentId)
-          return t ? [queueOf(ctx, t)] : []
-        })
+      list: (_, ctx) => queueRows(ctx),
+      summary: (_, ctx) => {
+        const all = queueRows(ctx)
+        const of = (f: QueueFilter) => all.filter((q) => queueFilters[f](q.state))
+        const names = Object.keys(queueFilters) as QueueFilter[]
+        const first = new Set(names.flatMap((f) => of(f).slice(0, QUEUE_SUMMARY_ROWS)))
+        return {
+          counts: {
+            all: all.length,
+            downloading: of('downloading').length,
+            seeding: of('seeding').length,
+            issues: of('issues').length,
+          },
+          downRate: all.reduce((sum, q) => sum + q.downRate, 0),
+          items: all.filter((q) => first.has(q)),
+        }
+      },
+      page: ({ query }, ctx) => {
+        const all = queueRows(ctx)
+        const of = (f: QueueFilter) => all.filter((q) => queueFilters[f](q.state))
+        return {
+          counts: {
+            all: all.length,
+            downloading: of('downloading').length,
+            seeding: of('seeding').length,
+            issues: of('issues').length,
+          },
+          downRate: all.reduce((sum, q) => sum + q.downRate, 0),
+          items: of(query.filter ?? 'all').slice(0, query.limit ?? LIST_PAGE),
+        }
       },
       pause: ({ params }, ctx) => {
         const t = queued(ctx, params.id)
@@ -268,6 +312,29 @@ export function workAnswers(kit: AdminKit): Answers {
 
     downloads: {
       list: (_, ctx) => ctx.api.downloads.list().map((t) => torrentOf(ctx.srv.state, t)),
+      page: ({ query }, ctx) => {
+        const all = ctx.api.downloads.list().map((t) => torrentOf(ctx.srv.state, t))
+        const of = (f: TorrentFilter) => all.filter((t) => torrentFilters[f](t.state))
+        const matching = of(query.filter ?? 'all').filter(
+          (t) => query.category === undefined || t.category === query.category,
+        )
+        return {
+          items: matching
+            .slice(0, query.limit ?? LIST_PAGE)
+            .map(({ files: _files, trackers: _trackers, ...row }) => row),
+          total: matching.length,
+          counts: {
+            all: all.length,
+            active: of('active').length,
+            seeding: of('seeding').length,
+            paused: of('paused').length,
+            issues: of('issues').length,
+          },
+          categories: [...new Set(all.map((t) => t.category))].sort(),
+          downRate: all.reduce((sum, t) => sum + t.downRate, 0),
+          upRate: all.reduce((sum, t) => sum + t.upRate, 0),
+        }
+      },
       get: ({ params }, ctx) => torrentOf(ctx.srv.state, torrent(ctx, params.id)),
       add: ({ body }, ctx) => {
         const s = ctx.srv.state

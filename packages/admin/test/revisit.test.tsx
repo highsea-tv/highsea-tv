@@ -39,6 +39,8 @@ const { MoviesLibrary } = await import('../src/library.tsx')
 const { Activity } = await import('../src/activity.tsx')
 const { shown } = await import('./modal.ts')
 
+import { queuePage } from './queue-page.ts'
+
 // ---------------------------------------------------------------- the fake API
 
 const json = (body: unknown, status = 200) =>
@@ -137,8 +139,8 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
     case 'GET /api/v1/system/work':
     case 'GET /api/v1/blocklist':
       return json([])
-    case 'GET /api/v1/queue':
-      return json(state.queue)
+    case 'GET /api/v1/queue/page':
+      return json(queuePage(state.queue, u.searchParams))
     case 'POST /api/v1/movies/bulk':
       state.monitored = body.action !== 'unmonitor'
       return json({ ids: body.ids, missing: [] })
@@ -281,7 +283,7 @@ describe('pages seen before (HT-119)', () => {
     await settle()
     a.go('movies')
     await settle()
-    const queueAsked = asked('/api/v1/queue')
+    const queueAsked = asked('/api/v1/queue/page')
     const user = userEvent.setup()
     const page = within(document.body)
     await user.click(page.getByRole('checkbox', { name: 'Select Sintel' }))
@@ -297,10 +299,10 @@ describe('pages seen before (HT-119)', () => {
     expect(asked('/api/v1/movies')).toBe(moviesAsked + 1)
     expect(state.monitored).toBe(false)
     // the queue, hidden and fresh, was marked stale by the save: back to it, it's asked again
-    expect(asked('/api/v1/queue')).toBe(queueAsked)
+    expect(asked('/api/v1/queue/page')).toBe(queueAsked)
     a.go('activity')
     await settle()
-    expect(asked('/api/v1/queue')).toBe(queueAsked + 1)
+    expect(asked('/api/v1/queue/page')).toBe(queueAsked + 1)
   })
 
   test('a live page never shows an old answer as now: after its event it loads again', async () => {

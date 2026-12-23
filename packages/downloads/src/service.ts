@@ -355,6 +355,9 @@ export type ImportedBlock = {
 
 type Row = typeof downloads.$inferSelect
 
+/** A list's tabs, by the states each shows: the contract's `queueFilters` and `torrentFilters`. */
+type StateFilters<F extends string> = Record<F, (state: QueueState) => boolean>
+
 const ACTIVE = ['downloading', 'importing', 'import-blocked'] as const
 /**
  * What's in Activity › Queue: the active states, and completed downloads still seeding. Written as
@@ -362,7 +365,7 @@ const ACTIVE = ['downloading', 'importing', 'import-blocked'] as const
  * (https://sqlite.org/partialindex.html#queries_using_partial_indexes); with bound parameters it
  * can't, and the queue would scan every download there has ever been.
  */
-const IN_QUEUE = sql`state IN ('downloading', 'importing', 'import-blocked') OR (state = 'completed' AND torrent_id IS NOT NULL)`
+const IN_QUEUE = sql`(state IN ('downloading', 'importing', 'import-blocked') OR (state = 'completed' AND torrent_id IS NOT NULL))`
 
 export function createDownloads(deps: DownloadsDeps) {
   const { db, clock, events, engine } = deps
@@ -929,6 +932,78 @@ export function createDownloads(deps: DownloadsDeps) {
     }
   }
 
+  /**
+   * The state the lists show for a torrent, without its full snapshot unless it's downloading: only
+   * then can it be stalled, which its peers and trackers say. The rest is as `stateOf` has it.
+   */
+  function glanceState(
+    d: Pick<Row, 'id' | 'state'> | undefined,
+    torrentId: string | null,
+    engineState: EngineState | undefined,
+  ): QueueState {
+    if (d?.state === 'importing' || d?.state === 'import-blocked') return d.state
+    if (d?.state === 'failed') return 'error'
+    if (!engineState || !torrentId) return 'completed'
+    if (engineState !== 'downloading') return engineState
+    return stateOf(d ? row(d.id) : undefined, snapshot(torrentId)).state
+  }
+
+  /**
+   * Each torrent's download as Downloads reads it, in one query: a completed one no longer says
+   * anything about its torrent.
+   */
+  function linked(): Map<string, Pick<Row, 'id' | 'state'>> {
+    const out = new Map<string, Pick<Row, 'id' | 'state'>>()
+    const found = db
+      .select({ id: downloads.id, state: downloads.state, torrentId: downloads.torrentId })
+      .from(downloads)
+      .where(isNotNull(downloads.torrentId))
+      .all()
+    for (const d of found) if (d.torrentId && d.state !== 'completed') out.set(d.torrentId, d)
+    return out
+  }
+
+  /** The filters' names, and a count of none for each. */
+  function countsOf<F extends string>(filters: StateFilters<F>) {
+    const names = Object.keys(filters) as F[]
+    return { names, counts: Object.fromEntries(names.map((f) => [f, 0])) as Record<F, number> }
+  }
+
+  /**
+   * The queue, newest first: how many each filter holds, the rate over all of it, and only the rows
+   * `wants` asks for, by filter and place in it. The rest are counted from their state alone, so a
+   * queue of thousands costs little more than one of ten.
+   */
+  function walkQueue<F extends string>(
+    filters: StateFilters<F>,
+    wants: (filter: F, place: number) => boolean,
+  ): { counts: Record<F, number>; downRate: number; items: QueueItem[] } {
+    const live = new Map(engine.glance().map((g) => [g.id, g]))
+    const { names, counts } = countsOf(filters)
+    const items: QueueItem[] = []
+    let downRate = 0
+    const found = db
+      .select({ id: downloads.id, torrentId: downloads.torrentId, state: downloads.state })
+      .from(downloads)
+      .where(IN_QUEUE)
+      .orderBy(desc(downloads.grabbedAt))
+      .all()
+    for (const d of found) {
+      const torrent = d.torrentId ? live.get(d.torrentId) : undefined
+      downRate += torrent?.downRate ?? 0
+      const state = glanceState(d, d.torrentId, torrent?.state)
+      let wanted = false
+      for (const f of names)
+        if (filters[f](state)) {
+          counts[f]++
+          if (wants(f, counts[f])) wanted = true
+        }
+      const full = wanted ? row(d.id) : undefined
+      if (full) items.push(queueItem(full))
+    }
+    return { counts, downRate, items }
+  }
+
   function queueItem(d: Row): QueueItem {
     const snap = snapshot(d.torrentId)
     const of = titleOf(d.itemId, d.episodeIds)
@@ -1091,11 +1166,16 @@ export function createDownloads(deps: DownloadsDeps) {
     const now = clock.now()
     // while the VPN holds the network, nothing can stall: the clock waits with the torrents
     const up = engine.status().up
-    const waiting = new Set(
+    // only what's downloading can stall, a few at once: the rest, which may be thousands waiting
+    // their turn, aren't read in full or written one by one
+    const downloading = new Set(
       engine
-        .list()
-        .filter((t) => up && idleFor(byTorrent(t.id), t, now) !== null)
+        .glance()
+        .filter((t) => up && t.state === 'downloading')
         .map((t) => t.id),
+    )
+    const waiting = new Set(
+      [...downloading].filter((id) => idleFor(byTorrent(id), engine.get(id), now) !== null),
     )
     const changed = [...waiting, ...shownStalled].filter(
       (id) => waiting.has(id) !== shownStalled.has(id),
@@ -1106,18 +1186,31 @@ export function createDownloads(deps: DownloadsDeps) {
       announce({ queue, torrents: changed })
     }
     const active = db
-      .select()
+      .select({ id: downloads.id, torrentId: downloads.torrentId })
       .from(downloads)
       .where(and(eq(downloads.state, 'downloading'), isNotNull(downloads.torrentId)))
       .all()
-    for (const d of active) {
-      const snap = snapshot(d.torrentId)
-      if (!snap) continue
-      // a torrent that isn't trying (queued, paused, checking, or the network down) isn't stalling
-      const trying = snap.state === 'downloading' && up
-      const progressed = (snap.lastDataAt ?? 0) > d.progressAt || snap.seeds.connected > 0
-      if (!trying || progressed) {
-        update(d.id, { progressAt: trying ? Math.max(snap.lastDataAt ?? 0, now) : now })
+    // a torrent that isn't trying (queued, paused, checking, or the network down) isn't stalling:
+    // its clock starts over, all of them in one write
+    const resting = active.filter(
+      (d) => d.torrentId && !downloading.has(d.torrentId) && engine.has(d.torrentId),
+    )
+    if (resting.length)
+      db.update(downloads)
+        .set({ progressAt: now, updatedAt: now })
+        .where(
+          // one bound value however many there are (https://www.sqlite.org/json1.html#jeach)
+          sql`${downloads.id} IN (SELECT value FROM json_each(${JSON.stringify(resting.map((d) => d.id))}))`,
+        )
+        .run()
+    for (const { id, torrentId } of active) {
+      if (!torrentId || !downloading.has(torrentId)) continue
+      // read again: replacing the one before took a while
+      const d = row(id)
+      const snap = snapshot(torrentId)
+      if (d?.state !== 'downloading' || snap?.state !== 'downloading') continue
+      if ((snap.lastDataAt ?? 0) > d.progressAt || snap.seeds.connected > 0) {
+        update(d.id, { progressAt: Math.max(snap.lastDataAt ?? 0, now) })
         continue
       }
       const idle = now - d.progressAt
@@ -1326,12 +1419,22 @@ export function createDownloads(deps: DownloadsDeps) {
         .map(queueItem)
     },
 
-    /** An item's downloads in the queue, for A6's In the queue card. */
+    /** The queue at a glance, for the dashboard: the first `limit` rows of each filter. */
+    queueSummary<F extends string>(filters: StateFilters<F>, limit: number) {
+      return walkQueue(filters, (_, n) => n <= limit)
+    },
+
+    /** The first `limit` rows of one filter, for Activity › Queue, with every filter's count. */
+    queuePage<F extends string>(filters: StateFilters<F>, filter: F, limit: number) {
+      return walkQueue(filters, (f, n) => f === filter && n <= limit)
+    },
+
+    /** One item's rows of the queue, those still seeding included, for A6's In the queue card. */
     queueFor(itemId: string): QueueItem[] {
       return db
         .select()
         .from(downloads)
-        .where(and(eq(downloads.itemId, itemId), inArray(downloads.state, [...ACTIVE])))
+        .where(and(eq(downloads.itemId, itemId), IN_QUEUE))
         .orderBy(desc(downloads.grabbedAt))
         .all()
         .map(queueItem)
@@ -1392,6 +1495,50 @@ export function createDownloads(deps: DownloadsDeps) {
 
     torrents(): TorrentView[] {
       return engine.list().map(torrentView)
+    },
+
+    /**
+     * The first `limit` torrents of one filter and category, in the list's order, with the counts,
+     * categories and rates of them all. Only the rows it answers are read in full.
+     */
+    torrentPage<F extends string>(
+      filters: StateFilters<F>,
+      at: { filter: F; category?: string; limit: number },
+    ) {
+      const { names, counts } = countsOf(filters)
+      const downloadOf = linked()
+      const categories = new Set<string>()
+      const items: Omit<TorrentView, 'files' | 'trackers'>[] = []
+      let total = 0
+      let downRate = 0
+      let upRate = 0
+      for (const g of engine.glance()) {
+        const state = glanceState(downloadOf.get(g.id), g.id, g.state)
+        for (const f of names) if (filters[f](state)) counts[f]++
+        categories.add(g.category)
+        downRate += g.downRate
+        upRate += g.upRate
+        if (!filters[at.filter](state)) continue
+        if (at.category !== undefined && g.category !== at.category) continue
+        if (++total > at.limit) continue
+        const { files: _, trackers: __, ...item } = torrentView(engine.get(g.id))
+        items.push(item)
+      }
+      return { items, total, counts, categories: [...categories].sort(), downRate, upRate }
+    },
+
+    /** How many torrents download and how many seed, as `torrents()` shows them. */
+    counts(): { downloads: number; seeding: number } {
+      const out = { downloads: 0, seeding: 0 }
+      const downloadOf = linked()
+      for (const g of engine.glance()) {
+        // whatever else it's called in the lists, only a torrent doing one of these counts
+        if (g.state !== 'downloading' && g.state !== 'seeding') continue
+        const state = glanceState(downloadOf.get(g.id), g.id, g.state)
+        if (state === 'downloading') out.downloads++
+        else if (state === 'seeding') out.seeding++
+      }
+      return out
     },
 
     torrent(id: string): TorrentView {
@@ -1553,7 +1700,7 @@ export function createDownloads(deps: DownloadsDeps) {
     /** Pauses downloads; seeding continues (activity-downloads.md). */
     pauseAll() {
       const ids: string[] = []
-      for (const t of engine.list())
+      for (const t of engine.glance())
         if (t.state === 'downloading' || t.state === 'queued' || t.state === 'checking') {
           engine.pause(t.id)
           ids.push(t.id)
@@ -1563,7 +1710,7 @@ export function createDownloads(deps: DownloadsDeps) {
 
     resumeAll() {
       const ids: string[] = []
-      for (const t of engine.list())
+      for (const t of engine.glance())
         if (t.state === 'paused') {
           engine.resume(t.id)
           ids.push(t.id)

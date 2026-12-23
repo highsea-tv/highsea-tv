@@ -24,6 +24,12 @@
 //   https://tanstack.com/query/v5/docs/framework/react/guides/render-optimizations#structural-sharing),
 //   and one that comes back the same changes nothing at all: no screen draws again (HT-120: every
 //   revisit asks again behind what it shows, and the answer is almost always the same).
+// - A server slower than its events isn't asked faster than it answers: an event that comes while
+//   the query is being fetched leaves that fetch to finish and draw, then asks once more, and the
+//   next waits as long as the last one took. A poll waits for the one before it. Asking anew each
+//   time, a busy server never got an answer on screen and fell further behind.
+// - A browser tab nobody sees asks for nothing on a timer or an event; back in view, it asks once
+//   for what went stale (https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API).
 import { RESET_TOPIC } from '@highsea-tv/api-contract'
 import type { HighseaClient } from './client.ts'
 
@@ -40,6 +46,14 @@ type Entry = {
   at: number
   run: number
   inflight: Promise<unknown> | null
+  /** When the last fetch was sent, when it ended and how long it took. */
+  sentAt: number
+  endedAt: number
+  took: number
+  /** An event named it while it was being fetched: ask once more when that ends. */
+  again: boolean
+  /** The next fetch an event asked for, waiting its turn. */
+  waiting: ReturnType<typeof setTimeout> | null
   fetch: Fetcher<unknown> | null
   topics: Set<string>
   listeners: Set<() => void>
@@ -69,6 +83,25 @@ export const GC_MS = 5 * 60_000
 const PREFETCHES = 2
 const PREFETCH_QUEUE = 4
 
+/** The longest an event's refetch waits after a slow answer. */
+const MAX_WAIT_MS = 10_000
+/** A fetch out this long is taken as lost, and the next poll or event asks again over it. */
+const LOST_MS = 60_000
+
+/** Whether this is a browser tab nobody sees; never on a phone or a TV, which have no document. */
+export const tabHidden = () =>
+  typeof document !== 'undefined' && document.visibilityState === 'hidden'
+
+/** Calls `back` when a hidden browser tab is seen again; returns what stops it. */
+export function onTabSeen(back: () => void): () => void {
+  if (typeof document === 'undefined' || !document.addEventListener) return () => {}
+  const heard = () => {
+    if (!tabHidden()) back()
+  }
+  document.addEventListener('visibilitychange', heard)
+  return () => document.removeEventListener('visibilitychange', heard)
+}
+
 const LOADING: CacheState = { status: 'loading', data: undefined, error: undefined }
 
 export class QueryCache {
@@ -78,7 +111,8 @@ export class QueryCache {
   private entries = new Map<string, Entry>()
   private shownTotal = 0
   private unlisten: (() => void) | null = null
-  private queued = new Set<string>()
+  private unsee: (() => void) | null = null
+  private queued = new Map<string, boolean>()
   private flushing = false
   private prefetchQueue: { key: string; fetch: Fetcher<unknown>; topics: string[] }[] = []
   private prefetching = 0
@@ -97,6 +131,11 @@ export class QueryCache {
         at: 0,
         run: 0,
         inflight: null,
+        sentAt: 0,
+        endedAt: 0,
+        took: 0,
+        again: false,
+        waiting: null,
         fetch: null,
         topics: new Set(),
         listeners: new Set(),
@@ -231,6 +270,11 @@ export class QueryCache {
     if (!silent && e.state.status !== 'loading') this.set(e, LOADING)
     if (e.inflight && !fresh) return e.inflight as Promise<T>
     const id = ++e.run
+    // this one is sent after whatever an event said, so it covers it
+    e.again = false
+    if (e.waiting) clearTimeout(e.waiting)
+    e.waiting = null
+    e.sentAt = Date.now()
     const answer = fetch(this.client)
     e.inflight = answer
     if (e.forget) clearTimeout(e.forget)
@@ -238,7 +282,14 @@ export class QueryCache {
     const settle = () => {
       if (e.run !== id) return
       e.inflight = null
+      e.endedAt = Date.now()
+      e.took = e.endedAt - e.sentAt
       this.scheduleForget(key, e)
+      if (!e.again) return
+      // an event named it on the way: what came may already be old
+      e.again = false
+      e.at = 0
+      this.refetch(key)
     }
     answer.then(
       (data) => {
@@ -261,6 +312,37 @@ export class QueryCache {
     // handled here, so a caller that doesn't wait leaves no unhandled rejection
     answer.catch(() => {})
     return answer
+  }
+
+  /** A poll's turn: asks again quietly, unless the last one is still out or nobody sees the tab. */
+  poll<T>(key: string, fetch: Fetcher<T>) {
+    if (tabHidden() || this.out(this.entry(key))) return
+    void this.fetch(key, fetch, { silent: true, fresh: true }).catch(() => {})
+  }
+
+  /** Whether a fetch is on its way and may still answer. */
+  private out(e: Entry) {
+    return e.inflight !== null && Date.now() - e.sentAt < LOST_MS
+  }
+
+  /** Asks again for what an event made stale, no faster than the server answers (above). */
+  private refetch(key: string) {
+    const e = this.entries.get(key)
+    if (!e?.fetch || e.shown === 0) return
+    if (this.out(e)) {
+      e.again = true
+      return
+    }
+    if (tabHidden() || e.waiting) return
+    const wait = e.endedAt + Math.min(e.took, MAX_WAIT_MS) - Date.now()
+    if (wait <= 0) {
+      void this.fetch(key, e.fetch, { silent: true, fresh: true })
+      return
+    }
+    e.waiting = setTimeout(() => {
+      e.waiting = null
+      if (this.entries.get(key) === e) this.refetch(key)
+    }, wait)
   }
 
   /**
@@ -352,6 +434,9 @@ export class QueryCache {
     if (!e) return
     e.run++
     e.inflight = null
+    e.again = false
+    if (e.waiting) clearTimeout(e.waiting)
+    e.waiting = null
     e.at = 0
     if (e.shown === 0) {
       if (e.forget) clearTimeout(e.forget)
@@ -362,16 +447,23 @@ export class QueryCache {
     if (e.fetch) void this.fetch(key, e.fetch, { silent: false })
   }
 
-  /** Several events in one tick fetch each query once. */
-  private queue(key: string) {
-    this.queued.add(key)
+  /**
+   * Several events in one tick fetch each query once. A person's own change is asked for at once,
+   * over any fetch sent before it; an event's waits its turn (`refetch`).
+   */
+  private queue(key: string, event = false) {
+    this.queued.set(key, event && (this.queued.get(key) ?? true))
     if (this.flushing) return
     this.flushing = true
     queueMicrotask(() => {
       this.flushing = false
       const keys = [...this.queued]
       this.queued.clear()
-      for (const k of keys) {
+      for (const [k, byEvent] of keys) {
+        if (byEvent) {
+          this.refetch(k)
+          continue
+        }
         const e = this.entries.get(k)
         if (e?.fetch && e.shown > 0) void this.fetch(k, e.fetch, { silent: true, fresh: true })
       }
@@ -382,7 +474,15 @@ export class QueryCache {
     if (this.unlisten) return
     this.unlisten = this.client.events.subscribe((event) => {
       if (event.topic === RESET_TOPIC) return this.invalidate()
-      this.invalidate((key) => this.entries.get(key)?.topics.has(event.topic) ?? false)
+      for (const [key, e] of this.entries) {
+        if (!e.topics.has(event.topic)) continue
+        e.at = 0
+        if (e.shown > 0) this.queue(key, true)
+      }
+    })
+    this.unsee = onTabSeen(() => {
+      for (const [key, e] of this.entries)
+        if (e.shown > 0 && e.at === 0 && e.topics.size > 0 && !e.inflight) this.refetch(key)
     })
   }
 
@@ -390,6 +490,8 @@ export class QueryCache {
     if (!this.unlisten) return
     this.unlisten()
     this.unlisten = null
+    this.unsee?.()
+    this.unsee = null
     // nothing heard from here on: whatever changes meanwhile, each answer kept fresh by events is
     // asked again when shown
     for (const e of this.entries.values()) if (e.topics.size > 0) e.at = 0

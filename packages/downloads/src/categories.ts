@@ -59,7 +59,7 @@ export type CategoriesDeps = {
   db: Db
   clock: Clock
   events: EventBus
-  engine: Pick<TorrentEngine, 'list'>
+  engine: Pick<TorrentEngine, 'glance'>
   downloadsFolder(): string
   /**
    * A folder the owner typed, absolute and inside the folders highsea may write to (the data root
@@ -73,7 +73,7 @@ export type CategoriesDeps = {
 export function createCategories(deps: CategoriesDeps) {
   const { db, clock, events } = deps
   const write = (list: Stored[]) => writeSetting(db, CATEGORIES_KEY, { list }, clock.now())
-  const inUse = (name: string) => deps.engine.list().filter((t) => t.category === name).length
+  const inUse = (name: string) => deps.engine.glance().filter((t) => t.category === name).length
 
   function view(c: Stored, fixed = false): CategoryView {
     return {

@@ -150,6 +150,7 @@ Through `@highsea-tv/sdk` (the contract is `@highsea-tv/api-contract`'s `movies`
 - **Search now and bulk Search** queue a background search once an indexer is enabled, and since checkpoint 6a the search grabs the best approved release. With no enabled indexer they still answer 409 `no-indexers`.
 - **Downloads** (checkpoint 6a), staff:
   - `movies.grabRelease({ params: { id, guid }, body })` → `POST /api/v1/movies/{id}/releases/{guid}/grab`, a release from the last search. `GrabReleaseInput` is `indexerId`, `versionId` (the first version by default) and `force` (Grab anyway). 409 when it's rejected or blocklisted without `force`, already downloading, or already in Downloads;
+  - `movies.queue({ params: { id } })` → `GET /api/v1/movies/{id}/queue`: the movie's own `QueueItem[]`, seeding ones included, newest first, for the In the queue card (2026-12-23; the card read the whole queue before);
   - `movies.files({ params: { id } })` → `GET /api/v1/movies/{id}/files`: `MediaFile[]` with ffprobe `streams`, the version, quality, release group, scene name, edition and how it arrived (`hardlink`, `copy` or `move`);
   - `movies.history({ params: { id }, query: { cursor? } })` → `GET /api/v1/movies/{id}/history`: a `HistoryPage` of 50.
 - Subtitles (checkpoints 7a and 7b), staff:

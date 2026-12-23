@@ -241,6 +241,7 @@ export function testEngine(
     udpWrap?: (send: UdpSend) => UdpSend
     dht?: { enabled: boolean; bootstrap?: string[]; bootstrap6?: string[] }
     webSeeds?: Parameters<typeof createTorrentEngine>[0]['webSeeds']
+    clock?: Parameters<typeof createTorrentEngine>[0]['clock']
   } = {},
 ) {
   const database = options.db ?? openDatabase(':memory:')
@@ -263,6 +264,7 @@ export function testEngine(
     udpWrap: options.udpWrap,
     dht: options.dht,
     webSeeds: options.webSeeds,
+    clock: options.clock,
     audit: (r) => sockets.push(r),
     encryption: options.encryption,
     portMapping: options.portMapping,

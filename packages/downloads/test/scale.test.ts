@@ -109,7 +109,8 @@ describe(`Activity › Queue at ${ROWS.toLocaleString('en')} downloads`, () => {
     expect(ms).toBeLessThan(BUDGET_MS)
     const p = plan(
       `SELECT id FROM downloads WHERE item_id = 'itm_042000'
-       AND state IN ('downloading', 'importing', 'import-blocked') ORDER BY grabbed_at DESC`,
+       AND (state IN ('downloading', 'importing', 'import-blocked')
+         OR (state = 'completed' AND torrent_id IS NOT NULL)) ORDER BY grabbed_at DESC`,
     )
     expect(p).not.toMatch(/SCAN downloads(?! USING)/)
     expect(p).toContain('downloads_item')
