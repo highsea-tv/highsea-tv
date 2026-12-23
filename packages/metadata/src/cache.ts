@@ -3,8 +3,8 @@
 // the time it was fetched. Writing a response replaces the row whole, so writing it twice changes
 // nothing (ADR 0022).
 import { type Db, schema } from '@highsea-tv/db'
-import { and, asc, eq, notInArray } from 'drizzle-orm'
-import { movieColumns, replaceTerms } from './facts.ts'
+import { and, asc, eq, inArray, notInArray } from 'drizzle-orm'
+import { movieColumns, replaceTerms, sameRow } from './facts.ts'
 import { departmentOf } from './map.ts'
 import type {
   TmdbCollection,
@@ -129,7 +129,6 @@ export function createCache(db: Db) {
           .values(row)
           .onConflictDoUpdate({ target: movieMetadata.tmdbId, set: row })
           .run()
-        tx.delete(credits).where(eq(credits.movieId, movie.id)).run()
         const rows = [
           ...(movie.credits?.cast ?? []).map((c, i) => ({
             id: c.credit_id,
@@ -153,9 +152,29 @@ export function createCache(db: Db) {
         // a credit id is TMDB's and unique; a repeat inside one response is skipped, not fatal
         const seen = new Set<string>()
         const unique = rows.filter((r) => !seen.has(r.id) && seen.add(r.id))
-        for (let i = 0; i < unique.length; i += 200)
+        // only what changed is written: a credit's id is at a random place in two indexes, so
+        // writing a film's hundreds again, as TMDB sent them last time, held the owner's NAS for
+        // about 0.4 s a film (2026-12-23)
+        const had = new Map(
+          tx
+            .select()
+            .from(credits)
+            .where(eq(credits.movieId, movie.id))
+            .all()
+            .map((r) => [r.id, r]),
+        )
+        const fresh = unique.filter((r) => !sameRow(had.get(r.id), r))
+        const stale = [
+          ...[...had.keys()].filter((id) => !seen.has(id)),
+          ...fresh.filter((r) => had.has(r.id)).map((r) => r.id),
+        ]
+        for (let i = 0; i < stale.length; i += 200)
+          tx.delete(credits)
+            .where(inArray(credits.id, stale.slice(i, i + 200)))
+            .run()
+        for (let i = 0; i < fresh.length; i += 200)
           tx.insert(credits)
-            .values(unique.slice(i, i + 200))
+            .values(fresh.slice(i, i + 200))
             .onConflictDoNothing()
             .run()
         replaceTerms(tx, movie)

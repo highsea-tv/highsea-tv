@@ -58,7 +58,7 @@ export const TV_GENRES: Record<number, string> = {
 }
 
 /** TMDB's statuses for a show still making episodes; Ended and Canceled are the rest. */
-const AIRING = new Set(['Returning Series', 'Planned', 'In Production', 'Pilot'])
+export const AIRING = new Set(['Returning Series', 'Planned', 'In Production', 'Pilot'])
 
 /**
  * What a show's card says beside its title, from its response alone: the year it ended (none while

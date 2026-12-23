@@ -273,35 +273,6 @@ describe('refresh, the sweep, the changes and the purge', () => {
     expect(t.metadata.cachedShow(CHERNOBYL)?.title).toBe('Chernobyl')
   })
 
-  test('TV’s changes are asked for only once a show is cached', async () => {
-    const t = await open({
-      // TMDB's TV changes in its documented shape (https://developer.themoviedb.org/reference/changes-tv-list)
-      onRequest: (url) =>
-        url.pathname === '/3/tv/changes'
-          ? Response.json({
-              results: [{ id: CHERNOBYL, adult: false }],
-              page: 1,
-              total_pages: 1,
-              total_results: 1,
-            })
-          : undefined,
-    })
-    await t.metadata.movie(19)
-    await t.metadata.show(CHERNOBYL)
-    const { CHANGES_STATE_KEY } = await import('../src/index.ts')
-    const { writeSetting } = await import('@highsea-tv/db')
-    writeSetting(t.db, CHANGES_STATE_KEY, { lastRunAt: t.clock.now() - DAY }, t.clock.now())
-    t.fetch.requests.length = 0
-    await t.metadata.jobs.runChanges()
-    expect(t.fetch.requests).toContain(
-      'GET /3/tv/changes?start_date=2026-10-16&end_date=2026-10-17&page=1',
-    )
-    expect(t.jobs.list({ type: JOB_TYPES.refresh }).map((j) => j.payload)).toContainEqual({
-      kind: 'show',
-      id: CHERNOBYL,
-    })
-  })
-
   test('the purge keeps a library show and removes one that isn’t, with its seasons', async () => {
     const t = await open()
     await t.metadata.show(CHERNOBYL)

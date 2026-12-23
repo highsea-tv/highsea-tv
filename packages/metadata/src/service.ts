@@ -16,6 +16,13 @@ import {
 } from './artwork.ts'
 import { createBrowse } from './browse.ts'
 import { createCache } from './cache.ts'
+import {
+  FOLLOWED,
+  FOLLOWED_KINDS,
+  type FollowedKind,
+  missingArt,
+  worthRefetching,
+} from './changes.ts'
 import { METADATA_TOPIC, type MetadataDeps } from './context.ts'
 import { FANART_KEY_REJECTED, FANART_UNAVAILABLE } from './fanart/client.ts'
 import { createFanart, type FanartSubject, isFanartFile } from './fanart/source.ts'
@@ -112,13 +119,21 @@ export const CHANGES_STATE_KEY = 'metadata.changes'
 /** `readTo`: how far each list was read since the last finished run, by a run that didn't finish. */
 type ChangesState = {
   lastRunAt: number | null
-  readTo?: Partial<Record<'movie' | 'person' | 'show', number>>
+  readTo?: Partial<Record<FollowedKind, number>>
 }
 /**
  * Pages of a change list read at once: one fewer than the TMDB client sends (./tmdb/client.ts), so
  * a page someone opens meanwhile doesn't wait behind them.
  */
 const CHANGES_AT_ONCE = 3
+/**
+ * Titles looked at in one turn: their rows are strewn among the stored answers, a page of the disk
+ * each, so requests are answered in between (Node's "Don't block the event loop", partitioning:
+ * https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop#partitioning).
+ */
+const FOLLOWED_A_TURN = 25
+/** An edit this long before a title's fetch may have missed it, as TMDB's answers can be cached. */
+const CHANGE_MARGIN_MS = 60 * 60_000
 /** TMDB's `/3/configuration`, kept so image URLs follow it. */
 export const CONFIGURATION_KEY = 'metadata.tmdb'
 /** TMDB's `/3/certification/movie/list`, by country: what a region's ratings are, in order. */
@@ -833,33 +848,64 @@ export function createMetadataCore(deps: MetadataDeps) {
   const enqueueRefresh = (kind: CacheKind, id: number) =>
     jobs.enqueue(JOB_TYPES.refresh, { kind, id }, { dedupeKey: `${kind}:${id}` })
 
-  /** Ids in `ids` that are cached as `kind` (and not gone). */
-  function cachedOf(kind: CacheKind, ids: number[]) {
-    const table =
-      kind === 'movie'
-        ? movieMetadata
-        : kind === 'show'
-          ? showMetadata
-          : kind === 'person'
-            ? people
-            : collections
-    const found: number[] = []
-    for (let i = 0; i < ids.length; i += 500)
-      found.push(
-        ...db
-          .select({ id: table.tmdbId })
-          .from(table)
-          .where(and(inArray(table.tmdbId, ids.slice(i, i + 500)), isNull(table.goneAt)))
-          .all()
-          .map((r) => r.id),
-      )
-    return found
+  /**
+   * The library's titles of `kind` that are followed daily (./changes.ts), with when each was
+   * fetched. A title only looked at isn't: opening it fetches it again once it's a month old.
+   */
+  async function followed(kind: FollowedKind) {
+    const { table, fact, current } = FOLLOWED[kind]
+    const today = utcDate(clock.now())
+    const ids = db
+      .select({ id: mediaItems.tmdbId })
+      .from(mediaItems)
+      .where(eq(mediaItems.type, kind))
+      .all()
+      .map((r) => r.id)
+    const titles = new Map<number, number>()
+    for (let i = 0; i < ids.length; i += FOLLOWED_A_TURN) {
+      const rows: { id: number; fact: string | null; fetchedAt: number }[] = db
+        .select({ id: table.tmdbId, fact, fetchedAt: table.fetchedAt })
+        .from(table)
+        .where(and(inArray(table.tmdbId, ids.slice(i, i + FOLLOWED_A_TURN)), isNull(table.goneAt)))
+        .all()
+      for (const r of rows) if (current(r.fact, today)) titles.set(r.id, r.fetchedAt)
+      await new Promise((r) => setImmediate(r))
+    }
+    return titles
+  }
+
+  /**
+   * Whether what TMDB changed on a title between two dates is worth fetching it again for: one
+   * small request instead of the title's whole answer. When it can't be asked, the title is
+   * refetched, which has its own retries.
+   */
+  async function editedSince(
+    credential: Credential,
+    kind: FollowedKind,
+    id: number,
+    fetchedAt: number,
+    start: string,
+    end: string,
+  ) {
+    try {
+      const changes = await api.itemChanges(credential, FOLLOWED[kind].list, id, start, end)
+      const data = rowOf(kind, id)?.data as TmdbMovie | TmdbShow | undefined
+      const language = settings.language()
+      return worthRefetching(changes, {
+        since: fetchedAt - CHANGE_MARGIN_MS,
+        language,
+        missing: data ? missingArt(data, !!automaticLogo(data.images?.logos, language)) : [],
+      })
+    } catch (e) {
+      logger.warn('couldn’t read a title’s changes', { kind, id, error: (e as Error).message })
+      return true
+    }
   }
 
   /** The ids one of TMDB's change lists names between two dates, `CHANGES_AT_ONCE` pages at once. */
   async function changedIn(
     credential: Credential,
-    kind: 'movie' | 'person' | 'show',
+    kind: FollowedKind,
     start: string,
     end: string,
     signal?: AbortSignal,
@@ -868,8 +914,7 @@ export function createMetadataCore(deps: MetadataDeps) {
     let failed = false
     const read = async (page: number) => {
       signal?.throwIfAborted()
-      const list = kind === 'show' ? 'tv' : kind
-      const result = await api.changes(credential, list, start, end, page)
+      const result = await api.changes(credential, FOLLOWED[kind].list, start, end, page)
       for (const r of result.results) ids.add(r.id)
       return result.total_pages
     }
@@ -891,9 +936,11 @@ export function createMetadataCore(deps: MetadataDeps) {
   }
 
   /**
-   * The daily changes job: TMDB's change lists since the last run, refreshing the cached movies
-   * and people in them. Past the lists' 14-day window, everything older than a week is refreshed
-   * instead. Safe to repeat: a second run finds the same ids, and their refreshes dedupe.
+   * The daily changes job: TMDB's change lists since the last run, refreshing the library's current
+   * titles in them (./changes.ts) whose edits highsea shows. The rest of the library, its people
+   * and its collections are the sweep's. Past the lists' 14-day window, the current titles older
+   * than a week are refreshed instead. Safe to repeat: a second run finds the same ids, and their
+   * refreshes dedupe.
    *
    * After days without a finished run the lists are long, so each is read a day at a time and how
    * far it got is kept: a run that fails or times out leaves the next one less to do, not more.
@@ -908,56 +955,54 @@ export function createMetadataCore(deps: MetadataDeps) {
     const now = clock.now()
     const state = readSetting<ChangesState>(db, CHANGES_STATE_KEY, { lastRunAt: null })
     let queued = 0
+    // named by TMDB, and nothing highsea shows was edited
+    let skipped = 0
     let mode: 'changes' | 'fallback'
     if (state.lastRunAt === null || now - state.lastRunAt > CHANGES_WINDOW_MS) {
       mode = 'fallback'
       const before = now - CHANGES_FALLBACK_AGE_MS
-      for (const [kind, table] of [
-        ['movie', movieMetadata],
-        ['person', people],
-        ['collection', collections],
-        ['show', showMetadata],
-      ] as const) {
-        const due = db
-          .select({ id: table.tmdbId })
-          .from(table)
-          .where(and(lt(table.fetchedAt, before), isNull(table.goneAt)))
-          .all()
-        for (const r of due) {
-          enqueueRefresh(kind, r.id)
+      for (const kind of FOLLOWED_KINDS)
+        for (const [id, fetchedAt] of await followed(kind)) {
+          if (fetchedAt >= before) continue
+          enqueueRefresh(kind, id)
           queued++
         }
-      }
     } else {
       mode = 'changes'
       const from = Math.max(state.lastRunAt, now - CHANGES_WINDOW_MS)
       const today = Date.parse(utcDate(now))
       const readTo = { ...state.readTo }
-      // TV's list only once a show is cached: a server of films asks nothing more than it did
-      const anyShow = !!db.select({ id: showMetadata.tmdbId }).from(showMetadata).limit(1).get()
-      for (const kind of anyShow
-        ? (['movie', 'person', 'show'] as const)
-        : (['movie', 'person'] as const)) {
+      for (const kind of FOLLOWED_KINDS) {
+        // a list is read only for a library with something current to look for in it
+        const titles = await followed(kind)
+        if (titles.size === 0) continue
         // read up to today by a run that failed on a later list
         if ((readTo[kind] ?? 0) >= today) continue
-        // named on several days, refreshed once
-        const seen = new Set<number>()
         // each day ends on the date the next one starts on, so no change falls between two
         let day = Date.parse(utcDate(Math.max(from, readTo[kind] ?? 0)))
         do {
           const next = Math.min(day + DAY, today)
           const changed = await changedIn(credential, kind, utcDate(day), utcDate(next), signal)
-          const unseen = changed.filter((id) => !seen.has(id))
-          for (const id of unseen) seen.add(id)
-          for (const [i, id] of cachedOf(kind, unseen).entries()) {
-            // thousands of people can be named: requests are answered in between (Node's "Don't
-            // block the event loop", partitioning:
-            // https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop#partitioning)
-            if (i % 50 === 49) await new Promise((r) => setImmediate(r))
+          const named = changed.filter((id) => titles.has(id))
+          for (let i = 0; i < named.length; i += CHANGES_AT_ONCE) {
             signal?.throwIfAborted()
-            enqueueRefresh(kind, id)
-            queued++
+            await Promise.all(
+              named.slice(i, i + CHANGES_AT_ONCE).map(async (id) => {
+                const fetchedAt = titles.get(id) ?? 0
+                if (
+                  !(await editedSince(credential, kind, id, fetchedAt, utcDate(day), utcDate(next)))
+                ) {
+                  skipped++
+                  return
+                }
+                // named again on a later day, it's refreshed once
+                titles.delete(id)
+                enqueueRefresh(kind, id)
+                queued++
+              }),
+            )
           }
+          signal?.throwIfAborted()
           day = next
           readTo[kind] = day
           writeSetting<ChangesState>(
@@ -970,7 +1015,7 @@ export function createMetadataCore(deps: MetadataDeps) {
       }
     }
     writeSetting(db, CHANGES_STATE_KEY, { lastRunAt: now }, now)
-    logger.info('metadata changes checked', { mode, queued })
+    logger.info('metadata changes checked', { mode, queued, skipped })
     return { mode, queued }
   }
 

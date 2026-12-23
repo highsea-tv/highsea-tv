@@ -96,13 +96,13 @@ export async function setup({
   }
 
   let n = 0
-  /** A library movie, as the movie service would add it. */
-  function addToLibrary(tmdbId: number) {
+  /** A library movie (or another type), as its service would add it. */
+  function addToLibrary(tmdbId: number, type: 'movie' | 'show' = 'movie') {
     const now = clock.now()
     db.insert(schema.mediaItems)
       .values({
         id: `itm_${++n}`,
-        type: 'movie',
+        type,
         tmdbId,
         title: `Movie ${tmdbId}`,
         sortTitle: `movie ${tmdbId}`,
