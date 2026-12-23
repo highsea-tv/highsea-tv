@@ -66,6 +66,12 @@ export const movieMetadata = sqliteTable(
     runtime: integer('runtime'),
     /** The theatrical certification in the server's region (`PG-13`), from `release_dates`. */
     certification: text('certification'),
+    /**
+     * IMDb's id (`tt1727587`), which releases and file names are matched by. Beside `data`, since
+     * reading it out of there parses the whole response, for every wanted film at each RSS check;
+     * read it through its index, which spares walking past `data` to reach it.
+     */
+    imdbId: text('imdb_id'),
     /** The metadata language it was fetched in (`en-US`). */
     language: text('language').notNull(),
     data: text('data', { mode: 'json' }).notNull(),
@@ -77,6 +83,7 @@ export const movieMetadata = sqliteTable(
     index('movie_metadata_fetched').on(t.fetchedAt),
     index('movie_metadata_collection').on(t.collectionId),
     index('movie_metadata_language').on(t.originalLanguage),
+    index('movie_metadata_imdb').on(t.imdbId),
   ],
 )
 

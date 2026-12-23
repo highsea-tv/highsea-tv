@@ -345,6 +345,35 @@ describe('the engine’s additions for them', () => {
     expect(sleeps).toEqual([MAX_RATE_WAIT_MS])
   })
 
+  test('RSS reads one feed a turn of the event loop, so requests are answered in between', async () => {
+    const definition = { ...fakeJson(FAKE_ORIGIN), test: { keywords: 'Sintel' } }
+    const t = setup({ definitions: [definition] })
+    for (const name of ['One', 'Two', 'Three'])
+      await t.indexers.add('fake-json', {
+        name,
+        settings: { passkey: FAKE_CREDENTIALS.jsonPasskey },
+      })
+    // each feed's guids are written in one transaction; count the turns between the writes
+    let turn = 0
+    let counting = true
+    const tick = () => {
+      turn++
+      if (counting) setImmediate(tick)
+    }
+    setImmediate(tick)
+    const wrote: number[] = []
+    const transaction = t.db.transaction.bind(t.db)
+    t.db.transaction = ((...args: Parameters<typeof transaction>) => {
+      wrote.push(turn)
+      return transaction(...args)
+    }) as typeof t.db.transaction
+    const result = await t.indexers.rss([], () => null)
+    counting = false
+    expect(result.read).toBe(3)
+    expect(wrote).toHaveLength(3)
+    expect(new Set(wrote).size).toBe(3)
+  })
+
   test('RSS passes by an indexer that can’t list its newest releases', async () => {
     const definition = { ...fakeJson(FAKE_ORIGIN), latest: false, test: { keywords: 'Sintel' } }
     const t = setup({ definitions: [definition] })

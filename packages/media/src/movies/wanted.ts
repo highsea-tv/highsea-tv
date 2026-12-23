@@ -13,7 +13,7 @@
 // its dates. The folders are read on each call, so switching one to managed brings its movies back.
 import type { MovieCalendarEntry as CalendarEntry, MoviePage } from '@highsea-tv/api-contract'
 import { schema } from '@highsea-tv/db'
-import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNotNull, lte, sql } from 'drizzle-orm'
 import type { Media } from '../shared/index.ts'
 import type { ItemRow } from '../shared/map.ts'
 import { CHUNK, notUnderRoots } from '../shared/sql.ts'
@@ -119,6 +119,18 @@ export function createWanted(ctx: Ctx, deps: { media: Media; library: Library })
   /** Every movie RSS could grab for, with what a release name is matched by. */
   function rssTargets(): RssTarget[] {
     const out: RssTarget[] = []
+    // From the index alone (a covering index, https://sqlite.org/queryplanner.html): in the row,
+    // the id comes after TMDB's answer, whose overflow pages SQLite walks through to reach it
+    // (https://sqlite.org/fileformat2.html#cell_payload_overflow_pages), so asking for it beside
+    // the title reads 100 KB and more a film.
+    const imdbIds = new Map(
+      db
+        .select({ tmdbId: movieMetadata.tmdbId, imdbId: movieMetadata.imdbId })
+        .from(movieMetadata)
+        .where(isNotNull(movieMetadata.imdbId))
+        .all()
+        .map((r) => [r.tmdbId, r.imdbId]),
+    )
     let after = ''
     for (;;) {
       const rows = db
@@ -127,10 +139,6 @@ export function createWanted(ctx: Ctx, deps: { media: Media; library: Library })
           tmdbId: mediaItems.tmdbId,
           title: mediaItems.title,
           year: mediaItems.year,
-          // the cache keeps TMDB's answer as it came (`imdb_id`, and `external_ids` when appended)
-          imdbId: sql<
-            string | null
-          >`coalesce(json_extract(${movieMetadata.data}, '$.external_ids.imdb_id'), json_extract(${movieMetadata.data}, '$.imdb_id'))`,
           originalTitle: movieMetadata.originalTitle,
         })
         .from(mediaItems)
@@ -144,7 +152,7 @@ export function createWanted(ctx: Ctx, deps: { media: Media; library: Library })
       for (const r of rows)
         out.push({
           tmdbId: r.tmdbId,
-          imdbId: r.imdbId ?? null,
+          imdbId: imdbIds.get(r.tmdbId) ?? null,
           title: r.title,
           originalTitle: r.originalTitle ?? null,
           year: r.year,

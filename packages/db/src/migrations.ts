@@ -158,5 +158,9 @@ export const migrations: Migration[] = [
   {
     "tag": "0038_cutoff_status",
     "sql": "CREATE INDEX `media_items_cutoff_status` ON `media_items` (`type`,`cutoff_unmet`,`status`,`monitored`,`stop_upgrading`);"
+  },
+  {
+    "tag": "0039_movie_imdb_id",
+    "sql": "ALTER TABLE `movie_metadata` ADD `imdb_id` text;--> statement-breakpoint\n-- from the stored answers, as `movieColumns` in @highsea-tv/metadata reads them for a new one\nUPDATE `movie_metadata` SET `imdb_id` = nullif(trim(coalesce(\n\tjson_extract(`data`, '$.external_ids.imdb_id'), json_extract(`data`, '$.imdb_id'), ''\n)), '') WHERE json_valid(`data`);--> statement-breakpoint\nCREATE INDEX `movie_metadata_imdb` ON `movie_metadata` (`imdb_id`);"
   }
 ]

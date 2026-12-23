@@ -34,9 +34,7 @@ export function createParse({ db }: Ctx, { media, library }: { media: Media; lib
           mediaItems,
           and(eq(mediaItems.type, 'movie'), eq(mediaItems.tmdbId, movieMetadata.tmdbId)),
         )
-        .where(
-          sql`coalesce(json_extract(${movieMetadata.data}, '$.external_ids.imdb_id'), json_extract(${movieMetadata.data}, '$.imdb_id')) = ${release.ids.imdb}`,
-        )
+        .where(eq(movieMetadata.imdbId, release.ids.imdb))
         .get()
       if (hit) return library.internal.rowOf(hit.id) ?? null
     }

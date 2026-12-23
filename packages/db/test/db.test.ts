@@ -311,6 +311,7 @@ describe('0018_profiles', () => {
       '0036_stop_upgrading',
       '0037_disk_samples',
       '0038_cutoff_status',
+      '0039_movie_imdb_id',
     ])
     expect(result.backup).not.toBeNull()
     const once = state(first)
@@ -429,6 +430,7 @@ describe('0020_shows', () => {
       '0036_stop_upgrading',
       '0037_disk_samples',
       '0038_cutoff_status',
+      '0039_movie_imdb_id',
     ])
     expect(films(raw)).toEqual(was)
     expect(raw.all('SELECT count(*) AS n FROM media_items')).toEqual([{ n: 300 }])
@@ -593,6 +595,7 @@ describe('0020_shows', () => {
         '0036_stop_upgrading',
         '0037_disk_samples',
         '0038_cutoff_status',
+        '0039_movie_imdb_id',
       ])
       expect(all(raw)).toEqual(was)
       expect(raw.all('SELECT count(*) AS n FROM unmatched_files')).toEqual([{ n: 0 }])
@@ -669,6 +672,7 @@ describe('0020_shows', () => {
           '0036_stop_upgrading',
           '0037_disk_samples',
           '0038_cutoff_status',
+          '0039_movie_imdb_id',
         ])
         expect(migrate(raw).applied).toEqual([])
         raw.close()
@@ -795,6 +799,7 @@ describe('0020_shows', () => {
           '0036_stop_upgrading',
           '0037_disk_samples',
           '0038_cutoff_status',
+          '0039_movie_imdb_id',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         expect(raw.all('SELECT * FROM music_artists')).toEqual(
@@ -858,6 +863,7 @@ describe('0020_shows', () => {
           '0036_stop_upgrading',
           '0037_disk_samples',
           '0038_cutoff_status',
+          '0039_movie_imdb_id',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         // a file's markers, the owner's beside the found, go with the file
@@ -896,6 +902,7 @@ describe('0020_shows', () => {
           '0036_stop_upgrading',
           '0037_disk_samples',
           '0038_cutoff_status',
+          '0039_movie_imdb_id',
         ])
         const downloads = raw.all('SELECT * FROM downloads ORDER BY id') as Record<
           string,
@@ -950,6 +957,7 @@ describe('0020_shows', () => {
           '0036_stop_upgrading',
           '0037_disk_samples',
           '0038_cutoff_status',
+          '0039_movie_imdb_id',
         ])
         expect({ ...everything(raw), tracks: raw.all('SELECT * FROM music_tracks') }).toEqual(was)
         raw.run(
@@ -1114,12 +1122,42 @@ describe('0020_shows', () => {
         migrate(raw, { all: migrations.filter((m) => m.tag < '0038') })
         const was = everything(raw)
         expect((was.items as unknown[]).length).toBeGreaterThan(0)
-        expect(migrate(raw).applied).toEqual(['0038_cutoff_status'])
+        const upTo39 = { all: migrations.filter((m) => m.tag < '0039') }
+        expect(migrate(raw, upTo39).applied).toEqual(['0038_cutoff_status'])
         expect(
           (raw.all('PRAGMA index_info(media_items_cutoff_status)') as { name: string }[]).map(
             (c) => c.name,
           ),
         ).toEqual(['type', 'cutoff_unmet', 'status', 'monitored', 'stop_upgrading'])
+        expect(everything(raw)).toEqual(was)
+        expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
+        expect(migrate(raw, upTo39).applied).toEqual([])
+        raw.close()
+      })
+
+      test('0039_movie_imdb_id fills each film’s IMDb id from its stored answer', () => {
+        const { raw } = withUnmatched()
+        migrate(raw, { all: migrations.filter((m) => m.tag < '0039') })
+        const was = everything(raw)
+        raw.run('DELETE FROM movie_metadata')
+        const stored: [number, string, string | null][] = [
+          [1, '{"external_ids":{"imdb_id":"tt0000001"},"imdb_id":"tt0000009"}', 'tt0000001'],
+          [2, '{"external_ids":{"imdb_id":null},"imdb_id":"tt0000002"}', 'tt0000002'],
+          [3, '{"imdb_id":""}', null],
+          [4, '{}', null],
+          // never written so, and no reason to refuse to start
+          [5, 'not json', null],
+        ]
+        for (const [id, data] of stored)
+          raw.run(
+            "INSERT INTO movie_metadata (tmdb_id, title, original_title, language, data, fetched_at) VALUES (?, 'x', 'x', 'en-US', ?, 1)",
+            id,
+            data,
+          )
+        expect(migrate(raw).applied).toEqual(['0039_movie_imdb_id'])
+        expect(raw.all('SELECT tmdb_id, imdb_id FROM movie_metadata ORDER BY tmdb_id')).toEqual(
+          stored.map(([tmdb_id, , imdb_id]) => ({ tmdb_id, imdb_id })),
+        )
         expect(everything(raw)).toEqual(was)
         expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
         expect(migrate(raw).applied).toEqual([])
