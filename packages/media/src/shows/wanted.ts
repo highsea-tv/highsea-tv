@@ -78,6 +78,7 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
     file: { path: string; size: number; quality: string | null; sceneName: string | null },
     profile: ReturnType<Media['profiles']['get']>,
     originalLanguage: string | null,
+    formats: ReturnType<Media['customFormats']>,
   ): ExistingFile {
     const release = parse(file.sceneName ?? basename(file.path))
     return existingFile({
@@ -86,7 +87,7 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
       release,
       size: file.size,
       profile,
-      formats: media.customFormats(),
+      formats,
       originalLanguage,
     })
   }
@@ -108,8 +109,15 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
     )
   }
 
-  /** Each of a show's episode items with a file, with that file as an upgrade weighs it. */
-  function existingFiles(show: ItemRow): Map<string, ExistingFile> {
+  /**
+   * Each of a show's episode items with a file, with that file as an upgrade weighs it. `formats`
+   * is read once by the caller (HT-187): read per file, every format was parsed again and every
+   * regex compiled again, since `regexOf` keeps its regexes by the condition object.
+   */
+  function existingFiles(
+    show: ItemRow,
+    formats: ReturnType<Media['customFormats']> = media.customFormats(),
+  ): Map<string, ExistingFile> {
     const out = new Map<string, ExistingFile>()
     let profile: ReturnType<Media['profiles']['get']>
     try {
@@ -136,7 +144,7 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
     for (const r of rows) {
       let existing = byFile.get(r.fileId)
       if (!existing) {
-        existing = existingOf(r, profile, language)
+        existing = existingOf(r, profile, language, formats)
         byFile.set(r.fileId, existing)
       }
       out.set(r.itemId, existing)
@@ -149,7 +157,10 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
    * show's profile. A show with an episode newly under its cutoff starts its sweep afresh. Returns
    * how many episodes changed.
    */
-  function refreshCutoff(showId: string): number {
+  function refreshCutoff(
+    showId: string,
+    formats: ReturnType<Media['customFormats']> = media.customFormats(),
+  ): number {
     const show = db.select().from(mediaItems).where(eq(mediaItems.id, showId)).get()
     if (show?.type !== 'show') return 0
     let profile: ReturnType<Media['profiles']['get']> | null = null
@@ -158,7 +169,7 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
     } catch {
       profile = null
     }
-    const files = existingFiles(show)
+    const files = existingFiles(show, formats)
     const episodes = db
       .select({
         id: mediaItems.id,
@@ -198,15 +209,30 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
     return changed
   }
 
-  /** Every show's cutoff, at boot and after a profile changes. Safe to repeat. */
-  function backfill(): number {
+  /**
+   * Every show's cutoff, at boot and after a profile changes, or `showIds`' alone. Safe to repeat.
+   *
+   * One show a turn of the event loop (HT-187): all of them at once, 8,000 episodes on the owner's
+   * NAS, held the server for 10 seconds and more. Node's guide "Don't block the event loop"
+   * (https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop#partitioning) gives
+   * the remedy, partitioning: each show is a bounded piece, and `setImmediate` lets requests and
+   * I/O in between.
+   */
+  async function backfill(showIds?: readonly string[]): Promise<number> {
     let changed = 0
-    for (const s of db
-      .select({ id: mediaItems.id })
-      .from(mediaItems)
-      .where(eq(mediaItems.type, 'show'))
-      .all())
-      changed += refreshCutoff(s.id)
+    const ids =
+      showIds ??
+      db
+        .select({ id: mediaItems.id })
+        .from(mediaItems)
+        .where(eq(mediaItems.type, 'show'))
+        .all()
+        .map((s) => s.id)
+    const formats = media.customFormats()
+    for (const id of ids) {
+      changed += refreshCutoff(id, formats)
+      await new Promise((r) => setImmediate(r))
+    }
     if (changed) log.info('brought the shows’ wanted list up to date', { changed })
     return changed
   }

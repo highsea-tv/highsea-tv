@@ -3,6 +3,7 @@
 // BEP 6 and the extension protocol of BEP 10), the blocks it asks for, the pieces it verifies and
 // writes, whom it uploads to, and its trackers. The engine (engine.ts) owns sessions, sockets,
 // limits and persistence; a session only uses what it's handed in its context.
+import { labelled } from '@highsea-tv/core/loop'
 import { unref } from '@highsea-tv/core/timers'
 import bencode from 'bencode'
 import type Wire from 'bittorrent-protocol'
@@ -941,13 +942,14 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
       ctx.dhtLookup(infoHash)
       ctx.dhtAnnounce(infoHash)
     }
-    const every = (ms: number, fn: () => void) => {
-      const t = setInterval(fn, ms)
+    // each named, so the event loop's watch can say which held a long turn (HT-187)
+    const every = (ms: number, name: string, fn: () => void) => {
+      const t = setInterval(() => labelled(name, fn), ms)
       unref(t)
       timers.push(t)
     }
-    every(CONNECT_MS, connectMore)
-    every(RECHOKE_MS, () => {
+    every(CONNECT_MS, 'torrent connections', connectMore)
+    every(RECHOKE_MS, 'torrent rechoke', () => {
       rechokes++
       rechoke()
       if (ruleMet()) {
@@ -959,7 +961,7 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
       }
     })
     if (!isPrivate())
-      every(DHT_EVERY_MS, () => {
+      every(DHT_EVERY_MS, 'torrent DHT', () => {
         ctx.dhtLookup(infoHash)
         ctx.dhtAnnounce(infoHash)
       })

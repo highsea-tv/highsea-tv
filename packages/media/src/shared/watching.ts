@@ -52,6 +52,12 @@ export function createLibraryWatch(options: LibraryWatchOptions) {
   const pending = new Map<string, ReturnType<typeof setTimeout>>()
 
   function changed(root: string, filename: string | null) {
+    // what the NAS writes for itself is no change to the library (HT-187): Synology keeps
+    // thumbnails and indexes in `@eaDir` folders beside the media, and `#recycle` and `#snapshot`
+    // in shared folders, which its own Drive Client skips as system files
+    // (https://kb.synology.com/en-global/DSM/help/SynologyDriveClient/synologydriveclient); dot
+    // files (`.DS_Store`, macOS's `._` files) are a desktop's. The scans pass such folders by too.
+    if (filename?.split(/[\\/]/).some((part) => /^[@.#]/.test(part))) return
     // the title folder: the root's child the change is under (the root itself when unknown)
     const first = filename ? filename.split(/[\\/]/).find(Boolean) : undefined
     const folder = first ? join(root, first) : root

@@ -12,6 +12,7 @@
     "./events": "./src/events.ts",
     "./errors": "./src/errors.ts",
     "./timers": "./src/timers.ts",
+    "./loop": "./src/loop.ts",
     "./children": "./src/children.ts",
     "./testing": "./src/testing.ts"
   },

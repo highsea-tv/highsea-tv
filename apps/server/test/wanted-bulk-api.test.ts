@@ -281,7 +281,7 @@ describe('episodes', () => {
     await addShow()
     const ids = await episodes()
     for (const n of [1, 2, 3]) giveFile(runtime, { type: 'episode', tmdbId: Number(ids.get(n)) })
-    runtime.shows.wanted.backfill()
+    await runtime.shows.wanted.backfill()
     expect(await cutoffEpisodes(api)).toEqual([3, 2, 1])
     const ep = (n: number) => ({ show: CHERNOBYL, season: 1, episode: n })
 
@@ -333,7 +333,7 @@ describe('episodes', () => {
     await addShow()
     const ids = await episodes()
     giveFile(runtime, { type: 'episode', tmdbId: Number(ids.get(1)) })
-    runtime.shows.wanted.backfill()
+    await runtime.shows.wanted.backfill()
     await api.series.update({ params: { id: CHERNOBYL }, body: { stopUpgrading: true } })
     const input = runtime.showSearch.inputFor(Number(CHERNOBYL), { season: 1 })
     const first = input?.search.episodes.find((e) => e.episode === 1)

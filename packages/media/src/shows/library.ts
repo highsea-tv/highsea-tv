@@ -15,6 +15,7 @@ import { and, eq, inArray, isNotNull } from 'drizzle-orm'
 import { invalid } from '../shared/context.ts'
 import type { Media } from '../shared/index.ts'
 import { dayOf, sortTitleOf, titlePath } from '../shared/names.ts'
+import { isWithin } from '../shared/paths.ts'
 import { announce, type ShowsDeps } from './context.ts'
 
 const { mediaItems, versions, mediaFiles, showDetails, languageProfiles } = schema
@@ -425,7 +426,21 @@ export function createShowLibrary(ctx: ShowsDeps, media: Media) {
       return metadata.refresh(tmdbId, 'show')
     },
     sync,
-    internal: { onMetadataUpdated, showRow, tree },
+    internal: {
+      onMetadataUpdated,
+      showRow,
+      tree,
+      /** The shows a folder's scan touches: the one whose folder holds it, or those inside it. */
+      showsAt(folder: string): string[] {
+        return db
+          .select({ id: mediaItems.id, path: mediaItems.path })
+          .from(mediaItems)
+          .where(eq(mediaItems.type, 'show'))
+          .all()
+          .filter((s) => isWithin(s.path, folder) || isWithin(folder, s.path))
+          .map((s) => s.id)
+      },
+    },
   }
 }
 

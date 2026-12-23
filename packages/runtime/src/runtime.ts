@@ -21,6 +21,7 @@ import {
   type Clock,
   createEventBus,
   createLogger,
+  createLoopWatch,
   createSealer,
   type EventBus,
   type Fetch,
@@ -29,6 +30,7 @@ import {
   type Level,
   type Logger,
   type LogSink,
+  labelled,
   type MemorySink,
   memorySink,
   newId,
@@ -1654,12 +1656,22 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
     ? null
     : setInterval(() => {
         try {
-          notifyRef.checkHealth()
+          labelled('health check', notifyRef.checkHealth)
         } catch (e) {
           log.warn('couldn’t compare the health issues', { error: (e as Error).message })
         }
       }, HEALTH_EVERY_MS)
   unref(healthTimer)
+  // a turn of the event loop held past a second gets a line in the log, naming the timer's work
+  // or the jobs running (HT-187): the NAS's 10-second stalls had none
+  const loopWatch = createLoopWatch({
+    logger: logger.child('event-loop'),
+    context: () => {
+      const running = jobs.runningTypes()
+      return running.length ? { jobs: running } : {}
+    },
+  })
+  if (!options.manualTicks) loopWatch.start()
 
   const stopOperations = operations.start(clock.now())
   const resources = createResourceMonitor()
@@ -2128,6 +2140,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
       operations.stop()
       stopUpdateNotes()
       if (healthTimer) clearInterval(healthTimer)
+      loopWatch.stop()
       resources.stop()
       database.raw.close()
       logFiles.close()

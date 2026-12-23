@@ -112,3 +112,14 @@ Part A of managing the library in bulk ([library-in-bulk.md](../plans/library-in
 - **Each row is done or skipped with a reason** (`not-found`, `read-only`, `already`). One row never fails the rest, and an unexpected error fails the call.
 - **Undo is the same call the other way,** with the outcome's `ids`. They name exactly what changed: a season stopped lists only the episodes that were monitored. Sent back with `ids`, every row is itself, whatever the first call's scope was.
 - **Safe to repeat:** each action sets a state, so sending it twice leaves the same rows.
+
+## 2026-12-19: weighing the shows' cutoff never holds the server (HT-187)
+
+The owner's NAS stopped answering for 10 to 16 seconds about once a minute. Its CPU profile showed the shows' cutoff being weighed for every episode file in the library, in one turn of the event loop, after a scan of a single show's folder. Each change watching sees under a Shows root folder asks for such a scan, and the scan's job then weighed all 8,000 episodes again: 1.4 to 1.6 s on an M2 Max with the owner's numbers, about ten times that on the NAS's Celeron.
+
+- **A folder's scan weighs the shows in that folder** (the show whose folder holds it, or those inside it). The 12-hourly scan of every root folder, the boot's `shows.wanted-backfill` and a profile's change still weigh every show.
+- **The whole backfill is partitioned:** one show at a time, then `setImmediate` before the next, as Node's guide recommends for long work on the main thread ("Don't block the event loop", [partitioning](https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop#partitioning)). One show of 30 episodes takes about a millisecond here.
+- **The custom formats are read once a backfill.** They were read from the database, parsed and their regexes compiled again for every file (the regexes are kept per condition object, and each read made new ones): 16,380 reads for one backfill twice over.
+- **Watching passes by** `@eaDir`, `#recycle`, `#snapshot` and dot files, which Synology and desktops write beside the media and the scans already skip.
+
+What writes in the owner's Shows folder each minute isn't known from here; the server now logs a turn held past a second with the jobs running (`event-loop` in the log), which will say whether `shows.scan` is still the one.
