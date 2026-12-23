@@ -59,6 +59,21 @@ const queueItem = (n: number, state: string, extra: Record<string, unknown> = {}
   ...extra,
 })
 
+/** What the server's summary says of a queue short enough to be all in it. */
+const summaryOf = (items: ReturnType<typeof queueItem>[]) => {
+  const of = (...states: string[]) => items.filter((q) => states.includes(q.state)).length
+  return {
+    counts: {
+      all: items.length,
+      downloading: of('downloading', 'queued', 'checking'),
+      seeding: of('seeding', 'importing'),
+      issues: of('stalled', 'import-blocked', 'error'),
+    },
+    downRate: items.reduce((sum, q) => sum + q.downRate, 0),
+    items,
+  }
+}
+
 const backup = (id: string, kind: string, createdAt: string) => ({
   id,
   kind,
@@ -119,6 +134,8 @@ type State = {
   }[]
   tasks: Record<string, unknown>[]
   queue: ReturnType<typeof queueItem>[]
+  /** The queue's summary, when it's not simply `queue`'s. */
+  summary?: Omit<ReturnType<typeof summaryOf>, 'items'> & { items: unknown[] }
   torrents: { downRate: number; upRate: number; state: string }[]
   speeds: { at: string; down: number; up: number }[]
   vpn: string
@@ -259,8 +276,8 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
       return json(state.tasks)
     case 'POST /api/v1/system/tasks/indexers.rss/run':
       return new Response(null, { status: 204 })
-    case 'GET /api/v1/queue':
-      return json(state.queue)
+    case 'GET /api/v1/queue/summary':
+      return json(state.summary ?? summaryOf(state.queue))
     case 'GET /api/v1/torrents':
       return json(state.torrents)
     case 'GET /api/v1/system/speeds':
@@ -681,7 +698,20 @@ describe('the Queue widget', () => {
     state.sources = ['system']
     const { page } = await open(<Queue frame={frame('q', 4, 5)} settings={{}} />)
     expect(page.getByText('The queue is empty')).toBeTruthy()
-    expect(requested('/api/v1/queue')).toHaveLength(0)
+    expect(requested('/api/v1/queue/summary')).toHaveLength(0)
+  })
+
+  test('a long queue: the counts are the whole queue’s, and the rest are a link away', async () => {
+    state.summary = {
+      counts: { all: 1688, downloading: 1664, seeding: 19, issues: 5 },
+      downRate: 1_000_000,
+      items: [queueItem(1, 'downloading'), queueItem(3, 'seeding')],
+    }
+    const { page, user } = await open(<Queue frame={frame('q', 4, 5)} settings={{}} />)
+    expect(page.getByText('1,688 items · 1.0 MB/s')).toBeTruthy()
+    expect(page.getByText(/1,686 more/)).toBeTruthy()
+    await user.click(page.getByRole('tab', { name: /Seeding/ }))
+    expect(page.getByText(/18 more/)).toBeTruthy()
   })
 })
 

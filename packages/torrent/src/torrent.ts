@@ -237,6 +237,8 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
   let checkProgress: number | null = null
   let rule = init.rule
   let have: Bitfield | null = null
+  /** Goes up whenever the pieces held, or the files they're in, change: when resume data is stale. */
+  let revision = 0
   let picker: Picker | null = null
   let storage: Storage | null = null
   const down = createMeter()
@@ -333,6 +335,7 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
     if (priorities.length !== m.files.length) priorities = m.files.map(() => 'normal')
     storage = createStorage({ savePath: init.savePath, metainfo: m, priorities: () => priorities })
     have = new Bitfield(m.pieceCount, haveBytes ?? undefined)
+    revision++
     weigh()
     countFiles()
     picker = createPicker(m, {
@@ -464,6 +467,7 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
       have.set(piece)
       gotPiece(piece)
     }
+    revision++
     downloaded += bytes.length
     for (const p of peers.values()) {
       if (p.handshaked) p.wire.have(piece)
@@ -1167,7 +1171,7 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
       for (let i = 0; i < priorities.length; i++)
         if (before[i] === 'skip' && priorities[i] !== 'skip') {
           const h = have
-          void storage.unskip(i, (p) => h.get(p))
+          void storage.unskip(i, (p) => h.get(p)).finally(() => revision++)
         }
       picker?.prune()
       if (state === 'seeding' && !allWantedIn()) {
@@ -1285,6 +1289,12 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
         checkProgress,
       }
     },
+
+    /** Changes when what `resume` answers about the pieces and files would. */
+    revision: () => revision,
+
+    /** The totals alone, without reading the disk. */
+    totals: () => ({ downloaded, uploaded, completedAt, seedingMs: totalSeedingMs() }),
 
     /** What fast resume stores. */
     async resume() {

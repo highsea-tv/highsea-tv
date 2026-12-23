@@ -96,6 +96,7 @@ export const downloads = defineMessages({
   'add.failed': 'The torrent wasn’t added',
 
   'sheet.fallback': 'Torrent',
+  'sheet.what': 'this torrent',
   'sheet.description': '{status} · {size}',
   pause: 'Pause',
   resume: 'Resume',

@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The local module's Android side (docs/plans/android-tv.md › Discovery), built as Expo's own
+// modules are (expo-modules-core's expo-module-gradle-plugin, as expo-network's build.gradle).
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'tv.highsea'
+version = '0.0.0'
+
+android {
+  namespace "tv.highsea.discovery"
+  defaultConfig {
+    versionCode 1
+    versionName '0.0.0'
+  }
+}

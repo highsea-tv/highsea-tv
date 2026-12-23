@@ -149,3 +149,40 @@ jobs:
           xcodebuild -workspace highsea.xcworkspace -scheme highsea -configuration Release \
             -sdk appletvsimulator -destination 'generic/platform=tvOS Simulator' \
             -derivedDataPath build CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build
+
+  # Android TV (docs/plans/android-tv.md › Checking it, the owner's answer 8): the release APK built
+  # on Linux, since an Android build needs no Mac, in the same heavy tier. The project comes from
+  # `EXPO_TV=1 expo prebuild --platform android` (https://docs.expo.dev/guides/building-for-tv/) and
+  # the APK from `./gradlew assembleRelease` with both ARM builds, signed with the template's debug
+  # key: nothing built here ships (scripts/android-apk.ts). The runner image carries the Android
+  # SDK (ANDROID_HOME) and a JDK 17 (JAVA_HOME_17_X64), the version React Native asks for
+  # (https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md); Gradle
+  # fetches the SDK pieces the project names that the image lacks, its licences being accepted
+  # there. The licence audit then reads the Maven libraries the build resolved.
+  androidtv:
+    if: *heavy
+    runs-on: ubuntu-24.04
+    # the first release build on this Mac took 6 minutes (Gradle 5 min 45 s, its cache warm from T0);
+    # CI starts with an empty one
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - name: JDK 17
+        run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+      # the TV's bundle draws with ui's native renderer only, and no `.web` side (ADR 0060, 0061)
+      - name: The bundle carries no web renderer
+        run: bun scripts/bundles.ts client-androidtv
+      - name: The release APK, signed with the debug key
+        working-directory: apps/client
+        env:
+          CI: '1'
+        run: bun run android:tv:apk --debug-key
+      - name: Licences, with the Maven libraries
+        run: bun run licenses

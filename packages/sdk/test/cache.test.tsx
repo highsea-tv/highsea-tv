@@ -239,6 +239,104 @@ describe('the shared cache', () => {
     again.unmount()
   })
 
+  test('events faster than the server answers: each answer is drawn, and one is asked at a time', async () => {
+    const { s, client } = server()
+    s.delay = 60
+    const seen: string[] = []
+    function Name() {
+      const q = useQuery('info', (c) => c.system.publicInfo(), ['queue.updated'])
+      seen.push(q.status === 'success' ? q.data.name : q.status)
+      return null
+    }
+    const view = render(
+      <ClientProvider client={client} cache>
+        <Name />
+      </ClientProvider>,
+    )
+    // an event every 15 ms, for 300 ms, at a server that takes 60
+    for (let i = 0; i < 20; i++) {
+      await act(async () => {
+        await Bun.sleep(15)
+        s.push?.('queue.updated')
+      })
+    }
+    expect(seen.at(-1)).toBe('Harbor')
+    // asking anew for each event would be 20; one at a time with a rest as long, about 3
+    expect(s.calls).toBeLessThanOrEqual(5)
+    // what the last event was about still comes
+    s.name = 'Harbor at home'
+    await act(async () => {
+      s.push?.('queue.updated')
+      await Bun.sleep(400)
+    })
+    expect(seen.at(-1)).toBe('Harbor at home')
+    view.unmount()
+  })
+
+  test('a poll waits for the one before it, so a slow answer is still drawn', async () => {
+    const { s, client } = server()
+    s.delay = 60
+    function Name() {
+      const q = useQuery('info', (c) => c.system.publicInfo(), [], { interval: 20 })
+      return <p>{q.status === 'success' ? q.data.name : '…'}</p>
+    }
+    const view = render(
+      <ClientProvider client={client} cache>
+        <Name />
+      </ClientProvider>,
+    )
+    await act(() => Bun.sleep(250))
+    expect(view.container.textContent).toBe('Harbor')
+    // back to back at 60 ms each, five fit in 250 ms; one for every turn would be twelve
+    expect(s.calls).toBeLessThanOrEqual(5)
+    view.unmount()
+  })
+
+  test('a hidden tab asks nothing; seen again, it asks once for what went stale', async () => {
+    const { s, client } = server()
+    let visibility = 'visible'
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    })
+    const turn = (to: string) => {
+      visibility = to
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    function Name() {
+      useQuery('polled', (c) => c.system.publicInfo(), [], { interval: 20 })
+      const q = useQuery('info', (c) => c.system.publicInfo(), ['queue.updated'])
+      return <p>{q.status === 'success' ? q.data.name : '…'}</p>
+    }
+    const view = render(
+      <ClientProvider client={client} cache>
+        <Name />
+      </ClientProvider>,
+    )
+    try {
+      await act(() => Bun.sleep(10))
+      turn('hidden')
+      const before = s.calls
+      s.name = 'Harbor at home'
+      await act(async () => {
+        s.push?.('queue.updated')
+        await Bun.sleep(80)
+      })
+      expect(s.calls).toBe(before)
+      await act(async () => {
+        turn('visible')
+        await Bun.sleep(10)
+      })
+      expect(view.container.textContent).toBe('Harbor at home')
+      // the poll and the stale answer, and on a busy machine the poll's next turn
+      expect(s.calls).toBeGreaterThanOrEqual(before + 2)
+      expect(s.calls).toBeLessThanOrEqual(before + 4)
+    } finally {
+      view.unmount()
+      Reflect.deleteProperty(document, 'visibilityState')
+    }
+  })
+
   test('forgetting an answer: hidden, it is gone; shown, it loads again', async () => {
     const { client } = server()
     const cache = cacheFor(client)

@@ -26,5 +26,13 @@
   {
     "package": "libwebp",
     "reason": "Through expo-image's WebP coder in the TV app's pods (4.5b). Its podspec says \"BSD\" without a variant; the COPYING it ships is the three-clause BSD licence (with the endorsement clause), BSD-3-Clause, compatible with AGPL-3.0."
+  },
+  {
+    "package": "com.facebook.device.yearclass:yearclass",
+    "reason": "Through React Native's Android side (Fresco), in the Android TV app (docs/plans/android-tv.md › T1). Its POM says \"BSD License\" without a variant; the LICENSE it points at (github.com/facebook/device-year-class) is the three-clause BSD licence, BSD-3-Clause, compatible with AGPL-3.0."
+  },
+  {
+    "package": "com.parse.bolts:bolts-tasks",
+    "reason": "Through React Native's Android side, in the Android TV app (docs/plans/android-tv.md › T1). Its POM says \"BSD License\" without a variant and points at github.com/BoltsFramework/Bolts-Android's LICENSE, which Facebook has since replaced with the MIT licence; BSD or MIT, it's permissive and compatible with AGPL-3.0."
   }
 ]

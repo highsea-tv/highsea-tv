@@ -5,7 +5,7 @@
 // @highsea-tv/downloads, @highsea-tv/media and @highsea-tv/vpn; what changes things goes in the audit log.
 // `/torrents/limits`, `/categories`, `/pauseAll` and `/resumeAll` are registered before
 // `/torrents/{id}`. Categories (6b) are listed for staff and managed by the owner.
-import { routes } from '@highsea-tv/api-contract'
+import { QUEUE_SUMMARY_ROWS, queueFilters, routes, torrentFilters } from '@highsea-tv/api-contract'
 import { AppError } from '@highsea-tv/core'
 import type { ImportResult } from '@highsea-tv/media/movies'
 import type { OpenAPIHono } from '@hono/zod-openapi'
@@ -38,6 +38,15 @@ export function registerDownloads(app: OpenAPIHono<Env>) {
   // ---------------------------------------------------------------- the queue
 
   app.openapi(routes.queue.list, (c) => c.json(runtime(c).downloads.queue(), 200))
+
+  app.openapi(routes.queue.summary, (c) =>
+    c.json(runtime(c).downloads.queueSummary(queueFilters, QUEUE_SUMMARY_ROWS), 200),
+  )
+
+  app.openapi(routes.queue.page, (c) => {
+    const { filter, limit } = c.req.valid('query')
+    return c.json(runtime(c).downloads.queuePage(queueFilters, filter, limit), 200)
+  })
 
   app.openapi(routes.queue.pause, (c) =>
     c.json(runtime(c).downloads.pause(c.req.valid('param').id), 200),
@@ -96,6 +105,10 @@ export function registerDownloads(app: OpenAPIHono<Env>) {
   // ---------------------------------------------------------------- Downloads
 
   app.openapi(routes.downloads.list, (c) => c.json(runtime(c).downloads.torrents(), 200))
+
+  app.openapi(routes.downloads.page, (c) =>
+    c.json(runtime(c).downloads.torrentPage(torrentFilters, c.req.valid('query')), 200),
+  )
 
   app.openapi(routes.downloads.limits, (c) => c.json(runtime(c).downloads.limits(), 200))
 
@@ -224,6 +237,11 @@ export function registerDownloads(app: OpenAPIHono<Env>) {
       id: String(id),
     })
     return c.json(item, 200)
+  })
+
+  app.openapi(routes.movies.queue, (c) => {
+    const rt = runtime(c)
+    return c.json(rt.downloads.queueFor(rt.itemId(c.req.valid('param').id)), 200)
   })
 
   app.openapi(routes.movies.files, (c) =>

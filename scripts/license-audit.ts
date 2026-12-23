@@ -5,13 +5,15 @@
 // reads the desktop app's crates, on every platform, from `cargo metadata` (ADR 0058), and since
 // 4.5a the native app's CocoaPods pods, once a prebuild has made its project (ADR 0059): now the one
 // client's (apps/client/ios, ADR 0061), which holds the iPhone's or, after `prebuild:tv`, the Apple
-// TV's.
+// TV's. Since Android TV's T1 (docs/plans/android-tv.md) it reads the Maven libraries the Android
+// build resolves too, once a prebuild has made apps/client/android.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { loadDefinitionFiles } from '@highsea-tv/catalog'
+import { androidEnv } from './android-env.ts'
 
 const ALLOWED = new Set([
   '0BSD',
@@ -186,6 +188,156 @@ export function pods(dir: string) {
   return found
 }
 
+/**
+ * A licence named in a POM, as an SPDX id: POMs give a name and an address in prose
+ * (https://maven.apache.org/pom.html#Licenses), so the usual spellings are matched. Anything else,
+ * Google's Android SDK licence among them, stays as written and fails the audit until reviewed.
+ */
+export function spdxOfPom(name: string, url = ''): string {
+  const n = `${name} ${url}`
+  if (/apache[\s\S]*?\b2(\.0)?\b|licenses\/LICENSE-2\.0/i.test(n)) return 'Apache-2.0'
+  if (/\bMIT\b|opensource\.org\/licenses\/mit/i.test(n)) return 'MIT'
+  if (/bsd[- ]?3|new bsd|3-clause|revised bsd/i.test(n)) return 'BSD-3-Clause'
+  if (/bsd[- ]?2|simplified bsd|2-clause/i.test(n)) return 'BSD-2-Clause'
+  if (/\bISC\b/.test(n)) return 'ISC'
+  if (/mozilla public license[\s\S]*2\.0|MPL-2\.0/i.test(n)) return 'MPL-2.0'
+  if (/\bCC0\b|publicdomain\/zero/i.test(n)) return 'CC0-1.0'
+  if (/unicode/i.test(n)) return 'Unicode-3.0'
+  return name.trim() || 'UNKNOWN'
+}
+
+/** The tag's text in an XML fragment, or undefined. */
+const tag = (xml: string, name: string) =>
+  xml.match(new RegExp(`<${name}>\\s*([^<]*?)\\s*</${name}>`))?.[1]
+
+/**
+ * A library's licence from its POM, or its parent POM's when it names none (Maven inherits
+ * `licenses`, https://maven.apache.org/pom.html#Inheritance). "If multiple licenses are listed, it
+ * is assumed that the user can select any of them" (the POM reference), so several are an OR.
+ */
+export function pomLicense(
+  find: (group: string, artifact: string, version: string) => string | undefined,
+  group: string,
+  artifact: string,
+  version: string,
+  depth = 0,
+): string {
+  const pom = find(group, artifact, version)
+  if (!pom) return 'UNKNOWN (no POM)'
+  const xml = readFileSync(pom, 'utf8')
+  const block = xml.match(/<licenses>([\s\S]*?)<\/licenses>/)?.[1]
+  const found = [...(block ?? '').matchAll(/<license>([\s\S]*?)<\/license>/g)].map((m) =>
+    spdxOfPom(tag(m[1] ?? '', 'name') ?? '', tag(m[1] ?? '', 'url')),
+  )
+  if (found.length) return [...new Set(found)].join(' OR ')
+  const parent = xml.match(/<parent>([\s\S]*?)<\/parent>/)?.[1]
+  if (parent && depth < 5) {
+    const [g, a, v] = [tag(parent, 'groupId'), tag(parent, 'artifactId'), tag(parent, 'version')]
+    if (g && a && v) return pomLicense(find, g, a, v, depth + 1)
+  }
+  return 'UNKNOWN'
+}
+
+/**
+ * The libraries `gradle dependencies` resolved, as `group:artifact:version`: a request rewritten
+ * by `->` takes the version (or the whole library) it points at; constraints `(c)` and libraries
+ * not resolved `(n)` aren't in the build, and `project :x` is an npm package, audited as one
+ * (https://docs.gradle.org/current/userguide/viewing_debugging_dependencies.html).
+ */
+export function gradleLibraries(tree: string): Set<string> {
+  const out = new Set<string>()
+  for (const line of tree.split('\n')) {
+    const m = line.match(/[+\\]--- (.+)$/)
+    if (!m?.[1] || m[1].startsWith('project ') || / \((c|n)\)$/.test(m[1])) continue
+    const entry = m[1].replace(/ \(\*\)$/, '').trim()
+    const [requested = '', resolved] = entry.split(' -> ')
+    const parts = requested.split(':')
+    let coords: string[]
+    if (resolved?.includes(':')) coords = resolved.split(':')
+    else if (resolved) coords = [parts[0] ?? '', parts[1] ?? '', resolved.trim()]
+    else coords = parts
+    const [group, artifact, version] = coords
+    if (group && artifact && version && !version.startsWith('{'))
+      out.add(`${group}:${artifact}:${version}`)
+  }
+  return out
+}
+
+/**
+ * Where a POM is: Gradle's cache of downloaded modules (GRADLE_USER_HOME, by default ~/.gradle,
+ * https://docs.gradle.org/current/userguide/directory_layout.html), or a Maven repository an npm
+ * package ships in its folder (Expo's precompiled modules and React Native's, whose licences are
+ * the packages' own and are audited as npm packages).
+ */
+function pomFinder(repos: string[]) {
+  const cache = join(
+    process.env.GRADLE_USER_HOME || join(homedir(), '.gradle'),
+    'caches/modules-2/files-2.1',
+  )
+  return (group: string, artifact: string, version: string) => {
+    const dir = join(cache, group, artifact, version)
+    if (existsSync(dir))
+      for (const hash of readdirSync(dir)) {
+        const pom = join(dir, hash, `${artifact}-${version}.pom`)
+        if (existsSync(pom)) return pom
+      }
+    for (const repo of repos) {
+      const pom = join(repo, ...group.split('.'), artifact, version, `${artifact}-${version}.pom`)
+      if (existsSync(pom)) return pom
+    }
+    return undefined
+  }
+}
+
+/**
+ * The Android app's Maven libraries with their licences, read from the release build's runtime
+ * classpath (`gradlew :app:dependencies`), or null when there's no Android prebuild to read.
+ * `repos` are the Maven repositories inside npm packages, whose libraries are left to the npm
+ * audit.
+ */
+export function mavenLibraries(androidDir: string, env: NodeJS.ProcessEnv = process.env) {
+  if (!existsSync(join(androidDir, 'gradlew'))) return null
+  const tree = execFileSync(
+    './gradlew',
+    ['-q', ':app:dependencies', '--configuration', 'releaseRuntimeClasspath'],
+    { cwd: androidDir, env, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 * 1024 * 1024 },
+  ).toString()
+  const repos = npmMavenRepos(join(androidDir, '../../..'))
+  const cacheFind = pomFinder([])
+  const find = pomFinder(repos)
+  const found = new Map<string, string>()
+  for (const lib of gradleLibraries(tree)) {
+    const [group = '', artifact = '', version = ''] = lib.split(':')
+    // a library from an npm package's own repository is that package's, audited above
+    if (!cacheFind(group, artifact, version) && find(group, artifact, version)) continue
+    found.set(`${group}:${artifact}@${version}`, pomLicense(find, group, artifact, version))
+  }
+  return found
+}
+
+/**
+ * The Maven repositories npm packages carry in their folders (Expo's `local-maven-repo`, a few
+ * libraries' `android/maven`), across Bun's store (node_modules/.bun/<key>/node_modules/<name>).
+ */
+function npmMavenRepos(root: string): string[] {
+  const store = join(root, 'node_modules/.bun')
+  if (!existsSync(store)) return []
+  const repos: string[] = []
+  for (const key of readdirSync(store)) {
+    const nm = join(store, key, 'node_modules')
+    if (!existsSync(nm)) continue
+    for (const name of readdirSync(nm)) {
+      const pkgs = name.startsWith('@')
+        ? readdirSync(join(nm, name)).map((n) => join(nm, name, n))
+        : [join(nm, name)]
+      for (const pkg of pkgs)
+        for (const repo of ['local-maven-repo', 'android/maven'])
+          if (existsSync(join(pkg, repo))) repos.push(join(pkg, repo))
+    }
+  }
+  return repos
+}
+
 /** Licences a catalog definition may carry: ours are CC0-1.0, contributions may be MIT. */
 export const CATALOG_LICENSES = new Set(['CC0-1.0', 'MIT'])
 
@@ -217,7 +369,8 @@ if (import.meta.main) {
   const all = installed(root)
   const rust = crates(root)
   const ios = pods(join(root, 'apps/client/ios'))
-  for (const [pkg, license] of [...all, ...rust, ...(ios ?? [])]) {
+  const android = mavenLibraries(join(root, 'apps/client/android'), androidEnv())
+  for (const [pkg, license] of [...all, ...rust, ...(ios ?? []), ...(android ?? [])]) {
     const name = pkg.slice(0, pkg.lastIndexOf('@'))
     if (!compatible(license) && !excepted.has(name) && !excepted.has(pkg))
       bad.push(`${pkg}: ${license}`)
@@ -237,6 +390,6 @@ if (import.meta.main) {
     process.exit(1)
   }
   console.log(
-    `license audit: ${all.size} packages, ${rust.size} crates and ${ios ? `${ios.size} pods` : 'no pods (no iOS or tvOS prebuild to read)'}, all compatible; catalog definitions all CC0-1.0 or MIT`,
+    `license audit: ${all.size} packages, ${rust.size} crates, ${ios ? `${ios.size} pods` : 'no pods (no iOS or tvOS prebuild to read)'} and ${android ? `${android.size} Maven libraries` : 'no Maven libraries (no Android prebuild to read)'}, all compatible; catalog definitions all CC0-1.0 or MIT`,
   )
 }

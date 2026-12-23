@@ -502,8 +502,8 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
           { indexerId: 'ix1', indexer: 'Archive', reason: 'duplicate', count: 1, found: 5 },
         ],
       })
-    case 'GET /api/v1/queue':
-      return json(state.queue)
+    case 'GET /api/v1/movies/603/queue':
+      return json(state.queue.filter((q) => q.movieId === 603))
     case 'GET /api/v1/movies/603/files':
       return json(state.files)
     case 'GET /api/v1/movies/603/history': {
@@ -979,6 +979,8 @@ describe('a movie in the library', () => {
       within(card).getByText('42% · 2.5 MB/s · Web seed · archive.org · 30m left'),
     ).toBeTruthy()
     expect(within(card).queryByText('Reloaded.2003')).toBeNull()
+    // the movie's own, never the whole queue
+    expect(requested('GET', '/api/v1/queue')).toHaveLength(0)
 
     // the import is blocked: the badge, the bar and the reason follow the event
     state.queue = [

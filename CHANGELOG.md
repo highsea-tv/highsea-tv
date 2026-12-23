@@ -7,6 +7,13 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.23] - 2026-12-19
+
+### Changed
+
+- HT-185 Clear the dependency check's five expired exceptions ([#189](https://github.com/highsea-tv/highsea-tv/pull/189))
+- HT-184 Trailers and featurettes: each video's own thumbnail, not the title's banner ([#188](https://github.com/highsea-tv/highsea-tv/pull/188))
+
 ## [0.4.22] - 2026-12-04
 
 ### Changed
@@ -388,7 +395,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.22...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.23...HEAD
+[0.4.23]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.22...v0.4.23
 [0.4.22]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.21...v0.4.22
 [0.4.21]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.20...v0.4.21
 [0.4.20]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.19...v0.4.20

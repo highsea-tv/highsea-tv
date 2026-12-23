@@ -1396,13 +1396,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
   const networkActivity = createNetworkActivity({
     clock,
     torrents: () => downloads.rate(),
-    counts: () => {
-      const all = downloads.torrents()
-      return {
-        downloads: all.filter((t) => t.state === 'downloading').length,
-        seeding: all.filter((t) => t.state === 'seeding').length,
-      }
-    },
+    counts: () => downloads.counts(),
     streams: () => {
       const playing = nowPlaying.list().sessions.filter((x) => !x.stopped && x.state !== 'paused')
       return {

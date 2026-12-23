@@ -55,7 +55,7 @@ export const dashboard = defineMessages({
 export const widgets = defineMessages({
   error: 'Couldn’t load {widget}',
   retry: 'Try again',
-  more: '{count} more in {page}',
+  more: '{count, number} more in {page}',
 
   // Network, Recently added, Date and time and Weather: HT-47's drafts, on real data with HT-60
   'network.meta': 'last {minutes} min',

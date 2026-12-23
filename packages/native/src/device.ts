@@ -23,11 +23,27 @@ export const deviceClient = Platform.isTV
     ? ('ios' as const)
     : ('android' as const)
 
-/** The built-in playback profile this app starts from (ADR 0052, `@highsea-tv/stream/profiles`). */
+/**
+ * The built-in playback profile this app starts from (ADR 0052, `@highsea-tv/stream/profiles`).
+ * Android TV starts from the Apple TV's until its own (docs/plans/android-tv.md › T3): a server
+ * refuses a profile it doesn't know, so a new one can't be sent before the owner's server carries
+ * it. Its formats (MP4, H.264, HEVC, AAC, AC-3, E-AC-3, FLAC, MP3, HLS) are among those Media3's
+ * ExoPlayer plays (https://developer.android.com/media/media3/exoplayer/supported-formats); what a
+ * TV can't play is transcoded, which T1 accepts.
+ */
 export const playbackProfile = Platform.isTV ? 'tvos' : 'ios'
 
+/** The device's name when the system gives none. */
+export const fallbackName = Platform.isTV
+  ? apple
+    ? 'Apple TV'
+    : 'Android TV'
+  : apple
+    ? 'iPhone'
+    : 'Android phone'
+
 export function deviceInput() {
-  const fallback = Platform.isTV ? 'Apple TV' : 'iPhone'
+  const fallback = fallbackName
   return {
     name: (Device.deviceName ?? Device.modelName ?? fallback).slice(0, 100),
     client: deviceClient,

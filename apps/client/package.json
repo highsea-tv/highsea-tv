@@ -1,6 +1,6 @@
 {
   "name": "@highsea-tv/app",
-  "version": "0.4.22",
+  "version": "0.4.23",
   "private": true,
   "license": "AGPL-3.0-only",
   "main": "expo-router/entry",
@@ -14,6 +14,9 @@
     "tv": "EXPO_TV=1 expo run:ios",
     "prebuild:android-tv": "EXPO_TV=1 expo prebuild --platform android --clean",
     "android:tv": "EXPO_TV=1 bun ../../scripts/android-env.ts expo run:android",
+    "android:tv:keystore": "bun ../../scripts/android-apk.ts keystore",
+    "android:tv:apk": "bun ../../scripts/android-apk.ts build",
+    "android:tv:install": "bun ../../scripts/android-apk.ts install",
     "export:web": "EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH=1 EXPO_UNSTABLE_TREE_SHAKING=1 expo export --platform web --output-dir dist",
     "export:web:mock": "bun scripts/export-mock.ts",
     "export:desktop": "EXPO_PUBLIC_HIGHSEA_APP=desktop EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH=1 EXPO_UNSTABLE_TREE_SHAKING=1 expo export --platform web --output-dir dist-desktop",
@@ -90,6 +93,11 @@
       "ios": {
         "buildFromSource": [
           "expo-video"
+        ]
+      },
+      "android": {
+        "exclude": [
+          "expo-camera"
         ]
       }
     },

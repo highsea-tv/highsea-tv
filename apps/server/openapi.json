@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "highsea",
-    "version": "0.4.22",
+    "version": "0.4.23",
     "description": "The highsea server API. Every admin capability is here, with admin scope.",
     "license": {
       "name": "AGPL-3.0-only"
@@ -14786,6 +14786,90 @@
           }
         }
       },
+      "QueueSummary": {
+        "type": "object",
+        "properties": {
+          "counts": {
+            "type": "object",
+            "properties": {
+              "all": {
+                "type": "integer"
+              },
+              "downloading": {
+                "type": "integer"
+              },
+              "seeding": {
+                "type": "integer"
+              },
+              "issues": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "all",
+              "downloading",
+              "seeding",
+              "issues"
+            ]
+          },
+          "downRate": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueItem"
+            }
+          }
+        },
+        "required": [
+          "counts",
+          "downRate",
+          "items"
+        ]
+      },
+      "QueuePage": {
+        "type": "object",
+        "properties": {
+          "counts": {
+            "type": "object",
+            "properties": {
+              "all": {
+                "type": "integer"
+              },
+              "downloading": {
+                "type": "integer"
+              },
+              "seeding": {
+                "type": "integer"
+              },
+              "issues": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "all",
+              "downloading",
+              "seeding",
+              "issues"
+            ]
+          },
+          "downRate": {
+            "type": "number"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueItem"
+            }
+          }
+        },
+        "required": [
+          "counts",
+          "downRate",
+          "items"
+        ]
+      },
       "SearchAlternativeInput": {
         "type": "object",
         "properties": {
@@ -15257,6 +15341,240 @@
           "ratio",
           "minutes",
           "minMinutes"
+        ]
+      },
+      "TorrentPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TorrentRow"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "all": {
+                "type": "integer"
+              },
+              "active": {
+                "type": "integer"
+              },
+              "seeding": {
+                "type": "integer"
+              },
+              "paused": {
+                "type": "integer"
+              },
+              "issues": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "all",
+              "active",
+              "seeding",
+              "paused",
+              "issues"
+            ]
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "downRate": {
+            "type": "number"
+          },
+          "upRate": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "counts",
+          "categories",
+          "downRate",
+          "upRate"
+        ]
+      },
+      "TorrentRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "infoHash": {
+            "type": "string"
+          },
+          "movieId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "show": {
+            "$ref": "#/components/schemas/EpisodeRef"
+          },
+          "category": {
+            "type": "string"
+          },
+          "manual": {
+            "type": "boolean"
+          },
+          "size": {
+            "type": "number"
+          },
+          "downloaded": {
+            "type": "number"
+          },
+          "uploaded": {
+            "type": "number"
+          },
+          "progress": {
+            "type": "number"
+          },
+          "downRate": {
+            "type": "number"
+          },
+          "upRate": {
+            "type": "number"
+          },
+          "eta": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "peers": {
+            "type": "object",
+            "properties": {
+              "connected": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "connected",
+              "total"
+            ]
+          },
+          "seeds": {
+            "type": "object",
+            "properties": {
+              "connected": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "connected",
+              "total"
+            ]
+          },
+          "webSeeds": {
+            "$ref": "#/components/schemas/WebSeedSource"
+          },
+          "ratio": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "checking",
+              "downloading",
+              "stalled",
+              "paused",
+              "importing",
+              "import-blocked",
+              "seeding",
+              "completed",
+              "error"
+            ]
+          },
+          "stateReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "indexer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-17T20:15:00.000Z"
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "example": "2026-10-17T20:15:00.000Z"
+          },
+          "savePath": {
+            "type": "string"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "seedingRule": {
+            "$ref": "#/components/schemas/SeedingRule"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "infoHash",
+          "movieId",
+          "show",
+          "category",
+          "manual",
+          "size",
+          "downloaded",
+          "uploaded",
+          "progress",
+          "downRate",
+          "upRate",
+          "eta",
+          "peers",
+          "seeds",
+          "webSeeds",
+          "ratio",
+          "state",
+          "stateReason",
+          "indexer",
+          "quality",
+          "addedAt",
+          "completedAt",
+          "savePath",
+          "private",
+          "seedingRule"
         ]
       },
       "TorrentLimits": {
@@ -41717,6 +42035,144 @@
         }
       }
     },
+    "/api/v1/queue/summary": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "The queue’s counts and rate, with the first rows of each filter",
+        "description": "What the dashboard’s Queue shows. `items` holds the first 20 of each filter (all, downloading, seeding, issues), newest first, each once; `counts` covers the whole queue.",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/queue/page": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "The first rows of the queue, newest first, with each filter’s count",
+        "description": "What Activity › Queue shows. Ask again with a higher `limit` for more; `counts` and `downRate` cover the whole queue.",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "downloading",
+                "seeding",
+                "issues"
+              ],
+              "default": "all"
+            },
+            "required": false,
+            "name": "filter",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 100
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueuePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/queue/{id}/pause": {
       "post": {
         "tags": [
@@ -42473,6 +42929,104 @@
           },
           "503": {
             "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/torrents/page": {
+      "get": {
+        "tags": [
+          "Downloads"
+        ],
+        "summary": "The first torrents of a filter and category, with each filter’s count",
+        "description": "What Downloads shows. Ask again with a higher `limit` for more; `counts`, `categories` and the rates cover every torrent. A row leaves out its files and trackers, which the torrent itself has.",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "active",
+                "seeding",
+                "paused",
+                "issues"
+              ],
+              "default": "all"
+            },
+            "required": false,
+            "name": "filter",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "required": false,
+            "name": "category",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 100
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TorrentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -43686,6 +44240,80 @@
           },
           "503": {
             "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/movies/{id}/queue": {
+      "get": {
+        "tags": [
+          "Movies"
+        ],
+        "summary": "A movie’s downloads in the queue, newest first",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "example": 603
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its downloads",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QueueItem"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not-found",
             "content": {
               "application/json": {
                 "schema": {

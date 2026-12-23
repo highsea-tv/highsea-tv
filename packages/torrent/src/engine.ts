@@ -24,7 +24,7 @@ import { createPortMapper, type MappingStatus, type PortMapperOptions } from './
 import type { Binding, Family, PeerSocket, SocketRecord } from './sockets.ts'
 import { addressKey, createSocketFactory } from './sockets.ts'
 import type { Priority } from './storage.ts'
-import type { PeerInfo, SeedRule, Session, SessionStats } from './torrent.ts'
+import type { EngineState, PeerInfo, SeedRule, Session, SessionStats } from './torrent.ts'
 import { createSession } from './torrent.ts'
 import { newPeerId } from './trackers.ts'
 import { createUdpMux, type UdpMux, type UdpSend } from './udp.ts'
@@ -108,8 +108,22 @@ export type EngineStatus = {
   blocklistRanges: number
 }
 
+/** A torrent as `glance` has it. */
+export type TorrentGlance = {
+  id: string
+  category: string
+  state: EngineState
+  downRate: number
+  upRate: number
+}
+
 const NO_RULE: SeedRule = { ratio: null, minutes: null, minMinutes: null }
 const RESUME_EVERY_MS = 30_000
+/**
+ * How often a torrent that only seeds, sending nothing, has its seeding time written. A crash loses
+ * at most this much of it, so it seeds that much longer; a shutdown writes it exactly.
+ */
+const SEEDING_TIME_EVERY_MS = 10 * 60_000
 const CHANGE_EVERY_MS = 1_000
 /** Connection attempts a second, across every torrent: libtorrent's default `connection_speed`. */
 export const CONNECTION_SPEED = 30
@@ -124,6 +138,9 @@ type Stack = {
   utp: Utp | null
   dht: Dht | null
 }
+
+/** A torrent's row as the engine keeps it in memory: all but its info dictionary. */
+type Row = Omit<typeof torrents.$inferSelect, 'info'>
 
 export type TorrentEngine = ReturnType<typeof createTorrentEngine>
 
@@ -211,9 +228,28 @@ export function createTorrentEngine(options: {
     }
   }
 
-  const row = (id: string) => db.select().from(torrents).where(eq(torrents.id, id)).get()
+  /**
+   * Each torrent's row, without its info dictionary. The engine is the table's only writer, so this
+   * copy is the row. Read from the database, a row costs its piece hashes too, 150 KB of them for a
+   * film: SQLite reaches the columns after a long value by following its overflow pages one by one
+   * (https://sqlite.org/fileformat2.html#cell_payload_overflow_pages), chosen or not. The lists and
+   * `schedule` read every torrent, so at 1,700 that held the thread for seconds on a NAS.
+   */
+  const rows = new Map<string, Row>()
 
-  const ruleOf = (r: typeof torrents.$inferSelect): SeedRule => ({
+  /** Writes to a torrent's row, and to the copy here. */
+  const write = (id: string, values: Partial<typeof torrents.$inferSelect>) => {
+    db.update(torrents).set(values).where(eq(torrents.id, id)).run()
+    const r = rows.get(id)
+    if (!r) return
+    const { info: _, ...rest } = values
+    rows.set(id, { ...r, ...rest })
+  }
+
+  /** Every row in queue order. */
+  const inOrder = () => [...rows.values()].sort((a, b) => a.position - b.position)
+
+  const ruleOf = (r: Row): SeedRule => ({
     ratio: r.seedRatio,
     minutes: r.seedMinutes,
     minMinutes: r.minSeedMinutes,
@@ -281,19 +317,22 @@ export function createTorrentEngine(options: {
         .run()
   }
 
+  /** What was last written for each torrent: the pieces' revision, and when its totals were. */
+  const saved = new Map<string, { revision: number | null; totalsAt: number }>()
+
   /** Writes a session's fast-resume data and totals. Safe to repeat. */
   const persist = async (s: Session) => {
+    // read before the files are: a piece that lands meanwhile is written next time
+    const revision = s.revision()
     const r = await s.resume()
     if (!sessions.has(s.id)) return
-    db.update(torrents)
-      .set({
-        uploaded: r.uploaded,
-        downloaded: r.downloaded,
-        seedingMs: r.seedingMs,
-        completedAt: r.completedAt,
-      })
-      .where(eq(torrents.id, s.id))
-      .run()
+    write(s.id, {
+      uploaded: r.uploaded,
+      downloaded: r.downloaded,
+      seedingMs: r.seedingMs,
+      completedAt: r.completedAt,
+    })
+    saved.set(s.id, { revision, totalsAt: clock.now() })
     if (!r.have) return
     // pieces still being assembled aren't on disk yet: they're left out and fetched again
     db.insert(torrentResume)
@@ -315,6 +354,54 @@ export function createTorrentEngine(options: {
       await persist(s).catch((e) =>
         log.warn('Resume data couldn’t be written.', { id: s.id, error: String(e) }),
       )
+  }
+
+  let saving: Promise<void> | null = null
+  /**
+   * The timer's save: only what changed, as libtorrent's `only_if_modified` does
+   * (https://www.libtorrent.org/reference-Torrent_Handle.html). Writing every torrent each time put
+   * several megabytes in the write-ahead log, and past 1,000 pages the commit that gets there also
+   * copies the log into the database and syncs it, on this thread
+   * (https://www.sqlite.org/wal.html, 2.3): a pause on a NAS's disks.
+   */
+  const persistChanged = () => {
+    saving ??= writeChanged().finally(() => {
+      saving = null
+    })
+    return saving
+  }
+
+  const writeChanged = async () => {
+    // seeding time moves for every seeding torrent, so those take turns
+    let turns = Math.ceil((sessions.size * RESUME_EVERY_MS) / SEEDING_TIME_EVERY_MS)
+    for (const s of [...sessions.values()]) {
+      if (closing) return
+      const row = rows.get(s.id)
+      if (!row || !sessions.has(s.id)) continue
+      const last = saved.get(s.id)
+      try {
+        if (last?.revision !== s.revision()) await persist(s)
+        else {
+          const t = s.totals()
+          const moved =
+            t.uploaded !== row.uploaded ||
+            t.downloaded !== row.downloaded ||
+            t.completedAt !== row.completedAt
+          const due =
+            t.seedingMs !== row.seedingMs &&
+            clock.now() - last.totalsAt >= SEEDING_TIME_EVERY_MS &&
+            turns > 0
+          if (!moved && !due) continue
+          if (!moved) turns--
+          write(s.id, t)
+          last.totalsAt = clock.now()
+        }
+      } catch (e) {
+        log.warn('Resume data couldn’t be written.', { id: s.id, error: String(e) })
+      }
+      // requests are answered between one torrent's write and the next
+      await new Promise((r) => setImmediate(r))
+    }
   }
 
   /** Runs the checks waiting, one at a time. */
@@ -346,9 +433,8 @@ export function createTorrentEngine(options: {
    */
   const schedule = () => {
     if (!started || closing) return
-    const rows = db.select().from(torrents).orderBy(asc(torrents.position)).all()
     let active = 0
-    for (const r of rows) {
+    for (const r of inOrder()) {
       const s = sessions.get(r.id)
       if (!s) continue
       const st = s.state()
@@ -416,7 +502,7 @@ export function createTorrentEngine(options: {
         vet: (fs) => {
           const reason = options.vet?.(fs) ?? null
           if (reason) {
-            db.update(torrents).set({ error: reason }).where(eq(torrents.id, r.id)).run()
+            write(r.id, { error: reason })
             queueMicrotask(() => emit({ type: 'refused', id: r.id, reason }))
           }
           return reason
@@ -441,10 +527,7 @@ export function createTorrentEngine(options: {
         mayConnect,
         changed: () => markChanged(r.id),
         gotMetadata: (meta) => {
-          db.update(torrents)
-            .set({ info: Buffer.from(meta.info), name: meta.name, private: meta.private })
-            .where(eq(torrents.id, r.id))
-            .run()
+          write(r.id, { info: Buffer.from(meta.info), name: meta.name, private: meta.private })
           writeFiles(r.id, meta, s.priorities())
           emit({ type: 'metadata', id: r.id })
         },
@@ -454,7 +537,7 @@ export function createTorrentEngine(options: {
           queueMicrotask(schedule)
         },
         seeded: () => {
-          db.update(torrents).set({ seededAt: clock.now() }).where(eq(torrents.id, r.id)).run()
+          write(r.id, { seededAt: clock.now() })
           void persist(s)
           emit({ type: 'seeded', id: r.id })
           queueMicrotask(schedule)
@@ -463,6 +546,8 @@ export function createTorrentEngine(options: {
       },
     )
     if (r.error) s.refuse(r.error)
+    const { info: _, ...kept } = r
+    rows.set(r.id, kept)
     sessions.set(r.id, s)
     byHash.set(r.infoHash, s)
     return s
@@ -632,8 +717,8 @@ export function createTorrentEngine(options: {
     async start() {
       if (started) return
       started = true
-      const rows = db.select().from(torrents).orderBy(asc(torrents.position)).all()
-      for (const r of rows) {
+      const stored = db.select().from(torrents).orderBy(asc(torrents.position)).all()
+      for (const r of stored) {
         const files = db
           .select()
           .from(torrentFiles)
@@ -656,11 +741,11 @@ export function createTorrentEngine(options: {
           if (!(await s.resumable(resume.files))) {
             log.info('A torrent’s files changed since it stopped: checking it again.', { id: r.id })
             queueCheck(r.id)
-          }
+          } else saved.set(r.id, { revision: s.revision(), totalsAt: clock.now() })
         } else if ((await s.storage()?.fileStats())?.some((f) => f !== null)) queueCheck(r.id)
       }
       resumeTimer = setInterval(
-        () => void labelled('torrent resume data', persistAll),
+        () => void labelled('torrent resume data', persistChanged),
         RESUME_EVERY_MS,
       )
       unref(resumeTimer)
@@ -757,7 +842,11 @@ export function createTorrentEngine(options: {
         webSeeds = mg.webSeeds
         magnet = toMagnet(mg)
       }
-      const existing = db.select().from(torrents).where(eq(torrents.infoHash, infoHash)).get()
+      const existing = db
+        .select({ id: torrents.id })
+        .from(torrents)
+        .where(eq(torrents.infoHash, infoHash))
+        .get()
       if (existing) return { id: existing.id, infoHash, existing: true }
       const id = newId('tor')
       const last = db
@@ -793,12 +882,16 @@ export function createTorrentEngine(options: {
         })
         .run()
       if (m) writeFiles(id, m, priorities)
-      const r = row(id) as typeof torrents.$inferSelect
+      const r = db
+        .select()
+        .from(torrents)
+        .where(eq(torrents.id, id))
+        .get() as typeof torrents.$inferSelect
       const s = sessionFor(r, m ? priorities : null, null)
       if (m) {
         const reason = options.vet?.(m.files) ?? null
         if (reason) {
-          db.update(torrents).set({ error: reason }).where(eq(torrents.id, id)).run()
+          write(id, { error: reason })
           s.refuse(reason)
           queueMicrotask(() => emit({ type: 'refused', id, reason }))
           return { id, infoHash, existing: false }
@@ -822,20 +915,22 @@ export function createTorrentEngine(options: {
       if (deleteData) await s.removeData()
       else await s.close(true)
       db.delete(torrents).where(eq(torrents.id, id)).run()
+      rows.delete(id)
+      saved.delete(id)
       markChanged(id)
       schedule()
     },
 
     pause(id: string) {
       engine.get(id)
-      db.update(torrents).set({ intent: 'paused' }).where(eq(torrents.id, id)).run()
+      write(id, { intent: 'paused' })
       schedule()
     },
 
     resume(id: string) {
       const s = sessions.get(id)
       if (!s) throw new AppError('not-found', 'That torrent isn’t in the list any more.')
-      db.update(torrents).set({ intent: 'active', error: null }).where(eq(torrents.id, id)).run()
+      write(id, { intent: 'active', error: null })
       if (s.state() === 'error') s.clearError()
       schedule()
     },
@@ -862,15 +957,16 @@ export function createTorrentEngine(options: {
       const s = sessions.get(id)
       if (!s) throw new AppError('not-found', 'That torrent isn’t in the list any more.')
       s.setRule(rule)
-      db.update(torrents)
-        .set({ seedRatio: rule.ratio, seedMinutes: rule.minutes, minSeedMinutes: rule.minMinutes })
-        .where(eq(torrents.id, id))
-        .run()
+      write(id, {
+        seedRatio: rule.ratio,
+        seedMinutes: rule.minutes,
+        minSeedMinutes: rule.minMinutes,
+      })
     },
 
     setSequential(id: string, on: boolean) {
       sessions.get(id)?.setSequential(on)
-      db.update(torrents).set({ sequential: on }).where(eq(torrents.id, id)).run()
+      write(id, { sequential: on })
     },
 
     /** Moves a torrent in the queue: to the top or the bottom. */
@@ -880,7 +976,7 @@ export function createTorrentEngine(options: {
         throw new AppError('not-found', 'That torrent isn’t in the list any more.')
       const ps = all.map((r) => r.p)
       const p = to === 'top' ? Math.min(...ps) - 1 : Math.max(...ps) + 1
-      db.update(torrents).set({ position: p }).where(eq(torrents.id, id)).run()
+      write(id, { position: p })
       markChanged(id)
       schedule()
     },
@@ -890,7 +986,7 @@ export function createTorrentEngine(options: {
 
     get(id: string): TorrentSnapshot {
       const s = sessions.get(id)
-      const r = row(id)
+      const r = rows.get(id)
       if (!s || !r) throw new AppError('not-found', 'That torrent isn’t in the list any more.')
       return {
         ...s.stats(),
@@ -907,12 +1003,22 @@ export function createTorrentEngine(options: {
       }
     },
 
+    /**
+     * Every torrent's state, category and rates alone, in the list's order: no walk over files,
+     * pieces or peers. What counts and pages of the whole list ask, at well over a thousand torrents.
+     */
+    glance(): TorrentGlance[] {
+      return inOrder().flatMap((r) => {
+        const s = sessions.get(r.id)
+        if (!s) return []
+        const rates = s.rates()
+        const { id, category } = r
+        return [{ id, category, state: s.state(), downRate: rates.down, upRate: rates.up }]
+      })
+    },
+
     list(): TorrentSnapshot[] {
-      return db
-        .select({ id: torrents.id })
-        .from(torrents)
-        .orderBy(asc(torrents.position))
-        .all()
+      return inOrder()
         .filter((r) => sessions.has(r.id))
         .map((r) => engine.get(r.id))
     },
@@ -954,6 +1060,9 @@ export function createTorrentEngine(options: {
       }
     },
 
+    /** Writes what changed since the last save, as the timer does every RESUME_EVERY_MS. */
+    save: () => persistChanged(),
+
     /**
      * Shutdown (parent plan, The server process): resume data for every torrent, `stopped` to the
      * trackers within a short deadline, then every socket closed.
@@ -964,6 +1073,7 @@ export function createTorrentEngine(options: {
       if (resumeTimer) clearInterval(resumeTimer)
       if (changeTimer) clearTimeout(changeTimer)
       await mapper.stop()
+      await saving
       await persistAll()
       await Promise.all([...sessions.values()].map((s) => s.close(true).catch(() => {})))
       await goOffline()

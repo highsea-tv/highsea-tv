@@ -170,6 +170,100 @@ export const QueueItem = z
   })
   .openapi('QueueItem')
 
+/** The queue's filter tabs: which states each one shows. */
+export const queueFilters = {
+  all: () => true,
+  downloading: (s: TorrentState) => s === 'downloading' || s === 'queued' || s === 'checking',
+  seeding: (s: TorrentState) => s === 'seeding' || s === 'importing',
+  issues: (s: TorrentState) => s === 'stalled' || s === 'import-blocked' || s === 'error',
+} satisfies Record<string, (s: TorrentState) => boolean>
+
+export type QueueFilter = keyof typeof queueFilters
+
+/** Downloads' filter tabs, the same way. */
+export const torrentFilters = {
+  all: () => true,
+  active: (s: TorrentState) => s === 'downloading' || s === 'queued' || s === 'checking',
+  seeding: (s: TorrentState) => s === 'seeding' || s === 'completed',
+  paused: (s: TorrentState) => s === 'paused',
+  issues: (s: TorrentState) => s === 'stalled' || s === 'error' || s === 'import-blocked',
+} satisfies Record<string, (s: TorrentState) => boolean>
+
+export type TorrentFilter = keyof typeof torrentFilters
+
+/** Rows a page of the queue or of Downloads starts with, and grows by. */
+export const LIST_PAGE = 100
+/** The first rows of the list, not a cursor's: a live list moves, and is asked for again whole. */
+const Limit = z.coerce.number<number>().int().min(1).max(10_000).default(LIST_PAGE)
+
+const QueueCounts = z.object({
+  all: z.number().int(),
+  downloading: z.number().int(),
+  seeding: z.number().int(),
+  issues: z.number().int(),
+})
+
+const QueuePageQuery = z.object({
+  filter: z.enum(['all', 'downloading', 'seeding', 'issues']).default('all'),
+  limit: Limit,
+})
+
+/** The first rows of one of the queue's filters. */
+export const QueuePage = z
+  .object({
+    /** The whole queue's, whatever the filter. */
+    counts: QueueCounts,
+    /** Bytes per second, over the whole queue. */
+    downRate: z.number(),
+    items: z.array(QueueItem),
+  })
+  .openapi('QueuePage')
+
+const TorrentPageQuery = z.object({
+  filter: z.enum(['all', 'active', 'seeding', 'paused', 'issues']).default('all'),
+  category: z.string().max(40).optional(),
+  limit: Limit,
+})
+
+/** A torrent as Downloads lists it: its files and trackers come with the torrent itself. */
+export const TorrentRow = Torrent.omit({ files: true, trackers: true }).openapi('TorrentRow')
+
+/** The first rows of one of Downloads' filters. */
+export const TorrentPage = z
+  .object({
+    items: z.array(TorrentRow),
+    /** How many match the filter and the category. */
+    total: z.number().int(),
+    /** Every torrent's, whatever the filter and category. */
+    counts: z.object({
+      all: z.number().int(),
+      active: z.number().int(),
+      seeding: z.number().int(),
+      paused: z.number().int(),
+      issues: z.number().int(),
+    }),
+    /** The categories in use. */
+    categories: z.array(z.string()),
+    /** Bytes per second, over every torrent. */
+    downRate: z.number(),
+    upRate: z.number(),
+  })
+  .openapi('TorrentPage')
+
+/** How many rows of each filter the queue's summary carries: more than the widget has room for. */
+export const QUEUE_SUMMARY_ROWS = 20
+
+/** The queue for the dashboard: its counts and rate, and the first rows of each filter. */
+export const QueueSummary = z
+  .object({
+    counts: QueueCounts,
+    /** Bytes per second, over the whole queue. */
+    downRate: z.number(),
+    /** The first 20 of each filter, newest first, each once. */
+    items: z.array(QueueItem),
+  })
+  .openapi('QueueSummary')
+
 export const QueueRemoveInput = z
   .object({
     /** Delete what was downloaded. */
@@ -564,6 +658,33 @@ export const queue = {
       ...errors('unauthorized', 'forbidden'),
     },
   }),
+  summary: createRoute({
+    method: 'get',
+    path: `${QUEUE}/summary`,
+    tags: ['Activity'],
+    summary: 'The queue’s counts and rate, with the first rows of each filter',
+    description:
+      'What the dashboard’s Queue shows. `items` holds the first 20 of each filter (all, downloading, seeding, issues), newest first, each once; `counts` covers the whole queue.',
+    ...access('staff'),
+    responses: {
+      200: json(QueueSummary, 'The summary'),
+      ...errors('unauthorized', 'forbidden'),
+    },
+  }),
+  page: createRoute({
+    method: 'get',
+    path: `${QUEUE}/page`,
+    tags: ['Activity'],
+    summary: 'The first rows of the queue, newest first, with each filter’s count',
+    description:
+      'What Activity › Queue shows. Ask again with a higher `limit` for more; `counts` and `downRate` cover the whole queue.',
+    ...access('staff'),
+    request: { query: QueuePageQuery },
+    responses: {
+      200: json(QueuePage, 'The page'),
+      ...errors('invalid', 'unauthorized', 'forbidden'),
+    },
+  }),
   pause: queueAction('pause', 'Pause a download'),
   resume: queueAction('resume', 'Resume a download'),
   forceImport: queueAction('forceImport', 'Import a blocked download anyway'),
@@ -677,6 +798,20 @@ export const downloads = {
     responses: {
       200: json(z.array(Torrent), 'The torrents'),
       ...errors('unauthorized', 'forbidden'),
+    },
+  }),
+  page: createRoute({
+    method: 'get',
+    path: `${TORRENTS}/page`,
+    tags: ['Downloads'],
+    summary: 'The first torrents of a filter and category, with each filter’s count',
+    description:
+      'What Downloads shows. Ask again with a higher `limit` for more; `counts`, `categories` and the rates cover every torrent. A row leaves out its files and trackers, which the torrent itself has.',
+    ...access('staff'),
+    request: { query: TorrentPageQuery },
+    responses: {
+      200: json(TorrentPage, 'The page'),
+      ...errors('invalid', 'unauthorized', 'forbidden'),
     },
   }),
   limits: createRoute({
@@ -874,6 +1009,18 @@ export const movieDownloadRoutes = {
       ...errors('invalid', 'unauthorized', 'forbidden', 'not-found', 'conflict', 'unavailable'),
     },
   }),
+  queue: createRoute({
+    method: 'get',
+    path: `${API_PREFIX}/movies/{id}/queue`,
+    tags: ['Movies'],
+    summary: 'A movie’s downloads in the queue, newest first',
+    ...access('staff'),
+    request: { params: TmdbIdParam },
+    responses: {
+      200: json(z.array(QueueItem), 'Its downloads'),
+      ...errors('unauthorized', 'forbidden', 'not-found'),
+    },
+  }),
   files: createRoute({
     method: 'get',
     path: `${API_PREFIX}/movies/{id}/files`,
@@ -971,6 +1118,10 @@ export type SeedingRule = z.infer<typeof SeedingRule>
 export type Torrent = z.infer<typeof Torrent>
 export type TorrentState = (typeof TORRENT_STATES)[number]
 export type QueueItem = z.infer<typeof QueueItem>
+export type QueueSummary = z.infer<typeof QueueSummary>
+export type QueuePage = z.infer<typeof QueuePage>
+export type TorrentRow = z.infer<typeof TorrentRow>
+export type TorrentPage = z.infer<typeof TorrentPage>
 export type QueueRemoveInput = z.input<typeof QueueRemoveInput>
 export type AddTorrentInput = z.infer<typeof AddTorrentInput>
 export type TorrentLimits = z.infer<typeof TorrentLimits>

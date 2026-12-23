@@ -67,6 +67,7 @@ import {
   type Ref,
   useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useState,
@@ -312,12 +313,18 @@ export type TableBodyProps = {
   virtual?: boolean
   /** The virtual list, while the body is one. */
   ref?: Ref<VirtualList>
+  /** Its last row is drawn: a table read a page at a time asks for the next (Virtual's `onEnd`). */
+  onEnd?: () => void
 }
 
 /** The rows. The last row has no line under it: the frame's border closes the table. */
-export function TableBody({ children, virtual: always, ref }: TableBodyProps) {
+export function TableBody({ children, virtual: always, ref, onEnd }: TableBodyProps) {
   const rows = Children.toArray(children).filter(isValidElement)
   const virtual = useScrollSourceOrNull() !== null && (always || rows.length > VIRTUAL_FROM)
+  // every row is drawn when the body isn't virtual, the last with them
+  useEffect(() => {
+    if (!virtual && rows.length > 0) onEnd?.()
+  }, [virtual, rows.length, onEnd])
   return (
     <View role="rowgroup" style={css('table-row-group')}>
       {virtual ? (
@@ -328,6 +335,7 @@ export function TableBody({ children, virtual: always, ref }: TableBodyProps) {
           getKey={(i) => rows[i]?.key ?? i}
           overscan={OVERSCAN}
           spacer={spacerRow}
+          onEnd={onEnd}
           render={(i, onLayout) => (
             <MeasureContext.Provider value={onLayout}>
               <LastContext.Provider value={i === rows.length - 1}>{rows[i]}</LastContext.Provider>

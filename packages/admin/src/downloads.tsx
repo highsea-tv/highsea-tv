@@ -1,10 +1,13 @@
 'use client'
-import type {
-  Torrent,
-  TorrentBulkInput,
-  TorrentFile,
-  TorrentLimits,
-  VpnStatus,
+import {
+  type Torrent,
+  type TorrentBulkInput,
+  type TorrentFile,
+  type TorrentFilter,
+  type TorrentLimits,
+  type TorrentRow,
+  torrentFilters,
+  type VpnStatus,
 } from '@highsea-tv/api-contract'
 import { bytes, duration, percent, rate } from '@highsea-tv/core/format'
 import { useLocale, useT } from '@highsea-tv/i18n/react'
@@ -76,6 +79,7 @@ import { useBulkReport } from './bulk-parts.tsx'
 import { downloadSource, useDownloadSource } from './download-source.ts'
 import { downloads as messages } from './downloads-messages.ts'
 import { torrentTone } from './downloads-status.ts'
+import { useKept, useLimit } from './growing.ts'
 import { Loadable } from './loadable.tsx'
 import { moviePath, titlePath } from './media-links.ts'
 import { useRouter } from './navigation.tsx'
@@ -114,16 +118,9 @@ const PRIORITY_WIDTH = admin.downloads.priorityWidth
 /** The detail sheet's widest (the web's min(40rem, 100vw - 2rem); the sheet keeps the margin). */
 const SHEET_WIDTH = admin.downloads.sheetWidth
 
-const states = {
-  all: () => true,
-  active: (t: Torrent) =>
-    t.state === 'downloading' || t.state === 'queued' || t.state === 'checking',
-  seeding: (t: Torrent) => t.state === 'seeding' || t.state === 'completed',
-  paused: (t: Torrent) => t.state === 'paused',
-  issues: (t: Torrent) =>
-    t.state === 'stalled' || t.state === 'error' || t.state === 'import-blocked',
-} satisfies Record<string, (t: Torrent) => boolean>
-type StateFilter = keyof typeof states
+/** Whether a row is the filter's and the category's, `all` for either. */
+const matches = (t: TorrentRow, filter: TorrentFilter, category: string) =>
+  torrentFilters[filter](t.state) && (category === 'all' || t.category === category)
 
 const failed = (t: ReturnType<typeof useT<typeof messages>>) => (e: Error) =>
   toast.error(t('failed'), { description: e.message })
@@ -132,23 +129,28 @@ export function Downloads() {
   const t = useT(messages)
   const tSource = useT(downloadSource)
   const source = useDownloadSource()
-  const torrents = useQuery('torrents', (c) => c.downloads.list(), LIVE, {
-    interval: RATES_EVERY,
-  })
   const limits = useQuery('torrents:limits', (c) => c.downloads.limits(), ['torrents.updated'])
-  const [filter, setFilter] = useState<StateFilter>('all')
+  const [filter, setFilter] = useState<TorrentFilter>('all')
   const [category, setCategory] = useState('all')
+  const { limit, grow } = useLimit(`${filter}:${category}`)
+  const torrents = useKept(
+    useQuery(
+      `torrents:${filter}:${category}:${limit}`,
+      (c) =>
+        c.downloads.page({
+          query: { filter, limit, ...(category === 'all' ? {} : { category }) },
+        }),
+      LIVE,
+      { interval: RATES_EVERY },
+    ),
+  )
   const [open, setOpen] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [editingLimits, setEditingLimits] = useState(false)
   // the round's bar (HT-167): pause, resume, a category and remove for the torrents picked
   const draft = useDraft('library-in-bulk')
   const order = useMemo(
-    () =>
-      (torrents.data ?? [])
-        .filter(states[filter])
-        .filter((x) => category === 'all' || x.category === category)
-        .map((x) => x.id),
+    () => (torrents.data?.items ?? []).filter((x) => matches(x, filter, category)).map((x) => x.id),
     [torrents.data, filter, category],
   )
   const selection = useSelection({ order, total: order.length, filterKey: `${filter}:${category}` })
@@ -184,7 +186,7 @@ export function Downloads() {
             .then(() => toast({ title: t('paused') }), failed(t))
             .then(torrents.refetch)
         }
-        disabled={!torrents.data?.length}
+        disabled={!torrents.data?.counts.all}
       >
         {t('pauseAll')}
       </Button>
@@ -196,7 +198,7 @@ export function Downloads() {
             .then(() => toast({ title: t('resumed') }), failed(t))
             .then(torrents.refetch)
         }
-        disabled={!torrents.data?.length}
+        disabled={!torrents.data?.counts.all}
       >
         {t('resumeAll')}
       </Button>
@@ -211,8 +213,8 @@ export function Downloads() {
       <View style={{ gap: sp['5'], minWidth: 0 }}>
         {limits.data && <VpnBanner limits={limits.data} />}
         <Loadable query={torrents} what={t('what')}>
-          {(ts) => {
-            if (ts.length === 0)
+          {({ items, total, counts, categories: used, downRate, upRate }) => {
+            if (counts.all === 0)
               return (
                 <EmptyState
                   icon="downloads"
@@ -226,24 +228,22 @@ export function Downloads() {
                   {t('empty.body')}
                 </EmptyState>
               )
-            const used = [...new Set(ts.map((x) => x.category))].sort()
-            const shown = ts
-              .filter(states[filter])
-              .filter((x) => category === 'all' || x.category === category)
-            const down = ts.reduce((s, x) => s + x.downRate, 0)
-            const up = ts.reduce((s, x) => s + x.upRate, 0)
+            // until the filter's own rows come, those of the last answer that match it
+            const shown = items.filter((x) => matches(x, filter, category))
+            const none = shown.length === 0 && !torrents.waiting
+            const more = !torrents.waiting && items.length < total
             return (
               <TableFrame>
                 <TableToolbar>
-                  <Tabs<StateFilter>
+                  <Tabs<TorrentFilter>
                     aria-label={t('filterBy')}
                     size="sm"
                     value={filter}
                     onValueChange={setFilter}
-                    options={(Object.keys(states) as StateFilter[]).map((k) => ({
+                    options={(Object.keys(torrentFilters) as TorrentFilter[]).map((k) => ({
                       value: k,
                       label: t(`filter.${k}`),
-                      count: ts.filter(states[k]).length,
+                      count: counts[k],
                     }))}
                   />
                   <View style={{ width: CATEGORY_WIDTH }}>
@@ -258,7 +258,9 @@ export function Downloads() {
                       ]}
                     />
                   </View>
-                  <ToolbarFigure>{t('totals', { down: rate(down), up: rate(up) })}</ToolbarFigure>
+                  <ToolbarFigure>
+                    {t('totals', { down: rate(downRate), up: rate(upRate) })}
+                  </ToolbarFigure>
                 </TableToolbar>
                 {draft ? (
                   <BulkBar
@@ -314,7 +316,7 @@ export function Downloads() {
                   </BulkBar>
                 ) : null}
                 <View role="tabpanel" aria-label={t(`filter.${filter}`)}>
-                  {shown.length === 0 ? (
+                  {none ? (
                     <NoneShown>{t('noMatch')}</NoneShown>
                   ) : (
                     <Table columns={draft ? [admin.table.checkColumn, ...COLUMNS] : COLUMNS}>
@@ -335,7 +337,7 @@ export function Downloads() {
                           <TableHead>{t('col.status')}</TableHead>
                         </TableRow>
                       </TableHeader>
-                      <TableBody>
+                      <TableBody onEnd={more ? grow : undefined}>
                         {shown.map((x) => {
                           const s = torrentTone[x.state]
                           return (
@@ -395,7 +397,8 @@ export function Downloads() {
         </Loadable>
       </View>
       <TorrentSheet
-        torrent={torrents.data?.find((x) => x.id === open) ?? null}
+        id={open}
+        name={torrents.data?.items.find((x) => x.id === open)?.name}
         onClose={() => setOpen(null)}
         onChanged={torrents.refetch}
       />
@@ -761,17 +764,38 @@ export const importPath = (x: Pick<Torrent, 'savePath' | 'name'>) =>
   `/activity/import?path=${encodeURIComponent(`${x.savePath.replace(/\/+$/, '')}/${x.name}`)}`
 
 function TorrentSheet({
-  torrent: x,
+  id,
+  name,
   onClose,
-  onChanged,
+  onChanged: listChanged,
 }: {
-  torrent: Torrent | null
+  id: string | null
+  /** Its name in the list, for the title until the torrent is in. */
+  name: string | undefined
   onClose: () => void
   onChanged: () => void
 }) {
   const t = useT(messages)
   const theme = useTheme()
   const router = useRouter()
+  // the torrent itself, with the files and trackers its row leaves out; null once it's gone
+  const detail = useQuery(
+    `torrent:${id}`,
+    (c) =>
+      id === null
+        ? Promise.resolve(null)
+        : c.downloads.get({ params: { id } }).catch((e: { status?: number }) => {
+            if (e.status === 404) return null
+            throw e
+          }),
+    LIVE,
+    id === null ? {} : { interval: RATES_EVERY },
+  )
+  const x = id === null ? null : (detail.data ?? null)
+  const onChanged = () => {
+    listChanged()
+    detail.refresh().catch(() => {})
+  }
   const [tab, setTab] = useState<SheetTab>('general')
   const [removing, setRemoving] = useState(false)
   const [deleteData, setDeleteData] = useState(false)
@@ -788,17 +812,22 @@ function TorrentSheet({
 
   return (
     <Sheet
-      open={!!x}
+      open={id !== null && detail.data !== null}
       onClose={close}
       side="right"
       width={SHEET_WIDTH}
-      title={x?.name ?? t('sheet.fallback')}
+      title={x?.name ?? name ?? t('sheet.fallback')}
       description={
         x
           ? t('sheet.description', { status: t(`state.${x.state}`), size: bytes(x.size) })
           : undefined
       }
     >
+      {id !== null && !x && (
+        <Loadable query={detail} what={t('sheet.what')}>
+          {() => null}
+        </Loadable>
+      )}
       {x && (
         <View style={{ gap: sp['5'], minWidth: 0 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: sp['2'] }}>

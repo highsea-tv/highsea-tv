@@ -18,7 +18,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { cacheFor, QueryCache } from './cache.ts'
+import { cacheFor, onTabSeen, QueryCache } from './cache.ts'
 import type { HighseaClient } from './client.ts'
 
 export { QueryCache } from './cache.ts'
@@ -142,11 +142,14 @@ export function useQuery<T>(
 
   useEffect(() => {
     if (!interval) return
-    const timer = setInterval(
-      () => void cache.fetch(key, call, { silent: true, fresh: true }).catch(() => {}),
-      interval,
-    )
-    return () => clearInterval(timer)
+    const ask = () => cache.poll(key, call)
+    const timer = setInterval(ask, interval)
+    // a hidden tab polls nothing, so it asks at once when it's seen again
+    const unsee = onTabSeen(ask)
+    return () => {
+      clearInterval(timer)
+      unsee()
+    }
   }, [interval, cache, key, call])
 
   return {
