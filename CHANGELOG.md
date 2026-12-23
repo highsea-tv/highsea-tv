@@ -7,6 +7,13 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.27] - 2026-12-23
+
+### Changed
+
+- Follow current titles daily, and refetch only for edits highsea shows ([#199](https://github.com/highsea-tv/highsea-tv/pull/199))
+- Read Home a few titles a turn, and each film once ([#200](https://github.com/highsea-tv/highsea-tv/pull/200))
+
 ## [0.4.26] - 2026-12-23
 
 ### Changed
@@ -422,7 +429,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.26...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.27...HEAD
+[0.4.27]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.26...v0.4.27
 [0.4.26]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.25...v0.4.26
 [0.4.25]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.24...v0.4.25
 [0.4.24]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.23...v0.4.24
