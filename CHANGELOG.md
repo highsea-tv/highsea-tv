@@ -7,6 +7,12 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.25] - 2026-12-23
+
+### Changed
+
+- Shorten the RSS check's pause and speed up Needs you ([#193](https://github.com/highsea-tv/highsea-tv/pull/193))
+
 ## [0.4.24] - 2026-12-23
 
 ### Changed
@@ -405,7 +411,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.24...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.25...HEAD
+[0.4.25]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.24...v0.4.25
 [0.4.24]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.23...v0.4.24
 [0.4.23]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.22...v0.4.23
 [0.4.22]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.21...v0.4.22
