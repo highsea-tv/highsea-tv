@@ -228,7 +228,9 @@ export function createLibrary(ctx: Ctx, media: Media) {
 
   /**
    * Brings a library row up to date with the cache and the calendar: the sort columns and the
-   * status. Returns whether anything changed. The folder's path stays: it's where the files are.
+   * status. Returns whether anything worth telling the apps changed: a rating that moved is written,
+   * and shows on the next read, but doesn't have every open page load its lists again. The
+   * folder's path stays: it's where the files are.
    */
   function sync(row: ItemRow): boolean {
     const meta = cached(row.tmdbId)
@@ -237,15 +239,15 @@ export function createLibrary(ctx: Ctx, media: Media) {
     const status = keepStatus(row.status)
       ? row.status
       : statusOf(released(next, meta, row.minimumAvailability), row.monitored)
-    const changed =
-      status !== row.status ||
-      (Object.keys(columns) as (keyof typeof columns)[]).some((k) => columns[k] !== row[k])
-    if (!changed) return false
+    const moved = (Object.keys(columns) as (keyof typeof columns)[]).filter(
+      (k) => columns[k] !== row[k],
+    )
+    if (status === row.status && moved.length === 0) return false
     db.update(mediaItems)
       .set({ ...columns, status, updatedAt: clock.now() })
       .where(eq(mediaItems.id, row.id))
       .run()
-    return true
+    return status !== row.status || moved.some((k) => k !== 'rating')
   }
 
   /** `available` and `downloading` belong to files and the queue (checkpoint 6), not the calendar. */
@@ -577,6 +579,8 @@ export function createLibrary(ctx: Ctx, media: Media) {
     if (created) {
       log.info('movie added', { tmdbId: input.tmdbId, title: meta.title })
       announce(events, [input.tmdbId])
+      // looked at before and added now: only the library is kept current daily, so it catches up
+      if (now - meta.fetchedAt > DAY) metadata.refresh(input.tmdbId)
       if (input.searchNow) ctx.search?.queue([input.tmdbId])
     }
     return { movie: view(row), created }

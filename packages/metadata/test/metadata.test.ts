@@ -412,38 +412,31 @@ describe('refresh', () => {
 describe('the changes job', () => {
   const state = (t: Awaited<ReturnType<typeof setup>>) =>
     readSetting(t.db, CHANGES_STATE_KEY, { lastRunAt: null as number | null })
-
-  test('inside the window: refreshes the cached movies and people TMDB lists', async () => {
-    const t = await open()
+  const released = (t: Awaited<ReturnType<typeof setup>>, id: number, releaseDate: string) =>
+    t.db
+      .update(schema.movieMetadata)
+      .set({ releaseDate })
+      .where(eq(schema.movieMetadata.tmdbId, id))
+      .run()
+  /** A library film out next month, and a library show still running: both followed daily. */
+  async function follow(t: Awaited<ReturnType<typeof setup>>) {
     await t.metadata.movie(19)
-    await t.metadata.movie(653)
-    await t.metadata.movie(234)
-    await t.metadata.person(68)
-    writeSetting(t.db, CHANGES_STATE_KEY, { lastRunAt: t.clock.now() - DAY }, t.clock.now())
-    t.fetch.requests.length = 0
-    expect(await t.metadata.jobs.runChanges()).toEqual({ mode: 'changes', queued: 3 })
-    expect(t.fetch.requests).toEqual([
-      'GET /3/movie/changes?start_date=2026-10-16&end_date=2026-10-17&page=1',
-      'GET /3/person/changes?start_date=2026-10-16&end_date=2026-10-17&page=1',
-    ])
-    const queued = t.jobs.list({ type: JOB_TYPES.refresh }).map((j) => j.payload)
-    expect(queued).toContainEqual({ kind: 'movie', id: 19 })
-    expect(queued).toContainEqual({ kind: 'movie', id: 653 })
-    expect(queued).toContainEqual({ kind: 'person', id: 68 })
-    expect(state(t).lastRunAt).toBe(t.clock.now())
-    await t.drain()
-    const ids = t.seen.filter((e) => e.topic === 'metadata.updated').flatMap((e) => e.ids ?? [])
-    expect(ids.sort()).toEqual(['movie:19', 'movie:653', 'person:68'])
-  })
+    t.addToLibrary(19)
+    released(t, 19, '2026-11-20')
+    await t.metadata.show(87108)
+    t.db.update(schema.showMetadata).set({ status: 'Returning Series' }).run()
+    t.addToLibrary(87108, 'show')
+  }
 
-  test('past 14 days: everything older than a week is refreshed instead', async () => {
+  test('past 14 days: the library’s current films older than a week are refreshed instead', async () => {
     const t = await open()
-    await t.metadata.movie(19)
-    await t.metadata.movie(653)
+    for (const id of [19, 653, 234]) await t.metadata.movie(id)
+    for (const id of [19, 653]) t.addToLibrary(id)
+    // 19 is out next month; 653 is a century old; 234, as new, was only looked at
+    for (const id of [19, 234]) released(t, id, '2026-11-20')
     t.db
       .update(schema.movieMetadata)
       .set({ fetchedAt: t.clock.now() - 8 * DAY })
-      .where(eq(schema.movieMetadata.tmdbId, 19))
       .run()
     writeSetting(t.db, CHANGES_STATE_KEY, { lastRunAt: t.clock.now() - 15 * DAY }, t.clock.now())
     t.fetch.requests.length = 0
@@ -456,6 +449,7 @@ describe('the changes job', () => {
 
   test('exactly 14 days is still inside the window; the first run falls back', async () => {
     const t = await open()
+    await follow(t)
     writeSetting(t.db, CHANGES_STATE_KEY, { lastRunAt: t.clock.now() - 14 * DAY }, t.clock.now())
     const onDay = await rejects(t.metadata.jobs.runChanges())
     // inside the window it asks TMDB for the changes (here: a day with no recording)
@@ -470,7 +464,10 @@ describe('the changes job', () => {
     const lists =
       (pages: number, onList: (kind: string, url: URL) => void | Promise<void> = () => {}) =>
       (url: URL) => {
-        const kind = /^\/3\/(movie|person|tv)\/changes$/.exec(url.pathname)?.[1]
+        const kind = /^\/3\/(movie|tv)\/changes$/.exec(url.pathname)?.[1]
+        // a title's own changes: something highsea shows
+        if (/^\/3\/(movie|tv)\/\d+\/changes$/.test(url.pathname))
+          return json({ changes: [{ key: 'runtime', items: [{ id: 'a', action: 'updated' }] }] })
         if (!kind) return null
         const page = Number(url.searchParams.get('page'))
         const days =
@@ -481,8 +478,8 @@ describe('the changes job', () => {
           await onList(kind, url)
           const total = Math.max(1, days * pages)
           return json({
-            // one id a page, the page's own, but for 19 and 68 on the last
-            results: [{ id: page === total ? (kind === 'person' ? 68 : 19) : 1_000_000 + page }],
+            // one id a page, the page's own, but for 19 and 87108 on the last
+            results: [{ id: page === total ? (kind === 'tv' ? 87108 : 19) : 1_000_000 + page }],
             page,
             total_pages: total,
             total_results: total * 100,
@@ -506,8 +503,7 @@ describe('the changes job', () => {
           now--
         }),
       })
-      await t.metadata.movie(19)
-      await t.metadata.person(68)
+      await follow(t)
       writeSetting(t.db, CHANGES_STATE_KEY, { lastRunAt: t.clock.now() - 10 * DAY }, t.clock.now())
       expect(await t.metadata.jobs.runChanges()).toEqual({ mode: 'changes', queued: 2 })
       expect(new Set(asked).size).toBe(2 * 10 * 6)
@@ -523,11 +519,10 @@ describe('the changes job', () => {
         tmdb: lists(2, (kind, url) => {
           const start = url.searchParams.get('start_date') ?? ''
           asked.push(`${kind} ${start} ${url.searchParams.get('page')}`)
-          if (failing && kind === 'person' && start === '2026-10-15')
-            throw new Error('TMDB is down')
+          if (failing && kind === 'tv' && start === '2026-10-15') throw new Error('TMDB is down')
         }),
       })
-      await t.metadata.movie(19)
+      await follow(t)
       const from = t.clock.now() - 4 * DAY
       writeSetting(t.db, CHANGES_STATE_KEY, { lastRunAt: from }, t.clock.now())
       expect(await rejects(t.metadata.jobs.runChanges())).toMatchObject({ message: 'TMDB is down' })
@@ -539,10 +534,10 @@ describe('the changes job', () => {
       await t.metadata.jobs.runChanges()
       expect(pagesOf(asked, 'movie')).toBe(0)
       expect(asked.sort()).toEqual([
-        'person 2026-10-15 1',
-        'person 2026-10-15 2',
-        'person 2026-10-16 1',
-        'person 2026-10-16 2',
+        'tv 2026-10-15 1',
+        'tv 2026-10-15 2',
+        'tv 2026-10-16 1',
+        'tv 2026-10-16 2',
       ])
       expect(readSetting(t.db, CHANGES_STATE_KEY, {})).toEqual({ lastRunAt: t.clock.now() })
     })
@@ -555,6 +550,7 @@ describe('the changes job', () => {
           if (++asked === 10) stop.abort()
         }),
       })
+      await follow(t)
       const from = t.clock.now() - DAY
       writeSetting(t.db, CHANGES_STATE_KEY, { lastRunAt: from }, t.clock.now())
       expect(await rejects(t.metadata.jobs.runChanges(stop.signal))).toMatchObject({

@@ -5,7 +5,7 @@
 // `movie_terms`. Written with the movie, and again by `metadata.facts` when the region changes or
 // rows from before 8d are filled, always from the stored response, so it's safe to repeat.
 import { type Db, readSetting, schema, writeSetting } from '@highsea-tv/db'
-import { asc, eq, gt } from 'drizzle-orm'
+import { and, asc, eq, gt } from 'drizzle-orm'
 import { certificationFor } from './map.ts'
 import type { TmdbMovie } from './tmdb/types.ts'
 
@@ -64,13 +64,40 @@ export function movieTermsOf(movie: TmdbMovie): MovieTermRow[] {
   })
 }
 
-/** Replaces a movie's terms inside the caller's transaction. */
+/** Whether a stored row already holds everything `next` says. */
+export const sameRow = <T extends object>(had: T | undefined, next: T) =>
+  !!had && (Object.keys(next) as (keyof T)[]).every((k) => had[k] === next[k])
+
+/** Brings a movie's terms up to date inside the caller's transaction, writing only what changed. */
 export function replaceTerms(tx: Tx, movie: TmdbMovie) {
-  tx.delete(movieTerms).where(eq(movieTerms.movieId, movie.id)).run()
+  const key = (r: MovieTermRow) => `${r.kind}:${r.value}`
+  const had = new Map<string, MovieTermRow>(
+    tx
+      .select()
+      .from(movieTerms)
+      .where(eq(movieTerms.movieId, movie.id))
+      .all()
+      .map((r) => [key(r), r]),
+  )
   const rows = movieTermsOf(movie)
-  for (let i = 0; i < rows.length; i += 200)
+  const kept = new Set(rows.map(key))
+  const fresh = rows.filter((r) => !sameRow(had.get(key(r)), r))
+  for (const r of [
+    ...[...had.values()].filter((r) => !kept.has(key(r))),
+    ...fresh.filter((r) => had.has(key(r))),
+  ])
+    tx.delete(movieTerms)
+      .where(
+        and(
+          eq(movieTerms.movieId, movie.id),
+          eq(movieTerms.kind, r.kind),
+          eq(movieTerms.value, r.value),
+        ),
+      )
+      .run()
+  for (let i = 0; i < fresh.length; i += 200)
     tx.insert(movieTerms)
-      .values(rows.slice(i, i + 200))
+      .values(fresh.slice(i, i + 200))
       .onConflictDoNothing()
       .run()
 }

@@ -18,6 +18,7 @@ import type {
   TmdbFind,
   TmdbGenre,
   TmdbImages,
+  TmdbItemChanges,
   TmdbLanguage,
   TmdbMovie,
   TmdbMovieItem,
@@ -248,6 +249,22 @@ export function tmdbApi(client: TmdbClient) {
         start_date: startDate,
         end_date: endDate,
         page,
+      }),
+    /**
+     * What was edited on one title between two dates, by field
+     * ([Movie changes](https://developer.themoviedb.org/reference/movie-changes),
+     * [TV series changes](https://developer.themoviedb.org/reference/tv-series-changes)).
+     */
+    itemChanges: (
+      c: Credential,
+      kind: 'movie' | 'tv',
+      id: number,
+      startDate: string,
+      endDate: string,
+    ) =>
+      client.json<TmdbItemChanges>(c, `/3/${kind}/${id}/changes`, {
+        start_date: startDate,
+        end_date: endDate,
       }),
   }
 }

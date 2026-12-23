@@ -33,7 +33,7 @@ Short records of decisions that shape the system. Each one is immutable once acc
 | [0027](0027-preferences-in-layers.md) | Preferences in layers, on the server | Accepted; amended 2026-11-01 and 2026-11-18 |
 | [0028](0028-files-the-owner-uploads.md) | Files the owner uploads: in the database, checked by their bytes | Accepted |
 | [0029](0029-external-services.md) | External services: one injected fetch, recorded responses | Accepted; amended 2026-11-18, 2026-12-02 and 2026-12-04 |
-| [0030](0030-metadata-cache.md) | The metadata cache: TMDB’s responses beside the library, under six months | Accepted; amended 2026-11-18 and 2026-12-02 |
+| [0030](0030-metadata-cache.md) | The metadata cache: TMDB’s responses beside the library, under six months | Accepted; amended 2026-11-18, 2026-12-02 and 2026-12-23 |
 | [0031](0031-quality-and-the-decision-engine.md) | Quality and the decision engine: Radarr's documented behaviour, written fresh | Accepted |
 | [0032](0032-administrative-and-normal-access.md) | Administrative and normal access: Owner, Admin, User | Accepted; amended 2026-10-27 |
 | [0033](0033-indexer-definitions.md) | Indexer definitions: highsea's own declarative format, written by us | Accepted; amended 2026-12-02 |

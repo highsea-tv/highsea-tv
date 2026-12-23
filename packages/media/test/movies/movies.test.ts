@@ -329,6 +329,36 @@ describe('editing', () => {
     expect(seen.map((e) => e.topic)).toEqual(['metadata.updated'])
   })
 
+  test('a rating that moved is saved and shown, without every open page loading again', async () => {
+    const { movies, add, db, events, seen } = await start()
+    await add(SINTEL)
+    const row = db
+      .select()
+      .from(schema.movieMetadata)
+      .where(eq(schema.movieMetadata.tmdbId, SINTEL))
+      .get()
+    db.update(schema.movieMetadata)
+      .set({ data: { ...(row?.data as object), vote_average: 9 } })
+      .where(eq(schema.movieMetadata.tmdbId, SINTEL))
+      .run()
+    seen.length = 0
+    events.emit({ topic: 'metadata.updated', ids: [`movie:${SINTEL}`] })
+    expect(movies.get(SINTEL).rating).toBe(4.5)
+    expect(seen.map((e) => e.topic)).toEqual(['metadata.updated'])
+  })
+
+  test('a film looked at days ago is refreshed when it’s added; a fresh one isn’t', async () => {
+    const { add, clock, metadata, jobs } = await start()
+    const refreshes = () =>
+      jobs.list({ status: ['queued'] }).filter((j) => j.type === 'metadata.refresh')
+    await add(METROPOLIS)
+    expect(refreshes()).toHaveLength(0)
+    await metadata.movie(SINTEL)
+    clock.advance(3 * DAY)
+    await add(SINTEL)
+    expect(refreshes().map((j) => j.payload)).toEqual([{ kind: 'movie', id: SINTEL }])
+  })
+
   test('the availability job moves released movies on, and is safe to repeat', async () => {
     const { movies, add, clock, jobs } = await start()
     await add(CAT_IN_THE_HAT, { minimumAvailability: 'in-cinemas' })

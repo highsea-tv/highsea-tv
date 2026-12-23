@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The metadata's background jobs (ADR 0022, so each is safe to repeat):
 // - `metadata.refresh` refreshes one movie, show (with its seasons), person or collection by TMDB id;
-// - `metadata.changes`, daily, refreshes what TMDB's change lists name;
+// - `metadata.changes`, daily, refreshes the library's current titles whose edits highsea shows;
 // - `metadata.sweep`, daily, spreads a full refresh of what the library refers to over 30 days;
 // - `metadata.purge`, daily, removes what's past TMDB's six-month limit and the library doesn't use;
 // - `metadata.facts` derives collection rules' facts again from the stored responses (checkpoint 8d):

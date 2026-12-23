@@ -144,7 +144,8 @@ export function createShowLibrary(ctx: ShowsDeps, media: Media) {
    *   episodes of a monitored season);
    * - a row TMDB no longer lists is removed unless a file is attached, so nothing on disk loses
    *   its place.
-   * Returns whether anything changed.
+   * Returns whether anything worth telling the apps changed: a rating that moved is written, and
+   * shows on the next read, but doesn't have every open page load its lists again.
    */
   function syncShow(show: ItemRow, meta: ShowMetadata, monitor?: ShowMonitor): boolean {
     const now = clock.now()
@@ -155,12 +156,13 @@ export function createShowLibrary(ctx: ShowsDeps, media: Media) {
 
     const update = (row: ItemRow, set: Partial<Insert>) => {
       const keys = Object.keys(set) as (keyof Insert)[]
-      if (keys.every((k) => (row as Record<string, unknown>)[k] === set[k])) return
+      const moved = keys.filter((k) => (row as Record<string, unknown>)[k] !== set[k])
+      if (moved.length === 0) return
       db.update(mediaItems)
         .set({ ...set, updatedAt: now })
         .where(eq(mediaItems.id, row.id))
         .run()
-      changed = true
+      if (moved.some((k) => k !== 'rating')) changed = true
     }
     const inherited = {
       monitored: false,
@@ -372,6 +374,8 @@ export function createShowLibrary(ctx: ShowsDeps, media: Media) {
       syncShow(row, meta, input.monitor)
       log.info('show added', { tmdbId: input.tmdbId, title: meta.title })
       announce(events, [input.tmdbId])
+      // looked at before and added now: only the library is kept current daily, so it catches up
+      if (now - meta.fetchedAt > 24 * 60 * 60_000) metadata.refresh(input.tmdbId, 'show')
     }
     return { show: tree(showRow(input.tmdbId) as ItemRow), created }
   }

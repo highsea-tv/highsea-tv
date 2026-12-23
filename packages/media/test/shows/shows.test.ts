@@ -423,6 +423,29 @@ describe('keeping in step with TMDB', () => {
     expect(t.rows('episode').find((e) => e.episodeNumber === 1)?.title).toBe('Renamed')
   })
 
+  test('ratings that moved are saved, without every open page loading again', async () => {
+    const t = await setup()
+    await t.shows.add(t.input(CHERNOBYL))
+    t.editSeason(CHERNOBYL, 1, (d) => ({
+      ...d,
+      episodes: d.episodes.map((e) => (e.episode_number === 1 ? { ...e, vote_average: 2 } : e)),
+    }))
+    const seen: string[] = []
+    t.events.subscribe((e) => seen.push(e.topic))
+    t.events.emit({ topic: 'metadata.updated', ids: ['show:87108'] })
+    expect(t.rows('episode').find((e) => e.episodeNumber === 1)?.rating).toBe(2)
+    expect(seen).toEqual(['metadata.updated'])
+  })
+
+  test('a show looked at days ago is refreshed when it’s added', async () => {
+    const t = await setup()
+    await t.metadata.show(CHERNOBYL)
+    t.clock.advance(3 * DAY)
+    await t.shows.add(t.input(CHERNOBYL))
+    const queued = t.jobs.list({ status: ['queued'] }).filter((j) => j.type === 'metadata.refresh')
+    expect(queued.map((j) => j.payload)).toEqual([{ kind: 'show', id: CHERNOBYL }])
+  })
+
   test('refreshing a show that isn’t here is refused', async () => {
     const t = await setup()
     expect(() => t.shows.refresh(CHERNOBYL)).toThrow('That show isn’t in the library.')

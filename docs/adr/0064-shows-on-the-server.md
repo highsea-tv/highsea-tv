@@ -56,7 +56,7 @@ These alternatives were weighed:
 - **Refresh follows films':**
   - `metadata.refresh` takes kind `show`, and a show older than 30 days is fetched again when read.
   - The daily sweep queues library shows with no cached row and stale ones.
-  - The changes job reads [TV changes](https://developer.themoviedb.org/reference/changes-tv-list), but only once a show is cached, so a server of films asks TMDB nothing new.
+  - The changes job reads [TV changes](https://developer.themoviedb.org/reference/changes-tv-list), but only once the library has a show still being made (since 2026-12-23, [ADR 0030](0030-metadata-cache.md)), so a server of films asks TMDB nothing new.
   - The purge removes shows no longer in the library after 180 days.
   - A refresh announces `show:{id}` in `metadata.updated`.
 - **Mapping** (`map-shows.ts`) runs on read, as films' does, so a change of region needs no refetch.

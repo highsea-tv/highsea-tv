@@ -215,6 +215,26 @@ export type TmdbConfiguration = {
 
 export type TmdbChanges = TmdbPage<{ id: number; adult?: boolean | null }>
 
+/** One title's edits by field ([Movie changes](https://developer.themoviedb.org/reference/movie-changes)). */
+export type TmdbItemChanges = {
+  changes: {
+    /** One of the configuration's `change_keys`. */
+    key: string
+    items: {
+      id: string
+      /** added, updated, deleted, … */
+      action: string
+      /** `2023-04-08 16:35:05 UTC`. */
+      time: string
+      /** Empty when the field has no language. */
+      iso_639_1?: string | null
+      iso_3166_1?: string | null
+      value?: unknown
+      original_value?: unknown
+    }[]
+  }[]
+}
+
 /** TMDB's error body ([Errors](https://developer.themoviedb.org/docs/errors)). */
 export type TmdbError = { success?: false; status_code: number; status_message: string }
 
