@@ -7,6 +7,15 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.26] - 2026-12-23
+
+### Changed
+
+- Have the admin's tests wait for what an event brings ([#195](https://github.com/highsea-tv/highsea-tv/pull/195))
+- Keep the daily metadata update's progress and read its lists faster ([#196](https://github.com/highsea-tv/highsea-tv/pull/196))
+- List what RSS wants from indexes alone, for every media type ([#197](https://github.com/highsea-tv/highsea-tv/pull/197))
+- Read the Shows lists a few shows a turn, and name requests in the stall log ([#198](https://github.com/highsea-tv/highsea-tv/pull/198))
+
 ## [0.4.25] - 2026-12-23
 
 ### Changed
@@ -412,7 +421,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.25...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.26...HEAD
+[0.4.26]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.25...v0.4.26
 [0.4.25]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.24...v0.4.25
 [0.4.24]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.23...v0.4.24
 [0.4.23]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.22...v0.4.23
