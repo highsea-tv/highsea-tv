@@ -304,6 +304,21 @@ export function problemsOf(version: string, files: Files, tags: string[]): strin
   return problems
 }
 
+/** The longest line Biome leaves whole (biome.json's `lineWidth`). */
+const LINE_WIDTH = 100
+
+/**
+ * releases.json as Biome formats it: a release with one note has its list on one line when that
+ * fits, where `JSON.stringify` always spreads it, and the release's own lint would stop there.
+ */
+export function releasesJson(releases: HighseaRelease[]): string {
+  const spread = `${JSON.stringify(releases, null, 2)}\n`
+  return spread.replace(/^( *"notes": \[)\n +(".*")\n +(\],?)$/gm, (all, open, note, close) => {
+    const line = `${open}${note}${close}`
+    return line.length <= LINE_WIDTH ? line : all
+  })
+}
+
 /** Writes the release into the files: the changelog, the server's version and the catalog. */
 export function prepare(version: string, date: string, files: Files, tags: string[]): Files {
   if (!isVersion(version)) throw new Error(`${version} isn’t a SemVer version like 0.1.0.`)
@@ -320,7 +335,7 @@ export function prepare(version: string, date: string, files: Files, tags: strin
   return {
     changelog,
     server: `${JSON.stringify(server, null, 2)}\n`,
-    releases: `${JSON.stringify(kept, null, 2)}\n`,
+    releases: releasesJson(kept),
     catalogChanges: addCatalogChange(files.catalogChanges, version, date),
     desktopConfig: withJsonVersion(files.desktopConfig, version),
     desktopCargo: files.desktopCargo.replace(CRATE_VERSION, `$1${version}$3`),
