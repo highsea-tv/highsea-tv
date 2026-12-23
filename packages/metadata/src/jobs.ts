@@ -72,8 +72,8 @@ export function defineMetadataJobs(
     payload: Scheduled,
     attempts: 3,
     timeoutMs: 10 * 60_000,
-    async run() {
-      await core.runChanges()
+    async run(_, { signal }) {
+      await core.runChanges(signal)
     },
   })
   jobs.define({

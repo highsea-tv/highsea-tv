@@ -109,6 +109,16 @@ export const GONE_RETRY_MS = 7 * DAY
 
 /** The settings row the changes job keeps its last run in. */
 export const CHANGES_STATE_KEY = 'metadata.changes'
+/** `readTo`: how far each list was read since the last finished run, by a run that didn't finish. */
+type ChangesState = {
+  lastRunAt: number | null
+  readTo?: Partial<Record<'movie' | 'person' | 'show', number>>
+}
+/**
+ * Pages of a change list read at once: one fewer than the TMDB client sends (./tmdb/client.ts), so
+ * a page someone opens meanwhile doesn't wait behind them.
+ */
+const CHANGES_AT_ONCE = 3
 /** TMDB's `/3/configuration`, kept so image URLs follow it. */
 export const CONFIGURATION_KEY = 'metadata.tmdb'
 /** TMDB's `/3/certification/movie/list`, by country: what a region's ratings are, in order. */
@@ -846,19 +856,57 @@ export function createMetadataCore(deps: MetadataDeps) {
     return found
   }
 
+  /** The ids one of TMDB's change lists names between two dates, `CHANGES_AT_ONCE` pages at once. */
+  async function changedIn(
+    credential: Credential,
+    kind: 'movie' | 'person' | 'show',
+    start: string,
+    end: string,
+    signal?: AbortSignal,
+  ) {
+    const ids = new Set<number>()
+    let failed = false
+    const read = async (page: number) => {
+      signal?.throwIfAborted()
+      const list = kind === 'show' ? 'tv' : kind
+      const result = await api.changes(credential, list, start, end, page)
+      for (const r of result.results) ids.add(r.id)
+      return result.total_pages
+    }
+    const last = Math.min(await read(1), 500)
+    let page = 2
+    await Promise.all(
+      Array.from({ length: CHANGES_AT_ONCE }, async () => {
+        try {
+          while (page <= last && !failed) await read(page++)
+        } catch (e) {
+          // one page lost is the day lost, so the others stop too
+          failed = true
+          throw e
+        }
+      }),
+    )
+    signal?.throwIfAborted()
+    return [...ids]
+  }
+
   /**
    * The daily changes job: TMDB's change lists since the last run, refreshing the cached movies
    * and people in them. Past the lists' 14-day window, everything older than a week is refreshed
    * instead. Safe to repeat: a second run finds the same ids, and their refreshes dedupe.
+   *
+   * After days without a finished run the lists are long, so each is read a day at a time and how
+   * far it got is kept: a run that fails or times out leaves the next one less to do, not more.
+   * `signal` stops it (the queue aborts a job that times out, and starts the next try).
    */
-  async function runChanges() {
+  async function runChanges(signal?: AbortSignal) {
     const credential = settings.credential()
     if (!credential) return { mode: 'skipped' as const, queued: 0 }
     await refreshConfiguration(credential)
     await refreshCertifications(credential)
     await browse.refreshOptions(credential)
     const now = clock.now()
-    const state = readSetting(db, CHANGES_STATE_KEY, { lastRunAt: null as number | null })
+    const state = readSetting<ChangesState>(db, CHANGES_STATE_KEY, { lastRunAt: null })
     let queued = 0
     let mode: 'changes' | 'fallback'
     if (state.lastRunAt === null || now - state.lastRunAt > CHANGES_WINDOW_MS) {
@@ -882,23 +930,43 @@ export function createMetadataCore(deps: MetadataDeps) {
       }
     } else {
       mode = 'changes'
-      const start = utcDate(Math.max(state.lastRunAt, now - CHANGES_WINDOW_MS))
-      const end = utcDate(now)
+      const from = Math.max(state.lastRunAt, now - CHANGES_WINDOW_MS)
+      const today = Date.parse(utcDate(now))
+      const readTo = { ...state.readTo }
       // TV's list only once a show is cached: a server of films asks nothing more than it did
       const anyShow = !!db.select({ id: showMetadata.tmdbId }).from(showMetadata).limit(1).get()
       for (const kind of anyShow
         ? (['movie', 'person', 'show'] as const)
         : (['movie', 'person'] as const)) {
-        const changed: number[] = []
-        for (let n = 1, pages = 1; n <= pages && n <= 500; n++) {
-          const result = await api.changes(credential, kind === 'show' ? 'tv' : kind, start, end, n)
-          pages = result.total_pages
-          changed.push(...result.results.map((r) => r.id))
-        }
-        for (const id of cachedOf(kind, [...new Set(changed)])) {
-          enqueueRefresh(kind, id)
-          queued++
-        }
+        // read up to today by a run that failed on a later list
+        if ((readTo[kind] ?? 0) >= today) continue
+        // named on several days, refreshed once
+        const seen = new Set<number>()
+        // each day ends on the date the next one starts on, so no change falls between two
+        let day = Date.parse(utcDate(Math.max(from, readTo[kind] ?? 0)))
+        do {
+          const next = Math.min(day + DAY, today)
+          const changed = await changedIn(credential, kind, utcDate(day), utcDate(next), signal)
+          const unseen = changed.filter((id) => !seen.has(id))
+          for (const id of unseen) seen.add(id)
+          for (const [i, id] of cachedOf(kind, unseen).entries()) {
+            // thousands of people can be named: requests are answered in between (Node's "Don't
+            // block the event loop", partitioning:
+            // https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop#partitioning)
+            if (i % 50 === 49) await new Promise((r) => setImmediate(r))
+            signal?.throwIfAborted()
+            enqueueRefresh(kind, id)
+            queued++
+          }
+          day = next
+          readTo[kind] = day
+          writeSetting<ChangesState>(
+            db,
+            CHANGES_STATE_KEY,
+            { lastRunAt: state.lastRunAt, readTo },
+            clock.now(),
+          )
+        } while (day < today)
       }
     }
     writeSetting(db, CHANGES_STATE_KEY, { lastRunAt: now }, now)

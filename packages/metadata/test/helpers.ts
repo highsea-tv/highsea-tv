@@ -29,6 +29,7 @@ export async function setup({
   resizeImage,
   fanartKey,
   before,
+  tmdb,
 }: {
   key?: boolean
   /** highsea's fanart.tv project key, as the image would carry it (HT-74). */
@@ -39,6 +40,8 @@ export async function setup({
    * boot does.
    */
   before?: { tag: string; fill: (raw: RawDatabase) => void }
+  /** Answers a request itself, before the recordings; null leaves it to them. */
+  tmdb?: (url: URL) => Promise<Response> | null
   /** highsea's own key, as the image carries it. */
   builtInKey?: string
   onRequest?: ReplayOptions['onRequest']
@@ -68,7 +71,9 @@ export async function setup({
     logger: silentLogger,
     events,
     sealer: createSealer(generateSecretKey()),
-    fetch,
+    fetch: tmdb
+      ? async (input, init) => (await tmdb(new URL(`${input}`))) ?? fetch(input, init)
+      : fetch,
     imagesDir,
     builtInKey,
     fanartKey,

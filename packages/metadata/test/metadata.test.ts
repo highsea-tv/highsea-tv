@@ -464,6 +464,110 @@ describe('the changes job', () => {
     expect((await fresh.metadata.jobs.runChanges()).mode).toBe('fallback')
   })
 
+  describe('after days without a finished run', () => {
+    const json = (body: unknown) => Promise.resolve(Response.json(body))
+    /** TMDB's change lists at `pages` a day for each kind; `onList` sees each request first. */
+    const lists =
+      (pages: number, onList: (kind: string, url: URL) => void | Promise<void> = () => {}) =>
+      (url: URL) => {
+        const kind = /^\/3\/(movie|person|tv)\/changes$/.exec(url.pathname)?.[1]
+        if (!kind) return null
+        const page = Number(url.searchParams.get('page'))
+        const days =
+          (Date.parse(url.searchParams.get('end_date') ?? '') -
+            Date.parse(url.searchParams.get('start_date') ?? '')) /
+          DAY
+        return (async () => {
+          await onList(kind, url)
+          const total = Math.max(1, days * pages)
+          return json({
+            // one id a page, the page's own, but for 19 and 68 on the last
+            results: [{ id: page === total ? (kind === 'person' ? 68 : 19) : 1_000_000 + page }],
+            page,
+            total_pages: total,
+            total_results: total * 100,
+          })
+        })()
+      }
+    const pagesOf = (asked: string[], kind: string) =>
+      asked.filter((a) => a.startsWith(kind)).length
+
+    test('reads a day at a time, several pages at once, and every page', async () => {
+      const asked: string[] = []
+      let now = 0
+      let most = 0
+      const t = await open({
+        tmdb: lists(6, async (kind, url) => {
+          asked.push(
+            `${kind} ${url.searchParams.get('start_date')} ${url.searchParams.get('page')}`,
+          )
+          most = Math.max(most, ++now)
+          await new Promise((r) => setTimeout(r, 1))
+          now--
+        }),
+      })
+      await t.metadata.movie(19)
+      await t.metadata.person(68)
+      writeSetting(t.db, CHANGES_STATE_KEY, { lastRunAt: t.clock.now() - 10 * DAY }, t.clock.now())
+      expect(await t.metadata.jobs.runChanges()).toEqual({ mode: 'changes', queued: 2 })
+      expect(new Set(asked).size).toBe(2 * 10 * 6)
+      expect(asked).toHaveLength(2 * 10 * 6)
+      expect(most).toBe(3)
+      expect(readSetting(t.db, CHANGES_STATE_KEY, {})).toEqual({ lastRunAt: t.clock.now() })
+    })
+
+    test('a run that fails keeps the days it read, and the next goes on from there', async () => {
+      const asked: string[] = []
+      let failing = true
+      const t = await open({
+        tmdb: lists(2, (kind, url) => {
+          const start = url.searchParams.get('start_date') ?? ''
+          asked.push(`${kind} ${start} ${url.searchParams.get('page')}`)
+          if (failing && kind === 'person' && start === '2026-10-15')
+            throw new Error('TMDB is down')
+        }),
+      })
+      await t.metadata.movie(19)
+      const from = t.clock.now() - 4 * DAY
+      writeSetting(t.db, CHANGES_STATE_KEY, { lastRunAt: from }, t.clock.now())
+      expect(await rejects(t.metadata.jobs.runChanges())).toMatchObject({ message: 'TMDB is down' })
+      expect(pagesOf(asked, 'movie')).toBe(4 * 2)
+      expect(state(t).lastRunAt).toBe(from)
+
+      failing = false
+      asked.length = 0
+      await t.metadata.jobs.runChanges()
+      expect(pagesOf(asked, 'movie')).toBe(0)
+      expect(asked.sort()).toEqual([
+        'person 2026-10-15 1',
+        'person 2026-10-15 2',
+        'person 2026-10-16 1',
+        'person 2026-10-16 2',
+      ])
+      expect(readSetting(t.db, CHANGES_STATE_KEY, {})).toEqual({ lastRunAt: t.clock.now() })
+    })
+
+    test('stops asking once its job is stopped, and leaves the last run as it was', async () => {
+      const stop = new AbortController()
+      let asked = 0
+      const t = await open({
+        tmdb: lists(50, () => {
+          if (++asked === 10) stop.abort()
+        }),
+      })
+      const from = t.clock.now() - DAY
+      writeSetting(t.db, CHANGES_STATE_KEY, { lastRunAt: from }, t.clock.now())
+      expect(await rejects(t.metadata.jobs.runChanges(stop.signal))).toMatchObject({
+        name: 'AbortError',
+      })
+      const then = asked
+      await new Promise((r) => setTimeout(r, 20))
+      expect(asked).toBe(then)
+      expect(asked).toBeLessThan(14)
+      expect(state(t).lastRunAt).toBe(from)
+    })
+  })
+
   test('without a key it does nothing', async () => {
     const t = await open({ key: false })
     expect(await t.metadata.jobs.runChanges()).toEqual({ mode: 'skipped', queued: 0 })

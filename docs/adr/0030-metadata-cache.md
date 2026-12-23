@@ -64,3 +64,11 @@ A video's `still` was the title's backdrop, so every trailer and featurette look
 RSS matches releases to every wanted film by IMDb id, and read it out of the stored answer with `json_extract`. An answer is 100 KB and more, so at the owner's size the list of films alone held the server for about half a second, every 15 minutes. `movie_metadata` now has `imdb_id` beside `data`, as ADR 0049's columns are, written with each answer and filled for the rows already there by the migration.
 
 - **Read it through its index.** SQLite keeps a row's columns in order and spills a long row into a chain of [overflow pages](https://sqlite.org/fileformat2.html#cell_payload_overflow_pages), so a column added after `data` is reached by walking past all of it. On a Mac with 1,700 films the column read from the row took 55 ms against `json_extract`'s 153 ms, and from its [covering index](https://sqlite.org/queryplanner.html) 6 ms. The same holds for the other columns after `data`.
+
+## 2026-12-23: the change lists, a day at a time
+
+The daily `metadata.changes` job timed out at 10 minutes on the owner's NAS. It read every page since its last finished run one after another, kept nothing until the end, and didn't stop when it timed out, so each failure left the next run more to read, and the tries overlapped.
+
+- **A day at a time, and kept.** Each list is read one day at a time, and how far it got is kept beside `lastRunAt` (`readTo`), so a run that fails leaves the next less to do. A day ends on the date the next starts on, so nothing falls between two; an id named twice is one refresh.
+- **Three pages at once,** one fewer than the TMDB client sends, so opening a page meanwhile doesn't wait. TMDB asks for no more than about 40 requests a second ([Rate limiting](https://developer.themoviedb.org/docs/rate-limiting)).
+- **It stops when it's stopped:** the queue's signal is checked before each page.
