@@ -5,7 +5,7 @@
 // deleted with "Don't add it again" is excluded from lists; and a profile's Wait before grabbing
 // (8c) holds RSS's find back until its wait is up. Shows (HT-109): the sweep takes a show due, and
 // a show it searched without a grab waits a day, then three, as films do.
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -76,6 +76,21 @@ async function start({ clock }: { clock?: FakeClock } = {}) {
   const grabs = () => rt.downloads.queue().map((q) => q.release)
   return { rt, fake, indexer, root, add, grabs, dir }
 }
+
+describe('Needs you', () => {
+  test('asks a disk for its free space without adding up the library or the torrents', async () => {
+    const { rt } = await start()
+    const all = spyOn(rt.database.raw, 'all')
+    rt.dashboard.attention()
+    const asked = all.mock.calls.map(([sql]) => String(sql))
+    expect(asked.some((sql) => sql.includes('disk_samples'))).toBe(true)
+    expect(asked.filter((sql) => /sum\(/i.test(sql))).toEqual([])
+    // the same disks as System's, which does add them up
+    expect(rt.dashboard.storage().disks.map((d) => d.path)).toEqual(
+      rt.status().disks.map((d) => d.path),
+    )
+  })
+})
 
 describe('RSS', () => {
   test('grabs a new release once across two runs, and only what’s new', async () => {

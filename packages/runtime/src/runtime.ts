@@ -642,6 +642,19 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
       return linkChecked.get(key) ?? []
     })
 
+  /** The folders whose disks are shown, with the bytes highsea has in each when they're given. */
+  const diskFolders = (use?: { filed: Map<string, number>; downloaded: number }) => [
+    // a root folder's files are its kind's: films', episodes' or tracks'
+    ...media.rootFolders.list().map((f) => ({
+      label: f.kind === 'movies' ? 'Movies' : f.kind === 'shows' ? 'Shows' : 'Music',
+      path: f.path,
+      [f.kind]: use?.filed.get(f.path) ?? 0,
+    })),
+    { label: 'Downloads', path: folders().downloads, downloads: use?.downloaded ?? 0 },
+    { label: 'Media', path: config.dataDir },
+    { label: 'Config', path: config.configDir },
+  ]
+
   const identity = (): ServerIdentity => {
     const row = db.select().from(schema.settings).where(eq(schema.settings.key, 'server')).get()
     if (row) return row.value as ServerIdentity
@@ -1415,7 +1428,8 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
     clock,
     logger,
     jobs,
-    disks: options.dashboard?.disks ?? (() => runtime.status().disks),
+    // free space alone: what uses each disk adds up the library, for every ask of Needs you
+    disks: options.dashboard?.disks ?? (() => disks(diskFolders())),
     issues: () => runtime.issues(),
     indexers: () => indexers.list(),
     history: () => nowPlaying.history(),
@@ -1903,17 +1917,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
         catalogVersion: catalog.version(),
         addresses: { local: localAddresses(config.port), public: network.externalUrl() },
         ...resources.now(),
-        disks: disks([
-          // a root folder's files are its kind's: films', episodes' or tracks'
-          ...media.rootFolders.list().map((f) => ({
-            label: f.kind === 'movies' ? 'Movies' : f.kind === 'shows' ? 'Shows' : 'Music',
-            path: f.path,
-            [f.kind]: filed.get(f.path) ?? 0,
-          })),
-          { label: 'Downloads', path: folders().downloads, downloads: downloaded },
-          { label: 'Media', path: config.dataDir },
-          { label: 'Config', path: config.configDir },
-        ]),
+        disks: disks(diskFolders({ filed, downloaded })),
       }
     },
     dismissIssue(id) {

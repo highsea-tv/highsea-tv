@@ -91,6 +91,24 @@ describe('the lists', () => {
     expect(sintel).toMatchObject({ title: 'Sintel', year: 2010, imdbId: 'tt1727587' })
   })
 
+  test('RSS’s targets and a name’s IMDb id never read TMDB’s stored answers', async () => {
+    s = await setup()
+    await s.add(SINTEL)
+    // an answer is 100 KB and more, and parsing each wanted film's held the owner's server for a
+    // second at every RSS check: SQLite refuses to parse this one, so a read of it would throw
+    s.raw.run("UPDATE movie_metadata SET data = 'not json'")
+    expect(s.movies.wanted.rssTargets()).toEqual([
+      { tmdbId: SINTEL, imdbId: 'tt1727587', title: 'Sintel', originalTitle: 'Sintel', year: 2010 },
+    ])
+    // nor walks past them to the id, which comes after them in the row: the index alone answers
+    for (const where of ['IS NOT NULL', "= 'tt1727587'"]) {
+      const plan = s.raw.all(
+        `EXPLAIN QUERY PLAN SELECT tmdb_id, imdb_id FROM movie_metadata WHERE imdb_id ${where}`,
+      )
+      expect(String(plan[0]?.detail)).toContain('USING COVERING INDEX movie_metadata_imdb')
+    }
+  })
+
   test('a profile without upgrades leaves its movies off Cutoff unmet', async () => {
     s = await setup()
     await s.add(BIG_BUCK_BUNNY, { versions: [{ label: 'Any', qualityProfileId: 'qp-any' }] })

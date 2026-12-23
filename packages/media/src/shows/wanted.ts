@@ -333,7 +333,9 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
       )
       .all()
     return rows.map((r) => {
-      const meta = r.tvdbId && r.imdbId ? null : metadata.cachedShow(r.tmdbId)
+      // the ids are written together from TMDB's answer, so with one here the other isn't there
+      // either, and reading the whole answer again for it would only take time
+      const meta = r.tvdbId || r.imdbId ? null : metadata.cachedShow(r.tmdbId)
       return {
         tmdbId: r.tmdbId,
         tvdbId: r.tvdbId ?? meta?.tvdbId ?? null,

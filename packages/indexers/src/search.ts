@@ -492,7 +492,11 @@ export function createSearch<R extends IndexerRow>(deps: {
         matched: [],
         failed: [],
       }
-      settled.forEach((s, i) => {
+      for (const [i, s] of settled.entries()) {
+        // one indexer a turn of the event loop: a feed is a bounded piece, and requests are
+        // answered in between (Node's "Don't block the event loop", partitioning:
+        // https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop#partitioning)
+        await new Promise((r) => setImmediate(r))
         const c = candidates[i] as Candidate<R>
         if (s.status === 'rejected') {
           result.failed.push({
@@ -500,7 +504,7 @@ export function createSearch<R extends IndexerRow>(deps: {
             indexer: c.row.name,
             message: (s.reason as Error).message,
           })
-          return
+          continue
         }
         const releases = s.value.releases
         result.fetched += releases.length
@@ -537,7 +541,7 @@ export function createSearch<R extends IndexerRow>(deps: {
               .onConflictDoNothing()
               .run()
         })
-      })
+      }
       for (const [tmdbId, judged] of byMovie) {
         const input = inputs.get(tmdbId)
         if (!input || !judged.some((j) => j.view.approved)) continue

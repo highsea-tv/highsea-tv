@@ -22,12 +22,13 @@ export const FACTS_VERSION = 1
 
 export type FactsState = { version: number; region: string | null }
 
-/** The columns beside `data` that rules read. */
+/** The columns beside `data` that rules, and the matching of releases (`imdbId`), read. */
 export function movieColumns(movie: TmdbMovie, region: string) {
   return {
     originalLanguage: movie.original_language?.trim().toLowerCase() || null,
     runtime: movie.runtime || null,
     certification: certificationFor(movie, region),
+    imdbId: (movie.external_ids?.imdb_id ?? movie.imdb_id)?.trim() || null,
   }
 }
 
