@@ -611,7 +611,7 @@ describe('featured sections', () => {
       withFile: (ids) => new Set(ids),
       pick: () => ({ tmdbIds: [], total: 0 }),
       items: (ids) => ids.map(clientItem),
-      builtIn: () => [],
+      home: () => ({ items: async () => [], builtIn: async () => [] }),
       ruleOptions: () => ({ genres: [], collections: [] }),
     }
     const curation = createCuration({

@@ -28,6 +28,7 @@ import {
 } from '../shared/search.ts'
 import { chunks, escapeLike } from '../shared/sql.ts'
 import { audioTracks, versionDetail, versionQuality } from '../shared/tracks.ts'
+import { FILMS_A_TURN, nextTurn } from '../shared/turns.ts'
 import { playedOf, watchOf } from '../shared/watch.ts'
 import { type Ctx, notInLibrary } from './context.ts'
 import { type Library, titleMatch } from './library.ts'
@@ -113,6 +114,16 @@ export function createClient(ctx: Ctx, { library }: { library: Library }) {
       tmdbIds.flatMap((id) => rows.get(id) ?? []),
       profileId,
     )
+  }
+
+  /** `byIds`, a few films a turn of the event loop, for Home and its hundreds of cards. */
+  async function byIdsInTurns(tmdbIds: number[], profileId: string): Promise<ClientItem[]> {
+    const out: ClientItem[] = []
+    for (const some of chunks(tmdbIds, FILMS_A_TURN)) {
+      await nextTurn()
+      out.push(...byIds(some, profileId))
+    }
+    return out
   }
 
   /** A title's page and the player. 404 when it isn't in the library. */
@@ -335,7 +346,7 @@ export function createClient(ctx: Ctx, { library }: { library: Library }) {
     return { sections }
   }
 
-  return { list, item, search, byIds, items }
+  return { list, item, search, byIds, byIdsInTurns, items }
 }
 
 export type Client = ReturnType<typeof createClient>

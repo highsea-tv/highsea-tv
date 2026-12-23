@@ -85,6 +85,14 @@ export type BuiltInRow =
 /** The built-in rows that sit right after the hero. */
 const WATCHING = ['continue', 'next-up']
 
+/** Home's titles, read a few at a time so the server answers other requests meanwhile. */
+export type HomeReader = {
+  /** As `items`: titles as the apps see them, in this order. */
+  items(tmdbIds: number[]): Promise<ClientItem[]>
+  /** The rows under the featured ones: Continue watching, then Recently added and genres. */
+  builtIn(): Promise<BuiltInRow[]>
+}
+
 /** What curation needs from the library; the runtime adapts `movies` to it. */
 export type CurationLibrary = {
   /** Which of these TMDB ids are in the library, by TMDB id, with their item ids. */
@@ -97,8 +105,8 @@ export type CurationLibrary = {
   pick(pick: LibraryPick, limit: number): { tmdbIds: number[]; total: number }
   /** Titles as the apps see them, with this profile's watch state (ADR 0068), in this order. */
   items(tmdbIds: number[], profileId: string): ClientItem[]
-  /** The rows under the featured ones: Continue watching, then Recently added and genres. */
-  builtIn(profileId: string): BuiltInRow[]
+  /** One read of the home screen for a profile. */
+  home(profileId: string): HomeReader
   ruleOptions(): Omit<RuleOptions, 'smart'>
 }
 
@@ -266,13 +274,10 @@ export function createCuration(deps: {
     return library.pick(pick, limit)
   }
 
-  function homeItems(
-    tmdbIds: number[],
-    overrides: FeaturedOverride[],
-    profileId: string,
-  ): HomeItem[] {
+  /** A section's titles with its own artwork and taglines over theirs. */
+  function homeItems(titles: ClientItem[], overrides: FeaturedOverride[]): HomeItem[] {
     const by = new Map(overrides.map((o) => [o.itemId, o]))
-    return library.items(tmdbIds, profileId).map((m) => {
+    return titles.map((m) => {
       const o = by.get(m.id)
       return {
         ...m,
@@ -295,27 +300,25 @@ export function createCuration(deps: {
    * the hero, then the built-in rows; then their own order and hidden rows. Empty rows are left out.
    * The audience is the account's; watch state and the order are the profile's (ADR 0068).
    */
-  function homeFor(
+  async function homeFor(
     v: Viewer,
     client: ClientType,
     all: Section[],
     now: number,
     profileId: string,
-  ): HomeRow[] {
+  ): Promise<HomeRow[]> {
+    const reader = library.home(profileId)
     let hero = false
-    const featured = visibleSections(all, v, client, now).flatMap((s): HomeSection[] => {
-      const items = homeItems(
-        picks(s.source, SECTION_MAX, profileId).tmdbIds,
-        s.overrides,
-        profileId,
-      )
-      if (!items.length) return []
+    const featured: HomeSection[] = []
+    for (const s of visibleSections(all, v, client, now)) {
+      const { tmdbIds } = picks(s.source, SECTION_MAX, profileId)
+      const items = homeItems(await reader.items(tmdbIds), s.overrides)
+      if (!items.length) continue
       const layout = s.layout === 'hero' && !hero ? 'hero' : s.layout === 'hero' ? 'row' : s.layout
       if (layout === 'hero') hero = true
-      return [{ id: s.id, title: s.title, suffix: s.tagline, layout, items }]
-    })
-    const builtIn = library
-      .builtIn(profileId)
+      featured.push({ id: s.id, title: s.title, suffix: s.tagline, layout, items })
+    }
+    const builtIn = (await reader.builtIn())
       .filter((r) => r.items.length > 0)
       .map(
         (r): HomeRow =>
@@ -801,7 +804,7 @@ export function createCuration(deps: {
       if (source.kind === 'rule' && !rulePick(source))
         throw invalid(RULE_ERRORS[source.rule], 'source.value')
       const { tmdbIds, total } = picks(source, 100, userId)
-      return { items: homeItems(tmdbIds, [], userId), total }
+      return { items: homeItems(library.items(tmdbIds, userId), []), total }
     },
 
     ruleOptions: (): RuleOptions => ({
@@ -812,7 +815,7 @@ export function createCuration(deps: {
     // ---------------------------------------------------------- the apps
 
     /** Home for the account on one kind of app, as the profile watching (its own by default). */
-    home(userId: string, client: ClientType, profileId = userId): HomeRow[] {
+    home(userId: string, client: ClientType, profileId = userId): Promise<HomeRow[]> {
       return homeFor(viewer(userId), client, allSections(), clock.now(), profileId)
     },
 
@@ -867,7 +870,7 @@ export function createCuration(deps: {
      * The live preview). The draft shows as live whatever its schedule; an announcement's preview
      * shows it alone, a section's shows no announcements. Nothing is written.
      */
-    preview(input: CurationPreviewInput): CurationPreview {
+    async preview(input: CurationPreviewInput): Promise<CurationPreview> {
       const v = viewer(input.userId)
       const now = clock.now()
       const live = { start: iso(0), end: null }
@@ -891,7 +894,7 @@ export function createCuration(deps: {
           updatedAt: now,
         }
         return {
-          sections: homeFor(v, input.client, allSections(), now, v.id).filter(isFilmRow),
+          sections: (await homeFor(v, input.client, allSections(), now, v.id)).filter(isFilmRow),
           announcements: announcementsFor(v, input.client, [draft], new Set()),
           reaches: reaches(a.audience, v, input.client),
         }
@@ -911,12 +914,8 @@ export function createCuration(deps: {
       if (s.source.kind === 'rule' && !rulePick(s.source))
         draft.source = { kind: 'manual', itemIds: [] }
       return {
-        sections: homeFor(
-          v,
-          input.client,
-          [...saved.filter((x) => x.id !== id), draft],
-          now,
-          v.id,
+        sections: (
+          await homeFor(v, input.client, [...saved.filter((x) => x.id !== id), draft], now, v.id)
         ).filter(isFilmRow),
         announcements: [],
         reaches: reaches(s.audience, v, input.client),

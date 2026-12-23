@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { schema } from '@highsea-tv/db'
 import { eq } from 'drizzle-orm'
-import { SHOWS_A_TURN } from '../../src/shows/turns.ts'
+import { SHOWS_A_TURN } from '../../src/shared/turns.ts'
 import { cleanup, setup } from './fixture.ts'
 
 const SHOWS = SHOWS_A_TURN * 3 + 1
