@@ -312,6 +312,7 @@ describe('0018_profiles', () => {
       '0037_disk_samples',
       '0038_cutoff_status',
       '0039_movie_imdb_id',
+      '0040_rss_covering_indexes',
     ])
     expect(result.backup).not.toBeNull()
     const once = state(first)
@@ -431,6 +432,7 @@ describe('0020_shows', () => {
       '0037_disk_samples',
       '0038_cutoff_status',
       '0039_movie_imdb_id',
+      '0040_rss_covering_indexes',
     ])
     expect(films(raw)).toEqual(was)
     expect(raw.all('SELECT count(*) AS n FROM media_items')).toEqual([{ n: 300 }])
@@ -596,6 +598,7 @@ describe('0020_shows', () => {
         '0037_disk_samples',
         '0038_cutoff_status',
         '0039_movie_imdb_id',
+        '0040_rss_covering_indexes',
       ])
       expect(all(raw)).toEqual(was)
       expect(raw.all('SELECT count(*) AS n FROM unmatched_files')).toEqual([{ n: 0 }])
@@ -673,6 +676,7 @@ describe('0020_shows', () => {
           '0037_disk_samples',
           '0038_cutoff_status',
           '0039_movie_imdb_id',
+          '0040_rss_covering_indexes',
         ])
         expect(migrate(raw).applied).toEqual([])
         raw.close()
@@ -800,6 +804,7 @@ describe('0020_shows', () => {
           '0037_disk_samples',
           '0038_cutoff_status',
           '0039_movie_imdb_id',
+          '0040_rss_covering_indexes',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         expect(raw.all('SELECT * FROM music_artists')).toEqual(
@@ -864,6 +869,7 @@ describe('0020_shows', () => {
           '0037_disk_samples',
           '0038_cutoff_status',
           '0039_movie_imdb_id',
+          '0040_rss_covering_indexes',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         // a file's markers, the owner's beside the found, go with the file
@@ -903,6 +909,7 @@ describe('0020_shows', () => {
           '0037_disk_samples',
           '0038_cutoff_status',
           '0039_movie_imdb_id',
+          '0040_rss_covering_indexes',
         ])
         const downloads = raw.all('SELECT * FROM downloads ORDER BY id') as Record<
           string,
@@ -958,6 +965,7 @@ describe('0020_shows', () => {
           '0037_disk_samples',
           '0038_cutoff_status',
           '0039_movie_imdb_id',
+          '0040_rss_covering_indexes',
         ])
         expect({ ...everything(raw), tracks: raw.all('SELECT * FROM music_tracks') }).toEqual(was)
         raw.run(
@@ -1154,7 +1162,7 @@ describe('0020_shows', () => {
             id,
             data,
           )
-        expect(migrate(raw).applied).toEqual(['0039_movie_imdb_id'])
+        expect(migrate(raw).applied).toEqual(['0039_movie_imdb_id', '0040_rss_covering_indexes'])
         expect(raw.all('SELECT tmdb_id, imdb_id FROM movie_metadata ORDER BY tmdb_id')).toEqual(
           stored.map(([tmdb_id, , imdb_id]) => ({ tmdb_id, imdb_id })),
         )

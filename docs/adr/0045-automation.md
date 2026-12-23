@@ -123,3 +123,11 @@ The owner's NAS stopped answering for 10 to 16 seconds about once a minute. Its 
 - **Watching passes by** `@eaDir`, `#recycle`, `#snapshot` and dot files, which Synology and desktops write beside the media and the scans already skip.
 
 What writes in the owner's Shows folder each minute isn't known from here; the server now logs a turn held past a second with the jobs running (`event-loop` in the log), which will say whether `shows.scan` is still the one.
+
+## 2026-12-23: what's wanted is listed from indexes alone, whatever the media type
+
+On 0.4.25 an RSS check still held the owner's NAS for 1.6 s, and another 15 minutes earlier for 0.17 s. Listing what's wanted read a row for each wanted film from `movie_metadata`, whose rows are strewn among TMDB's stored answers, and the rows of the shows and their episodes: about 1,900 pages of the database at the owner's size. That is quick while they're in memory and slow once they come from the disks. It is the likely cause, inferred from the query plans and the timing, not measured on the NAS itself.
+
+- **Each list is answered by [covering indexes](https://sqlite.org/queryplanner.html#covidx).** `media_items_rss` has the titles of every type in the tree, `media_items_wants_below` what a title has below it, and `versions_item` and `movie_metadata_imdb` each gained the column the lists read. At the owner's size that is about 420 pages, next to each other when the migration writes them.
+- **Each type's list takes a turn of its own** in the RSS job, so requests are answered between them.
+- **A new type keeps to the same rule.** `packages/media/test/rss-reads.test.ts` checks the plan of every query behind each type's list, and a type added to the tree fails the type check until its list is there. Music keeps its own tables and is only read from the owner's folders (ADR 0065), so RSS has no list for it; when music, or a later kind, is searched for, its list needs its own covering index and a line in that test.
