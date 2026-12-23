@@ -21,6 +21,7 @@ import {
   problemsOf,
   REPOSITORY,
   readChangelog,
+  releasesJson,
   taggedVersions,
   trustProblems,
 } from './release.ts'
@@ -214,6 +215,20 @@ describe('preparing and checking', () => {
       `[unreleased]: ${REPOSITORY}/compare/v0.2.0...HEAD\n[0.2.0]: ${REPOSITORY}/compare/v0.1.0...v0.2.0\n[0.1.0]: ${REPOSITORY}/releases/tag/v0.1.0\n`,
     )
     expect(after.changelog.match(/^\[unreleased\]/gim)).toHaveLength(1)
+  })
+
+  test('releases.json is written as Biome formats it, a single note on one line when it fits', () => {
+    const of = (...notes: string[]) =>
+      releasesJson([
+        { version: '0.2.0', channel: 'stable', date: '2026-11-09', notes, url: REPOSITORY },
+      ])
+    // `    "notes": ["…"],` is 18 characters around the note, and Biome's line is 100
+    const fits = 'x'.repeat(82)
+    expect(of(fits)).toContain(`\n    "notes": ["${fits}"],\n`)
+    expect(of(`${fits}x`)).toContain(`\n    "notes": [\n      "${fits}x"\n    ],\n`)
+    expect(of('One.', 'Two.')).toContain('\n    "notes": [\n      "One.",\n      "Two."\n    ],\n')
+    const file = readFileSync(join(import.meta.dir, '../catalog/indexers/releases.json'), 'utf8')
+    expect(releasesJson(JSON.parse(file))).toBe(file)
   })
 
   test('a beta goes to the beta channel', () => {
