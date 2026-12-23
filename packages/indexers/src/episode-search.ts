@@ -37,6 +37,7 @@ import {
 import type { Definition } from '@highsea-tv/schemas/indexers'
 import { and, asc, eq, gt, lte } from 'drizzle-orm'
 import type { RunResult, SearchQuery } from './engine.ts'
+import { prune } from './prune.ts'
 import type { IndexerRelease } from './release.ts'
 import {
   DEFAULT_MINIMUM_SEEDERS,
@@ -627,8 +628,8 @@ export function createEpisodeSearch<R extends IndexerRow>(deps: {
       }
     },
 
-    prune() {
-      db.delete(showReleases).where(lte(showReleases.expiresAt, clock.now())).run()
+    async prune() {
+      await prune(db, showReleases, lte(showReleases.expiresAt, clock.now()))
     },
   }
 }

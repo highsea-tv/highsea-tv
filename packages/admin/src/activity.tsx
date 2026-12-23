@@ -1,9 +1,10 @@
 'use client'
-import type {
-  BlocklistEntry,
-  HistoryEvent,
-  QueueBulkInput,
-  QueueItem,
+import {
+  type BlocklistEntry,
+  type HistoryEvent,
+  LIST_PAGE,
+  type QueueBulkInput,
+  type QueueItem,
 } from '@highsea-tv/api-contract'
 import { bytes, duration, rate } from '@highsea-tv/core/format'
 import { useLocale, useT } from '@highsea-tv/i18n/react'
@@ -57,6 +58,7 @@ import { View } from 'react-native'
 import { activity as messages } from './activity-messages.ts'
 import { useBulkReport } from './bulk-parts.tsx'
 import { type QueueFilter, queueFilters, torrentTone } from './downloads-status.ts'
+import { useKept, useLimit } from './growing.ts'
 import { Loadable } from './loadable.tsx'
 import { titleOf, titlePath } from './media-links.ts'
 import { useDraft } from './serves.tsx'
@@ -99,7 +101,14 @@ const QUEUE_LIVE = ['queue.updated', 'torrents.updated']
 const LIVE = { live: true }
 const HISTORY_LIVE = ['history.updated', 'movies.updated']
 
-const loadQueue = (c: HighseaClient) => c.queue.list()
+/** The queue's query: its first rows of one filter, with every filter's count. */
+const queueQuery = (filter: Filter, limit: number) =>
+  [
+    `queue:${filter}:${limit}`,
+    (c: HighseaClient) => c.queue.page({ query: { filter, limit } }),
+    QUEUE_LIVE,
+    LIVE,
+  ] as const
 const loadBlocklist = (c: HighseaClient) => c.blocklist.list()
 
 /** The first `pages` pages of history, following the cursor. */
@@ -118,10 +127,11 @@ async function loadHistory(c: HighseaClient, pages: number) {
 export function Activity({ tab = 'queue' }: { tab?: Tab }) {
   const t = useT(messages)
   const setTab = useTabAddress<Tab>('/activity', 'queue')
-  const queue = useQuery('queue', loadQueue, QUEUE_LIVE, LIVE)
+  // the same answer the Queue tab opens on, for its count
+  const queue = useKept(useQuery(...queueQuery('all', LIST_PAGE)))
   const blocklist = useQuery('blocklist', loadBlocklist, ['history.updated'])
   const options = [
-    { value: 'queue' as const, label: t('tab.queue'), count: queue.data?.length || undefined },
+    { value: 'queue' as const, label: t('tab.queue'), count: queue.data?.counts.all || undefined },
     { value: 'history' as const, label: t('tab.history') },
     {
       value: 'blocklist' as const,
@@ -158,12 +168,13 @@ export function Activity({ tab = 'queue' }: { tab?: Tab }) {
 function Queue() {
   const t = useT(messages)
   const locale = useLocale()
-  const queue = useQuery('queue', loadQueue, QUEUE_LIVE, LIVE)
   const [filter, setFilter] = useState<Filter>('all')
-  // the round's bar (HT-167): every item is read, so the page is every match
+  const { limit, grow } = useLimit(filter)
+  const queue = useKept(useQuery(...queueQuery(filter, limit)))
+  // the round's bar (HT-167): it picks from the rows read so far
   const draft = useDraft('library-in-bulk')
   const order = useMemo(
-    () => (queue.data ?? []).filter((q) => queueFilters[filter](q.state)).map((q) => q.id),
+    () => (queue.data?.items ?? []).filter((q) => queueFilters[filter](q.state)).map((q) => q.id),
     [queue.data, filter],
   )
   const selection = useSelection({ order, total: order.length, filterKey: filter })
@@ -197,17 +208,16 @@ function Queue() {
 
   return (
     <Loadable query={queue} what={t('queue.what')}>
-      {(xs) => {
-        if (xs.length === 0)
+      {({ items, counts, downRate }) => {
+        if (counts.all === 0)
           return (
             <EmptyState icon="downloads" title={t('queue.empty')}>
               {t('queue.emptyBody')}
             </EmptyState>
           )
-        const counts = Object.fromEntries(
-          Object.entries(queueFilters).map(([k, f]) => [k, xs.filter((q) => f(q.state)).length]),
-        ) as Record<Filter, number>
-        const shown = xs.filter((q) => queueFilters[filter](q.state))
+        // until the filter's own rows come, those of the last answer that match it
+        const shown = items.filter((q) => queueFilters[filter](q.state))
+        const more = !queue.waiting && items.length < counts[filter]
         return (
           <TableFrame>
             <TableToolbar>
@@ -221,7 +231,7 @@ function Queue() {
                   count: counts[k],
                 }))}
               />
-              <ToolbarFigure>{`${rate(xs.reduce((n, q) => n + q.downRate, 0))} ↓`}</ToolbarFigure>
+              <ToolbarFigure>{`${rate(downRate)} ↓`}</ToolbarFigure>
             </TableToolbar>
             {draft ? (
               <BulkBar
@@ -256,7 +266,7 @@ function Queue() {
               </BulkBar>
             ) : null}
             <View role="tabpanel" aria-label={t(`filter.${filter}`)}>
-              {shown.length === 0 ? (
+              {counts[filter] === 0 ? (
                 <NoneShown>{t('queue.none')}</NoneShown>
               ) : (
                 <Table
@@ -279,7 +289,7 @@ function Queue() {
                       <TableHead hidden>{t('col.actions')}</TableHead>
                     </TableRow>
                   </TableHeader>
-                  <TableBody>
+                  <TableBody onEnd={more ? grow : undefined}>
                     {shown.map((q) => {
                       const tone = torrentTone[q.state]
                       const issue = queueFilters.issues(q.state)

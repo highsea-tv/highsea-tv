@@ -5,6 +5,7 @@
 // minimum, removing with the data). The shell is stood in for.
 import './dom.ts'
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
+import type { Torrent, TorrentFilter } from '@highsea-tv/api-contract'
 import type { ReactNode } from 'react'
 
 const pushed: string[] = []
@@ -34,6 +35,7 @@ mock.module('../src/shell.tsx', () => ({
 
 const { act, cleanup, render, within } = await import('@testing-library/react')
 const { default: userEvent } = await import('@testing-library/user-event')
+const { torrentFilters } = await import('@highsea-tv/api-contract')
 const { createClient } = await import('@highsea-tv/sdk')
 const { ClientProvider } = await import('@highsea-tv/sdk/react')
 const { ThemeProvider } = await import('@highsea-tv/ui/native')
@@ -45,7 +47,8 @@ const { Downloads } = await import('../src/downloads.tsx')
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
-const torrent = (extra: Record<string, unknown> = {}) => ({
+const torrent = (extra: Partial<Torrent> = {}): Torrent => ({
+  show: null,
   id: 'tr_1',
   name: 'Sintel.2010.1080p.BluRay.x264-GRP',
   infoHash: 'ab'.repeat(20),
@@ -76,9 +79,17 @@ const torrent = (extra: Record<string, unknown> = {}) => ({
     { path: 'Sintel/Sample.mkv', size: 100_000_000, progress: 0, priority: 'normal' },
   ],
   trackers: [
-    { url: 'udp://tracker.test:6969', status: 'working', peers: 30, message: null, downRate: 0 },
+    {
+      url: 'udp://tracker.test:6969',
+      kind: 'tracker',
+      status: 'working',
+      peers: 30,
+      message: null,
+      downRate: 0,
+    },
     {
       url: 'https://slow.test/announce',
+      kind: 'tracker',
       status: 'not-contacted',
       peers: 0,
       message: null,
@@ -122,6 +133,8 @@ let state: {
   vpn: ReturnType<typeof vpnStatus>
   limits: { downloadRate: number; uploadRate: number }
   requests: Req[]
+  /** Each page asked for: its filter and limit. */
+  pagesAsked: string[]
 }
 
 async function api(url: string, init: RequestInit = {}): Promise<Response> {
@@ -132,9 +145,28 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
     return new Response(new ReadableStream(), { headers: { 'content-type': 'text/event-stream' } })
   const body = init.body ? JSON.parse(String(init.body)) : undefined
   state.requests.push({ method, path, body })
+  const one = method === 'GET' && state.torrents.find((t) => path === `/api/v1/torrents/${t.id}`)
+  if (one) return json(one)
   switch (`${method} ${path}`) {
-    case 'GET /api/v1/torrents':
-      return json(state.torrents)
+    case 'GET /api/v1/torrents/page': {
+      const q = u.searchParams
+      const filter = (q.get('filter') ?? 'all') as TorrentFilter
+      const limit = Number(q.get('limit') ?? 100)
+      const category = q.get('category')
+      state.pagesAsked.push(`${filter}:${limit}`)
+      const of = (f: TorrentFilter) => state.torrents.filter((t) => torrentFilters[f](t.state))
+      const matching = of(filter).filter((t) => !category || t.category === category)
+      return json({
+        items: matching.slice(0, limit).map(({ files: _, trackers: __, ...row }) => row),
+        total: matching.length,
+        counts: Object.fromEntries(
+          (Object.keys(torrentFilters) as TorrentFilter[]).map((f) => [f, of(f).length]),
+        ),
+        categories: [...new Set(state.torrents.map((t) => t.category))].sort(),
+        downRate: state.torrents.reduce((n, t) => n + t.downRate, 0),
+        upRate: 0,
+      })
+    }
     case 'GET /api/v1/torrents/limits':
       return json(state.limits)
     case 'PATCH /api/v1/torrents/limits':
@@ -170,6 +202,7 @@ beforeEach(() => {
     vpn: vpnStatus(),
     limits: { downloadRate: 0, uploadRate: 0 },
     requests: [],
+    pagesAsked: [],
   }
 })
 afterEach(() => cleanup())
@@ -290,6 +323,24 @@ describe('A8 Downloads', () => {
     await user.click(sheet.getByRole('tab', { name: /Trackers/ }))
     await settle()
     expect(sheet.getByText(/^Web seed · archive\.org · Sending 3(\.0)? MB\/s$/)).toBeTruthy()
+  })
+
+  test('a long list comes a page at a time, as its end is drawn', async () => {
+    state.torrents = Array.from({ length: 105 }, (_, i) =>
+      torrent({ id: `tr_${i}`, name: `Film.${i}.1080p`, state: i < 5 ? 'paused' : 'queued' }),
+    )
+    const { user, page } = await open()
+    await settle()
+    // nothing scrolls here, so every row is drawn, and the first page's end asks for the next
+    expect([...new Set(state.pagesAsked)]).toEqual(['all:100', 'all:200'])
+    expect(page.getAllByText(/^Film\./)).toHaveLength(105)
+    // another tab starts from its own first page, and one that's all here asks for no more
+    await user.click(page.getByRole('tab', { name: /Paused/ }))
+    await settle()
+    expect(new Set(state.pagesAsked.filter((p) => p.startsWith('paused')))).toEqual(
+      new Set(['paused:100']),
+    )
+    expect(page.getAllByText(/^Film\./)).toHaveLength(5)
   })
 
   test('no torrents: the empty state offers Add', async () => {

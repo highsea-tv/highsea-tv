@@ -887,8 +887,8 @@ export function createIndexers(deps: IndexersDeps) {
         attempts: 2,
         async run() {
           health.prune(clock.now())
-          search.prune()
-          episodeSearch.prune()
+          await search.prune()
+          await episodeSearch.prune()
         },
       })
     },

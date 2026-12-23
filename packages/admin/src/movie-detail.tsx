@@ -770,10 +770,13 @@ function InTheQueue({ movie: m }: { movie: Movie }) {
   const theme = useTheme()
   const locale = useLocale()
   const source = useDownloadSource()
-  const queue = useQuery('queue', (c) => c.queue.list(), QUEUE_TOPICS, {
-    live: true,
-  })
-  const live = queue.data?.filter((q) => q.movieId === m.id) ?? []
+  const queue = useQuery(
+    `movie:${m.id}:queue`,
+    (c) => c.movies.queue({ params: { id: m.id } }),
+    QUEUE_TOPICS,
+    { live: true },
+  )
+  const live = queue.data ?? []
   if (!live.length) return null
   return (
     <View role="region" aria-label={t('inTheQueue')} style={{ gap: s['3'] }}>

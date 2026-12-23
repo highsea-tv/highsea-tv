@@ -17,6 +17,7 @@ import {
   INDEXER_TOPICS,
   MEDIA_TOPICS,
   type Movie,
+  QUEUE_SUMMARY_ROWS,
   type QueueItem,
   SESSIONS_TOPICS,
   SUBTITLE_TOPICS,
@@ -516,7 +517,7 @@ const FILTERS = ['all', 'downloading', 'seeding', 'issues'] as const
 /** The prototype's Queue: the filter tabs with counts, then rows laid out for the width. */
 function QueueLive(props: WidgetProps) {
   const t = useT(messages)
-  const query = useQuery('widget:activity', (c) => c.queue.list(), QUEUE_TOPICS)
+  const query = useQuery('widget:activity', (c) => c.queue.summary(), QUEUE_TOPICS)
   const [filter, setFilter] = useState<QueueFilter>(() => queueFilter(props.settings))
   const { onLayout, width } = useWidth()
   const layout = width >= 760 ? 'table' : width >= 520 ? 'mid' : 'stacked'
@@ -526,13 +527,8 @@ function QueueLive(props: WidgetProps) {
       {...props}
       kind="activity"
       query={query}
-      meta={(xs) =>
-        xs.length
-          ? t('activity.meta', {
-              count: xs.length,
-              rate: rate(xs.reduce((sum, q) => sum + q.downRate, 0)),
-            })
-          : null
+      meta={({ counts, downRate }) =>
+        counts.all ? t('activity.meta', { count: counts.all, rate: rate(downRate) }) : null
       }
       skeleton={
         <View style={{ gap: s['3'] }}>
@@ -543,15 +539,17 @@ function QueueLive(props: WidgetProps) {
         </View>
       }
     >
-      {(xs) => {
-        if (xs.length === 0)
+      {({ counts, items }) => {
+        if (counts.all === 0)
           return (
             <Empty size="sm" icon="downloads" level={4} title={t('activity.none')}>
               {t('activity.noneBody')}
             </Empty>
           )
-        const count = (f: QueueFilter) => xs.filter((q) => queueFilters[f](q.state)).length
-        const shown = xs.filter((q) => queueFilters[filter](q.state))
+        // the summary has each filter's first rows; one filter's may sit past another's cut
+        const shown = items
+          .filter((q) => queueFilters[filter](q.state))
+          .slice(0, QUEUE_SUMMARY_ROWS)
         return (
           <View onLayout={onLayout} style={{ flex: 1, minHeight: 0, minWidth: 0, gap: s['2'] }}>
             <View style={{ maxWidth: '100%', alignSelf: 'flex-start', overflow: 'hidden' }}>
@@ -563,7 +561,7 @@ function QueueLive(props: WidgetProps) {
                 options={FILTERS.map((f) => ({
                   value: f,
                   label: t(`activity.${f}`),
-                  count: count(f),
+                  count: counts[f],
                 }))}
               />
             </View>
@@ -581,7 +579,11 @@ function QueueLive(props: WidgetProps) {
                 </Text>
               )}
             </View>
-            <More count={clip.hidden} page={t('page.activity')} path="/activity" />
+            <More
+              count={clip.hidden + Math.max(0, counts[filter] - shown.length)}
+              page={t('page.activity')}
+              path="/activity"
+            />
           </View>
         )
       }}

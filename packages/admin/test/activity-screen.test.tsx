@@ -42,6 +42,8 @@ const { Activity } = await import('../src/activity.tsx')
 const { shown } = await import('./modal.ts')
 const { ManualImport } = await import('../src/import.tsx')
 
+import { queuePage } from './queue-page.ts'
+
 // ---------------------------------------------------------------- the fake API
 
 const json = (body: unknown, status = 200) =>
@@ -113,8 +115,8 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
   const body = init.body ? JSON.parse(String(init.body)) : undefined
   state.requests.push({ method, path: path + u.search, body })
   switch (`${method} ${path}`) {
-    case 'GET /api/v1/queue':
-      return json(state.queue)
+    case 'GET /api/v1/queue/page':
+      return json(queuePage(state.queue, u.searchParams))
     case 'GET /api/v1/history': {
       const page = Number(u.searchParams.get('cursor') ?? 0)
       const next = page + 1 < state.history.length ? String(page + 1) : null

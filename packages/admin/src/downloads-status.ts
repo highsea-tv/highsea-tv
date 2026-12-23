@@ -19,12 +19,5 @@ export const torrentTone: Record<TorrentState, { tone: BadgeTone; bar: ProgressT
   error: { tone: 'danger', bar: 'danger' },
 }
 
-/** The queue filter tabs: what each one shows. */
-export const queueFilters = {
-  all: () => true,
-  downloading: (s: TorrentState) => s === 'downloading' || s === 'queued' || s === 'checking',
-  seeding: (s: TorrentState) => s === 'seeding' || s === 'importing',
-  issues: (s: TorrentState) => s === 'stalled' || s === 'import-blocked' || s === 'error',
-} satisfies Record<string, (s: TorrentState) => boolean>
-
-export type QueueFilter = keyof typeof queueFilters
+/** The queue filter tabs, which the server counts by too (the contract has them). */
+export { type QueueFilter, queueFilters } from '@highsea-tv/api-contract'

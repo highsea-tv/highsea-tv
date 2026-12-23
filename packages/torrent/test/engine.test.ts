@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { openDatabase } from '@highsea-tv/db'
 import { toMagnet } from '../src/index.ts'
 import {
   LOOPBACK,
@@ -263,6 +264,125 @@ describe('fast resume', () => {
     await until(() => second.engine.get(id).state === 'seeding', 20_000, 'the rest')
     expect(readFileSync(join(dir, 'Sintel.mkv')).equals(Buffer.from(data))).toBe(true)
   }, 30_000)
+
+  test('a crash keeps the pieces of the last save, without checking them again', async () => {
+    const tracker = await startTracker()
+    cleanups.push(() => tracker.close())
+    const { torrent } = await seeded(
+      [{ path: 'Sintel.mkv', data: randomData(1_500_000) }],
+      [tracker.httpUrl],
+      'Sintel.mkv',
+    )
+    const first = testEngine({ limits: { downloadRate: 300_000 } })
+    cleanups.push(() => first.engine.close())
+    await first.engine.start()
+    await first.engine.setBinding(LOOPBACK)
+    const { id } = await first.engine.add({
+      source: { torrent },
+      savePath: tempDir('leech'),
+      category: 'movies',
+    })
+    await first.engine.save()
+    await until(() => first.engine.get(id).progress > 0.25, 10_000, 'some progress')
+    const kept = first.engine.get(id).progress
+    await first.engine.save()
+    // the database as a crash would leave it: nothing closed, nothing written on the way out
+    const file = join(tempDir('crash'), 'highsea.db')
+    first.database.raw.exec(`VACUUM INTO '${file}'`)
+
+    const second = testEngine({ db: openDatabase(file) })
+    cleanups.push(() => second.engine.close())
+    await second.engine.start()
+    expect(second.hashes()).toBe(0)
+    expect(second.engine.get(id).state).not.toBe('checking')
+    expect(second.engine.get(id).progress).toBeGreaterThanOrEqual(kept)
+  }, 30_000)
+
+  test('a save writes only what changed, and seeding time a few torrents at a time', async () => {
+    let ahead = 0
+    const b = testEngine({ clock: { now: () => Date.now() + ahead } })
+    cleanups.push(() => b.engine.close())
+    await b.engine.start()
+    await b.engine.setBinding(LOOPBACK)
+    const dir = tempDir('seed')
+    const ids: string[] = []
+    for (let i = 0; i < 40; i++) {
+      const files = [{ path: `Film.${i}.mkv`, data: randomData(20_000) }]
+      writeFiles(dir, files)
+      const { torrent } = makeTorrent({ name: `Film.${i}.mkv`, files })
+      ids.push((await b.engine.add({ source: { torrent }, savePath: dir, category: 'movies' })).id)
+    }
+    await until(() => b.engine.list().every((t) => t.state === 'seeding'), 10_000, 'the checks')
+    const rowsWritten = async () => {
+      const count = () => Number(b.database.raw.all('SELECT total_changes() AS n')[0]?.n)
+      const before = count()
+      await b.engine.save()
+      return count() - before
+    }
+    await b.engine.save()
+    expect(await rowsWritten()).toBe(0)
+
+    // ten minutes on, each one's seeding time is due: 30 seconds' share of them, a twentieth, a save
+    const seedingMs = () =>
+      b.database.raw.all('SELECT id, seeding_ms AS ms FROM torrents').map((r) => [r.id, r.ms])
+    const before = new Map(seedingMs() as [string, number][])
+    ahead = 10 * 60_000
+    const written: number[] = []
+    for (let i = 0; i < 21; i++) written.push(await rowsWritten())
+    expect(written).toEqual([...Array(20).fill(2), 0])
+    for (const [id, ms] of seedingMs() as [string, number][])
+      expect(ms).toBeGreaterThan(before.get(id) ?? 0)
+    expect(ids).toHaveLength(40)
+  }, 30_000)
+
+  test('a restart lists each torrent as it was left: its order, rule and settings', async () => {
+    const first = testEngine()
+    await first.engine.start()
+    const dir = tempDir('left')
+    const ids: string[] = []
+    for (const n of [1, 2, 3]) {
+      const { torrent } = makeTorrent({
+        name: `Film.${n}.mkv`,
+        files: [{ path: `Film.${n}.mkv`, data: randomData(40_000) }],
+      })
+      const added = await first.engine.add({
+        source: { torrent },
+        savePath: dir,
+        category: n === 3 ? 'manual' : 'movies',
+      })
+      ids.push(added.id)
+    }
+    const [a, b, c] = ids as [string, string, string]
+    first.engine.pause(a)
+    first.engine.setRule(b, { ratio: 2, minutes: 60, minMinutes: 30 })
+    first.engine.setSequential(b, true)
+    first.engine.move(c, 'top')
+    const told = (e: typeof first.engine) =>
+      e.list().map(({ id, name, category, rule, sequential, position, savePath, state }) => ({
+        id,
+        name,
+        category,
+        rule,
+        sequential,
+        position,
+        savePath,
+        paused: state === 'paused',
+      }))
+    const left = told(first.engine)
+    expect(left.map((t) => t.id)).toEqual([c, a, b])
+    expect(left.map((t) => t.paused)).toEqual([false, true, false])
+    expect(left[2]).toMatchObject({ sequential: true, rule: { ratio: 2, minutes: 60 } })
+    expect(first.engine.glance().map((t) => t.category)).toEqual(['manual', 'movies', 'movies'])
+    await first.engine.close()
+
+    const second = testEngine({ db: first.database, port: first.port })
+    cleanups.push(() => second.engine.close())
+    await second.engine.start()
+    expect(told(second.engine)).toEqual(left)
+    await second.engine.remove(a, false)
+    expect(second.engine.list().map((t) => t.id)).toEqual([c, b])
+    expect(second.engine.glance().map((t) => t.id)).toEqual([c, b])
+  })
 
   test('a finished torrent whose file changed is checked again, alone', async () => {
     const data = randomData(200_000)

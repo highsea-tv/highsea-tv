@@ -2,8 +2,10 @@
 import { describe, expect, test } from 'bun:test'
 import { schema } from '@highsea-tv/db'
 import type { Definition } from '@highsea-tv/schemas/indexers'
+import { lte } from 'drizzle-orm'
 import { BACKOFF_STEPS_MS, FAILING_AFTER_MS } from '../src/health.ts'
 import { checkOf, HEALTH_TOPIC, INDEXERS_TOPIC } from '../src/index.ts'
+import { PRUNE_BATCH, prune } from '../src/prune.ts'
 import type { SearchInput } from '../src/search.ts'
 import {
   FAKE_CREDENTIALS,
@@ -485,6 +487,38 @@ describe('interactive search', () => {
     await t.jobs.tick()
     await t.jobs.idle()
     expect(t.db.select().from(schema.releases).all()).toEqual([])
+  })
+
+  test('prune drops more than a batch, keeps what hasn’t expired, and lets requests in between', async () => {
+    const t = withTorznab()
+    t.indexers.defineJobs()
+    const { indexer } = await t.indexers.add('generic-torznab', { settings: torznabSettings })
+    const now = t.clock.now()
+    const old = PRUNE_BATCH * 3 + 7
+    for (let i = 0; i < old + 5; i++)
+      t.db
+        .insert(schema.releases)
+        .values({
+          tmdbId: 1,
+          indexerId: indexer.id,
+          guid: `g${i}`,
+          data: {},
+          download: {},
+          fetchedAt: now,
+          expiresAt: i < old ? now : now + 60_000,
+        })
+        .run()
+    let turns = 0
+    let watching = true
+    const turn = () => {
+      turns++
+      if (watching) setImmediate(turn)
+    }
+    setImmediate(turn)
+    expect(await prune(t.db, schema.releases, lte(schema.releases.expiresAt, now))).toBe(old)
+    watching = false
+    expect(turns).toBeGreaterThanOrEqual(3)
+    expect(t.db.select().from(schema.releases).all()).toHaveLength(5)
   })
 })
 
