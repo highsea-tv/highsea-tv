@@ -38,6 +38,7 @@ import { audioTracks, versionDetail, versionQuality } from '../shared/tracks.ts'
 import { createWatch, type Watcher } from '../shared/watch.ts'
 import type { ShowsDeps } from './context.ts'
 import { clientMarks, type ShowMarkers } from './markers.ts'
+import { nextTurn, SHOWS_A_TURN } from './turns.ts'
 
 const {
   mediaItems,
@@ -343,11 +344,20 @@ export function createShowClient(ctx: ShowsDeps, deps: { markers: ShowMarkers })
   // ---------------------------------------------------------------- the shows
 
   /** `GET /shows`: every show with an episode to play, with this profile's place in each. */
-  function list(profileId: string): ClientShow[] {
-    const shows = playableShows()
-    const metaOf = metas()
-    const eps = episodesOf(shows, profileId, metaOf)
-    return shows.map((s) => showOf(s, metaOf(s.tmdbId), eps.get(s.id) ?? []))
+  async function list(profileId: string): Promise<ClientShow[]> {
+    const out: ClientShow[] = []
+    // a few shows a turn of the event loop: each one reads its episodes and TMDB's answers
+    for (const [i, shows] of chunks(playableShows(), SHOWS_A_TURN).entries()) {
+      if (i > 0) await nextTurn()
+      const metaOf = metas()
+      const eps = episodesOf(shows, profileId, metaOf)
+      for (const s of shows) {
+        // its files went while the list was being read: nothing to play any more
+        const mine = eps.get(s.id)
+        if (mine?.length) out.push(showOf(s, metaOf(s.tmdbId), mine))
+      }
+    }
+    return out
   }
 
   /** Shows by TMDB id, in the order given, leaving out any not here or with nothing to play. */

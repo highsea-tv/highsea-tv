@@ -26,11 +26,11 @@ export function registerShows(app: OpenAPIHono<Env>) {
 
   // ---------------------------------------------------------------- the apps
 
-  app.openapi(routes.shows.list, (c) => {
+  app.openapi(routes.shows.list, async (c) => {
     const p = me(c)
     const { libraries } = p.user
     if (libraries !== 'all' && !libraries.includes('shows')) return c.json([], 200)
-    return c.json(shows(c).client.list(p.profileId), 200)
+    return c.json(await shows(c).client.list(p.profileId), 200)
   })
 
   app.openapi(routes.shows.show, (c) => {
@@ -105,7 +105,7 @@ export function registerShows(app: OpenAPIHono<Env>) {
     return c.body(null, 204)
   })
 
-  app.openapi(routes.series.list, (c) => c.json(shows(c).admin.list(), 200))
+  app.openapi(routes.series.list, async (c) => c.json(await shows(c).admin.list(), 200))
 
   app.openapi(routes.series.add, async (c) => {
     const input = c.req.valid('json')

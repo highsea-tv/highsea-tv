@@ -31,9 +31,9 @@ import { dayOf } from '../shared/names.ts'
 import { chunks } from '../shared/sql.ts'
 import { versionQuality } from '../shared/tracks.ts'
 import { announce, type ShowsDeps } from './context.ts'
-
 import { keepStatus, type ShowTree, statusOf } from './library.ts'
 import { adminMarks, type ShowMarkers } from './markers.ts'
+import { nextTurn, SHOWS_A_TURN } from './turns.ts'
 
 /** A cached show's card facts, as `showListing` gives them; none when it was never fetched. */
 const listingOf = (cached: ShowMetadata | null): ShowListing => ({
@@ -257,20 +257,29 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
     }
   }
 
-  /** Every show in the library, by title. */
-  function list(): Series[] {
+  /**
+   * Every show in the library, by title. A few shows a turn of the event loop (`SHOWS_A_TURN`):
+   * each one reads its episodes, their files and TMDB's answers.
+   */
+  async function list(): Promise<Series[]> {
     const rows = db
       .select({ tmdbId: mediaItems.tmdbId })
       .from(mediaItems)
       .where(eq(mediaItems.type, 'show'))
       .orderBy(asc(mediaItems.sortTitle), asc(mediaItems.id))
       .all()
-    return rows.flatMap((r) => {
-      const tree = deps.get(r.tmdbId)
-      if (!tree) return []
-      const meta = metadata.cachedShow(r.tmdbId)
-      return [seriesOf(tree, seasonsOf(tree, meta), meta)]
-    })
+    const out: Series[] = []
+    for (const [i, part] of chunks(rows, SHOWS_A_TURN).entries()) {
+      if (i > 0) await nextTurn()
+      for (const r of part) {
+        // removed while the list was being read
+        const tree = deps.get(r.tmdbId)
+        if (!tree) continue
+        const meta = metadata.cachedShow(r.tmdbId)
+        out.push(seriesOf(tree, seasonsOf(tree, meta), meta))
+      }
+    }
+    return out
   }
 
   const get = (id: string): SeriesDetail => detailOf(treeOf(showIdOf(id)))

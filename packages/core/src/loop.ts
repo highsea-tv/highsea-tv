@@ -12,8 +12,8 @@
 // - `createLoopWatch` notices a long turn after the fact: an unref'd timer every `everyMs` that
 //   finds it fired late by more than `thresholdMs`, as `perf_hooks.monitorEventLoopDelay` measures
 //   delay (https://nodejs.org/api/perf_hooks.html#perf_hooksmonitoreventloopdelayoptions), and
-//   says so in one line, with the longest labelled work since its last look and what else was
-//   running if the caller can say.
+//   says so in one line, with the longest labelled work since its last look, the requests being
+//   answered (`answering(name, fn)`) and what else was running if the caller can say.
 import type { Logger } from './logger.ts'
 import { unref } from './timers.ts'
 
@@ -36,6 +36,42 @@ export function takeLongest(): { name: string; ms: number } | null {
   for (const [name, ms] of spent) if (!longest || ms > longest.ms) longest = { name, ms }
   spent.clear()
   return longest
+}
+
+/** The work in hand that waits as well as runs, a request being answered: its name and start. */
+const inHand = new Map<symbol, { name: string; started: number }>()
+/** The same, finished since the watch last looked: each name's longest. */
+const finished = new Map<string, number>()
+
+/**
+ * Runs `fn`, a request's whole answer, under `name` until it settles. A turn may end with the
+ * request answered or still in hand, so a long turn says both; how much of it each one held can't
+ * be told from outside, which is why they are named beside the turn and not as its `work`. `name`
+ * goes in the log: a route's pattern, never an address with ids or tokens in it.
+ */
+export async function answering<T>(name: string, fn: () => Promise<T>): Promise<T> {
+  const key = Symbol(name)
+  const started = performance.now()
+  inHand.set(key, { name, started })
+  try {
+    return await fn()
+  } finally {
+    inHand.delete(key)
+    finished.set(name, Math.max(finished.get(name) ?? 0, performance.now() - started))
+  }
+}
+
+/** Up to five names answered since the last call or still in hand, the longest first. */
+export function takeAnswering(): string[] {
+  const all = new Map(finished)
+  finished.clear()
+  const at = performance.now()
+  for (const { name, started } of inHand.values())
+    all.set(name, Math.max(all.get(name) ?? 0, at - started))
+  return [...all]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([name]) => name)
 }
 
 export type LoopWatchOptions = {
@@ -67,6 +103,7 @@ export function createLoopWatch(options: LoopWatchOptions) {
     const late = at - last - everyMs
     last = at
     const work = takeLongest()
+    const requests = takeAnswering()
     if (late < thresholdMs) return null
     const turn: HeldTurn = {
       ms: Math.round(late),
@@ -85,6 +122,7 @@ export function createLoopWatch(options: LoopWatchOptions) {
     log.warn('the server was busy and answered nothing', {
       heldMs: turn.ms,
       ...(turn.work ? { work: turn.work, workMs: turn.workMs } : {}),
+      ...(requests.length ? { requests } : {}),
       ...context,
     })
     return turn
@@ -94,6 +132,7 @@ export function createLoopWatch(options: LoopWatchOptions) {
     start() {
       last = now()
       takeLongest()
+      takeAnswering()
       timer ??= setInterval(look, everyMs)
       unref(timer)
     },

@@ -5,9 +5,9 @@ import { type SQL, sql } from 'drizzle-orm'
 /** SQLite's documented default limit on bound parameters is 32,766; chunks stay far below it. */
 export const CHUNK = 500
 
-export const chunks = <T>(list: T[]): T[][] => {
+export const chunks = <T>(list: T[], size = CHUNK): T[][] => {
   const out: T[][] = []
-  for (let i = 0; i < list.length; i += CHUNK) out.push(list.slice(i, i + CHUNK))
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size))
   return out
 }
 

@@ -2,7 +2,7 @@
 // The public API (ADR 0006): a Hono app implementing @highsea-tv/api-contract's routes over the
 // runtime's services. Handlers stay thin; the logic lives in the domain packages.
 import { API_PREFIX, type ErrorBody, routes } from '@highsea-tv/api-contract'
-import { isAppError } from '@highsea-tv/core'
+import { answering, isAppError } from '@highsea-tv/core'
 import type { Runtime } from '@highsea-tv/runtime'
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { Scalar } from '@scalar/hono-api-reference'
@@ -52,13 +52,15 @@ export function createApi(runtime: Runtime) {
   })
 
   // /metrics' HTTP families (ADR 0047): every request, by the contract's route, timed to its end;
-  // an error has been answered by onError by then, so its status counts too
+  // an error has been answered by onError by then, so its status counts too. The same route names
+  // the request in the log when the event loop is held (@highsea-tv/core's loop.ts)
   app.use(async (c, next) => {
     const started = performance.now()
-    await next()
+    const route = routeFor(c.req.method, c.req.path)
+    await answering(`${c.req.method} ${route}`, next)
     runtime.operations.metrics.observe({
       method: c.req.method,
-      route: routeFor(c.req.method, c.req.path),
+      route,
       status: c.res.status,
       seconds: (performance.now() - started) / 1000,
     })

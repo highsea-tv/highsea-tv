@@ -2,7 +2,7 @@
 // The event loop's watch (HT-187): a turn held past the threshold is one line in the log, naming
 // the labelled work that held it, many short calls added up, or the jobs running when none did.
 import { describe, expect, test } from 'bun:test'
-import { createLoopWatch, labelled, takeLongest } from '../src/loop.ts'
+import { answering, createLoopWatch, labelled, takeLongest } from '../src/loop.ts'
 
 function capture() {
   const lines: { message: string; fields?: Record<string, unknown> }[] = []
@@ -85,5 +85,37 @@ describe('the event loop’s watch', () => {
     expect(lines).toHaveLength(1)
     expect(lines[0]?.fields?.work).toBe('shows backfill')
     expect(Number(lines[0]?.fields?.heldMs)).toBeGreaterThanOrEqual(150)
+  })
+
+  test('the requests answered during the turn, or still in hand, are named, then forgotten', async () => {
+    const { lines, logger } = capture()
+    let t = 0
+    const watch = createLoopWatch({ logger, thresholdMs: 100, everyMs: 50, now: () => t })
+    watch.start()
+    let finish = () => {}
+    const waiting = answering('GET /api/v1/waiting', () => new Promise<void>((r) => (finish = r)))
+    await answering('GET /api/v1/shows', async () => hold(5))
+    await expect(
+      answering('GET /api/v1/failed', async () => {
+        throw new Error('no')
+      }),
+    ).rejects.toThrow('no')
+    t = 1_050
+    watch.look()
+    const named = (lines[0]?.fields?.requests ?? []) as string[]
+    expect([...named].sort()).toEqual([
+      'GET /api/v1/failed',
+      'GET /api/v1/shows',
+      'GET /api/v1/waiting',
+    ])
+    finish()
+    await waiting
+    t = 1_100
+    expect(watch.look()).toBeNull()
+    t = 2_150
+    watch.look()
+    // nothing was being answered in this one
+    expect(lines[1]?.fields).toEqual({ heldMs: 1_000 })
+    watch.stop()
   })
 })

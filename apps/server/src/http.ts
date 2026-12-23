@@ -7,6 +7,7 @@
 // proxy highsea isn't set for is noted, for System › Health to offer the setting.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
+import { answering } from '@highsea-tv/core'
 import {
   type Certificate,
   httpsOnly,
@@ -90,7 +91,7 @@ function handler({ api, next, stream, web, network }: Handlers) {
       // the admin's server components check sessions without the socket (session-cookie.ts)
       req.headers[PEER_HEADER] = req.socket.remoteAddress ?? ''
       req.headers[PATH_HEADER] = req.url ?? '/'
-      return void next(req, res)
+      return void answering('the admin’s pages', () => next(req, res))
     }
     res.writeHead(404).end()
   }
