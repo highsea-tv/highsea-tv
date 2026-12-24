@@ -7,6 +7,12 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.28] - 2026-12-24
+
+### Changed
+
+- Move the database's disk work off the server's thread, and start jobs a turn each ([#201](https://github.com/highsea-tv/highsea-tv/pull/201))
+
 ## [0.4.27] - 2026-12-23
 
 ### Changed
@@ -430,7 +436,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.27...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.28...HEAD
+[0.4.28]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.27...v0.4.28
 [0.4.27]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.26...v0.4.27
 [0.4.26]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.25...v0.4.26
 [0.4.25]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.24...v0.4.25
