@@ -315,7 +315,7 @@ export function createMarkers(deps: {
       const seasons = waiting(50)
       if (!seasons.length) return
       const free = seasons.find(
-        (s) => !seasonFiles(s.showId, s.season).some((f) => busy.has(f.fileId)),
+        (s) => !busy.size || !seasonFiles(s.showId, s.season).some((f) => busy.has(f.fileId)),
       )
       if (!free) {
         queueMarkers(jobs, clock.now() + BUSY_WAIT_MS)

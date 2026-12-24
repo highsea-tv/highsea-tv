@@ -585,7 +585,7 @@ describe('the spread full refresh', () => {
     }
     t.addToLibrary(45745) // in the library, not cached yet
     t.db.delete(schema.movieMetadata).where(eq(schema.movieMetadata.tmdbId, 45745)).run()
-    const { queued } = t.metadata.jobs.runSweep()
+    const { queued } = await t.metadata.jobs.runSweep()
     const payloads = t.jobs.list({ type: JOB_TYPES.refresh }).map((j) => j.payload)
     // 45745 isn't cached; 775 is the oldest (a share of ceil(7/25) = 1) and 30 days old
     expect(payloads).toContainEqual({ kind: 'movie', id: 45745 })
@@ -617,7 +617,7 @@ describe('movies cached before images were asked for (HT-65)', () => {
     imageless(t, 45745)
     imageless(t, 19)
     expect(t.metadata.cachedMovie(45745)?.art.logo).toBeNull()
-    t.metadata.jobs.runSweep()
+    await t.metadata.jobs.runSweep()
     const payloads = t.jobs.list({ type: JOB_TYPES.refresh }).map((j) => j.payload)
     expect(payloads).toContainEqual({ kind: 'movie', id: 45745 })
     expect(payloads).toContainEqual({ kind: 'movie', id: 19 })

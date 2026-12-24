@@ -3,8 +3,9 @@
 // metadata language and it's recent, otherwise from TMDB, written back. Without a key, cached rows
 // still read and anything new throws `no-tmdb-key`.
 import { AppError } from '@highsea-tv/core'
+import { nextTurn } from '@highsea-tv/core/timers'
 import { readSetting, schema, writeSetting } from '@highsea-tv/db'
-import { and, asc, eq, inArray, isNotNull, isNull, lt, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, lt, notInArray, sql } from 'drizzle-orm'
 import {
   ARTWORK_KINDS_OF,
   type ArtworkChoice,
@@ -155,6 +156,11 @@ export type ArtworkKindView = {
 }
 
 const utcDate = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+
+/** Films whose whole TMDB answers are read before the next turn, looking for gaps. */
+const FILMS_A_TURN = 25
+/** Jobs queued before the next turn. */
+const QUEUED_A_TURN = 10
 
 export function createMetadataCore(deps: MetadataDeps) {
   const { db, clock, events, jobs } = deps
@@ -1054,12 +1060,17 @@ export function createMetadataCore(deps: MetadataDeps) {
    *   dropped is sometimes back, and until then the row keeps the answer from before (no images);
    * - `fanart`: films whose TMDB answer has no logo, which fanart.tv hasn't been asked about
    *   lately; only while fanart.tv is on.
+   *
+   * A few films at a time, so a job can let requests in between (`queueLibraryGaps`): finding out
+   * reads each film's whole answer, 1,299 of them on the owner's NAS, which held the server.
    */
-  function libraryGaps() {
+  function* libraryGaps(): Generator<{ refetch: number[]; fanart: number[] }> {
     const now = clock.now()
     const ref = referenced()
-    const refetch: number[] = []
-    if (settings.credential()) {
+    const credential = !!settings.credential()
+    const withFanart = fanart.enabled()
+    if (credential) {
+      const refetch: number[] = []
       for (const r of db
         .select({ id: mediaItems.tmdbId })
         .from(mediaItems)
@@ -1074,54 +1085,72 @@ export function createMetadataCore(deps: MetadataDeps) {
         )
         .all())
         refetch.push(r.id)
-      // SQLite's json_type is NULL for a path that isn't there (https://sqlite.org/json1.html#jtype)
-      for (const r of db
-        .select({ id: movieMetadata.tmdbId })
-        .from(movieMetadata)
-        .where(
-          and(
-            inArray(movieMetadata.tmdbId, ref.library),
-            or(
-              and(
-                isNull(movieMetadata.goneAt),
-                sql`json_type(${movieMetadata.data}, '$.images') is null`,
-              ),
-              lt(movieMetadata.goneAt, now - GONE_RETRY_MS),
-            ),
-          ),
-        )
-        .all())
-        refetch.push(r.id)
+      yield { refetch, fanart: [] }
     }
-    const fanartDue: number[] = []
-    if (fanart.enabled())
+    if (!credential && !withFanart) return
+    const films = db
+      .select({ id: movieMetadata.tmdbId, goneAt: movieMetadata.goneAt })
+      .from(movieMetadata)
+      .where(inArray(movieMetadata.tmdbId, ref.library))
+      .all()
+    if (credential)
+      yield {
+        refetch: films
+          .filter((f) => f.goneAt !== null && f.goneAt < now - GONE_RETRY_MS)
+          .map((f) => f.id),
+        fanart: [],
+      }
+    const here = films.filter((f) => f.goneAt === null).map((f) => f.id)
+    for (let i = 0; i < here.length; i += FILMS_A_TURN) {
+      const refetch: number[] = []
+      const due: number[] = []
       for (const r of db
         .select({
           id: movieMetadata.tmdbId,
           language: movieMetadata.language,
+          // json_type is NULL for a path that isn't there (https://sqlite.org/json1.html#jtype)
+          images: sql<string | null>`json_type(${movieMetadata.data}, '$.images')`,
           logos: sql<string | null>`json_extract(${movieMetadata.data}, '$.images.logos')`,
         })
         .from(movieMetadata)
-        .where(
-          and(
-            inArray(movieMetadata.tmdbId, ref.library),
-            isNull(movieMetadata.goneAt),
-            sql`json_type(${movieMetadata.data}, '$.images') is not null`,
-          ),
-        )
+        .where(inArray(movieMetadata.tmdbId, here.slice(i, i + FILMS_A_TURN)))
         .all()) {
-        const logos = r.logos ? (JSON.parse(r.logos) as TmdbImage[]) : []
-        if (!automaticLogo(logos, r.language) && fanart.due('movie', r.id)) fanartDue.push(r.id)
+        if (r.images === null) {
+          if (credential) refetch.push(r.id)
+        } else if (withFanart) {
+          const logos = r.logos ? (JSON.parse(r.logos) as TmdbImage[]) : []
+          if (!automaticLogo(logos, r.language) && fanart.due('movie', r.id)) due.push(r.id)
+        }
       }
-    return { refetch, fanart: fanartDue }
+      yield { refetch, fanart: due }
+    }
+  }
+
+  /** Whether the library is missing anything: as far as the first thing it is. */
+  function hasLibraryGaps() {
+    for (const gaps of libraryGaps()) if (gaps.refetch.length || gaps.fanart.length) return true
+    return false
   }
 
   /** Queues what `libraryGaps` finds: refreshes and fanart.tv lookups, each deduped by its id. */
-  function queueLibraryGaps() {
-    const gaps = libraryGaps()
-    for (const id of gaps.refetch) enqueueRefresh('movie', id)
-    for (const id of gaps.fanart) queueFanart('movie', id)
-    return { refetch: gaps.refetch.length, fanart: gaps.fanart.length }
+  async function queueLibraryGaps() {
+    const queued = { refetch: 0, fanart: 0 }
+    for (const gaps of libraryGaps()) {
+      await inTurns(gaps.refetch, (id) => enqueueRefresh('movie', id))
+      await inTurns(gaps.fanart, (id) => queueFanart('movie', id))
+      queued.refetch += gaps.refetch.length
+      queued.fanart += gaps.fanart.length
+      await nextTurn()
+    }
+    return queued
+  }
+
+  /** Queues a job for each id, a few a turn: each is a write of its own. */
+  async function inTurns(ids: readonly number[], queue: (id: number) => unknown) {
+    for (const [i, id] of ids.entries()) {
+      if (i && i % QUEUED_A_TURN === 0) await nextTurn()
+      queue(id)
+    }
   }
 
   /**
@@ -1130,8 +1159,8 @@ export function createMetadataCore(deps: MetadataDeps) {
    * The refreshes it queues run at `metadata.refresh`'s concurrency, through the TMDB client's
    * limiter and its 429 handling, as the sweep's do.
    */
-  function runCatchUp() {
-    const queued = queueLibraryGaps()
+  async function runCatchUp() {
+    const queued = await queueLibraryGaps()
     if (queued.refetch + queued.fanart) logger.info('metadata catch-up queued', queued)
     return queued
   }
@@ -1139,16 +1168,17 @@ export function createMetadataCore(deps: MetadataDeps) {
   /**
    * The spread full refresh, daily: each run refreshes the oldest 1/25th of what the library refers
    * to, and anything older than 30 days, so every row is refreshed at least monthly without one
-   * large run, and refresh times spread out over the days. It queues the library's gaps first.
+   * large run, and refresh times spread out over the days. It queues the library's gaps first, and
+   * lets requests in between its reads and its writes.
    */
-  function runSweep() {
+  async function runSweep() {
     if (!settings.credential()) return { queued: 0 }
     const now = clock.now()
     const ref = referenced()
-    const gaps = queueLibraryGaps()
+    const gaps = await queueLibraryGaps()
     let queued = gaps.refetch + gaps.fanart
     // library shows with no cached row yet
-    for (const r of db
+    const uncached = db
       .select({ id: mediaItems.tmdbId })
       .from(mediaItems)
       .where(
@@ -1157,16 +1187,17 @@ export function createMetadataCore(deps: MetadataDeps) {
           notInArray(mediaItems.tmdbId, db.select({ id: showMetadata.tmdbId }).from(showMetadata)),
         ),
       )
-      .all()) {
-      enqueueRefresh('show', r.id)
-      queued++
-    }
+      .all()
+      .map((r) => r.id)
+    await inTurns(uncached, (id) => enqueueRefresh('show', id))
+    queued += uncached.length
     for (const [kind, table, ids] of [
       ['movie', movieMetadata, ref.library],
       ['collection', collections, ref.collections],
       ['person', people, ref.people],
       ['show', showMetadata, ref.shows],
     ] as const) {
+      await nextTurn()
       const rows = db
         .select({ id: table.tmdbId, fetchedAt: table.fetchedAt })
         .from(table)
@@ -1174,12 +1205,11 @@ export function createMetadataCore(deps: MetadataDeps) {
         .orderBy(asc(table.fetchedAt))
         .all()
       const share = Math.ceil(rows.length / 25)
-      rows.forEach((r, i) => {
-        if (i < share || now - r.fetchedAt >= FULL_REFRESH_MS - DAY) {
-          enqueueRefresh(kind, r.id)
-          queued++
-        }
-      })
+      const due = rows
+        .filter((r, i) => i < share || now - r.fetchedAt >= FULL_REFRESH_MS - DAY)
+        .map((r) => r.id)
+      await inTurns(due, (id) => enqueueRefresh(kind, id))
+      queued += due.length
     }
     logger.info('metadata sweep queued', { queued })
     return { queued }
@@ -1270,7 +1300,7 @@ export function createMetadataCore(deps: MetadataDeps) {
     runSweep,
     runPurge,
     runCatchUp,
-    libraryGaps,
+    hasLibraryGaps,
     refreshFanart,
     fanart,
   }

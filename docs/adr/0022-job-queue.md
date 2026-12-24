@@ -17,3 +17,12 @@ Most of the server's work happens in the background: refreshes, searches, import
 ## Consequences
 - No external queue or Redis: one container, one file.
 - Long jobs report progress through the event bus, not the job row.
+
+## 2026-12-24: each job starts in a turn of its own
+
+A job runs its first steps, up to its first `await`, as it starts. A tick started every due job in one turn of the event loop, so jobs due together held the server for as long as all their first steps took. Now each starts in a turn of its own, as Node's guide recommends for long work ([partitioning](https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop#partitioning)).
+
+- **Ticks never overlap:** one asked for during another follows it, and sees what was queued meanwhile. The timer passes over a second in which a tick is still starting jobs.
+- **A job cancelled between turns** doesn't start.
+- **The log names the job** a held turn was starting (`job <type>`), where it said `jobs.tick` for all of them.
+- Starting together also let `movies.held` and the sweep grab the same film twice in one tick; `automation.test.ts` had come to depend on it, and now expects one grab, of the best release.

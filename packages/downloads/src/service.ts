@@ -18,7 +18,7 @@ import {
   type Logger,
   newId,
 } from '@highsea-tv/core'
-import { unref } from '@highsea-tv/core/timers'
+import { nextTurn, unref } from '@highsea-tv/core/timers'
 import { type Db, readSetting, schema, writeSetting } from '@highsea-tv/db'
 import {
   chooseReleases,
@@ -70,6 +70,8 @@ export const DOWNLOADS_STALL_JOB = 'downloads.stall'
 export const STALL_MS = 2 * 60 * 60 * 1000
 export const REPLACE_MS = 3 * 60 * 60 * 1000
 const STALL_CHECK_EVERY_MS = 5 * 60 * 1000
+/** Downloads whose clock starts over in one write, by the stall check. */
+const RESTING_A_TURN = 200
 /**
  * A downloading torrent with no peers, no seeds and no data this long shows as stalled, and goes
  * back to downloading when data comes. Transmission's `queue_stalled_minutes` defaults to 30
@@ -1191,20 +1193,28 @@ export function createDownloads(deps: DownloadsDeps) {
       .where(and(eq(downloads.state, 'downloading'), isNotNull(downloads.torrentId)))
       .all()
     // a torrent that isn't trying (queued, paused, checking, or the network down) isn't stalling:
-    // its clock starts over, all of them in one write
+    // its clock starts over, some hundreds of them a write, with requests in between
     const resting = active.filter(
       (d) => d.torrentId && !downloading.has(d.torrentId) && engine.has(d.torrentId),
     )
-    if (resting.length)
+    for (let i = 0; i < resting.length; i += RESTING_A_TURN) {
+      await nextTurn()
+      const ids = resting.slice(i, i + RESTING_A_TURN).map((d) => d.id)
       db.update(downloads)
         .set({ progressAt: now, updatedAt: now })
         .where(
-          // one bound value however many there are (https://www.sqlite.org/json1.html#jeach)
-          sql`${downloads.id} IN (SELECT value FROM json_each(${JSON.stringify(resting.map((d) => d.id))}))`,
+          and(
+            // one that finished in between is left as it is
+            eq(downloads.state, 'downloading'),
+            // one bound value however many there are (https://www.sqlite.org/json1.html#jeach)
+            sql`${downloads.id} IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+          ),
         )
         .run()
+    }
     for (const { id, torrentId } of active) {
       if (!torrentId || !downloading.has(torrentId)) continue
+      await nextTurn()
       // read again: replacing the one before took a while
       const d = row(id)
       const snap = snapshot(torrentId)

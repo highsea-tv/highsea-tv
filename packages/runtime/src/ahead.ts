@@ -34,7 +34,7 @@ import { type Db, schema } from '@highsea-tv/db'
 import type { JobQueue } from '@highsea-tv/jobs'
 import type { MediaInfo } from '@highsea-tv/media/shared'
 import { type Background, convertSubtitles, readKeyframesFrom } from '@highsea-tv/stream/hls'
-import { and, desc, eq, isNull, ne, notInArray, or } from 'drizzle-orm'
+import { and, desc, eq, isNull, like, ne, notInArray, or } from 'drizzle-orm'
 import { z } from 'zod'
 
 export const AHEAD_JOB = 'media.ahead'
@@ -130,13 +130,9 @@ export function createAhead(deps: {
 
   /** The newest file whose keyframes aren't kept for its present size. */
   function nextMissing() {
-    return db
-      .select({
-        id: mediaFiles.id,
-        path: mediaFiles.path,
-        size: mediaFiles.size,
-        mediaInfo: mediaFiles.mediaInfo,
-      })
+    // the id from `media_files_added` alone, then that one file's row
+    const next = db
+      .select({ id: mediaFiles.id })
       .from(mediaFiles)
       .leftJoin(fileKeyframes, eq(fileKeyframes.fileId, mediaFiles.id))
       .where(
@@ -148,6 +144,17 @@ export function createAhead(deps: {
       )
       .orderBy(desc(mediaFiles.addedAt))
       .limit(1)
+      .get()
+    if (!next) return undefined
+    return db
+      .select({
+        id: mediaFiles.id,
+        path: mediaFiles.path,
+        size: mediaFiles.size,
+        mediaInfo: mediaFiles.mediaInfo,
+      })
+      .from(mediaFiles)
+      .where(eq(mediaFiles.id, next.id))
       .get()
   }
 
@@ -174,6 +181,8 @@ export function createAhead(deps: {
     const files = db
       .select({ id: mediaFiles.id, path: mediaFiles.path, size: mediaFiles.size })
       .from(mediaFiles)
+      // WebM files alone (`readWholeForSubtitles`): LIKE ignores ASCII case
+      .where(like(mediaFiles.path, '%.webm'))
       .orderBy(desc(mediaFiles.addedAt))
       .all()
     for (const file of files) {

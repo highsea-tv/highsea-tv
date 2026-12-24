@@ -22,10 +22,10 @@ Short records of decisions that shape the system. Each one is immutable once acc
 | [0016](0016-gentler-poster-lift.md) | A gentler poster lift | Accepted |
 | [0017](0017-web-home-full-bleed-hero.md) | The web home uses a full-bleed hero | Accepted |
 | [0018](0018-admin-data-through-the-api.md) | The admin UI reads and writes through the public API | Accepted; amended 2026-11-04 and 2026-11-05 (twice) |
-| [0019](0019-database-driver-seam.md) | One schema, two SQLite drivers | Accepted |
+| [0019](0019-database-driver-seam.md) | One schema, two SQLite drivers | Accepted; amended 2026-12-24 |
 | [0020](0020-discovery-port.md) | LAN discovery on UDP 7368, plus mDNS | Accepted; amended 2026-10-28, 2026-10-29 (three times), 2026-11-06 and 2026-11-19, 2026-12-19 |
 | [0021](0021-i18n-message-catalogs.md) | Strings live in typed message catalogs | Accepted |
-| [0022](0022-job-queue.md) | A SQLite job queue, at least once | Accepted |
+| [0022](0022-job-queue.md) | A SQLite job queue, at least once | Accepted; amended 2026-12-24 |
 | [0023](0023-accounts-sessions-devices.md) | Every sign-in is a device | Accepted; amended 2026-10-20 and 2026-11-18 |
 | [0024](0024-two-step-passkeys-and-tvs.md) | Two-step verification and passkeys never reach the TV | Accepted; amended 2026-10-20 and 2026-10-29 (three times) |
 | [0025](0025-single-sign-on-and-proxy-auth.md) | Single sign-on by OIDC, and forward-auth proxy headers | Accepted |

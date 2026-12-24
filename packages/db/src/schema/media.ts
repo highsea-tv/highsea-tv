@@ -659,7 +659,13 @@ export const mediaFiles = sqliteTable(
     videoCodec: text('video_codec'),
     addedAt: integer('added_at').notNull(),
   },
-  (t) => [index('media_files_item').on(t.itemId), index('media_files_version').on(t.versionId)],
+  (t) => [
+    index('media_files_item').on(t.itemId),
+    index('media_files_version').on(t.versionId),
+    // the newest file still without previews, keyframes or marks: read from the index alone, as
+    // `added_at` sits past `media_info` in the row, so each look read every file's details
+    index('media_files_added').on(t.addedAt, t.id, t.size),
+  ],
 )
 
 /**

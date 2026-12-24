@@ -9,6 +9,7 @@
 // matches it to the movies still wanted, and judges it for each as a search would, so nothing RSS
 // grabs couldn't be grabbed by hand. Guids already read are remembered per indexer for 14 days.
 import type { Clock, Logger } from '@highsea-tv/core'
+import { nextTurn } from '@highsea-tv/core/timers'
 import { type Db, schema } from '@highsea-tv/db'
 import { type ParsedRelease, parse } from '@highsea-tv/parser'
 import {
@@ -32,6 +33,9 @@ import { prune } from './prune.ts'
 import type { IndexerRelease } from './release.ts'
 
 const { releases: releasesTable, rssSeen } = schema
+
+/** Releases judged before the next turn of the event loop. */
+export const JUDGED_A_TURN = 20
 
 /** How long RSS remembers a guid it read (the plan's 14 days). */
 export const RSS_SEEN_MS = 14 * 24 * 60 * 60 * 1000
@@ -398,18 +402,20 @@ export function createSearch<R extends IndexerRow>(deps: {
       const judged: Judged[] = []
       // what each indexer did, for the log line below
       const asked: Record<string, unknown>[] = []
-      settled.forEach((s, i) => {
+      for (const [i, s] of settled.entries()) {
         const c = candidates[i] as Candidate<R>
         if (s.status === 'rejected') {
           const message = (s.reason as Error).message
           failed.push({ indexerId: c.row.id, indexer: c.row.name, message })
           asked.push({ indexer: c.row.name, failed: message })
-          return
+          continue
         }
         const seen = new Set<string>()
         const dropped: Record<LeftOutReason, number> = { 'other-movie': 0, duplicate: 0 }
         let matched = 0
-        for (const r of s.value.releases) {
+        for (const [n, r] of s.value.releases.entries()) {
+          // judging reads every custom format over the name: some, then whoever's waiting
+          if (n % JUDGED_A_TURN === 0) await nextTurn()
           if (seen.has(r.guid)) {
             dropped.duplicate++
             continue
@@ -439,7 +445,8 @@ export function createSearch<R extends IndexerRow>(deps: {
           otherMovie: dropped['other-movie'],
           duplicate: dropped.duplicate,
         })
-      })
+      }
+      await nextTurn()
       keep(input, judged, now)
       // a search leaves a trace (HT-85): an indexer whose whole answer was for other movies may
       // have ignored the query, as the Internet Archive's scrape API sometimes does

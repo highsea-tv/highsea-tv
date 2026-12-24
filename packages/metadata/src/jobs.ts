@@ -81,7 +81,7 @@ export function defineMetadataJobs(
     payload: Scheduled,
     attempts: 2,
     async run() {
-      core.runSweep()
+      await core.runSweep()
     },
   })
   jobs.define({
@@ -102,7 +102,7 @@ export function defineMetadataJobs(
     payload: Scheduled,
     attempts: 2,
     async run() {
-      core.runCatchUp()
+      await core.runCatchUp()
     },
   })
   jobs.define({
@@ -139,8 +139,7 @@ export function queueCatchUp(
   core: ReturnType<typeof createMetadataCore>,
   now: number,
 ) {
-  const gaps = core.libraryGaps()
-  if (!gaps.refetch.length && !gaps.fanart.length) return false
+  if (!core.hasLibraryGaps()) return false
   jobs.enqueue(JOB_TYPES.catchUp, {}, { runAt: now + CATCH_UP_DELAY_MS, dedupeKey: 'boot' })
   return true
 }

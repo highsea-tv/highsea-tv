@@ -21,6 +21,7 @@ import { basename, dirname, extname, relative, sep } from 'node:path'
 import { AppError, newId } from '@highsea-tv/core'
 import { schema } from '@highsea-tv/db'
 import type { UnmatchedKind } from '@highsea-tv/db/schema'
+import type { ShowMetadata } from '@highsea-tv/metadata'
 import { parse, parseEpisode, parseSeasonFolder } from '@highsea-tv/parser'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import type { StoredFileInfo } from '../movies/import.ts'
@@ -37,6 +38,7 @@ import type { Media } from '../shared/index.ts'
 import { probeFile, qualityFor } from '../shared/inspect.ts'
 import { dayOf } from '../shared/names.ts'
 import { isWithin } from '../shared/paths.ts'
+import { nextTurn, readOnce } from '../shared/turns.ts'
 import { announce, type ShowsDeps } from './context.ts'
 import { aired, statusOf } from './library.ts'
 
@@ -322,12 +324,17 @@ export function createShowFiles(ctx: ShowsDeps, deps: { media: Media }) {
   // ---------------------------------------------------------------- filing
 
   /** DetectSample's minimum for an episode: Sonarr skips the check for specials. */
-  function minimumSeconds(show: ItemRow, season: number, episodes: readonly ItemRow[]): number {
+  function minimumSeconds(
+    show: ItemRow,
+    season: number,
+    episodes: readonly ItemRow[],
+    cached: () => ShowMetadata | null = () => metadata.cachedShow(show.tmdbId),
+  ): number {
     if (options.sampleSeconds !== undefined) return options.sampleSeconds
     // Sonarr's DetectSample: "Special, skipping sample check"
     // (https://github.com/Sonarr/Sonarr/blob/v4.0.15.2941/src/NzbDrone.Core/MediaFiles/EpisodeImport/DetectSample.cs)
     if (season === 0) return 0
-    const meta = metadata.cachedShow(show.tmdbId)
+    const meta = cached()
     const own = meta?.seasons
       .find((s) => s.number === season)
       ?.episodes.find((e) => e.number === episodes[0]?.episodeNumber)?.runtimeMinutes
@@ -438,7 +445,8 @@ export function createShowFiles(ctx: ShowsDeps, deps: { media: Media }) {
     {
       message = 'Found in the show’s folder.',
       episodes: given,
-    }: { message?: string; episodes?: ItemRow[] } = {},
+      cached,
+    }: { message?: string; episodes?: ItemRow[]; cached?: () => ShowMetadata | null } = {},
   ): Promise<FileOutcome> {
     const rows = given ?? episodesOf(show.id)
     const keep = (reason: UnmatchedFileReason, why: string): FileOutcome => {
@@ -465,7 +473,7 @@ export function createShowFiles(ctx: ShowsDeps, deps: { media: Media }) {
       probe,
       found,
       show.path,
-      minimumSeconds(show, match.season, episodes),
+      minimumSeconds(show, match.season, episodes, cached),
     )
     if (probed.skip !== null) {
       // a probe that failed is the owner's to see; a sample is skipped quietly
@@ -652,11 +660,13 @@ export function createShowFiles(ctx: ShowsDeps, deps: { media: Media }) {
         if (!(await fsp.lstat(u.path).catch(() => null))) unmatched.clear(u.path)
 
     const knownPaths = new Set(known.map((f) => f.path))
+    const cached = readOnce(() => metadata.cachedShow(show.tmdbId))
     for (const f of found) {
       if (knownPaths.has(f.path)) continue
       // a file kept unmatched is tried again (TMDB may list its episode now), counted once
       const kept = unmatched.has(f.path)
-      const outcome = await fileOne(show, f, { episodes })
+      const outcome = await fileOne(show, f, { episodes, cached })
+      await nextTurn()
       if (outcome.status === 'filed' && !outcome.already) result.added++
       if (outcome.status === 'unmatched' && !kept) result.unmatched++
     }

@@ -1,0 +1,1 @@
+CREATE INDEX `media_files_added` ON `media_files` (`added_at`,`id`,`size`);

@@ -16,3 +16,10 @@
 export function unref(handle: unknown): void {
   ;(handle as { unref?: () => void } | null | undefined)?.unref?.()
 }
+
+/**
+ * Lets the requests, sockets and timers that are waiting run: between bounded pieces of a long
+ * piece of work ("partitioning",
+ * https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop#partitioning).
+ */
+export const nextTurn = () => new Promise<void>((r) => setImmediate(r))

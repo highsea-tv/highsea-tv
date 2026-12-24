@@ -41,6 +41,25 @@ describe('the event loop’s watch', () => {
     watch.stop()
   })
 
+  test('a line says how much of the wait was work, so the rest was the disk’s or another’s', () => {
+    const { lines, logger } = capture()
+    let t = 0
+    let cpu = 5_000
+    const watch = createLoopWatch({
+      logger,
+      thresholdMs: 100,
+      everyMs: 50,
+      now: () => t,
+      cpuMs: () => cpu,
+    })
+    watch.start()
+    t = 1_050
+    cpu += 40
+    watch.look()
+    expect(lines.map((l) => l.fields)).toEqual([{ heldMs: 1_000, cpuMs: 40 }])
+    watch.stop()
+  })
+
   test('many short calls of one label add up to the name', () => {
     const { lines, logger } = capture()
     let t = 0

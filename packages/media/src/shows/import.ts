@@ -20,6 +20,7 @@ import { promises as fsp } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { AppError } from '@highsea-tv/core'
 import { schema } from '@highsea-tv/db'
+import type { ShowMetadata } from '@highsea-tv/metadata'
 import { parse, parseEpisode } from '@highsea-tv/parser'
 import { decide, type ExistingFile, type QualityName } from '@highsea-tv/quality'
 import { eq, inArray } from 'drizzle-orm'
@@ -44,6 +45,7 @@ import type { Media } from '../shared/index.ts'
 import { fileErrorMessage, probeFile, qualityFor } from '../shared/inspect.ts'
 import { checkPath } from '../shared/paths.ts'
 import { nodeFs, type TransferMethod, transfer, transferMessage } from '../shared/transfer.ts'
+import { nextTurn, readOnce } from '../shared/turns.ts'
 import type { ShowsDeps } from './context.ts'
 import type { ShowFiles } from './files.ts'
 import type { ShowSettings } from './settings.ts'
@@ -180,6 +182,7 @@ export function createEpisodeImport(
     sourceFolder: string | null,
     input: EpisodeImportInput,
     lone: boolean,
+    cached: () => ShowMetadata | null,
   ): Promise<
     | {
         ok: true
@@ -225,7 +228,7 @@ export function createEpisodeImport(
       files.probe,
       found,
       root,
-      files.minimumSeconds(show, parsed.season, held),
+      files.minimumSeconds(show, parsed.season, held, cached),
     )
     if (probed.skip !== null || !probed.info)
       return { ok: false, why: probed.skip ?? 'Unreadable.' }
@@ -252,9 +255,14 @@ export function createEpisodeImport(
     } catch (e) {
       return { ok: false, why: fileErrorMessage(e), failed: true }
     }
-    const existingByEpisode = wanted.existingFiles(show)
     const replacing = replaced(held, found.path).filter(
       (r) => !(r.path === dest && r.sceneName === input.releaseTitle),
+    )
+    // only what it would replace is weighed: a new season's files weigh nothing
+    const existingByEpisode = wanted.existingFiles(
+      show,
+      media.customFormats(),
+      replacing.map((r) => r.itemId),
     )
     const weighed = [
       ...new Map(
@@ -358,7 +366,6 @@ export function createEpisodeImport(
         }),
       )
     }
-    wanted.refreshCutoff(show.id)
     const upgradedFrom = replacing[0]?.quality ?? null
     db.update(schema.mediaFiles)
       .set({ transfer: method })
@@ -472,22 +479,34 @@ export function createEpisodeImport(
     const left: { path: string; why: string }[] = []
     let method: TransferMethod | null = null
     let failure: string | null = null
-    for (const v of videos.sort((a, b) => a.file.path.localeCompare(b.file.path))) {
-      const r = await fileVideo(
-        show,
-        v.file,
-        v.root,
-        lone ? null : folder,
-        input,
-        videos.length === 1,
-      )
-      if (r.ok) {
-        const { ok: _ok, transfer: _transfer, ...file } = r
-        filed.push(file)
-        method ??= r.transfer
-      } else {
-        left.push({ path: v.file.path, why: r.why })
-        if (r.failed) failure ??= r.why
+    // the show's TMDB answers, every season's, are read once for all of its files
+    const cached = readOnce(() => ctx.metadata.cachedShow(show.tmdbId))
+    try {
+      for (const v of videos.sort((a, b) => a.file.path.localeCompare(b.file.path))) {
+        await nextTurn()
+        const r = await fileVideo(
+          show,
+          v.file,
+          v.root,
+          lone ? null : folder,
+          input,
+          videos.length === 1,
+          cached,
+        )
+        if (r.ok) {
+          const { ok: _ok, transfer: _transfer, ...file } = r
+          filed.push(file)
+          method ??= r.transfer
+        } else {
+          left.push({ path: v.file.path, why: r.why })
+          if (r.failed) failure ??= r.why
+        }
+      }
+    } finally {
+      // which episodes are under the cutoff now, once: it weighs every file the show has
+      if (filed.length) {
+        await nextTurn()
+        wanted.refreshCutoff(show.id)
       }
     }
     if (unpacked && filed.length)

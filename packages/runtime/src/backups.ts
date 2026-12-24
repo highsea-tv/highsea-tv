@@ -242,6 +242,8 @@ export function nextSlot(
 
 export type BackupsDeps = {
   raw: RawDatabase
+  /** A whole, consistent copy of the database at a path (`createUpkeep`'s, off this thread). */
+  copyDatabase: (path: string) => Promise<void>
   jobs: JobQueue
   clock: Clock
   logger: Logger
@@ -337,7 +339,7 @@ export function createBackups(deps: BackupsDeps) {
     const copy = join(dir, `.highsea-${stampOf(at)}-${process.pid}.db`)
     rmSync(copy, { force: true })
     // consistent while the server runs: a read transaction over the whole database (ADR 0019)
-    raw.run('VACUUM INTO ?', copy)
+    await deps.copyDatabase(copy)
     const id = await packBackup({
       folder: dir,
       database: copy,

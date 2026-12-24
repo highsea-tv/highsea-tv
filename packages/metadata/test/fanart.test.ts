@@ -337,7 +337,7 @@ describe('the catch-up after an update (HT-74)', () => {
     const before = catchUp().length
     t.metadata.jobs.schedule(t.clock.now())
     expect(catchUp()).toHaveLength(before)
-    expect(t.metadata.jobs.runCatchUp()).toEqual({ refetch: 0, fanart: 0 })
+    expect(await t.metadata.jobs.runCatchUp()).toEqual({ refetch: 0, fanart: 0 })
   })
 
   test('a boot with nothing missing queues nothing', async () => {
@@ -369,10 +369,10 @@ describe('the catch-up after an update (HT-74)', () => {
       })
       .run()
     expect(await t.metadata.refreshNow('movie', 45745)).toBe('gone')
-    expect(t.metadata.jobs.runCatchUp().refetch).toBe(0)
+    expect((await t.metadata.jobs.runCatchUp()).refetch).toBe(0)
     t.clock.advance(7 * DAY + 1)
     gone = false
-    expect(t.metadata.jobs.runCatchUp().refetch).toBe(1)
+    expect((await t.metadata.jobs.runCatchUp()).refetch).toBe(1)
     await t.drain()
     const row = t.db
       .select()

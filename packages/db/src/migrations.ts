@@ -166,5 +166,9 @@ export const migrations: Migration[] = [
   {
     "tag": "0040_rss_covering_indexes",
     "sql": "DROP INDEX `movie_metadata_imdb`;--> statement-breakpoint\nCREATE INDEX `movie_metadata_imdb` ON `movie_metadata` (`imdb_id`,`original_title`);--> statement-breakpoint\nDROP INDEX `versions_item`;--> statement-breakpoint\nCREATE INDEX `versions_item` ON `versions` (`item_id`,`position`,`file_id`);--> statement-breakpoint\nCREATE INDEX `media_items_rss` ON `media_items` (`type`,`monitored`,`id`,`tmdb_id`,`title`,`year`,`path`,`status`,`cutoff_unmet`,`show_id`) WHERE show_id IS NULL;--> statement-breakpoint\nCREATE INDEX `media_items_wants_below` ON `media_items` (`show_id`,`type`,`monitored`,`release_date`,`cutoff_unmet`,`id`) WHERE show_id IS NOT NULL;"
+  },
+  {
+    "tag": "0041_media_files_added",
+    "sql": "CREATE INDEX `media_files_added` ON `media_files` (`added_at`,`id`,`size`);"
   }
 ]

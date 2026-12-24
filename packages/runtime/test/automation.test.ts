@@ -194,11 +194,16 @@ describe('wait before grabbing', () => {
     expect(heldJobs()).toHaveLength(1)
     expect(grabs()).toHaveLength(1)
 
-    // the wait is up: the job grabs the best release found
+    // the wait is up: the job looks again (what RSS kept has expired) and grabs the best release
+    // found by then, once. The sweep is due by now too, and would search for itself.
+    rt.db.delete(schema.jobSchedules).where(eq(schema.jobSchedules.type, 'movies.wanted')).run()
     clock.advance(120 * 60_000)
     await rt.jobs.tick()
     await rt.jobs.idle()
-    expect(grabs()).toContain('Big.Buck.Bunny.2008.1080p.WEB-DL.DDP5.1.H.264-NEW')
+    expect(grabs().sort()).toEqual([
+      'Big.Buck.Bunny.2008.1080p.BluRay.x264-GRP',
+      'Sintel.2010.1080p.BluRay.x264-GRP',
+    ])
   })
 })
 
