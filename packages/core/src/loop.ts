@@ -82,6 +82,8 @@ export type LoopWatchOptions = {
   everyMs?: number
   /** What else was at work, said beside a long turn: the job queue's running jobs. */
   context?: () => Record<string, unknown>
+  /** The thread's processor time so far, in ms: a long turn's line says how much of it was work. */
+  cpuMs?: () => number
   now?: () => number
 }
 
@@ -95,6 +97,7 @@ export function createLoopWatch(options: LoopWatchOptions) {
   const log = options.logger
   const held: HeldTurn[] = []
   let last = now()
+  let cpu = options.cpuMs?.() ?? 0
   let timer: ReturnType<typeof setInterval> | null = null
 
   /** One look: how late the probe is, and whether that's a turn worth a line. */
@@ -102,6 +105,9 @@ export function createLoopWatch(options: LoopWatchOptions) {
     const at = now()
     const late = at - last - everyMs
     last = at
+    const cpuNow = options.cpuMs?.() ?? 0
+    const cpuSpent = cpuNow - cpu
+    cpu = cpuNow
     const work = takeLongest()
     const requests = takeAnswering()
     if (late < thresholdMs) return null
@@ -121,6 +127,7 @@ export function createLoopWatch(options: LoopWatchOptions) {
     }
     log.warn('the server was busy and answered nothing', {
       heldMs: turn.ms,
+      ...(options.cpuMs ? { cpuMs: Math.round(cpuSpent) } : {}),
       ...(turn.work ? { work: turn.work, workMs: turn.workMs } : {}),
       ...(requests.length ? { requests } : {}),
       ...context,
@@ -131,6 +138,7 @@ export function createLoopWatch(options: LoopWatchOptions) {
   return {
     start() {
       last = now()
+      cpu = options.cpuMs?.() ?? 0
       takeLongest()
       takeAnswering()
       timer ??= setInterval(look, everyMs)

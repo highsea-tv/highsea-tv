@@ -23,3 +23,16 @@ When `node:sqlite` reaches Stability 2 in Node's docs and Drizzle 1.0 is release
 ## Consequences
 - Tests are fast and need no native build; production keeps `better-sqlite3`.
 - SQL that behaves differently between the two drivers would be a bug in only one place. Integration tests also run under Node in CI to catch that.
+
+## 2026-12-24: checkpoints and copies run on a thread of their own
+
+On 0.4.27 the owner's NAS logged 35 turns held past a second in four and a half hours, the longest 7.6 s, while a season was imported, videos were processed and the disk was busy. The database shares that disk with the downloads and the library.
+
+SQLite copies its log into the database file in whichever `COMMIT` takes the log past 1,000 pages, and with `synchronous=NORMAL` that checkpoint is what waits for the disk ([Write-Ahead Logging](https://www.sqlite.org/wal.html)). Here that was the thread that answers every request. The same page gives the remedy: turn automatic checkpoints off and run them "in a separate thread or separate process".
+
+- **`createUpkeep`** (`packages/db/src/upkeep.ts`) starts a worker thread with a connection of its own. It looks twice a second and runs a `PASSIVE` checkpoint past 1,000 pages, which [waits for nobody](https://www.sqlite.org/pragma.html#pragma_wal_checkpoint).
+- **The server's own connection keeps a far limit,** 16,384 pages (64 MB), so the log can't grow without end while it's written faster than it's copied. If the thread stops, SQLite's default comes back and the log says so.
+- **A backup's `VACUUM INTO`** runs there too: it reads and writes the whole database.
+- **A checkpoint past a second is logged,** and the log's line for a held turn now carries `cpuMs`, the processor time of the turn. Little processor time in a long turn means it waited, for the disk as a rule.
+
+That checkpoints are behind the NAS's longest turns is inferred from its log and SQLite's documentation, not measured there. `cpuMs` is there to settle it.

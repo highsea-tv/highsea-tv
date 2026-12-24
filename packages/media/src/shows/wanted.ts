@@ -112,13 +112,16 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
   /**
    * Each of a show's episode items with a file, with that file as an upgrade weighs it. `formats`
    * is read once by the caller (HT-187): read per file, every format was parsed again and every
-   * regex compiled again, since `regexOf` keeps its regexes by the condition object.
+   * regex compiled again, since `regexOf` keeps its regexes by the condition object. With
+   * `itemIds`, those episodes alone: the import asks about the ones a file would replace.
    */
   function existingFiles(
     show: ItemRow,
     formats: ReturnType<Media['customFormats']> = media.customFormats(),
+    itemIds?: readonly string[],
   ): Map<string, ExistingFile> {
     const out = new Map<string, ExistingFile>()
+    if (itemIds && !itemIds.length) return out
     let profile: ReturnType<Media['profiles']['get']>
     try {
       profile = media.profiles.get(show.qualityProfileId)
@@ -138,7 +141,12 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
       .from(versions)
       .innerJoin(mediaItems, eq(mediaItems.id, versions.itemId))
       .innerJoin(mediaFiles, eq(mediaFiles.id, versions.fileId))
-      .where(eq(mediaItems.showId, show.id))
+      .where(
+        and(
+          eq(mediaItems.showId, show.id),
+          itemIds ? inArray(versions.itemId, [...itemIds]) : undefined,
+        ),
+      )
       .all()
     const byFile = new Map<string, ExistingFile>()
     for (const r of rows) {

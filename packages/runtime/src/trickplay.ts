@@ -43,6 +43,16 @@ export function createTrickplay(deps: {
 
   /** The newest file without previews for its present size. */
   function nextMissing() {
+    // the id from `media_files_added` alone, then that one file's row
+    const next = db
+      .select({ id: mediaFiles.id })
+      .from(mediaFiles)
+      .leftJoin(trickplay, eq(trickplay.fileId, mediaFiles.id))
+      .where(or(isNull(trickplay.fileId), ne(trickplay.size, mediaFiles.size)))
+      .orderBy(desc(mediaFiles.addedAt))
+      .limit(1)
+      .get()
+    if (!next) return undefined
     return db
       .select({
         id: mediaFiles.id,
@@ -51,10 +61,7 @@ export function createTrickplay(deps: {
         mediaInfo: mediaFiles.mediaInfo,
       })
       .from(mediaFiles)
-      .leftJoin(trickplay, eq(trickplay.fileId, mediaFiles.id))
-      .where(or(isNull(trickplay.fileId), ne(trickplay.size, mediaFiles.size)))
-      .orderBy(desc(mediaFiles.addedAt))
-      .limit(1)
+      .where(eq(mediaFiles.id, next.id))
       .get()
   }
 

@@ -107,6 +107,8 @@ export type HttpObservation = { method: string; route: string; status: number; s
 export type OperationsDeps = {
   db: Db
   raw: RawDatabase
+  /** Copies the whole database for a backup, off this thread. */
+  copyDatabase: (path: string) => Promise<void>
   jobs: JobQueue
   clock: Clock
   logger: Logger
@@ -151,6 +153,7 @@ export function createOperations(deps: OperationsDeps) {
   const backupSettings = () => readSetting(db, BACKUPS_KEY, defaultBackupSettings(deps.configDir))
   const backups: Backups = createBackups({
     raw,
+    copyDatabase: deps.copyDatabase,
     jobs,
     clock,
     logger: deps.logger,

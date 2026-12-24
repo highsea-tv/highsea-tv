@@ -42,6 +42,7 @@ import { unref } from '@highsea-tv/core/timers'
 import { type Collections, createCollections } from '@highsea-tv/curation/collections'
 import { type Curation, createCuration } from '@highsea-tv/curation/service'
 import {
+  createUpkeep,
   type Database,
   type Db,
   migrate,
@@ -630,6 +631,18 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
   if (!options.manualTicks) jobs.startTicking()
 
   const workers = createWorkerPool()
+  // the database's checkpoints and copies, off the thread that answers requests (ADR 0019)
+  const upkeep = createUpkeep(database, {
+    onCheckpoint: ({ checkpointed, of, ms }) => {
+      if (ms >= SLOW_CHECKPOINT_MS)
+        log.info('the disk was slow to take the database’s changes', {
+          ms,
+          pages: checkpointed,
+          of,
+        })
+    },
+    onError: (e) => log.warn('the database’s own thread had a problem', { error: e.message }),
+  })
   const shutdownHooks: (() => Promise<void> | void)[] = []
   const startedAt = clock.now()
   // The hardlink check (install-simplicity.md › A), once per downloads and movies folder while the
@@ -1588,6 +1601,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
   const operations = createOperations({
     db,
     raw: database.raw,
+    copyDatabase: upkeep.copyTo,
     jobs,
     clock,
     logger,
@@ -1683,6 +1697,12 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
     context: () => {
       const running = jobs.runningTypes()
       return running.length ? { jobs: running } : {}
+    },
+    // how much of a long turn this thread spent computing: the rest was waiting, on the disk or
+    // for a processor ffmpeg had (https://nodejs.org/api/process.html#processthreadcpuusagepreviousvalue)
+    cpuMs: () => {
+      const { user, system } = process.threadCpuUsage()
+      return (user + system) / 1000
     },
   })
   if (!options.manualTicks) loopWatch.start()
@@ -2146,6 +2166,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
       if (healthTimer) clearInterval(healthTimer)
       loopWatch.stop()
       resources.stop()
+      await upkeep.close()
       database.raw.close()
       logFiles.close()
       if (g.__highsea === runtime) g.__highsea = undefined
@@ -2159,6 +2180,8 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
 }
 
 /** Where the version that last ran is kept, for the manifest of a backup made before an update. */
+/** A checkpoint slower than this is logged: the disk was busy, though nothing waited for it. */
+const SLOW_CHECKPOINT_MS = 1_000
 const VERSION_KEY = 'runtime.version'
 
 /**

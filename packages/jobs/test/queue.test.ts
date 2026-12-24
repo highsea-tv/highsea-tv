@@ -120,6 +120,56 @@ describe('job queue', () => {
     expect(queue.list({ status: ['succeeded'] })).toHaveLength(5)
   })
 
+  test('jobs due together each start in a turn of their own, with requests in between', async () => {
+    const { queue } = setup()
+    const order: string[] = []
+    for (const type of ['one', 'two', 'three'])
+      queue.define(
+        defineJob({
+          type,
+          payload: z.object({}),
+          run: async () => {
+            order.push(type)
+          },
+        }),
+      )
+    const ids = ['one', 'two', 'three'].map((type) => queue.enqueue(type, {}))
+    // a request that was waiting, and one cancelling the last while the first two start
+    setImmediate(() => {
+      order.push('request')
+      queue.cancel(ids[2] as string)
+    })
+    // the first starts at once, as it always has
+    const ticked = queue.tick()
+    expect(order).toEqual(['one'])
+    await ticked
+    await queue.idle()
+    expect(order).toEqual(['one', 'request', 'two'])
+    expect(queue.get(ids[2] as string)?.status).toBe('cancelled')
+  })
+
+  test('a tick asked for during another sees what was queued meanwhile, and starts nothing twice', async () => {
+    const { queue } = setup()
+    let runs = 0
+    for (const type of ['a', 'b', 'c'])
+      queue.define(
+        defineJob({
+          type,
+          payload: z.object({}),
+          run: async () => {
+            runs++
+          },
+        }),
+      )
+    queue.enqueue('a', {})
+    queue.enqueue('b', {})
+    const first = queue.tick()
+    queue.enqueue('c', {})
+    await Promise.all([first, queue.tick(), queue.tick()])
+    await queue.idle()
+    expect(runs).toBe(3)
+  })
+
   test('a dedupe key keeps one waiting job', () => {
     const { queue } = setup()
     queue.define(

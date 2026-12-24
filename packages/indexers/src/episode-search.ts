@@ -19,6 +19,7 @@
 // one by its guid without searching again. RSS (HT-109, ADR 0045 § C1) judges the feeds' new
 // episode releases the same way, per show and season, and keeps them as that season's results.
 import type { Clock, Logger } from '@highsea-tv/core'
+import { nextTurn } from '@highsea-tv/core/timers'
 import { type Db, schema } from '@highsea-tv/db'
 import { type ParsedEpisode, parse, parseEpisode } from '@highsea-tv/parser'
 import {
@@ -42,6 +43,7 @@ import type { IndexerRelease } from './release.ts'
 import {
   DEFAULT_MINIMUM_SEEDERS,
   flagsOf,
+  JUDGED_A_TURN,
   onlyAnime,
   onlyMusic,
   RELEASES_TTL_MS,
@@ -532,13 +534,13 @@ export function createEpisodeSearch<R extends IndexerRow>(deps: {
       const leftOut: EpisodeSearchResult['leftOut'] = []
       const judged: Judged[] = []
       const asked: Record<string, unknown>[] = []
-      settled.forEach((s, i) => {
+      for (const [i, s] of settled.entries()) {
         const c = candidates[i] as Candidate<R>
         if (s.status === 'rejected') {
           const message = (s.reason as Error).message
           failed.push({ indexerId: c.row.id, indexer: c.row.name, message })
           asked.push({ indexer: c.row.name, failed: message })
-          return
+          continue
         }
         const seen = new Set<string>()
         const dropped: Record<EpisodeLeftOutReason, number> = {
@@ -547,7 +549,9 @@ export function createEpisodeSearch<R extends IndexerRow>(deps: {
           'not-episode': 0,
           duplicate: 0,
         }
-        for (const r of s.value.releases) {
+        for (const [n, r] of s.value.releases.entries()) {
+          // judging reads every custom format over the name: some, then whoever's waiting
+          if (n % JUDGED_A_TURN === 0) await nextTurn()
           if (seen.has(r.guid)) {
             dropped.duplicate++
             continue
@@ -562,7 +566,8 @@ export function createEpisodeSearch<R extends IndexerRow>(deps: {
           if (count > 0)
             leftOut.push({ indexerId: c.row.id, indexer: c.row.name, reason, count, found })
         asked.push({ indexer: c.row.name, by: s.value.by, found, ...dropped })
-      })
+      }
+      await nextTurn()
       const scope = keep(input, judged, now)
       deps.logger.info('searched for episodes', {
         tmdbId: input.tmdbId,

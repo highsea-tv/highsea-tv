@@ -9,6 +9,7 @@ import {
   silentLogger,
   systemClock,
 } from '@highsea-tv/core'
+import { nextTurn } from '@highsea-tv/core/timers'
 import { type Db, schema } from '@highsea-tv/db'
 import { and, asc, desc, eq, gte, inArray, isNotNull, lte, or, type SQL } from 'drizzle-orm'
 import type { z } from 'zod'
@@ -328,20 +329,37 @@ export function createJobQueue({
     announce([job.id])
   }
 
+  let ticking: Promise<void> | null = null
+
   /**
-   * Queues due schedules, then starts due jobs up to each type's concurrency. It's synchronous
-   * (the database is), so two ticks never overlap; the jobs it starts run on their own.
+   * Queues due schedules, then starts due jobs up to each type's concurrency; the jobs it starts
+   * run on their own. A job runs its first steps as it starts, so each starts in a turn of its own:
+   * several due together held the server for as long as all their first steps took. Ticks never
+   * overlap: one asked for during another follows it, so it sees what was queued meanwhile.
    */
   function tick(): Promise<void> {
-    if (!accepting) return Promise.resolve()
+    const next: Promise<void> = (ticking ? ticking.then(startDue, startDue) : startDue()).finally(
+      () => {
+        if (ticking === next) ticking = null
+      },
+    )
+    ticking = next
+    return next
+  }
+
+  async function startDue(): Promise<void> {
+    if (!accepting) return
     const now = clock.now()
-    enqueueDueSchedules(now)
-    const due = db
-      .select()
-      .from(jobs)
-      .where(and(eq(jobs.status, 'queued'), lte(jobs.runAt, now)))
-      .orderBy(asc(jobs.runAt), asc(jobs.createdAt))
-      .all()
+    const due = labelled('jobs.tick', () => {
+      enqueueDueSchedules(now)
+      return db
+        .select()
+        .from(jobs)
+        .where(and(eq(jobs.status, 'queued'), lte(jobs.runAt, now)))
+        .orderBy(asc(jobs.runAt), asc(jobs.createdAt))
+        .all()
+    })
+    let started = 0
     for (const job of due) {
       const definition = definitions.get(job.type)
       if (!definition) {
@@ -354,9 +372,15 @@ export function createJobQueue({
       }
       const busy = [...running.values()].filter((r) => r.type === job.type).length
       if (busy >= (definition.concurrency ?? 1)) continue
-      start(job, definition)
+      if (started++) {
+        await nextTurn()
+        if (!accepting) return
+        // cancelled in between: it isn't due any more
+        const at = db.select({ status: jobs.status }).from(jobs).where(eq(jobs.id, job.id)).get()
+        if (at?.status !== 'queued') continue
+      }
+      labelled(`job ${job.type}`, () => start(job, definition))
     }
-    return Promise.resolve()
   }
 
   /** Resolves when every job started so far has finished. */
@@ -540,9 +564,9 @@ export function createJobQueue({
     startTicking(intervalMs = 1000) {
       accepting = true
       timer ??= setInterval(() => {
-        labelled('jobs.tick', tick).catch((e) =>
-          log.error('tick failed', { error: (e as Error).message }),
-        )
+        // one still starting jobs sees to what's due; the next comes in a second
+        if (ticking) return
+        tick().catch((e) => log.error('tick failed', { error: (e as Error).message }))
       }, intervalMs)
     },
     /**

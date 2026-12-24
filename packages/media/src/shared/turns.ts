@@ -11,5 +11,13 @@ export const SHOWS_A_TURN = 4
 /** How many films: one answer each, where a show has its seasons' as well. */
 export const FILMS_A_TURN = 10
 
-/** Lets the requests, sockets and timers that are waiting run. */
-export const nextTurn = () => new Promise<void>((r) => setImmediate(r))
+export { nextTurn } from '@highsea-tv/core/timers'
+
+/** `read`, the first time it's asked for, and the same answer after that: for one piece of work. */
+export function readOnce<T>(read: () => T): () => T {
+  let kept: { value: T } | null = null
+  return () => {
+    kept ??= { value: read() }
+    return kept.value
+  }
+}
