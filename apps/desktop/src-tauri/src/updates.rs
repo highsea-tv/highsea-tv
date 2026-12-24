@@ -20,7 +20,8 @@
 //     with `restart_after_install`, the installer opening the app again
 //     (https://v2.tauri.app/plugin/updater/#windows-before-exit-hook). Quitting instead installs it
 //     then, in the plugin's passive mode, since the person already said Update now.
-// - **Restart to finish** (`restart`): the caller opens the app again (`AppHandle::restart`).
+// - **Restart to finish** (`restart`): the caller opens the app again (`AppHandle::restart`), on a
+//   Mac first leaving the sign-ins for the new version (handover.rs).
 // - **What's new**: the notes of the version installed are kept in `updates.json` in the app's data
 //   folder, beside servers.json, with the version that last ran and whether to show them. The first
 //   start on that version hands them to the page once (`take_whats_new`); a first install has
@@ -604,7 +605,7 @@ pub type AppUpdates = Arc<Updates<Plugin>>;
 
 /// Logs to stderr and to `updates.log` in the app's log folder (on a Mac
 /// ~/Library/Logs/tv.highsea.desktop), which stays small: it starts again past 256 KB.
-fn logger(app: &AppHandle) -> impl Fn(&str) + Send + Sync + 'static {
+pub fn logger(app: &AppHandle) -> impl Fn(&str) + Send + Sync + 'static {
     let file = app.path().app_log_dir().ok().map(|d| d.join("updates.log"));
     move |message: &str| {
         let now = std::time::SystemTime::now()

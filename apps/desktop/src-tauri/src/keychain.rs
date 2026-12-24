@@ -20,6 +20,10 @@ pub trait Tokens: Send + Sync {
     fn get(&self, server: &str) -> Option<String>;
     fn set(&self, server: &str, token: &str) -> Result<(), String>;
     fn delete(&self, server: &str);
+    /// Saves a token as this build's own entry, in place of one another version made.
+    fn replace(&self, server: &str, token: &str) -> Result<(), String> {
+        self.set(server, token)
+    }
 }
 
 /// The OS's store, under the app's identifier as the service; each server's id is the account.
@@ -49,9 +53,67 @@ impl Tokens for Keychain {
     }
 
     fn delete(&self, server: &str) {
+        #[cfg(target_os = "macos")]
+        let _ = mac::delete(&self.service, server);
         // nothing to delete is as good as deleted
+        #[cfg(not(target_os = "macos"))]
         if let Ok(e) = keyring::Entry::new(&self.service, server) {
             let _ = e.delete_credential();
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn replace(&self, server: &str, token: &str) -> Result<(), String> {
+        // keyring's write finds the entry and reads it first, which is what asks; with no entry
+        // there it makes one, which this build then owns
+        mac::delete(&self.service, server)?;
+        self.set(server, token)
+    }
+}
+
+/// Deleting an entry another version of the app made. keyring deletes with `SecItemDelete`, which
+/// refuses that (errSecInvalidOwnerEdit) even after Always Allow, so a sign-out left the entry
+/// behind. `SecKeychainItemDelete` on the entry's reference
+/// (https://developer.apple.com/documentation/security/seckeychainitemdelete(_:)) doesn't, and
+/// finding the reference reads no token, so neither asks (measured in ADR 0058 § 2026-12-24).
+#[cfg(target_os = "macos")]
+mod mac {
+    use security_framework::item::{ItemClass, ItemSearchOptions, Limit, Reference, SearchResult};
+    use security_framework::os::macos::keychain::{SecKeychain, SecPreferencesDomain};
+
+    /// errSecItemNotFound (https://developer.apple.com/documentation/security/errsecitemnotfound)
+    const NOT_FOUND: i32 = -25300;
+
+    fn find(service: &str, server: &str) -> Result<Vec<SearchResult>, String> {
+        // the keychain keyring uses: the account's default
+        let keychain = SecKeychain::default_for_domain(SecPreferencesDomain::User)
+            .map_err(|e| e.to_string())?;
+        let found = ItemSearchOptions::new()
+            .keychains(&[keychain])
+            .class(ItemClass::generic_password())
+            .service(service)
+            .account(server)
+            .load_refs(true)
+            .limit(Limit::All)
+            .search();
+        match found {
+            Ok(items) => Ok(items),
+            Err(e) if e.code() == NOT_FOUND => Ok(Vec::new()),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    pub fn delete(service: &str, server: &str) -> Result<(), String> {
+        for item in find(service, server)? {
+            if let SearchResult::Ref(Reference::KeychainItem(item)) = item {
+                item.delete();
+            }
+        }
+        // `SecKeychainItem::delete` doesn't say whether it worked
+        if find(service, server)?.is_empty() {
+            Ok(())
+        } else {
+            Err("the entry is still there".into())
         }
     }
 }
@@ -65,6 +127,8 @@ impl Tokens for Keychain {
 pub struct Remembered<T: Tokens> {
     store: T,
     known: Mutex<HashMap<String, Option<String>>>,
+    /// Held through each change to the store, so one started earlier can't land after a later one.
+    changing: Mutex<()>,
 }
 
 impl<T: Tokens> Remembered<T> {
@@ -72,7 +136,44 @@ impl<T: Tokens> Remembered<T> {
         Self {
             store,
             known: Mutex::new(HashMap::new()),
+            changing: Mutex::new(()),
         }
+    }
+}
+
+/// The Mac app's update hands its tokens to the next version (handover.rs).
+#[cfg(any(target_os = "macos", all(test, unix)))]
+impl<T: Tokens> Remembered<T> {
+    /// The tokens this run knows, by server. The store isn't asked: once the update is in place,
+    /// macOS no longer lets this version read its own entries.
+    pub fn held(&self) -> HashMap<String, String> {
+        let known = self.known.lock().unwrap();
+        known
+            .iter()
+            .filter_map(|(server, t)| Some((server.clone(), t.clone()?)))
+            .collect()
+    }
+
+    /// Tokens the version before handed over, known from here on without asking the store.
+    pub fn take(&self, tokens: &HashMap<String, String>) {
+        let mut known = self.known.lock().unwrap();
+        for (server, token) in tokens {
+            known.insert(server.clone(), Some(token.clone()));
+        }
+    }
+
+    /// Saves the tokens taken as this version's own entries, leaving out any the person has signed
+    /// out of or in to again since. Answers what couldn't be saved.
+    pub fn keep(&self, tokens: &HashMap<String, String>) -> Vec<String> {
+        let mut failed = Vec::new();
+        for (server, token) in tokens {
+            let _changing = self.changing.lock().unwrap();
+            let still = self.known.lock().unwrap().get(server) == Some(&Some(token.clone()));
+            if still && let Err(e) = self.store.replace(server, token) {
+                failed.push(e);
+            }
+        }
+        failed
     }
 }
 
@@ -92,6 +193,7 @@ impl<T: Tokens> Tokens for Remembered<T> {
     }
 
     fn set(&self, server: &str, token: &str) -> Result<(), String> {
+        let _changing = self.changing.lock().unwrap();
         self.store.set(server, token)?;
         self.known
             .lock()
@@ -101,6 +203,7 @@ impl<T: Tokens> Tokens for Remembered<T> {
     }
 
     fn delete(&self, server: &str) {
+        let _changing = self.changing.lock().unwrap();
         self.store.delete(server);
         self.known.lock().unwrap().insert(server.to_owned(), None);
     }
@@ -198,6 +301,54 @@ mod tests {
         });
         assert!(tokens.set("srv_a", "one").is_err());
         assert_eq!(tokens.get("srv_a"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_update_hands_its_tokens_to_the_next_version_without_reading_the_store() {
+        let old = Remembered::new(Counted::default());
+        old.set("srv_a", "one").unwrap();
+        old.set("srv_b", "two").unwrap();
+        old.delete("srv_b");
+        assert_eq!(old.get("srv_c"), None);
+        let left = old.held();
+        assert_eq!(left, HashMap::from([("srv_a".into(), "one".into())]));
+
+        let new = Remembered::new(Counted::default());
+        new.take(&left);
+        assert_eq!(new.get("srv_a").as_deref(), Some("one"));
+        assert!(new.keep(&left).is_empty());
+        assert_eq!(new.store.inner.get("srv_a").as_deref(), Some("one"));
+        assert_eq!(new.store.reads.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_sign_out_or_in_before_the_tokens_are_kept_wins() {
+        let left = HashMap::from([
+            ("srv_a".to_owned(), "one".to_owned()),
+            ("srv_b".to_owned(), "two".to_owned()),
+        ]);
+        let new = Remembered::new(Counted::default());
+        new.take(&left);
+        new.delete("srv_a");
+        new.set("srv_b", "newer").unwrap();
+        assert!(new.keep(&left).is_empty());
+        assert_eq!(new.store.inner.get("srv_a"), None);
+        assert_eq!(new.store.inner.get("srv_b").as_deref(), Some("newer"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_token_the_store_refuses_still_works_for_this_run() {
+        let left = HashMap::from([("srv_a".to_owned(), "one".to_owned())]);
+        let new = Remembered::new(Counted {
+            refuse: true,
+            ..Default::default()
+        });
+        new.take(&left);
+        assert_eq!(new.keep(&left), ["refused"]);
+        assert_eq!(new.get("srv_a").as_deref(), Some("one"));
     }
 
     /// A test build's tokens stay apart from the app's, which keeps the service it always had.

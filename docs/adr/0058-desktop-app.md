@@ -172,3 +172,30 @@ Developer ID wins when both are set, so moving to it is adding secrets. A set th
 - *Renewing:* an expired certificate's signatures stay valid (TN2206, "Certificate Validity"), but `codesign` won't sign with one (TN3161), and a new certificate is a new DR, so renewing costs one more round of prompts. The certificate is made for ten years.
 
 **Not done: access that doesn't depend on the signature.** A file-based keychain item could trust any app, which would let any program read the sign-in without asking: weaker, so no. The data protection keychain's access groups don't depend on the DR, but they come from entitlements that a provisioning profile must authorize (TN3137), which a self-signed identity can't have. With Developer ID, moving the tokens there is worth a look, as its own work.
+
+## 2026-12-24: a Mac update hands its sign-ins to the next version
+
+The owner, 2026-12-24: "desktop app updates started prompting for keychain access again after the last couple of updates". Every release from 0.4.22 to 0.4.28 was signed with the same certificate, and the app's designated requirement (DR) is the one HT-182 promised.
+
+**The cause.** The access list HT-182 relied on is one of two checks. A keychain entry also has a *partition list*, "an extra parameter in the ACL which limits access to the item based on an application's code signature" (`man security`, `set-generic-password-partition-list`). With no Apple Team ID, the app's partition is `cdhash:` and its code hash, one per build. The owner's entry listed four, one for each version given **Always Allow**, the last being 0.4.28's. So each update is refused by the second check, whatever its DR.
+
+HT-182's own check missed it: its temporary keychain wasn't in `~/Library/Keychains`, and entries made elsewhere had no partition list. Measured on 2026-12-24 with builds signed by one throwaway certificate, prompts off, in keychains under a home folder of the test's own:
+
+| | Keychain elsewhere | Keychain in `~/Library/Keychains` |
+| --- | --- | --- |
+| Build 2 reads build 1's entry | read | refused (-25293) |
+| Build 2 deletes it with `SecItemDelete`, as keyring does | refused (-25244) | refused (-25244), even with build 2 on the partition list |
+| Build 2 deletes it with `SecKeychainItemDelete` | not tried | deleted |
+| Build 1 reads its own entry once its bundle is replaced on disk | not tried | refused |
+
+**The decision.** The next version makes an entry of its own.
+
+- **Restart to finish** writes the tokens the app holds in memory to `handover.json` in its data folder, then opens the new version. They come from memory because the running version can no longer read its own entries once the update is in place.
+- **The new version** knows those tokens before the page asks for them. Off the window's thread, it deletes each old entry, writes its own, then removes the file. A sign-out or a new sign-in meanwhile wins. A token that can't be saved still works for that run, and `updates.log` says how many were kept, never what they are.
+- **Deleting** uses `SecKeychainItemDelete` on the Mac ([Apple](https://developer.apple.com/documentation/security/seckeychainitemdelete(_:))), through `security-framework` 3.7.0, the version keyring already brings. This also fixes signing out, which left behind an entry an earlier version had made.
+
+**What the file risks.** For the seconds of a restart, a token is outside the keychain in a file only this account can read (0600, made anew, never through a link). Another program running as the same person could read it in that time. It's taken only within five minutes, and removed at the next start whatever its age. If the new version never opens, it stays until one does. Quitting instead of Restart to finish leaves no file, since the next start may be days away, so that start asks as before.
+
+**Not done.** Keeping tokens in a file for good, or letting any app read the entry: weaker all the time, not for seconds. Setting the partition list from the app needs the person's login password.
+
+**Consequences.** The update to the first version with this still asks once, because the one before it hands nothing over. Developer ID stays the lasting answer: its partition is the team's, the same for every version. The handover also covers the update that moves to it, and can go afterwards. Not proven until two real releases: the whole path through the updater and Tauri's restart.
