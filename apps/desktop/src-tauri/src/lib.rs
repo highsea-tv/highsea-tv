@@ -4,6 +4,8 @@
 // apps/client's `src/desktop/tauri.ts`.
 mod crashes;
 mod discovery;
+#[cfg(any(target_os = "macos", all(test, unix)))]
+mod handover;
 mod keychain;
 mod oidc;
 mod proxy;
@@ -22,6 +24,9 @@ use crate::servers::{Current, KnownServer, ServerView, Servers};
 
 /// How long C1 looks on the network each time.
 const LOOK_FOR: Duration = Duration::from_secs(4);
+
+/// The app's tokens, each server's read from the keychain once a run (keychain.rs).
+type Tokens = Arc<keychain::Remembered<keychain::Keychain>>;
 
 /// A sign-in through the browser waiting to come back: the server and its PKCE verifier.
 #[derive(Default)]
@@ -262,8 +267,52 @@ async fn update_apply(updates: State<'_, updates::AppUpdates>) -> Result<(), ()>
 fn update_restart(app: AppHandle, updates: State<'_, updates::AppUpdates>) -> Result<(), String> {
     match updates.restart()? {
         updates::Restart::Nothing => Ok(()),
-        updates::Restart::Relaunch => app.restart(),
+        updates::Restart::Relaunch => {
+            #[cfg(target_os = "macos")]
+            leave_tokens(&app);
+            app.restart()
+        }
     }
+}
+
+/// Leaves the sign-ins for the version about to open, which macOS wouldn't let read this one's
+/// keychain entries without asking (handover.rs). Failing only means that it asks.
+#[cfg(target_os = "macos")]
+fn leave_tokens(app: &AppHandle) {
+    let left = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())
+        .and_then(|d| handover::leave(&d.join(handover::FILE), &app.state::<Tokens>().held()));
+    if let Err(e) = left {
+        updates::logger(app)(&format!("couldn't hand the sign-ins over: {e}"));
+    }
+}
+
+/// Takes the sign-ins the version before left. They're known at once, before the page asks; saving
+/// them to the keychain is off the window's thread, as every other keychain call is, and the file
+/// goes once that's done.
+#[cfg(target_os = "macos")]
+fn take_tokens(app: &AppHandle, tokens: &Tokens, file: std::path::PathBuf) {
+    let left = handover::find(&file);
+    if left.is_empty() {
+        handover::clear(&file);
+        return;
+    }
+    tokens.take(&left);
+    let (tokens, log) = (tokens.clone(), updates::logger(app));
+    std::thread::spawn(move || {
+        let failed = tokens.keep(&left);
+        handover::clear(&file);
+        log(&format!(
+            "{} of {} sign-ins handed over by the last version",
+            left.len() - failed.len(),
+            left.len()
+        ));
+        for e in failed {
+            log(&format!("couldn't keep a sign-in: {e}"));
+        }
+    });
 }
 
 /// This start's What's new, once: the notes of the version the app installed, on its first start.
@@ -331,9 +380,13 @@ pub fn run() {
             let file = app.path().app_data_dir()?.join("servers.json");
             // the tokens under the app's identifier, as its data folder is (keychain.rs)
             // each server's token read from the keychain once a run (keychain.rs's Remembered)
-            let tokens =
-                keychain::Remembered::new(keychain::Keychain::new(&app.config().identifier));
-            app.manage(Servers::new(file, Arc::new(tokens)));
+            let tokens: Tokens = Arc::new(keychain::Remembered::new(keychain::Keychain::new(
+                &app.config().identifier,
+            )));
+            #[cfg(target_os = "macos")]
+            take_tokens(app.handle(), &tokens, file.with_file_name(handover::FILE));
+            app.manage(tokens.clone());
+            app.manage(Servers::new(file, tokens));
             app.manage(Streams::default());
             app.manage(Pending::default());
             // the update is checked here, and downloaded only at the person's Update now (updates.rs)

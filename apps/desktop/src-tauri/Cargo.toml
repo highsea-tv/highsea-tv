@@ -41,6 +41,11 @@ getrandom = "=0.4.3"
 # the OS's own store: Keychain, Credential Manager or the Secret Service (keyring's `v1` mode)
 keyring = { version = "=4.2.0", features = ["v1"] }
 
+# deleting a keychain entry an earlier version made, which keyring can't (keychain.rs). The version
+# keyring itself brings.
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "=3.7.0"
+
 # one instance, with highsea:// links handed to it (https://v2.tauri.app/plugin/single-instance/)
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = { version = "=2.5.4", features = ["deep-link"] }
