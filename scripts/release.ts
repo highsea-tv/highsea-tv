@@ -12,7 +12,7 @@
 //   bun scripts/release.ts merged          the pull requests merged since the newest tag, as JSON,
 //       from git and, where it answers, GitHub's API (titles, labels)
 //   bun scripts/release.ts changelog <merged.json>   fills an empty Unreleased from them; entries
-//       written by hand win
+//       written by hand win; --dry-run writes a note when there's nothing to release
 //   bun scripts/release.ts check 0.1.0     everything prepare writes is there and agrees, and the
 //       version is newer than every tag
 //   bun scripts/release.ts notes 0.1.0     the changelog's section, for the GitHub release
@@ -434,14 +434,18 @@ export function changelogEntries(merged: Merged[]): string {
 
 /**
  * The changelog with an empty Unreleased filled from the pull requests merged since the last tag.
- * An Unreleased someone has written already wins, unchanged.
+ * An Unreleased someone has written already wins, unchanged. With nothing to release it refuses,
+ * except on a dry run, which publishes nothing and is how a change to the release itself (a workflow
+ * or a script, which the changelog leaves out) is tried: that gets a note saying so.
  */
 export function fillUnreleased(
   text: string,
   merged: Merged[],
+  dryRun = false,
 ): { text: string; from: 'hand' | 'pull requests' } {
   if (readChangelog(text).unreleased) return { text, from: 'hand' }
-  const body = changelogEntries(merged)
+  const body =
+    changelogEntries(merged) || (dryRun ? '### Changed\n\n- Nothing: this is a dry run.' : '')
   if (!body)
     throw new Error(
       'Nothing to release: the changelog’s Unreleased is empty and no pull request since the last tag changed anything outside docs/, .claude/, .github/ and scripts/.',
@@ -607,7 +611,11 @@ if (import.meta.main) {
     } else if (command === 'changelog') {
       if (!version) throw new Error('Usage: bun scripts/release.ts changelog <merged.json>')
       const merged = JSON.parse(readFileSync(version, 'utf8')) as Merged[]
-      const { text, from } = fillUnreleased(readFiles().changelog, merged)
+      const { text, from } = fillUnreleased(
+        readFiles().changelog,
+        merged,
+        process.argv.includes('--dry-run'),
+      )
       writeFileSync(join(ROOT, FILES.changelog), text)
       console.log(
         from === 'hand'
@@ -655,7 +663,7 @@ if (import.meta.main) {
       console.log(imageTags(version, taggedVersions(gitTags())).join('\n'))
     } else {
       console.error(
-        'Usage: bun scripts/release.ts prepare <version> [--date YYYY-MM-DD], version [patch|minor|major|<version>], merged, changelog <merged.json>, check|notes|tags <version>, feed <version> <dir>, trust, or desktop-key',
+        'Usage: bun scripts/release.ts prepare <version> [--date YYYY-MM-DD], version [patch|minor|major|<version>], merged, changelog <merged.json> [--dry-run], check|notes|tags <version>, feed <version> <dir>, trust, or desktop-key',
       )
       process.exit(2)
     }

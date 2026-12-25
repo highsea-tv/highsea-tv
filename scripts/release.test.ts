@@ -493,9 +493,11 @@ describe('the changelog from pull requests', () => {
       /## \[Unreleased\][\s\S]*?(?=## \[0\.1\.0\])/,
       '## [Unreleased]\n\n',
     )
-    expect(() => fillUnreleased(empty, [merged[4] as Merged, merged[5] as Merged])).toThrow(
-      'Nothing to release',
-    )
+    const internal = [merged[4] as Merged, merged[5] as Merged]
+    expect(() => fillUnreleased(empty, internal)).toThrow('Nothing to release')
+    // a dry run goes on, to try a change to the release itself, and its notes say what it is
+    const { unreleased } = readChangelog(fillUnreleased(empty, internal, true).text)
+    expect(unreleased).toContain('this is a dry run')
   })
 
   test('the pull request’s number comes from a squash or a merge commit', () => {
