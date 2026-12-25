@@ -3,6 +3,7 @@
 // library, each filter and the status counts stay fast. packages/db's library-scale test checks the
 // same queries use their indexes; this one checks the service issues them.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { pickIndex } from '@highsea-tv/api-contract'
 import { setup } from './helpers.ts'
 
 const ROWS = 100_000
@@ -189,6 +190,21 @@ describe(`the library service at ${ROWS.toLocaleString('en')} movies`, () => {
     } while (cursor)
     expect(ids.size).toBe(s.movies.list({ status: 'wanted', qualityProfileId: 'qp-hd' }).total)
     expect(pages).toBeGreaterThan(1)
+  })
+
+  test('tonight’s film: one of all that can be watched, the same all day, another each turn', () => {
+    const { ms, result } = timed(() => s.movies.pick(20_811))
+    expect(ms).toBeLessThan(BUDGET_MS)
+    expect(result?.status).toBe('available')
+    expect(s.movies.pick(20_811, 0)?.id).toBe(result?.id as number)
+    // each turn is the next by title, as the list has them
+    const available = s.movies.list({ status: 'available', limit: 1 }).total
+    const start = pickIndex(available, 20_811, 0)
+    expect(s.movies.pick(20_811, available - start)?.id).toBe(
+      s.movies.list({ status: 'available', limit: 1 }).items[0]?.id as number,
+    )
+    const days = new Set(Array.from({ length: 7 }, (_, i) => s.movies.pick(20_811 + i)?.id))
+    expect(days.size).toBe(7)
   })
 
   test('a title filter answers in reasonable time', () => {

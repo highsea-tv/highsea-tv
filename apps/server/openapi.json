@@ -5952,6 +5952,258 @@
           "bytes"
         ]
       },
+      "FilmPick": {
+        "type": "object",
+        "properties": {
+          "film": {
+            "$ref": "#/components/schemas/Movie"
+          }
+        },
+        "required": [
+          "film"
+        ]
+      },
+      "Movie": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 603
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "movie"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "originalTitle": {
+            "type": "string"
+          },
+          "sortTitle": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "runtimeMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "synopsis": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Out of 5: TMDB’s vote_average (0–10) halved, to one decimal"
+          },
+          "voteCount": {
+            "type": "integer"
+          },
+          "releaseDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "example": "1999-03-30"
+          },
+          "art": {
+            "$ref": "#/components/schemas/Art"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MovieStatus"
+          },
+          "monitored": {
+            "type": "boolean"
+          },
+          "minimumAvailability": {
+            "$ref": "#/components/schemas/MinimumAvailability"
+          },
+          "languageProfileId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "qualityProfileId": {
+            "type": "string"
+          },
+          "rootFolder": {
+            "type": "string",
+            "example": "/data/media/movies"
+          },
+          "path": {
+            "type": "string",
+            "example": "/data/media/movies/The Matrix (1999)"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-17T20:15:00.000Z"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovieVersion"
+            },
+            "minItems": 1
+          },
+          "gone": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "stopUpgrading": {
+            "type": "boolean"
+          },
+          "onDisk": {
+            "type": "object",
+            "properties": {
+              "files": {
+                "type": "integer"
+              },
+              "bytes": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "files",
+              "bytes"
+            ]
+          },
+          "duplicate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "same-tier",
+              "replaced-kept",
+              "stray",
+              "halves",
+              null
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "title",
+          "originalTitle",
+          "sortTitle",
+          "year",
+          "runtimeMinutes",
+          "genres",
+          "synopsis",
+          "rating",
+          "voteCount",
+          "releaseDate",
+          "art",
+          "status",
+          "monitored",
+          "minimumAvailability",
+          "languageProfileId",
+          "qualityProfileId",
+          "rootFolder",
+          "path",
+          "addedAt",
+          "versions",
+          "gone",
+          "tags",
+          "stopUpgrading"
+        ]
+      },
+      "Art": {
+        "type": "object",
+        "properties": {
+          "poster": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
+          },
+          "backdrop": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
+          },
+          "logo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
+          }
+        },
+        "required": [
+          "poster",
+          "backdrop",
+          "logo"
+        ]
+      },
+      "MovieStatus": {
+        "type": "string",
+        "enum": [
+          "available",
+          "wanted",
+          "downloading",
+          "not-released",
+          "unmonitored"
+        ]
+      },
+      "MovieVersion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "example": "4K HDR"
+          },
+          "qualityProfileId": {
+            "type": "string"
+          },
+          "fileId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "qualityProfileId",
+          "fileId"
+        ]
+      },
       "LibraryFigures": {
         "type": "object",
         "properties": {
@@ -6613,37 +6865,6 @@
           "art",
           "inLibrary",
           "libraryState"
-        ]
-      },
-      "Art": {
-        "type": "object",
-        "properties": {
-          "poster": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
-          },
-          "backdrop": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
-          },
-          "logo": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
-          }
-        },
-        "required": [
-          "poster",
-          "backdrop",
-          "logo"
         ]
       },
       "LibraryState": {
@@ -7544,213 +7765,6 @@
           "next",
           "total",
           "counts"
-        ]
-      },
-      "Movie": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "example": 603
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "movie"
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "originalTitle": {
-            "type": "string"
-          },
-          "sortTitle": {
-            "type": "string"
-          },
-          "year": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "runtimeMinutes": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "genres": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "synopsis": {
-            "type": "string"
-          },
-          "rating": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 5,
-            "description": "Out of 5: TMDB’s vote_average (0–10) halved, to one decimal"
-          },
-          "voteCount": {
-            "type": "integer"
-          },
-          "releaseDate": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date",
-            "example": "1999-03-30"
-          },
-          "art": {
-            "$ref": "#/components/schemas/Art"
-          },
-          "status": {
-            "$ref": "#/components/schemas/MovieStatus"
-          },
-          "monitored": {
-            "type": "boolean"
-          },
-          "minimumAvailability": {
-            "$ref": "#/components/schemas/MinimumAvailability"
-          },
-          "languageProfileId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "qualityProfileId": {
-            "type": "string"
-          },
-          "rootFolder": {
-            "type": "string",
-            "example": "/data/media/movies"
-          },
-          "path": {
-            "type": "string",
-            "example": "/data/media/movies/The Matrix (1999)"
-          },
-          "addedAt": {
-            "type": "string",
-            "format": "date-time",
-            "example": "2026-10-17T20:15:00.000Z"
-          },
-          "versions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/MovieVersion"
-            },
-            "minItems": 1
-          },
-          "gone": {
-            "type": "boolean"
-          },
-          "tags": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "stopUpgrading": {
-            "type": "boolean"
-          },
-          "onDisk": {
-            "type": "object",
-            "properties": {
-              "files": {
-                "type": "integer"
-              },
-              "bytes": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "files",
-              "bytes"
-            ]
-          },
-          "duplicate": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "enum": [
-              "same-tier",
-              "replaced-kept",
-              "stray",
-              "halves",
-              null
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "type",
-          "title",
-          "originalTitle",
-          "sortTitle",
-          "year",
-          "runtimeMinutes",
-          "genres",
-          "synopsis",
-          "rating",
-          "voteCount",
-          "releaseDate",
-          "art",
-          "status",
-          "monitored",
-          "minimumAvailability",
-          "languageProfileId",
-          "qualityProfileId",
-          "rootFolder",
-          "path",
-          "addedAt",
-          "versions",
-          "gone",
-          "tags",
-          "stopUpgrading"
-        ]
-      },
-      "MovieStatus": {
-        "type": "string",
-        "enum": [
-          "available",
-          "wanted",
-          "downloading",
-          "not-released",
-          "unmonitored"
-        ]
-      },
-      "MovieVersion": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string",
-            "example": "4K HDR"
-          },
-          "qualityProfileId": {
-            "type": "string"
-          },
-          "fileId": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "label",
-          "qualityProfileId",
-          "fileId"
         ]
       },
       "AddMovieInput": {
@@ -30242,6 +30256,98 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DownloadsWeek"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/widgets/pick": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "summary": "One film from the library to watch tonight",
+        "description": "Of every film that can be watched: the same one all day, and another each turn.",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 10000000,
+              "description": "The day, in days since 1970-01-01"
+            },
+            "required": false,
+            "description": "The day, in days since 1970-01-01",
+            "name": "day",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1000000,
+              "description": "How many times another was asked for; 0 when absent"
+            },
+            "required": false,
+            "description": "How many times another was asked for; 0 when absent",
+            "name": "turn",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The film",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilmPick"
                 }
               }
             }

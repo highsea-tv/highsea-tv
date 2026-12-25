@@ -125,7 +125,7 @@ import {
 } from '@highsea-tv/subtitles/sync'
 import { createTorrentEngine, HASH_WORKER, type TorrentEngine } from '@highsea-tv/torrent'
 import { CommandFailed, createVpn, installFrom, type Vpn, type VpnInstall } from '@highsea-tv/vpn'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { createAhead } from './ahead.ts'
 import { type Automation, createAutomation } from './automation.ts'
 import {
@@ -872,12 +872,17 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
       .get()
   /** A library row's movie, as downloads names it. */
   /** The film or show (Phase 5 C1) a download's item is, for its TMDB id and the queue's title. */
+  // prepared once: the dashboard's Queue asks it for every row it shows, each second
+  // (https://orm.drizzle.team/docs/perf-queries#prepared-statement)
+  const titleRow = db
+    .select({ tmdbId: mediaItems.tmdbId, title: mediaItems.title, year: mediaItems.year })
+    .from(mediaItems)
+    .where(
+      and(eq(mediaItems.id, sql.placeholder('id')), eq(mediaItems.type, sql.placeholder('type'))),
+    )
+    .prepare()
   const titleOf = (itemId: string, type: 'movie' | 'show') => {
-    const row = db
-      .select({ tmdbId: mediaItems.tmdbId, title: mediaItems.title, year: mediaItems.year })
-      .from(mediaItems)
-      .where(and(eq(mediaItems.id, itemId), eq(mediaItems.type, type)))
-      .get()
+    const row = titleRow.get({ id: itemId, type })
     return row?.tmdbId != null ? { tmdbId: row.tmdbId, title: row.title, year: row.year } : null
   }
   const movieOf = (itemId: string) => titleOf(itemId, 'movie')
@@ -1506,7 +1511,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
           }),
         )
     },
-    listeningPort: () => engine.status().port,
+    listeningPort: () => engine.port(),
   })
   vpnRef = vpn
   vpn.start()

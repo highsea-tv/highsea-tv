@@ -32,6 +32,11 @@ export function registerWidgets(app: OpenAPIHono<Env>) {
     c.json(figures(c).downloads(c.req.valid('query').days ?? 7), 200),
   )
 
+  app.openapi(routes.widgets.pick, (c) => {
+    const { day, turn } = c.req.valid('query')
+    return c.json({ film: c.get('runtime').movies.pick(day, turn) }, 200)
+  })
+
   app.openapi(routes.widgets.library, (c) => c.json(figures(c).library(), 200))
 
   app.openapi(routes.widgets.watching, (c) =>

@@ -1231,7 +1231,7 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
     },
 
     /** The rates alone, for the engine's totals: no walk over pieces or peers (HT-180). */
-    rates: () => ({ down: down.rate(), up: up.rate() }),
+    rates: (at = Date.now()) => ({ down: down.rate(at), up: up.rate(at) }),
 
     stats(): SessionStats {
       const m = metainfo

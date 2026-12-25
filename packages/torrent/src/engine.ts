@@ -1008,10 +1008,11 @@ export function createTorrentEngine(options: {
      * pieces or peers. What counts and pages of the whole list ask, at well over a thousand torrents.
      */
     glance(): TorrentGlance[] {
+      const now = Date.now()
       return inOrder().flatMap((r) => {
         const s = sessions.get(r.id)
         if (!s) return []
-        const rates = s.rates()
+        const rates = s.rates(now)
         const { id, category } = r
         return [{ id, category, state: s.state(), downRate: rates.down, upRate: rates.up }]
       })
@@ -1035,13 +1036,18 @@ export function createTorrentEngine(options: {
     /** Whether the engine can reach peers now: `status().up`, without the totals. */
     up: () => sockets.up(),
 
+    /** The port peers reach, and what keeps it from listening: `status()` without the totals. */
+    port: () => port,
+    problem: () => problem,
+
     status(): EngineStatus {
       let downRate = 0
       let upRate = 0
       // the rates alone: a full stats per torrent here made the downloads list, which asks this
       // for every torrent, square in the torrents (HT-180)
+      const now = Date.now()
       for (const s of sessions.values()) {
-        const r = s.rates()
+        const r = s.rates(now)
         downRate += r.down
         upRate += r.up
       }

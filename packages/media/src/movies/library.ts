@@ -4,17 +4,18 @@
 // only what hangs off it. TMDB's facts come from the metadata cache, joined by TMDB id; the sort
 // columns are copied onto the library row on add and kept current from `metadata.updated`.
 import { basename, join } from 'node:path'
-import type {
-  AddMovieInput,
-  BulkInput,
-  BulkResult,
-  LibraryState,
-  Movie,
-  MoviePage,
-  MovieStatus,
-  MovieUpdate,
-  VersionInput,
-  VersionUpdate,
+import {
+  type AddMovieInput,
+  type BulkInput,
+  type BulkResult,
+  type LibraryState,
+  type Movie,
+  type MoviePage,
+  type MovieStatus,
+  type MovieUpdate,
+  pickIndex,
+  type VersionInput,
+  type VersionUpdate,
 } from '@highsea-tv/api-contract'
 import { AppError, newId } from '@highsea-tv/core'
 import { schema } from '@highsea-tv/db'
@@ -471,6 +472,28 @@ export function createLibrary(ctx: Ctx, media: Media) {
       .limit(Math.min(Math.max(1, limit), 50))
       .all()
     return toMovies(rows)
+  }
+
+  /**
+   * Tonight's film of those that can be watched, for the dashboard: one row read, not the list
+   * (0.54 s and 234 KB for 200 films on the owner's NAS). media_items_status has the count and order.
+   */
+  function pick(day: number, turn = 0): Movie | null {
+    const available = and(eq(mediaItems.type, 'movie'), eq(mediaItems.status, 'available'))
+    const count =
+      db.select({ n: sql<number>`count(*)` }).from(mediaItems).where(available).get()?.n ?? 0
+    if (!count) return null
+    // the id first, from the index alone: the films passed over aren't read
+    const at = db
+      .select({ id: mediaItems.id })
+      .from(mediaItems)
+      .where(available)
+      .orderBy(asc(mediaItems.sortTitle), asc(mediaItems.id))
+      .limit(1)
+      .offset(pickIndex(count, day, turn))
+      .get()
+    const row = at && db.select().from(mediaItems).where(eq(mediaItems.id, at.id)).get()
+    return row ? view(row) : null
   }
 
   // ------------------------------------------------------------ changing it
@@ -977,6 +1000,7 @@ export function createLibrary(ctx: Ctx, media: Media) {
     refresh,
     upcoming,
     recent,
+    pick,
     versions: movieVersions,
     inLibrary,
     libraryStates,

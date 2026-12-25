@@ -88,8 +88,11 @@ const EMPTY: Record<string, unknown> = {
   '/api/v1/system/health': [],
   '/api/v1/indexers': [],
   '/api/v1/subtitles/stats': { syncedToday: 0, waiting: 0, avgOffsetMs: 0, avgConfidence: 0 },
-  '/api/v1/movies': { items: [], next: null, total: 0 },
+  '/api/v1/widgets/pick': { film: null },
 }
+
+/** What Pick for tonight's second film waits for. */
+let held: Promise<void> = Promise.resolve()
 
 async function api(url: string): Promise<Response> {
   const path = new URL(url, 'http://localhost').pathname
@@ -173,8 +176,12 @@ async function api(url: string): Promise<Response> {
       ])
     case '/api/v1/subtitles/stats':
       return json({ syncedToday: 12, waiting: 30, avgOffsetMs: 770, avgConfidence: 0.92 })
-    case '/api/v1/movies':
-      return json({ items: [film], next: null, total: 1 })
+    case '/api/v1/widgets/pick': {
+      const turn = Number(new URL(url, 'http://localhost').searchParams.get('turn'))
+      // the second pick takes until the test lets it go
+      if (turn > 0) await held
+      return json({ film: turn > 0 ? { ...film, id: 604, title: 'The General' } : film })
+    }
     default:
       return json([])
   }
@@ -298,6 +305,22 @@ describe('what they say', () => {
   test('Needs you names a missing language, not its code', async () => {
     const { page } = await open(draw({ name: 'attention', kind: 'attention' }, 2, 4))
     expect(page.getByText('Portuguese: None of the providers had them.')).toBeTruthy()
+  })
+
+  test('Pick for tonight keeps its film until another comes', async () => {
+    let send = () => {}
+    held = new Promise((r) => {
+      send = r
+    })
+    const { page, user } = await open(draw({ name: 'pick', kind: 'pick' }, 2, 3))
+    expect(page.getAllByText('Safety Last!').length).toBeGreaterThan(0)
+    await user.click(page.getByRole('button', { name: /another/i }))
+    expect(page.getAllByText('Safety Last!').length).toBeGreaterThan(0)
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull()
+    send()
+    await settle()
+    expect(page.getAllByText('The General').length).toBeGreaterThan(0)
+    expect(page.queryByText('Safety Last!')).toBeNull()
   })
 
   test('Storage says when the disk fills at the server’s pace', async () => {

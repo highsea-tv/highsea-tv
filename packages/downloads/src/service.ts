@@ -942,12 +942,13 @@ export function createDownloads(deps: DownloadsDeps) {
     d: Pick<Row, 'id' | 'state'> | undefined,
     torrentId: string | null,
     engineState: EngineState | undefined,
+    full: (id: string) => Row | undefined = row,
   ): QueueState {
     if (d?.state === 'importing' || d?.state === 'import-blocked') return d.state
     if (d?.state === 'failed') return 'error'
     if (!engineState || !torrentId) return 'completed'
     if (engineState !== 'downloading') return engineState
-    return stateOf(d ? row(d.id) : undefined, snapshot(torrentId)).state
+    return stateOf(d ? full(d.id) : undefined, snapshot(torrentId)).state
   }
 
   /**
@@ -974,7 +975,8 @@ export function createDownloads(deps: DownloadsDeps) {
   /**
    * The queue, newest first: how many each filter holds, the rate over all of it, and only the rows
    * `wants` asks for, by filter and place in it. The rest are counted from their state alone, so a
-   * queue of thousands costs little more than one of ten.
+   * queue of thousands costs little more than one of ten. The rows it reads in full come in one
+   * query, not one each: the dashboard's Queue asks this every second while anything downloads.
    */
   function walkQueue<F extends string>(
     filters: StateFilters<F>,
@@ -982,7 +984,7 @@ export function createDownloads(deps: DownloadsDeps) {
   ): { counts: Record<F, number>; downRate: number; items: QueueItem[] } {
     const live = new Map(engine.glance().map((g) => [g.id, g]))
     const { names, counts } = countsOf(filters)
-    const items: QueueItem[] = []
+    const wanted: string[] = []
     let downRate = 0
     const found = db
       .select({ id: downloads.id, torrentId: downloads.torrentId, state: downloads.state })
@@ -990,19 +992,33 @@ export function createDownloads(deps: DownloadsDeps) {
       .where(IN_QUEUE)
       .orderBy(desc(downloads.grabbedAt))
       .all()
+    const engineState = (d: { torrentId: string | null }) =>
+      d.torrentId ? live.get(d.torrentId) : undefined
+    const full = new Map<string, Row>()
+    const read = (ids: string[]) => {
+      if (!ids.length) return
+      for (const d of db.select().from(downloads).where(inArray(downloads.id, ids)).all())
+        full.set(d.id, d)
+    }
+    // what's downloading is read in full to tell a stalled one (`glanceState`)
+    read(found.filter((d) => engineState(d)?.state === 'downloading').map((d) => d.id))
     for (const d of found) {
-      const torrent = d.torrentId ? live.get(d.torrentId) : undefined
+      const torrent = engineState(d)
       downRate += torrent?.downRate ?? 0
-      const state = glanceState(d, d.torrentId, torrent?.state)
-      let wanted = false
+      const state = glanceState(d, d.torrentId, torrent?.state, (id) => full.get(id))
+      let want = false
       for (const f of names)
         if (filters[f](state)) {
           counts[f]++
-          if (wants(f, counts[f])) wanted = true
+          if (wants(f, counts[f])) want = true
         }
-      const full = wanted ? row(d.id) : undefined
-      if (full) items.push(queueItem(full))
+      if (want) wanted.push(d.id)
     }
+    read(wanted.filter((id) => !full.has(id)))
+    const items = wanted.flatMap((id) => {
+      const d = full.get(id)
+      return d ? [queueItem(d)] : []
+    })
     return { counts, downRate, items }
   }
 
@@ -1167,7 +1183,7 @@ export function createDownloads(deps: DownloadsDeps) {
   async function checkStalls() {
     const now = clock.now()
     // while the VPN holds the network, nothing can stall: the clock waits with the torrents
-    const up = engine.status().up
+    const up = engine.up()
     // only what's downloading can stall, a few at once: the rest, which may be thousands waiting
     // their turn, aren't read in full or written one by one
     const downloading = new Set(
@@ -1236,16 +1252,10 @@ export function createDownloads(deps: DownloadsDeps) {
   function onEngineEvent(e: EngineEvent) {
     switch (e.type) {
       case 'changed': {
-        const ids = e.ids
-        const mine = ids.length
-          ? db
-              .select({ id: downloads.id })
-              .from(downloads)
-              .where(inArray(downloads.torrentId, ids))
-              .all()
-              .map((r) => r.id)
-          : []
-        announce({ torrents: ids, queue: mine.length ? mine : undefined })
+        // `torrents.updated` alone: this comes every second while anything downloads, and as
+        // `queue.updated` too it had everything that follows the queue's own steps (Needs you,
+        // Downloads this week, Health, Wanted) ask again each time for an answer it can't change
+        if (e.ids.length) announce({ torrents: e.ids })
         return
       }
       case 'finished': {
@@ -1822,12 +1832,12 @@ export function createDownloads(deps: DownloadsDeps) {
 
     issues(): { id: string; level: 'warning' | 'error'; message: string; since: number }[] {
       const out: { id: string; level: 'warning' | 'error'; message: string; since: number }[] = []
-      const status = engine.status()
-      if (status.problem)
+      const problem = engine.problem()
+      if (problem)
         out.push({
           id: 'torrent-client',
           level: 'error',
-          message: `The torrent client can’t accept connections: ${status.problem}`,
+          message: `The torrent client can’t accept connections: ${problem}`,
           since: clock.now(),
         })
       const blocked = db.select().from(downloads).where(eq(downloads.state, 'import-blocked')).all()

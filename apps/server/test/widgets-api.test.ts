@@ -115,6 +115,7 @@ describe('the HT-173 widgets', () => {
     expect(week.days).toHaveLength(7)
     expect(week).toMatchObject({ largest: null, queued: 0 })
     expect((await ownerApi.widgets.downloads({ query: { days: 14 } })).days).toHaveLength(14)
+    expect(await ownerApi.widgets.pick({ query: { day: 20_811 } })).toEqual({ film: null })
     const library = await ownerApi.widgets.library()
     expect(library).toMatchObject({ kinds: [], quality: [], decades: [], genres: [] })
     expect(library.months).toHaveLength(12)
@@ -140,6 +141,7 @@ describe('the HT-173 widgets', () => {
     for (const call of [
       memberApi.widgets.attention(),
       memberApi.widgets.downloads({ query: {} }),
+      memberApi.widgets.pick({ query: { day: 20_811 } }),
       memberApi.widgets.library(),
       memberApi.widgets.watching(),
       memberApi.widgets.storage(),

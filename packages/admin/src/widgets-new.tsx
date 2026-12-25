@@ -5,7 +5,7 @@
 // (2026-12-02): Needs you, Downloads this week, Watched lately, Library and Pick for tonight. Each
 // lays out by its own size (its span and rows, and its measured width), never the window's: the
 // smallest says the one figure or state that matters, larger sizes add a chart, a list or a
-// breakdown. Each reads its own route (`widgets.*`; Pick for tonight the movies list), and the
+// breakdown. Each reads its own route (`widgets.*`), and the
 // review page's Data control (widget-review.tsx) can show each loading, empty or failed.
 
 import {
@@ -14,11 +14,10 @@ import {
   DOWNLOAD_TOPICS,
   type DownloadsWeek,
   DRAFT_TOPICS,
+  type FilmPick,
   INDEXER_TOPICS,
   type LibraryFigures,
   MEDIA_TOPICS,
-  type Movie,
-  type MoviePage,
   type QualityTier,
   SESSIONS_TOPICS,
   SUBTITLE_TOPICS,
@@ -49,6 +48,7 @@ import {
 } from '@highsea-tv/ui/native'
 import { type ReactNode, useMemo, useState } from 'react'
 import { View, type ViewStyle } from 'react-native'
+import { useKept } from './growing.ts'
 import { useNow } from './time.ts'
 import { Empty, Fig, fill, LIST_ROWS, Ui, Widget, type WidgetProps } from './widget-parts.tsx'
 import { useReviewed } from './widget-review.tsx'
@@ -877,39 +877,25 @@ function Breakdowns({
 
 // ---------------------------------------------------------------- pick for tonight
 
-const NO_FILMS: MoviePage = { items: [], next: null, total: 0 } as unknown as MoviePage
-
-/**
- * The pick stays for the day: one film a day from the library, by the day's number mixed (a hash
- * of Chris Wellons's "prospecting" family), so a library of 7 or 14 films still changes each day:
- * stepping by the day alone, times 7, gave the same film every day when the count was a multiple
- * of 7 (the review of HT-165's round).
- */
-export const pickOf = (films: Movie[], day: number, turn: number) => {
-  if (!films.length) return undefined
-  let h = day >>> 0
-  h = Math.imul(h ^ (h >>> 16), 0x7feb352d)
-  h = Math.imul(h ^ (h >>> 15), 0x846ca68b)
-  h = (h ^ (h >>> 16)) >>> 0
-  return films[(h + turn) % films.length]
-}
+const NO_PICK: FilmPick = { film: null }
 
 export function PickForTonight({ settings: _, ...props }: NewWidgetProps) {
   const t = useT(messages)
   const locale = useLocale()
   const now = useNow(60_000)
   const [turn, setTurn] = useState(0)
-  const live = useQuery(
-    'widget:pick',
-    (c) => c.movies.list({ query: { status: 'available', limit: 200 } }),
-    [MEDIA_TOPICS.movies],
+  const day = Math.floor(now / 86_400_000)
+  // the server picks, so one film is sent; the one shown stays until another comes
+  const live = useKept(
+    useQuery(`widget:pick:${day}:${turn}`, (c) => c.widgets.pick({ query: { day, turn } }), [
+      MEDIA_TOPICS.movies,
+    ]),
   )
-  const query = useReviewed(live, NO_FILMS)
+  const query = useReviewed(live, NO_PICK)
   const room = useRoom(props.frame)
   return (
     <Widget {...props} kind="pick" query={query}>
-      {(page) => {
-        const m = pickOf(page.items, Math.floor(now / 86_400_000), turn)
+      {({ film: m }) => {
         if (!m)
           return (
             <Empty size="sm" icon="movie" level={4} title={t('pick.none')}>
