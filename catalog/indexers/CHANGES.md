@@ -2,6 +2,10 @@
 
 Newest first. Each version's notes appear in the server's What changed dialog.
 
+## 2026.12.25
+
+- highsea 0.4.29 is out. System › Updates has its notes.
+
 ## 2026.12.24
 
 - highsea 0.4.28 is out. System › Updates has its notes.

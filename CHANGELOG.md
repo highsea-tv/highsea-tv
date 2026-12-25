@@ -7,6 +7,14 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.29] - 2026-12-25
+
+### Changed
+
+- Hand a Mac update's sign-ins to the next version, so it doesn't ask for the keychain ([#202](https://github.com/highsea-tv/highsea-tv/pull/202))
+- Make the dashboard's refreshes cheaper ([#203](https://github.com/highsea-tv/highsea-tv/pull/203))
+- Group the admin's sidebar, with Media together, and fix its phone menu ([#204](https://github.com/highsea-tv/highsea-tv/pull/204))
+
 ## [0.4.28] - 2026-12-24
 
 ### Changed
@@ -437,7 +445,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.28...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.29...HEAD
+[0.4.29]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.28...v0.4.29
 [0.4.28]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.27...v0.4.28
 [0.4.27]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.26...v0.4.27
 [0.4.26]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.25...v0.4.26
