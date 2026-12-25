@@ -38,13 +38,14 @@ export default {
     },
     {
       // the seed's catalog names no release, so the server's own answer is given a newer one: a patch
-      // release with neutral notes, which promises nothing about what comes next
+      // release after the one running, with neutral notes, which promises nothing about what comes next
       name: 'updates-available',
       path: '/system/updates',
       act: async (p) => {
         await p.route('**/api/v1/system/updates', async (route) => {
           const res = await route.fetch()
           const u = (await res.json()) as { current: string; checkedAt: string | null }
+          const next = u.current.replace(/\d+$/, (patch) => String(Number(patch) + 1))
           await route.fulfill({
             response: res,
             json: {
@@ -52,9 +53,9 @@ export default {
               available: true,
               checkedAt: u.checkedAt ?? new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
               latest: {
-                version: '0.1.1',
+                version: next,
                 channel: 'stable',
-                date: '2026-11-12',
+                date: new Date().toISOString().slice(0, 10),
                 notes: ['Fixes and small improvements. The changelog lists each one.'],
                 url: 'https://github.com/highsea-tv/highsea-tv/releases',
               },
@@ -62,7 +63,7 @@ export default {
           })
         })
         await p.reload()
-        await p.getByText('highsea 0.1.1 is out').waitFor()
+        await p.getByText(/^highsea .+ is out/).waitFor()
       },
     },
   ],

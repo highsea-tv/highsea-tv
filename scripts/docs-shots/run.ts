@@ -10,6 +10,7 @@
 // Next allows one of per app folder, so it runs beside `bun run server`.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserContext } from 'playwright-core'
 import { launch, pool, ROOT, settleAnimations } from '../sweeps/lib.ts'
@@ -87,12 +88,17 @@ try {
 
   // the temporary folder as the server and the browser may each spell it (macOS's /var is /private/var)
   // longest first, so /private/var/… doesn't leave /private behind; the server's own address reads
-  // as the default port's, not the throwaway one, and the fake indexer's as a Prowlarr feed's
+  // as the default port's, not the throwaway one, and the fake indexer's as a Prowlarr feed's; this
+  // machine's own addresses read as the guides' example, since the images are public
   const swaps: [string, string][] = [
     ...[`/private${server.dir}`, server.dir, server.dir.replace(/^\/private/, '')].map(
       (p): [string, string] => [p, ''],
     ),
     [`localhost:${PORT}`, 'localhost:3000'],
+    ...Object.values(networkInterfaces())
+      .flatMap((list) => list ?? [])
+      .filter((a) => a.family === 'IPv4' && !a.internal)
+      .map((a): [string, string] => [`${a.address}:${PORT}`, '192.168.1.20:3000']),
     [`localhost:${PORT + 2}`, 'prowlarr:9696'],
   ]
 
