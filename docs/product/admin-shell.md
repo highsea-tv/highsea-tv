@@ -66,7 +66,8 @@ The owner's note: refreshing metadata, and other jobs that touch media, need a m
 - **Command palette** (⌘K, or the search trigger):
   - **Go to:** every page, matched on label and keywords (for example "queue" finds Activity);
   - **Actions:** Add a movie; Customize the dashboard; Pause all downloads or Resume all downloads; Sign out;
-  - **Movies:** every title as "Title (Year)", matched on genres too;
+  - **Movies:** every title as "Title (Year)", matched on genres too, with its poster;
+  - **Shows, Artists and Albums:** once something's typed, up to eight of each from the library, the best match first, whatever the case or accents. A show is "Title (Year)" with its poster, an artist its name with its picture, an album "Title · Artist" with its cover, the last two square. Each opens its page. One without artwork keeps its icon in the artwork's place;
   - **On TMDB:** once something's typed, up to eight of Discover's results that aren't in the library, each opening the film's page, where it's added;
   - **Settings:** every Settings area matched on its name, the owner's alone left out for admins; Subtitles opens the Subtitles page;
   - the field says what it searches: "Search the library, TMDB, Settings and actions" (prototype-gaps.md, stage 5);
@@ -109,6 +110,7 @@ The owner's note: refreshing metadata, and other jobs that touch media, need a m
   - `announcements.dismiss(id)` → `POST /api/v1/me/announcements/{id}/seen`;
   - `downloads.pauseAll()` and `downloads.resumeAll()`, for the palette actions;
   - `movies.discover(query)`, for the palette's On TMDB.
+- `library.find({ query })` → `GET /api/v1/library/find` (staff): shows, artists and albums by name, at most eight of each, for the palette. It reads names and artwork alone, since it runs as someone types. Refetched on `shows.updated` and `music.updated`.
 - Events on the SSE stream (`GET /api/v1/events`): `server.updated`, `jobs.updated`, `users.updated`, `settings.updated`, `audit.updated`. Later ones: `item.updated`, `queue.updated`, `health.updated`, `announcements.updated`.
 
 ## Decisions

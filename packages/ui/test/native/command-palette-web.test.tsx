@@ -148,6 +148,43 @@ describe('the palette in a browser', () => {
     expect(screen.getByText('Nothing matches that.')).toBeTruthy()
   })
 
+  test('a title draws its poster, one without draws none, and neither adds to its name', () => {
+    const POSTER = '/api/v1/images/movie/45745/poster/w342/sintel.jpg'
+    const titles: Group[] = [
+      {
+        heading: 'In your library',
+        items: [
+          { id: 'a', label: 'Sintel (2010)', icon: 'movie', art: POSTER, onSelect: () => {} },
+          { id: 'b', label: 'Unseen (2011)', icon: 'movie', art: null, onSelect: () => {} },
+        ],
+      },
+    ]
+    render(<CommandPalette open onOpenChange={() => {}} groups={titles} />)
+    const [sintel, unseen] = screen.getAllByRole('option')
+    expect(sintel?.innerHTML).toContain(POSTER)
+    expect(unseen?.querySelector('img')).toBeNull()
+    expect([sintel, unseen].map((o) => o?.textContent)).toEqual(['Sintel (2010)', 'Unseen (2011)'])
+  })
+
+  test('an album’s cover is square, a poster is not', () => {
+    const art = '/api/v1/images/music/album/al_1'
+    const albums: Group[] = [
+      {
+        heading: 'Albums',
+        items: [
+          { id: 'a', label: 'Parklife', art, artShape: 'square', onSelect: () => {} },
+          { id: 'b', label: 'Sintel', art, onSelect: () => {} },
+        ],
+      },
+    ]
+    render(<CommandPalette open onOpenChange={() => {}} groups={albums} />)
+    const [cover, poster] = screen
+      .getAllByRole('option')
+      .map((o) => (o.firstElementChild as HTMLElement).style.aspectRatio)
+    expect(cover).toMatch(/^1( \/ 1)?$/)
+    expect(poster).not.toBe(cover)
+  })
+
   test('⌘K and Ctrl K toggle it, and other keys don’t', () => {
     let toggles = 0
     function Listen() {

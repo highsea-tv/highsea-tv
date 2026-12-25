@@ -51,6 +51,12 @@ const answers: Record<string, () => unknown> = {
   }),
   '/api/v1/system/jobs': () => [],
   '/api/v1/system/info/public': () => ({ sources, auth: { passkeys: true } }),
+  '/api/v1/movies': () => ({ items: [], total: 0, nextCursor: null }),
+  '/api/v1/library/find': () => [
+    { kind: 'show', id: '87108', title: 'Chernobyl', year: 2019, artist: null, art: '/show.jpg' },
+    { kind: 'artist', id: 'ar_1', title: 'Cher', year: null, artist: null, art: null },
+    { kind: 'album', id: 'al_1', title: 'Cherry', year: 1994, artist: 'Blur', art: '/cover.jpg' },
+  ],
   '/api/v1/auth/session': () => ({
     user: { id: 'u1', username: 'ines', displayName: 'Ines', role: 'owner', email: null },
   }),
@@ -145,4 +151,22 @@ test("the card at the top says who's signed in, and opens their account", async 
   await act(() => new Promise((r) => setTimeout(r, 50)))
   shown()
   expect(view.getByRole('dialog', { name: 'Your account' })).toBeTruthy()
+})
+
+test('⌘K finds shows, artists and albums, each with its artwork', async () => {
+  levels = []
+  sources = ['shows', 'music']
+  const { view } = await open()
+  await act(async () => fireEvent.keyDown(window, { key: 'k', metaKey: true }))
+  const box = view.getByRole('combobox')
+  await act(async () => fireEvent.change(box, { target: { value: 'cher' } }))
+  await act(() => new Promise((r) => setTimeout(r, 50)))
+  const options = (heading: string) =>
+    within(view.getByRole('group', { name: heading })).getAllByRole('option')
+  expect(options('Shows').map((o) => o.textContent)).toEqual(['Chernobyl (2019)'])
+  expect(options('Shows')[0]?.innerHTML).toContain('/show.jpg')
+  expect(options('Artists').map((o) => o.textContent)).toEqual(['Cher'])
+  expect(options('Artists')[0]?.querySelector('img')).toBeNull()
+  expect(options('Albums').map((o) => o.textContent)).toEqual(['Cherry · Blur'])
+  expect(options('Albums')[0]?.innerHTML).toContain('/cover.jpg')
 })

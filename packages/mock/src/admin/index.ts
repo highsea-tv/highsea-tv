@@ -6,6 +6,7 @@
 import { artworkAnswers } from './artwork.ts'
 import { curationAnswers } from './curation.ts'
 import { dashboardAnswers } from './dashboard.ts'
+import { findAnswers } from './find.ts'
 import { flowsAnswers } from './flows.ts'
 import { integrationsAnswers } from './integrations.ts'
 import { itemWorkKit } from './item-work.ts'
@@ -27,6 +28,8 @@ export function adminAnswers(base: AdminKit): Answers {
   const work = itemWorkKit(base)
   const kit: AdminKit = { ...base, work: work.kit }
   const out: Record<string, Record<string, unknown>> = {}
+  const shows = showsAnswers(kit)
+  const music = musicAnswers(kit)
   for (const area of [
     work.answers,
     dashboardAnswers(kit),
@@ -36,8 +39,9 @@ export function adminAnswers(base: AdminKit): Answers {
     workAnswers(kit),
     subtitlesAnswers(kit),
     qualityAnswers(kit),
-    showsAnswers(kit),
-    musicAnswers(kit),
+    shows,
+    music,
+    findAnswers({ series: shows.series ?? {}, musicLibrary: music.musicLibrary ?? {} }),
     integrationsAnswers(kit),
     peopleAnswers(kit),
     flowsAnswers(kit),

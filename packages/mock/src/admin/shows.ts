@@ -455,6 +455,7 @@ export function showsAnswers(kit: AdminKit): Answers {
           show: { id: show.id, season: r.season, episodes: r.episodes },
           title: show.title,
           year: show.year || null,
+          poster: show.art.poster || null,
           release: r.title,
           quality: r.quality,
           size: r.size ?? 0,

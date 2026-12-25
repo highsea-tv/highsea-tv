@@ -77,7 +77,7 @@ function sintel(runtime: Runtime) {
       originalTitle: 'Sintel',
       year: 2010,
       language: 'en',
-      data: { imdbId: 'tt1727587' },
+      data: { imdbId: 'tt1727587', poster_path: '/hsSintelPoster.jpg' },
       fetchedAt: now,
     })
     .run()
@@ -244,6 +244,7 @@ describe('subtitles over the API', () => {
       movie: { id: SINTEL, title: 'Sintel' },
       missingLanguages: ['en'],
     })
+    expect(wanted.items[0]?.movie.poster).toStartWith(`/api/v1/images/movie/${SINTEL}/poster/`)
     expect(await adminApi.subtitles.forItem({ params: { id: SINTEL } })).toEqual([])
 
     const results = await adminApi.subtitles.search({

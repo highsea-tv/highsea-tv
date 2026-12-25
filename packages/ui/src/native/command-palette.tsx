@@ -25,6 +25,7 @@ import { family } from './fonts.ts'
 import { visuallyHidden } from './hidden-heading.tsx'
 import { Icon } from './icon.tsx'
 import type { IconName } from './icons.ts'
+import { Image } from './image.tsx'
 import { uiMessages } from './messages.ts'
 import { Press } from './press.tsx'
 import { useScrimStyle } from './scrim.ts'
@@ -36,6 +37,13 @@ export type CommandItem = {
   id: string
   label: string
   icon?: IconName
+  /**
+   * A title's artwork, in the icon's place on a taller row. Null for one without a
+   * poster: its icon stands in the poster's place, so a group's titles stay in line.
+   */
+  art?: string | null
+  /** An album's cover or an artist's picture is square; a poster (2:3) when absent. */
+  artShape?: 'poster' | 'square'
   /** Extra words that should match ("torrents" for Downloads). */
   keywords?: string[]
   shortcut?: string
@@ -132,12 +140,17 @@ const SIZE = {
   margin: tokens.space['4'],
   field: overlay.palette.field,
   row: overlay.palette.row,
+  // a poster is as tall as a plain row, with room above and below it
+  artRow: overlay.palette.row + tokens.space['1'] * 2,
   list: overlay.palette.list,
   listPad: tokens.space['1.5'],
   rowPad: tokens.space['2.5'],
   // the web renderer's 13.5, on the admin's ui step (one-client-platform-e.md, answer 5 on E1's values)
   rowText: tokens.adminText.ui.size,
 } as const
+
+/** A poster's shape, 2:3. */
+const ART_RATIO = tokens.aspect.poster[0] / tokens.aspect.poster[1]
 
 export function CommandPalette({
   open,
@@ -359,7 +372,7 @@ export function CommandPalette({
                             onHoverIn={() => setChosen(i)}
                             onPress={() => run(item)}
                             style={{
-                              minHeight: SIZE.row,
+                              minHeight: item.art === undefined ? SIZE.row : SIZE.artRow,
                               flexDirection: 'row',
                               alignItems: 'center',
                               gap: SIZE.rowPad,
@@ -368,7 +381,36 @@ export function CommandPalette({
                               backgroundColor: selected ? theme.colors.s4 : 'transparent',
                             }}
                           >
-                            {item.icon ? (
+                            {item.art !== undefined ? (
+                              <View
+                                style={{
+                                  height: SIZE.row,
+                                  aspectRatio: item.artShape === 'square' ? 1 : ART_RATIO,
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  borderRadius: tokens.radius.xs,
+                                  overflow: 'hidden',
+                                  backgroundColor: theme.colors.s3,
+                                }}
+                                // the label names the title
+                                aria-hidden
+                              >
+                                {item.art ? (
+                                  <Image
+                                    source={item.art}
+                                    style={{ width: '100%', height: '100%' }}
+                                    contentFit="cover"
+                                    accessibilityIgnoresInvertColors
+                                  />
+                                ) : item.icon ? (
+                                  <Icon
+                                    name={item.icon}
+                                    size={tokens.icon.size.sm}
+                                    color="text-3"
+                                  />
+                                ) : null}
+                              </View>
+                            ) : item.icon ? (
                               <Icon
                                 name={item.icon}
                                 size={tokens.icon.size.sm}

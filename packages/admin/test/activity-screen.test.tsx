@@ -58,6 +58,7 @@ const item = (id: string, extra: Record<string, unknown> = {}) => ({
   movieId: SINTEL,
   title: 'Sintel',
   year: 2010,
+  poster: '/api/v1/images/movie/45745/poster/w342/sintel.jpg',
   release: 'Sintel.2010.1080p.BluRay.x264-GRP',
   quality: 'Bluray-1080p',
   size: 4_000_000_000,
@@ -76,6 +77,7 @@ const event = (id: string, extra: Record<string, unknown> = {}) => ({
   movieId: SINTEL,
   title: 'Sintel',
   year: 2010,
+  poster: null,
   type: 'grabbed',
   date: ago(5),
   sourceTitle: 'Sintel.2010.1080p.BluRay.x264-GRP',
@@ -219,6 +221,7 @@ beforeEach(() => {
         movieId: SINTEL,
         title: 'Sintel',
         year: 2010,
+        poster: null,
         sourceTitle: 'Sintel.2010.CAM-BAD',
         indexer: null,
         quality: null,
@@ -265,6 +268,7 @@ describe('A7 Activity', () => {
     expect(row.getByRole('link', { name: 'Sintel (2010)' }).getAttribute('href')).toBe(
       `/movies/${SINTEL}`,
     )
+    expect(document.body.innerHTML).toContain('/images/movie/45745/poster/w342/sintel.jpg')
     const blocked = within(page.getByRole('row', { name: /Big Buck Bunny/ }))
     expect(blocked.getByText('Import blocked')).toBeTruthy()
     expect(blocked.getByText(/an executable/)).toBeTruthy()

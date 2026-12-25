@@ -362,6 +362,8 @@ export function Downloads() {
                                     category: x.category,
                                     indexer: x.indexer ?? t('byHand'),
                                   })}
+                                  // an empty place for one added by hand, so the names line up
+                                  art={x.poster}
                                 />
                               </TableCell>
                               <TableCell numeric>{bytes(x.size)}</TableCell>

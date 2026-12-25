@@ -138,3 +138,28 @@ describe('listing every show', () => {
     })
   }
 })
+
+test('the admin’s search finds shows by name: accents and case aside, best first, at most eight', async () => {
+  const t = await setup()
+  seed(t)
+  const name = (id: number, title: string, sortTitle: string) =>
+    t.db
+      .update(schema.mediaItems)
+      .set({ title, sortTitle })
+      .where(eq(schema.mediaItems.id, `show_${id}`))
+      .run()
+  name(10, 'Les Misérables', 'les miserables')
+  name(11, 'The Misfits', 'misfits')
+  name(12, 'Chemistry', 'chemistry')
+  const { find } = t.shows.admin
+  expect(find('miserables')).toEqual([
+    { kind: 'show', id: '5000010', title: 'Les Misérables', year: null, artist: null, art: null },
+  ])
+  // a word's start before the middle of one
+  expect(find('mis').map((m) => m.title)).toEqual(['The Misfits', 'Les Misérables', 'Chemistry'])
+  expect(find('show')).toHaveLength(8)
+  // an episode or a season is never a match, and % is a character like any other
+  expect(find('episode')).toEqual([])
+  expect(find('%')).toEqual([])
+  expect(find('  ')).toEqual([])
+})

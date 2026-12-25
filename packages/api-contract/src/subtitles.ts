@@ -15,6 +15,7 @@ import {
   noContent,
   TmdbIdParam,
 } from './common.ts'
+import { ImageUrl } from './metadata.ts'
 import { LanguageProfile } from './quality.ts'
 
 export const SUBTITLE_PROVIDERS = ['opensubtitles', 'subdl', 'subsource'] as const
@@ -69,6 +70,8 @@ export const WantedSubtitles = z
       title: z.string(),
       year: z.number().int().nullable(),
       path: z.string(),
+      /** Null when it has none. */
+      poster: ImageUrl.nullable(),
     }),
     /** The profile's codes still missing, in the profile's order. */
     missingLanguages: z.array(z.string()),

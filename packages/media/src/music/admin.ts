@@ -12,14 +12,17 @@ import type {
   LibraryAlbumDetail,
   LibraryArtist,
   LibraryArtistDetail,
+  LibraryMatch,
   MusicFolder,
   UnmatchedMusic,
 } from '@highsea-tv/api-contract'
+import { LIBRARY_FIND_LIMIT } from '@highsea-tv/api-contract'
 import { AppError } from '@highsea-tv/core'
 import { schema } from '@highsea-tv/db'
 import { and, asc, count, desc, eq, inArray, sum } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { Media } from '../shared/index.ts'
+import { matchScore, rankByMatch } from '../shared/search.ts'
 import { CHUNK } from '../shared/sql.ts'
 import { announce, type MusicDeps } from './context.ts'
 
@@ -175,6 +178,62 @@ export function createMusicAdmin(ctx: MusicDeps, deps: { media: Media }) {
     }
   }
 
+  /**
+   * Artists, then albums, by name for the admin's search, each the best match first, ignoring case
+   * and accents. It never reads the tracks, since it runs as someone types.
+   */
+  function find(query: string): LibraryMatch[] {
+    const q = query.trim()
+    if (!q) return []
+    const people = db
+      .select({
+        id: musicArtists.id,
+        name: musicArtists.name,
+        photoFile: musicArtists.photoFile,
+        photoUrl: musicArtists.photoUrl,
+      })
+      .from(musicArtists)
+      .orderBy(asc(musicArtists.sortName))
+      .all()
+    const names = new Map(people.map((a) => [a.id, a.name]))
+    const records = db
+      .select({
+        id: musicAlbums.id,
+        title: musicAlbums.title,
+        year: musicAlbums.year,
+        artistId: musicAlbums.artistId,
+        coverFile: musicAlbums.coverFile,
+        embeddedCover: musicAlbums.embeddedCover,
+        coverUrl: musicAlbums.coverUrl,
+      })
+      .from(musicAlbums)
+      .orderBy(asc(musicAlbums.sortTitle))
+      .all()
+    const best = <T>(rows: T[], nameOf: (row: T) => string) =>
+      rankByMatch(
+        rows.filter((r) => matchScore(nameOf(r), q) > 0),
+        (r) => matchScore(nameOf(r), q),
+      ).slice(0, LIBRARY_FIND_LIMIT)
+    return [
+      ...best(people, (a) => a.name).map((a) => ({
+        kind: 'artist' as const,
+        id: a.id,
+        title: a.name,
+        year: null,
+        artist: null,
+        art: a.photoFile || a.photoUrl ? artistPhoto(a.id) : null,
+      })),
+      ...best(records, (a) => a.title).map((a) => ({
+        kind: 'album' as const,
+        id: a.id,
+        title: a.title,
+        year: a.year,
+        artist: names.get(a.artistId) ?? null,
+        art: a.coverFile || a.embeddedCover || a.coverUrl ? albumCover(a.id) : null,
+      })),
+    ]
+  }
+
   function artist(id: string): ArtistDetail {
     const a = db.select().from(musicArtists).where(eq(musicArtists.id, id)).get()
     if (!a) throw new AppError('not-found', 'That artist isn’t in the library.')
@@ -274,7 +333,7 @@ export function createMusicAdmin(ctx: MusicDeps, deps: { media: Media }) {
     })
   }
 
-  return { artists, artist, albums, album: albumById, unmatched, ignore, folders }
+  return { artists, find, artist, albums, album: albumById, unmatched, ignore, folders }
 }
 
 export type MusicAdmin = ReturnType<typeof createMusicAdmin>

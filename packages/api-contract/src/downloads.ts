@@ -16,6 +16,7 @@ import {
   noContent,
   TmdbIdParam,
 } from './common.ts'
+import { ImageUrl } from './metadata.ts'
 
 // ---------------------------------------------------------------- torrents and the queue
 
@@ -109,6 +110,8 @@ export const Torrent = z
     movieId: z.number().int().nullable(),
     /** The show and episodes it was grabbed for; null for a film's or a manual torrent. */
     show: EpisodeRef.nullable(),
+    /** The film's or the show's; null without one, and for a torrent added by hand. */
+    poster: ImageUrl.nullable(),
     category: z.string(),
     /** Added by hand or from the watch folder, not grabbed for the library (6b). */
     manual: z.boolean(),
@@ -153,6 +156,8 @@ export const QueueItem = z
     /** The movie's or the show's. */
     title: z.string(),
     year: z.number().int().nullable(),
+    /** The movie's or the show's; null when it has none. */
+    poster: ImageUrl.nullable(),
     release: z.string(),
     quality: z.string().nullable(),
     size: z.number(),
@@ -361,6 +366,8 @@ export const HistoryEvent = z
     /** The movie's or the show's. */
     title: z.string(),
     year: z.number().int().nullable(),
+    /** The movie's or the show's; null when it has none. */
+    poster: ImageUrl.nullable(),
     type: z.enum(HISTORY_TYPES),
     date: IsoDate,
     sourceTitle: z.string(),
@@ -389,6 +396,8 @@ export const BlocklistEntry = z
     /** The movie's or the show's, when it's still in the library. */
     title: z.string().nullable(),
     year: z.number().int().nullable(),
+    /** The movie's or the show's; null when it has none. */
+    poster: ImageUrl.nullable(),
     sourceTitle: z.string(),
     indexer: z.string().nullable(),
     quality: z.string().nullable(),

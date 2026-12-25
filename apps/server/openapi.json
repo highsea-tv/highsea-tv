@@ -10112,6 +10112,13 @@
               "null"
             ]
           },
+          "poster": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
+          },
           "release": {
             "type": "string"
           },
@@ -10204,6 +10211,7 @@
           "show",
           "title",
           "year",
+          "poster",
           "release",
           "quality",
           "size",
@@ -13180,6 +13188,52 @@
           }
         ]
       },
+      "LibraryMatch": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "show",
+              "artist",
+              "album"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "art": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "year",
+          "artist",
+          "art"
+        ]
+      },
       "PlaySession": {
         "type": "object",
         "properties": {
@@ -15086,6 +15140,13 @@
               "null"
             ]
           },
+          "poster": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
+          },
           "type": {
             "type": "string",
             "enum": [
@@ -15136,6 +15197,7 @@
           "show",
           "title",
           "year",
+          "poster",
           "type",
           "date",
           "sourceTitle",
@@ -15171,6 +15233,13 @@
               "null"
             ]
           },
+          "poster": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
+          },
           "sourceTitle": {
             "type": "string"
           },
@@ -15201,6 +15270,7 @@
           "show",
           "title",
           "year",
+          "poster",
           "sourceTitle",
           "indexer",
           "quality",
@@ -15228,6 +15298,13 @@
           },
           "show": {
             "$ref": "#/components/schemas/EpisodeRef"
+          },
+          "poster": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
           },
           "category": {
             "type": "string"
@@ -15369,6 +15446,7 @@
           "infoHash",
           "movieId",
           "show",
+          "poster",
           "category",
           "manual",
           "size",
@@ -15577,6 +15655,13 @@
           "show": {
             "$ref": "#/components/schemas/EpisodeRef"
           },
+          "poster": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
+          },
           "category": {
             "type": "string"
           },
@@ -15705,6 +15790,7 @@
           "infoHash",
           "movieId",
           "show",
+          "poster",
           "category",
           "manual",
           "size",
@@ -18189,13 +18275,21 @@
               },
               "path": {
                 "type": "string"
+              },
+              "poster": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
               }
             },
             "required": [
               "id",
               "title",
               "year",
-              "path"
+              "path",
+              "poster"
             ]
           },
           "missingLanguages": {
@@ -39941,6 +40035,80 @@
           },
           "401": {
             "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/find": {
+      "get": {
+        "tags": [
+          "Library"
+        ],
+        "summary": "Shows, artists and albums by name, for the admin’s search",
+        "description": "At most 8 of each kind, the best match first. Films have their own list, `GET /movies?title=`.",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": true,
+            "name": "query",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What matches",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryMatch"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
             "content": {
               "application/json": {
                 "schema": {

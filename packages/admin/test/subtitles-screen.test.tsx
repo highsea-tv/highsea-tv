@@ -85,7 +85,7 @@ const providers = () => [
 ]
 
 const movie = (id: number, title: string) => ({
-  movie: { id, title, year: 2010, path: `/movies/${title} (2010)` },
+  movie: { id, title, year: 2010, path: `/movies/${title} (2010)`, poster: null },
   missingLanguages: ['en', 'pt-BR'],
 })
 
