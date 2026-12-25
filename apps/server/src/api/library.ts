@@ -61,4 +61,11 @@ export function registerLibrary(app: OpenAPIHono<Env>) {
       200,
     )
   })
+
+  // the admin's search, for staff: names and artwork alone, so it can run as someone types
+  app.openapi(routes.library.find, (c) => {
+    const { query } = c.req.valid('query')
+    const { shows, music } = c.get('runtime')
+    return c.json([...shows.admin.find(query), ...music.admin.find(query)], 200)
+  })
 }

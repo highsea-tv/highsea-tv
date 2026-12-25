@@ -18,7 +18,16 @@ export function registerSubtitles(app: OpenAPIHono<Env>) {
 
   app.openapi(routes.subtitles.wanted, (c) => {
     const { cursor, limit } = c.req.valid('query')
-    return c.json(subtitles(c).wanted(cursor, limit), 200)
+    const page = subtitles(c).wanted(cursor, limit)
+    const posters = c.get('runtime').metadata.posters(
+      'movie',
+      page.items.map((w) => w.movie.id),
+    )
+    const items = page.items.map((w) => ({
+      ...w,
+      movie: { ...w.movie, poster: posters.get(w.movie.id) ?? null },
+    }))
+    return c.json({ ...page, items }, 200)
   })
 
   app.openapi(routes.subtitles.searchAllMissing, (c) =>

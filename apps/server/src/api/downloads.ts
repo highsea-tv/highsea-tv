@@ -11,6 +11,7 @@ import type { ImportResult } from '@highsea-tv/media/movies'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import type { Context } from 'hono'
 import { actor, type Env, me } from './guard.ts'
+import { withPoster, withPosters } from './posters.ts'
 
 /** Media's `itemId` is the movie's TMDB id; the API calls it `movieId`, beside downloads'. */
 const withMovieId = <T extends { itemId: number }>({ itemId, ...rest }: T) => ({
@@ -37,30 +38,36 @@ export function registerDownloads(app: OpenAPIHono<Env>) {
 
   // ---------------------------------------------------------------- the queue
 
-  app.openapi(routes.queue.list, (c) => c.json(runtime(c).downloads.queue(), 200))
-
-  app.openapi(routes.queue.summary, (c) =>
-    c.json(runtime(c).downloads.queueSummary(queueFilters, QUEUE_SUMMARY_ROWS), 200),
+  app.openapi(routes.queue.list, (c) =>
+    c.json(withPosters(runtime(c), runtime(c).downloads.queue()), 200),
   )
+
+  app.openapi(routes.queue.summary, (c) => {
+    const rt = runtime(c)
+    const summary = rt.downloads.queueSummary(queueFilters, QUEUE_SUMMARY_ROWS)
+    return c.json({ ...summary, items: withPosters(rt, summary.items) }, 200)
+  })
 
   app.openapi(routes.queue.page, (c) => {
     const { filter, limit } = c.req.valid('query')
-    return c.json(runtime(c).downloads.queuePage(queueFilters, filter, limit), 200)
+    const rt = runtime(c)
+    const page = rt.downloads.queuePage(queueFilters, filter, limit)
+    return c.json({ ...page, items: withPosters(rt, page.items) }, 200)
   })
 
   app.openapi(routes.queue.pause, (c) =>
-    c.json(runtime(c).downloads.pause(c.req.valid('param').id), 200),
+    c.json(withPoster(runtime(c), runtime(c).downloads.pause(c.req.valid('param').id)), 200),
   )
 
   app.openapi(routes.queue.resume, (c) =>
-    c.json(runtime(c).downloads.resume(c.req.valid('param').id), 200),
+    c.json(withPoster(runtime(c), runtime(c).downloads.resume(c.req.valid('param').id)), 200),
   )
 
   app.openapi(routes.queue.forceImport, (c) => {
     const { id } = c.req.valid('param')
     const item = runtime(c).downloads.forceImport(id)
     audit(c, 'download.force-imported', download(id))
-    return c.json(item, 200)
+    return c.json(withPoster(runtime(c), item), 200)
   })
 
   app.openapi(routes.queue.searchAlternative, async (c) => {
@@ -82,7 +89,10 @@ export function registerDownloads(app: OpenAPIHono<Env>) {
 
   app.openapi(routes.history.list, (c) => {
     const page = runtime(c).media.history.list(c.req.valid('query').cursor)
-    return c.json({ items: page.items.map(withMovieId), next: page.next }, 200)
+    return c.json(
+      { items: withPosters(runtime(c), page.items.map(withMovieId)), next: page.next },
+      200,
+    )
   })
 
   app.openapi(routes.history.clear, (c) => {
@@ -93,7 +103,9 @@ export function registerDownloads(app: OpenAPIHono<Env>) {
     return c.body(null, 204)
   })
 
-  app.openapi(routes.blocklist.list, (c) => c.json(runtime(c).downloads.blocklist(), 200))
+  app.openapi(routes.blocklist.list, (c) =>
+    c.json(withPosters(runtime(c), runtime(c).downloads.blocklist()), 200),
+  )
 
   app.openapi(routes.blocklist.remove, (c) => {
     const { id } = c.req.valid('param')
@@ -104,11 +116,15 @@ export function registerDownloads(app: OpenAPIHono<Env>) {
 
   // ---------------------------------------------------------------- Downloads
 
-  app.openapi(routes.downloads.list, (c) => c.json(runtime(c).downloads.torrents(), 200))
-
-  app.openapi(routes.downloads.page, (c) =>
-    c.json(runtime(c).downloads.torrentPage(torrentFilters, c.req.valid('query')), 200),
+  app.openapi(routes.downloads.list, (c) =>
+    c.json(withPosters(runtime(c), runtime(c).downloads.torrents()), 200),
   )
+
+  app.openapi(routes.downloads.page, (c) => {
+    const rt = runtime(c)
+    const page = rt.downloads.torrentPage(torrentFilters, c.req.valid('query'))
+    return c.json({ ...page, items: withPosters(rt, page.items) }, 200)
+  })
 
   app.openapi(routes.downloads.limits, (c) => c.json(runtime(c).downloads.limits(), 200))
 
@@ -144,7 +160,7 @@ export function registerDownloads(app: OpenAPIHono<Env>) {
   })
 
   app.openapi(routes.downloads.get, (c) =>
-    c.json(runtime(c).downloads.torrent(c.req.valid('param').id), 200),
+    c.json(withPoster(runtime(c), runtime(c).downloads.torrent(c.req.valid('param').id)), 200),
   )
 
   app.openapi(routes.downloads.add, async (c) => {
@@ -161,9 +177,10 @@ export function registerDownloads(app: OpenAPIHono<Env>) {
       throw new AppError('invalid', 'That isn’t a magnet link or an address.', {
         field: 'urlOrMagnet',
       })
-    const added = await runtime(c).downloads.add({ source, paused, category })
+    const rt = runtime(c)
+    const added = await rt.downloads.add({ source, paused, category })
     audit(c, 'torrent.added', torrent(added.id))
-    return c.json(added, 201)
+    return c.json(withPoster(rt, added), 201)
   })
 
   app.openapi(routes.downloads.delete, async (c) => {
@@ -177,20 +194,23 @@ export function registerDownloads(app: OpenAPIHono<Env>) {
     const { id } = c.req.valid('param')
     const { downloads } = runtime(c)
     downloads.pauseTorrent(id)
-    return c.json(downloads.torrent(id), 200)
+    return c.json(withPoster(runtime(c), downloads.torrent(id)), 200)
   })
 
   app.openapi(routes.downloads.resume, (c) => {
     const { id } = c.req.valid('param')
     const { downloads } = runtime(c)
     downloads.resumeTorrent(id)
-    return c.json(downloads.torrent(id), 200)
+    return c.json(withPoster(runtime(c), downloads.torrent(id)), 200)
   })
 
   app.openapi(routes.downloads.setFilePriority, (c) => {
     const { id } = c.req.valid('param')
     const { path, priority } = c.req.valid('json')
-    return c.json(runtime(c).downloads.setFilePriority(id, path, priority), 200)
+    return c.json(
+      withPoster(runtime(c), runtime(c).downloads.setFilePriority(id, path, priority)),
+      200,
+    )
   })
 
   // ---------------------------------------------------------------- manual import
@@ -236,12 +256,12 @@ export function registerDownloads(app: OpenAPIHono<Env>) {
       type: 'movie',
       id: String(id),
     })
-    return c.json(item, 200)
+    return c.json(withPoster(runtime(c), item), 200)
   })
 
   app.openapi(routes.movies.queue, (c) => {
     const rt = runtime(c)
-    return c.json(rt.downloads.queueFor(rt.itemId(c.req.valid('param').id)), 200)
+    return c.json(withPosters(rt, rt.downloads.queueFor(rt.itemId(c.req.valid('param').id))), 200)
   })
 
   app.openapi(routes.movies.files, (c) =>
@@ -250,7 +270,10 @@ export function registerDownloads(app: OpenAPIHono<Env>) {
 
   app.openapi(routes.movies.history, (c) => {
     const page = runtime(c).movies.history(c.req.valid('param').id, c.req.valid('query').cursor)
-    return c.json({ items: page.items.map(withMovieId), next: page.next }, 200)
+    return c.json(
+      { items: withPosters(runtime(c), page.items.map(withMovieId)), next: page.next },
+      200,
+    )
   })
 
   // ---------------------------------------------------------------- settings

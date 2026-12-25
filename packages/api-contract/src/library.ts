@@ -13,7 +13,7 @@ import {
   SearchEpisode,
   SearchSong,
 } from './kinds.ts'
-import { Art, CollectionRef, Credit, DiscoverMovie, Video } from './metadata.ts'
+import { Art, CollectionRef, Credit, DiscoverMovie, ImageUrl, Video } from './metadata.ts'
 import { MOVIE_SORTS, MovieStatus } from './movies.ts'
 
 /** The media types the library has so far. Shows, music and books join later. */
@@ -209,6 +209,27 @@ export const SearchSection = z
 /** Results grouped by kind, the best-matching kind first. Empty kinds are left out. */
 export const SearchResults = z.object({ sections: z.array(SearchSection) }).openapi('SearchResults')
 
+/** What the admin's search finds beside films. A new media type joins as a new kind. */
+export const LIBRARY_MATCH_KINDS = ['show', 'artist', 'album'] as const
+
+/** A show, an artist or an album by name, with only what a search row draws. */
+export const LibraryMatch = z
+  .object({
+    kind: z.enum(LIBRARY_MATCH_KINDS),
+    /** Its id in the admin's addresses: a show's is its TMDB id. */
+    id: z.string(),
+    title: z.string(),
+    year: z.number().int().nullable(),
+    /** An album's artist. */
+    artist: z.string().nullable(),
+    /** A show's poster, an artist's picture or an album's cover; null without one. */
+    art: ImageUrl.nullable(),
+  })
+  .openapi('LibraryMatch')
+
+/** The most of each kind one search answers. */
+export const LIBRARY_FIND_LIMIT = 8
+
 export const ItemParams = z.object({
   type: z.enum(TITLE_TYPES).openapi({ param: { name: 'type', in: 'path' } }),
   id: z.coerce
@@ -265,6 +286,19 @@ export const library = {
     request: { query: z.object({ query: z.string().max(200) }) },
     responses: { 200: json(SearchResults, 'Results'), ...errors('invalid', 'unauthorized') },
   }),
+  find: createRoute({
+    method: 'get',
+    path: `${API_PREFIX}/library/find`,
+    tags: ['Library'],
+    summary: 'Shows, artists and albums by name, for the admin’s search',
+    description: `At most ${LIBRARY_FIND_LIMIT} of each kind, the best match first. Films have their own list, \`GET /movies?title=\`.`,
+    ...access('staff'),
+    request: { query: z.object({ query: z.string().max(200) }) },
+    responses: {
+      200: json(z.array(LibraryMatch), 'What matches'),
+      ...errors('invalid', 'unauthorized', 'forbidden'),
+    },
+  }),
 } as const
 
 export type ClientItem = z.infer<typeof ClientItem>
@@ -274,6 +308,7 @@ export type ClientVersion = z.infer<typeof ClientVersion>
 export type ClientDetail = z.infer<typeof ClientDetail>
 export type ClientItemPage = z.infer<typeof ClientItemPage>
 export type ClientCollection = z.infer<typeof ClientCollection>
+export type LibraryMatch = z.infer<typeof LibraryMatch>
 export type SearchPerson = z.infer<typeof SearchPerson>
 export type SearchSection = z.infer<typeof SearchSection>
 export type SearchResults = z.infer<typeof SearchResults>

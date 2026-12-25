@@ -148,6 +148,12 @@ describe('the admin’s shows', () => {
     const { api, added, root, profile } = await served()
     expect(added).toMatchObject({ id: '87108', tmdbId: CHERNOBYL, rootFolder: root })
     expect((await api.series.list()).map((s) => s.id)).toEqual(['87108'])
+    // the admin's search finds it by any part of its name, whatever the case
+    const [match, ...rest] = await api.library.find({ query: { query: 'CHERN' } })
+    expect(rest).toEqual([])
+    expect(match).toMatchObject({ kind: 'show', id: '87108', title: 'Chernobyl', year: 2019 })
+    expect(match?.art).toContain('/api/v1/images/show/87108/poster/')
+    expect(await api.library.find({ query: { query: '%' } })).toEqual([])
     const show = await api.series.get({ params: { id: '87108' } })
     expect(show.episodes).toMatchObject({ have: 2, total: 5 })
     const saved = await api.series.update({

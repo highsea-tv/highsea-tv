@@ -310,6 +310,7 @@ function Wanted() {
                             </TitleLink>
                           }
                           detail={m.path}
+                          art={m.poster}
                         />
                       </TableCell>
                       <TableCell>

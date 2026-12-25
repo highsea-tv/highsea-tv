@@ -74,6 +74,10 @@ describe('grabbing', () => {
       body: { indexerId: indexer.id },
     })
     expect(item).toMatchObject({ movieId: SINTEL, title: 'Sintel', release: best.title })
+    // every list that names the film carries its poster
+    const poster = (await adminApi.movies.get({ params: { id: SINTEL } })).art.poster
+    expect(poster).toStartWith(`/api/v1/images/movie/${SINTEL}/poster/`)
+    expect(item.poster).toBe(poster)
 
     const queue = await adminApi.queue.list()
     expect(queue.map((q) => q.id)).toEqual([item.id])
@@ -81,7 +85,8 @@ describe('grabbing', () => {
     expect(summary.counts.all).toBe(1)
     expect(summary.items.map((q) => q.id)).toEqual([item.id])
     const queued = await adminApi.queue.page({ query: {} })
-    expect(queued).toMatchObject({ counts: { all: 1 }, items: [{ id: item.id }] })
+    expect(queued).toMatchObject({ counts: { all: 1 }, items: [{ id: item.id, poster }] })
+    expect(summary.items[0]?.poster).toBe(poster)
     expect(await adminApi.movies.queue({ params: { id: SINTEL } })).toMatchObject([{ id: item.id }])
     expect(await failure(adminApi.movies.queue({ params: { id: 603 } }))).toMatchObject({
       code: 'not-found',
@@ -92,15 +97,15 @@ describe('grabbing', () => {
     // Downloads' page: the same torrent, without what only its sheet shows
     const page = await adminApi.downloads.page({ query: { category: 'movies' } })
     expect(page).toMatchObject({ total: 1, counts: { all: 1 }, categories: ['movies'] })
-    expect(page.items[0]).toMatchObject({ id: torrents[0]?.id })
+    expect(page.items[0]).toMatchObject({ id: torrents[0]?.id, poster })
     expect(page.items[0]).not.toHaveProperty('files')
     expect((await adminApi.downloads.page({ query: { category: 'books' } })).total).toBe(0)
     const one = await adminApi.downloads.get({ params: { id: torrents[0]?.id ?? '' } })
     expect(one.files.length).toBeGreaterThan(0)
 
     const history = await adminApi.movies.history({ params: { id: SINTEL }, query: {} })
-    expect(history.items[0]).toMatchObject({ type: 'grabbed', movieId: SINTEL })
-    expect((await adminApi.history.list()).items).toHaveLength(1)
+    expect(history.items[0]).toMatchObject({ type: 'grabbed', movieId: SINTEL, poster })
+    expect((await adminApi.history.list()).items).toMatchObject([{ poster }])
 
     // the same release again is refused
     expect(
@@ -144,7 +149,11 @@ describe('grabbing', () => {
     expect(await adminApi.downloads.list()).toEqual([])
     const blocked = await adminApi.blocklist.list()
     expect(blocked).toHaveLength(1)
-    expect(blocked[0]).toMatchObject({ movieId: SINTEL, sourceTitle: best.title })
+    expect(blocked[0]).toMatchObject({
+      movieId: SINTEL,
+      sourceTitle: best.title,
+      poster: item.poster,
+    })
 
     await adminApi.blocklist.remove({ params: { id: blocked[0]?.id ?? '' } })
     expect(await adminApi.blocklist.list()).toEqual([])

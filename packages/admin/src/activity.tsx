@@ -334,6 +334,7 @@ function Queue() {
                             <TitleCell
                               title={href ? <TitleLink href={href}>{title}</TitleLink> : title}
                               detail={q.release}
+                              art={q.poster}
                             />
                           </TableCell>
                           <TableCell>
@@ -571,8 +572,13 @@ function HistoryTable({ events, showTitle }: { events: HistoryEvent[]; showTitle
               </Text>
             </TableCell>
             {showTitle && (
-              <TableCell>
-                <TitleLink href={titlePath(e) ?? ''}>{titleOf({ ...e, year: null })}</TitleLink>
+              <TableCell tall truncate>
+                <TitleCell
+                  title={
+                    <TitleLink href={titlePath(e) ?? ''}>{titleOf({ ...e, year: null })}</TitleLink>
+                  }
+                  art={e.poster}
+                />
               </TableCell>
             )}
             <TableCell tall={Boolean(e.message && e.sourceTitle)} truncate>
@@ -684,6 +690,7 @@ function Blocklist() {
                       <TitleCell
                         title={release(b)}
                         detail={titlePath(b) === null ? undefined : b.sourceTitle}
+                        art={titlePath(b) === null ? undefined : b.poster}
                       />
                     </TableCell>
                     <TableCell>

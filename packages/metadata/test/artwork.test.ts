@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import type { AppError } from '@highsea-tv/core'
 import { schema } from '@highsea-tv/db'
+import { eq } from 'drizzle-orm'
 import { checkArtwork, parseImageUrl } from '../src/index.ts'
 import { automaticLogo } from '../src/map.ts'
 import { DAY, setup } from './helpers.ts'
@@ -145,6 +146,46 @@ describe('choosing', () => {
     expect(t.metadata.artwork.reset('movie', 45745, 'backdrop')).toBe(true)
     expect((await t.metadata.movie(45745)).art.backdrop).toBe(before)
     expect(t.metadata.artwork.reset('movie', 45745, 'backdrop')).toBe(false)
+  })
+
+  test('lists’ posters: read once, the chosen one first, and a new one after a refresh', async () => {
+    const t = await open()
+    expect(t.metadata.posters('movie', [45745])).toEqual(new Map([[45745, null]]))
+    const own = (await t.metadata.movie(45745)).art.poster
+    expect(own).toBeTruthy()
+    // a film's id says nothing of a show's
+    expect(t.metadata.posters('movie', [45745, 45745, 1])).toEqual(
+      new Map([
+        [45745, own],
+        [1, null],
+      ]),
+    )
+    expect(t.metadata.posters('show', [45745])).toEqual(new Map([[45745, null]]))
+
+    // the row changed behind its back: what's remembered answers, so no list reads it again
+    const at = eq(schema.movieMetadata.tmdbId, 45745)
+    const row = t.db.select().from(schema.movieMetadata).where(at).get()
+    if (!row) throw new Error('expected the cached row')
+    t.db
+      .update(schema.movieMetadata)
+      .set({ data: { ...(row.data as object), poster_path: '/hsOther.jpg' } as typeof row.data })
+      .where(at)
+      .run()
+    expect(t.metadata.posters('movie', [45745]).get(45745)).toBe(own)
+    // a refresh writes the title again, and lists follow it
+    t.clock.advance(DAY)
+    await t.metadata.refreshNow('movie', 45745)
+    expect(t.metadata.posters('movie', [45745]).get(45745)).toBe(own)
+
+    const other = (await t.metadata.artwork.view('movie', 45745)).kinds
+      .find((k) => k.kind === 'poster')
+      ?.options.find((o) => !own?.endsWith(o.file))
+    if (!other) throw new Error('expected another poster')
+    await t.metadata.artwork.choose('movie', 45745, 'poster', other.file, null)
+    expect(t.metadata.posters('movie', [45745]).get(45745)).toEndWith(other.file)
+    expect(t.metadata.posters('movie', [45745]).get(45745)).toBe(
+      (await t.metadata.movie(45745)).art.poster,
+    )
   })
 
   test('only the title’s own images can be chosen', async () => {

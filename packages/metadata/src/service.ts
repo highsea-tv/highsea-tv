@@ -30,6 +30,7 @@ import { createFanart, type FanartSubject, isFanartFile } from './fanart/source.
 import { parseImageUrl } from './image-url.ts'
 import { createImages, TMDB_IMAGE_BASE } from './images.ts'
 import {
+  art,
   automaticLogo,
   recommendationsOf,
   toCollection,
@@ -475,6 +476,17 @@ export function createMetadataCore(deps: MetadataDeps) {
   function cachedShow(id: number): ShowMetadata | null {
     const row = cache.show(id)
     return row ? showOf(row) : null
+  }
+
+  /**
+   * The posters of many cached titles at once, by TMDB id, an admin's choice first: for lists that
+   * name titles and draw nothing else of theirs. A title that isn't cached, or has none, is null.
+   */
+  function posters(kind: 'movie' | 'show', ids: readonly number[]): Map<number, string | null> {
+    const files = cache.posters(kind, ids)
+    return new Map(
+      ids.map((id) => [id, art(id, { poster: files.get(id) }, pick, kind).poster] as const),
+    )
   }
 
   /** TMDB's recommendations, falling back to "similar" when it has none (owner's decision 6). */
@@ -1288,6 +1300,7 @@ export function createMetadataCore(deps: MetadataDeps) {
     cachedMovie,
     show,
     cachedShow,
+    posters,
     recommendations,
     collection,
     person,

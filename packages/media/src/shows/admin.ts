@@ -8,6 +8,7 @@ import type {
   DiscoverSeries,
   DiscoverSeriesPage,
   EpisodeMarkersPatch,
+  LibraryMatch,
   LibraryState,
   Series,
   SeriesDetail,
@@ -18,6 +19,7 @@ import type {
   SeriesUpdate,
   UnmatchedShowPath,
 } from '@highsea-tv/api-contract'
+import { LIBRARY_FIND_LIMIT } from '@highsea-tv/api-contract'
 import { AppError } from '@highsea-tv/core'
 import { schema } from '@highsea-tv/db'
 import type { ShowListing, ShowMetadata } from '@highsea-tv/metadata'
@@ -28,7 +30,8 @@ import { probeOf } from '../shared/file-facts.ts'
 import type { Media } from '../shared/index.ts'
 import { artOf, type ItemRow, isoOf, stars } from '../shared/map.ts'
 import { dayOf } from '../shared/names.ts'
-import { chunks } from '../shared/sql.ts'
+import { fold, matchScore, rankByMatch, SEARCH_MOVIE_POOL } from '../shared/search.ts'
+import { chunks, escapeLike } from '../shared/sql.ts'
 import { versionQuality } from '../shared/tracks.ts'
 import { nextTurn, SHOWS_A_TURN } from '../shared/turns.ts'
 import { announce, type ShowsDeps } from './context.ts'
@@ -699,8 +702,46 @@ export function createShowAdmin(ctx: ShowsDeps, deps: Deps) {
     }))
   }
 
+  /**
+   * Shows by name for the admin's search, the best match first: in the title or the original name,
+   * ignoring case and accents, as the films' title filter does. It reads names and posters alone,
+   * since it runs as someone types and `list` counts every episode.
+   */
+  function find(query: string): LibraryMatch[] {
+    const q = query.trim()
+    if (!q) return []
+    const starts = `${escapeLike(fold(q))}%`
+    const plain = `%${escapeLike(q)}%`
+    const rows = db.all<{ id: number; title: string; year: number | null; original: string }>(
+      sql`SELECT s.tmdb_id AS id, s.title AS title, s.year AS year,
+          coalesce(m.original_name, s.title) AS original
+        FROM media_items s LEFT JOIN show_metadata m ON m.tmdb_id = s.tmdb_id
+        WHERE s.type = 'show' AND (s.title LIKE ${plain} ESCAPE '\\'
+          OR s.sort_title LIKE ${`%${starts}`} ESCAPE '\\'
+          OR m.original_name LIKE ${plain} ESCAPE '\\')
+        ORDER BY s.sort_title LIKE ${starts} ESCAPE '\\' DESC, s.sort_title, s.id
+        LIMIT ${SEARCH_MOVIE_POOL}`,
+    )
+    const best = rankByMatch(rows, (r) =>
+      Math.max(matchScore(r.title, q), matchScore(r.original, q)),
+    ).slice(0, LIBRARY_FIND_LIMIT)
+    const posters = metadata.posters(
+      'show',
+      best.map((r) => r.id),
+    )
+    return best.map((r) => ({
+      kind: 'show',
+      id: String(r.id),
+      title: r.title,
+      year: r.year,
+      artist: null,
+      art: posters.get(r.id) ?? null,
+    }))
+  }
+
   return {
     list,
+    find,
     get,
     detailOf,
     unmatched,

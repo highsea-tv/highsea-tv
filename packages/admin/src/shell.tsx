@@ -9,6 +9,7 @@
 // later checkpoints bring is left out until then: the queue's sidebar count, the palette's
 // download actions and import toasts.
 
+import type { LibraryMatch } from '@highsea-tv/api-contract'
 import { bytes } from '@highsea-tv/core/format'
 import { useT } from '@highsea-tv/i18n/react'
 import { useAction, useQuery, useQueryCache } from '@highsea-tv/sdk/react'
@@ -17,6 +18,7 @@ import {
   alpha,
   Button,
   type CommandGroup,
+  type CommandItem,
   CommandPalette,
   Lockup,
   NavGroups,
@@ -67,11 +69,13 @@ import { AnnouncementBanners } from './announcement-banners.tsx'
 import { HeroArt } from './hero-art.ts'
 import { moviePath } from './media-links.ts'
 import { shell as messages } from './messages.ts'
+import { albumPath, artistPath } from './music-data.ts'
 import { type Page, pageAt, type Role } from './nav.ts'
 import { usePathname, useRouter } from './navigation.tsx'
 import { usePageGroups } from './serves.tsx'
 import { areaGroupsFor } from './settings-areas.ts'
 import { settings as settingsMessages } from './settings-messages.ts'
+import { showPath } from './show-data.ts'
 import { system as systemMessages } from './system-messages.ts'
 import { useRelative } from './time.ts'
 
@@ -354,6 +358,13 @@ function usePaletteGroups(shell: Shell, search: string): CommandGroup[] {
     ['movies.updated'],
   )
   const titles = found.data?.items
+  // shows and music in one read, whatever the server serves
+  const matches = useQuery(
+    `palette-library:${query}`,
+    (c) => (query ? c.library.find({ query: { query } }) : Promise.resolve(null)),
+    ['shows.updated', 'music.updated'],
+  )
+  const others = matches.data
   const tmdb = useQuery(
     `palette-tmdb:${query}`,
     (c) => (query ? c.movies.discover({ query: { query, page: 1 } }) : Promise.resolve(null)),
@@ -427,10 +438,53 @@ function usePaletteGroups(shell: Shell, search: string): CommandGroup[] {
         id: `movie-${m.id}`,
         label: m.year ? t('palette.movie', { title: m.title, year: m.year }) : m.title,
         icon: 'movie',
+        art: m.art.poster,
         keywords: [plain(m.title), m.originalTitle, plain(m.originalTitle), ...m.genres],
         onSelect: () => router.push(moviePath(m.id)),
       })),
     }
+    const named = (m: { title: string; year: number | null }) =>
+      m.year ? t('palette.movie', { title: m.title, year: m.year }) : m.title
+    /** One kind of the library's matches as a group, in the server's order. */
+    const matched = (
+      kind: LibraryMatch['kind'],
+      heading: string,
+      row: (m: LibraryMatch) => Pick<CommandItem, 'label' | 'icon' | 'artShape'> & { path: string },
+    ): CommandGroup => ({
+      heading,
+      items: (others ?? [])
+        .filter((m) => m.kind === kind)
+        .map((m) => {
+          const { path, ...item } = row(m)
+          return {
+            id: `${kind}-${m.id}`,
+            ...item,
+            art: m.art,
+            // the words typed, so a match on an original name stays
+            keywords: [query, plain(m.title)],
+            onSelect: () => router.push(path),
+          }
+        }),
+    })
+    const library = [
+      matched('show', t('nav.shows'), (m) => ({
+        label: named(m),
+        icon: 'tv',
+        path: showPath(m.id),
+      })),
+      matched('artist', t('palette.artists'), (m) => ({
+        label: m.title,
+        icon: 'music',
+        artShape: 'square',
+        path: artistPath(m.id),
+      })),
+      matched('album', t('palette.albums'), (m) => ({
+        label: m.artist ? t('palette.album', { title: m.title, artist: m.artist }) : m.title,
+        icon: 'music',
+        artShape: 'square',
+        path: albumPath(m.id),
+      })),
+    ]
     const onTmdb: CommandGroup = {
       heading: t('palette.tmdb'),
       items: (elsewhere ?? [])
@@ -440,6 +494,7 @@ function usePaletteGroups(shell: Shell, search: string): CommandGroup[] {
           id: `tmdb-${m.id}`,
           label: m.year ? t('palette.movie', { title: m.title, year: m.year }) : m.title,
           icon: 'discover',
+          art: m.art.poster,
           // the words typed, so cmdk keeps what TMDB matched another way (an original title)
           keywords: [query, plain(m.title)],
           onSelect: () => router.push(moviePath(m.id)),
@@ -457,8 +512,8 @@ function usePaletteGroups(shell: Shell, search: string): CommandGroup[] {
           onSelect: () => router.push(a.href ?? `/settings/${a.id}`),
         })),
     }
-    return [go, actions, movies, onTmdb, settings].filter((g) => g.items.length)
-  }, [router, shell, signOut, t, ts, titles, elsewhere, query, pageGroups])
+    return [go, actions, movies, ...library, onTmdb, settings].filter((g) => g.items.length)
+  }, [router, shell, signOut, t, ts, titles, others, elsewhere, query, pageGroups])
 }
 
 // ---------------------------------------------------------------- status bar

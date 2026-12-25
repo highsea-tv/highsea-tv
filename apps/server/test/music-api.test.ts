@@ -295,6 +295,22 @@ describe('the apps’ music', () => {
       sections: { kind: string }[]
     }
     expect(found.sections.map((s) => s.kind)).toContain('albums')
+    // the admin's search: the album with its cover, the artist without a photo, staff alone
+    const find = async (q: string) =>
+      (await call(`/api/v1/library/find?query=${encodeURIComponent(q)}`)).json()
+    expect(await find('parklife')).toEqual([
+      {
+        kind: 'album',
+        id: 'al_parklife',
+        title: 'Parklife',
+        year: 1994,
+        artist: 'Blur',
+        art: '/api/v1/images/music/album/al_parklife',
+      },
+    ])
+    expect(await find('BLUR')).toMatchObject([{ kind: 'artist', id: 'ar_blur', art: null }])
+    expect(await find(' ')).toEqual([])
+    expect((await call('/api/v1/library/find?query=blur', { as: 'nope' })).status).toBe(401)
   })
 
   test('a playlist is the profile’s own', async () => {

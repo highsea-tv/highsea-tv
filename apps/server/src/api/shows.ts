@@ -13,6 +13,7 @@ import type { OpenAPIHono } from '@hono/zod-openapi'
 import type { Context } from 'hono'
 import { actor, type Env, me } from './guard.ts'
 import { viewer } from './playback.ts'
+import { withPoster } from './posters.ts'
 
 export function registerShows(app: OpenAPIHono<Env>) {
   const shows = (c: Context<Env>) => c.get('runtime').shows
@@ -209,7 +210,7 @@ export function registerShows(app: OpenAPIHono<Env>) {
       force,
     })
     audit(c, force ? 'release.grabbed-anyway' : 'release.grabbed', id)
-    return c.json(item, 200)
+    return c.json(withPoster(rt, item), 200)
   })
 
   // an episode's intro and credits (Phase 5 C2, ADR 0067): the owner's word, or found again

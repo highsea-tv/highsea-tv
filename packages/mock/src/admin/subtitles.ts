@@ -264,6 +264,7 @@ export function subtitlesAnswers(kit: AdminKit): Answers {
               title: w.movie.title,
               year: w.movie.year,
               path: w.movie.path,
+              poster: w.movie.art.poster || null,
             },
             missingLanguages: w.missingLanguages,
           })),

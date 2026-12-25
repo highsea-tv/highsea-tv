@@ -380,8 +380,11 @@ function UpcomingMovies(props: WidgetProps) {
                       {m.releaseDate ? releaseDay(m.releaseDate, locale) : '–'}
                     </Badge>
                   </View>
-                  <View style={{ flex: 1, minWidth: 0, flexDirection: 'row' }}>
-                    <TitleLink href={`/movies/${m.id}`}>{m.title}</TitleLink>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <TitleCell
+                      title={<TitleLink href={`/movies/${m.id}`}>{m.title}</TitleLink>}
+                      art={m.art.poster}
+                    />
                   </View>
                   <Text variant="caption" color="text-3" style={{ flexShrink: 0 }}>
                     {m.versions.map((v) => v.label).join(' + ')}
@@ -680,6 +683,7 @@ function QueueRows({ items, layout }: { items: QueueItem[]; layout: 'table' | 'm
                         )
                       }
                       detail={q.release}
+                      art={q.poster}
                     />
                   </Tooltip>
                 </TableCell>

@@ -49,6 +49,7 @@ const json = (body: unknown, status = 200) =>
 
 const torrent = (extra: Partial<Torrent> = {}): Torrent => ({
   show: null,
+  poster: null,
   id: 'tr_1',
   name: 'Sintel.2010.1080p.BluRay.x264-GRP',
   infoHash: 'ab'.repeat(20),

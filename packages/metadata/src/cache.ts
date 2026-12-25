@@ -3,7 +3,7 @@
 // the time it was fetched. Writing a response replaces the row whole, so writing it twice changes
 // nothing (ADR 0022).
 import { type Db, schema } from '@highsea-tv/db'
-import { and, asc, eq, inArray, notInArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, notInArray, sql } from 'drizzle-orm'
 import { movieColumns, replaceTerms, sameRow } from './facts.ts'
 import { departmentOf } from './map.ts'
 import type {
@@ -29,7 +29,32 @@ export function createCache(db: Db) {
     show: showMetadata,
   }
 
+  // Each title's own poster, remembered once read: a list asks again on every refresh, and reading
+  // one parses the title's whole stored answer. A title's is dropped whenever its row is written.
+  const posters = {
+    movie: new Map<number, string | null>(),
+    show: new Map<number, string | null>(),
+  }
+
   return {
+    /** TMDB's poster file for each cached title among `ids`: null for one it has no poster for. */
+    posters(kind: 'movie' | 'show', ids: readonly number[]): ReadonlyMap<number, string | null> {
+      const known = posters[kind]
+      const table = kind === 'movie' ? movieMetadata : showMetadata
+      const unread = [...new Set(ids)].filter((id) => !known.has(id))
+      for (let i = 0; i < unread.length; i += 200)
+        for (const row of db
+          .select({
+            id: table.tmdbId,
+            poster: sql<string | null>`json_extract(${table.data}, '$.poster_path')`,
+          })
+          .from(table)
+          .where(inArray(table.tmdbId, unread.slice(i, i + 200)))
+          .all())
+          known.set(row.id, row.poster)
+      return known
+    },
+
     movie: (id: number) =>
       db.select().from(movieMetadata).where(eq(movieMetadata.tmdbId, id)).get(),
     person: (id: number) => db.select().from(people).where(eq(people.tmdbId, id)).get(),
@@ -101,6 +126,7 @@ export function createCache(db: Db) {
             .run()
         }
       })
+      posters.show.delete(show.id)
     },
 
     /**
@@ -179,6 +205,7 @@ export function createCache(db: Db) {
             .run()
         replaceTerms(tx, movie)
       })
+      posters.movie.delete(movie.id)
     },
 
     /** Keeps TMDB's "similar" list with the movie, for when it has no recommendations. */

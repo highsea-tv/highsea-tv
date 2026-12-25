@@ -49,6 +49,29 @@ describe('the apps’ music', () => {
     )
   })
 
+  test('the admin’s search finds artists, then albums, by name', async () => {
+    const { t, id } = await library()
+    const { find } = t.music.admin
+    expect(find('ESCAPE')).toEqual([
+      {
+        kind: 'album',
+        id: id('The Great Escape'),
+        title: 'The Great Escape',
+        year: 1995,
+        artist: 'Blur',
+        art: null,
+      },
+    ])
+    expect(find('parklife')[0]?.art).toBe(`/api/v1/images/music/album/${id('Parklife')}`)
+    expect(find('p').map((m) => [m.kind, m.title])).toEqual([
+      ['artist', 'Pulp'],
+      ['album', 'Parklife'],
+      ['album', 'The Great Escape'],
+    ])
+    // a song isn't an artist or an album
+    expect(find('girls')).toEqual([])
+  })
+
   test('the queue plays an album in order and puts it on Recently played', async () => {
     const { t, id } = await library()
     const who = person(t)

@@ -101,6 +101,8 @@ export function createMetadata(deps: MetadataDeps) {
     /** A show with its seasons and episodes (ADR 0064); `cachedShow` without asking TMDB. */
     show: core.show,
     cachedShow: core.cachedShow,
+    /** Many cached titles' posters by TMDB id, for lists; reads only what it hasn't already. */
+    posters: core.posters,
     /**
      * MusicBrainz and the Cover Art Archive (ADR 0065), cached, one request a second: an artist, a
      * release group, a release and a release group's front cover, each by its MusicBrainz id; and

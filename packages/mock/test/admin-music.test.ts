@@ -160,3 +160,24 @@ describe('the admin’s music', () => {
     expect((await caught(c.musicLibrary.artists())).status).toBe(403)
   })
 })
+
+test('the palette finds an artist and an album by name, and a show', async () => {
+  const c = await setup()
+  const [album] = await c.musicLibrary.albums()
+  const [show] = await c.series.list()
+  if (!album || !show) throw new Error('the mock has music and shows')
+  const find = (query: string) => c.library.find({ query: { query } })
+  expect(await find(album.title.toUpperCase())).toContainEqual({
+    kind: 'album',
+    id: album.id,
+    title: album.title,
+    year: album.year,
+    artist: album.artist.name,
+    art: album.cover,
+  })
+  expect((await find(album.artist.name)).map((m) => m.id)).toContain(album.artist.id)
+  expect(await find(show.title)).toContainEqual(
+    expect.objectContaining({ kind: 'show', id: show.id, year: show.year }),
+  )
+  expect(await find(' ')).toEqual([])
+})
