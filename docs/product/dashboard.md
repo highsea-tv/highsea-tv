@@ -39,7 +39,7 @@ The first page after sign-in. It answers "is everything working, and what's happ
 - **Live since checkpoint 6a** (2026-10-20), with the `downloads` source:
   - **Network:** the download and upload rates now, over a sparkline of the last 10 minutes from `system.speeds()`, asked again every 2 seconds, since the rates have no event (the plan's `tick`). Each point averages a step at a fixed time (5 seconds in a 10-minute graph) and is drawn once the step is over, so a point never changes: the graph moves left a step at a time, while the figures beside it average the last 5 seconds. Points sit at their own time, so a server that just started draws a short line at the right. The ↓ caption counts active downloads ("2 downloads", "Nothing downloading"); while the VPN is down or failed it reads "Stopped while the VPN is down" (not in the prototype). The ↑ caption reads "seeding".
   - **Queue:** `queue.list()`, moving over `queue.updated` and `torrents.updated`; the filter tabs count with the same rules as Activity's.
-  - **System health** listens to `queue.updated` and `vpn.updated` too, for the downloads' and the VPN's health checks ([system.md](system.md)).
+  - **System health** and **Needs you** leave out what the owner dismissed in System › Health (2026-12-24). System health listens to `health.updated`, `queue.updated` and `vpn.updated` too, for the downloads' and the VPN's health checks ([system.md](system.md)).
 - **Queue widget** chooses its layout from its own width, not the viewport's: a full table from 760px, a table with fewer columns from 520px, and stacked rows below that.
 - **Responsive:**
 

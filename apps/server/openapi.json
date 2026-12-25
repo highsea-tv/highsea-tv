@@ -2125,7 +2125,47 @@
             "format": "date-time",
             "example": "2026-10-17T20:15:00.000Z"
           },
-          "action": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HealthAction"
+            }
+          },
+          "dismissible": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "level",
+          "message",
+          "since",
+          "actions",
+          "dismissible"
+        ]
+      },
+      "HealthAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "open"
+                ]
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "path"
+            ]
+          },
+          {
             "type": "object",
             "properties": {
               "kind": {
@@ -2143,16 +2183,94 @@
               "path"
             ]
           },
-          "dismissible": {
-            "type": "boolean"
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "guide"
+                ]
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "url"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "retry"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "remove"
+                ]
+              },
+              "downloadId": {
+                "type": "string"
+              },
+              "refusal": {
+                "type": "string",
+                "enum": [
+                  "not-an-upgrade",
+                  "quality",
+                  "blocked-file",
+                  "other"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "downloadId",
+              "refusal"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "import"
+                ]
+              },
+              "downloadId": {
+                "type": "string"
+              },
+              "refusal": {
+                "type": "string",
+                "enum": [
+                  "not-an-upgrade",
+                  "quality",
+                  "blocked-file",
+                  "other"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "downloadId",
+              "refusal"
+            ]
           }
-        },
-        "required": [
-          "id",
-          "source",
-          "level",
-          "message",
-          "since"
         ]
       },
       "SetupDefaults": {
@@ -24135,12 +24253,65 @@
         }
       }
     },
+    "/api/v1/system/health/dismissed": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "The dismissed checks that are still so",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HealthCheck"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/system/health/{id}/dismiss": {
       "post": {
         "tags": [
           "System"
         ],
-        "summary": "Dismiss a check that can be dismissed, for good",
+        "summary": "Dismiss a warning or a notice",
+        "description": "It leaves the list and Needs you until it gets worse, or is over and happens again. An error can’t be dismissed.",
         "x-highsea-access": "owner",
         "security": [
           {
@@ -24163,6 +24334,146 @@
         "responses": {
           "204": {
             "description": "Done"
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not-found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/health/{id}/restore": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Show a dismissed check again",
+        "x-highsea-access": "owner",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not-found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/health/{id}/retry": {
+      "post": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Try what a check says failed again",
+        "description": "Answers once it’s been tried, with whether the check is gone.",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Whether it worked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "fixed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "fixed"
+                  ]
+                }
+              }
+            }
           },
           "401": {
             "description": "unauthorized",

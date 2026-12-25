@@ -106,6 +106,8 @@ export {
   isVideo,
   listFiles,
   minimumRuntimeSeconds,
+  type Refusal,
+  refusalOf,
   sampleReason,
   skipBeforeProbe,
   stackPart,

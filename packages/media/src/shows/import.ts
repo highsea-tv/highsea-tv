@@ -24,7 +24,7 @@ import type { ShowMetadata } from '@highsea-tv/metadata'
 import { parse, parseEpisode } from '@highsea-tv/parser'
 import { decide, type ExistingFile, type QualityName } from '@highsea-tv/quality'
 import { eq, inArray } from 'drizzle-orm'
-import { FORCED_IMPORT_SPECS, IMPORT_SPECS, parsedQuality } from '../movies/import.ts'
+import { importSpecs, parsedQuality } from '../movies/import.ts'
 import { buildEpisodeName, type NamingEpisode } from '../shared/episode-naming.ts'
 import {
   createExtractor,
@@ -67,6 +67,8 @@ export type EpisodeImportInput = {
   indexer?: string | null
   downloadId?: string | null
   grabbedAnyway?: boolean
+  /** The owner chose Import anyway after a refusal; its blocked files stay behind. */
+  force?: boolean
 }
 
 export type EpisodeImportResult =
@@ -275,23 +277,28 @@ export function createEpisodeImport(
           ]),
       ).values(),
     ]
+    // scored by the release's name, as the search that grabbed it did and as this file will be from
+    // now on: a pack's own files often leave out the HEVC or HDR their release says, and were
+    // refused as no upgrade. A group only the file names still counts: a profile may refuse it
+    const named = parse(input.releaseTitle)
+    const scored = { ...named, releaseGroup: named.releaseGroup ?? release.releaseGroup }
     const decisions = (weighed.length ? weighed : [null]).map((existing) =>
       decide(
         {
-          release: { ...release, quality: parsedQuality(quality, release) },
+          release: { ...scored, quality: parsedQuality(quality, scored) },
           size: found.size,
           movie: {
             title: show.title,
             year: show.year,
             runtimeMinutes: null,
-            originalLanguage: null,
+            originalLanguage: cached()?.originalLanguage ?? null,
           },
           profile,
           formats: media.customFormats(),
           sizes: settings.sizes(),
           existing,
         },
-        { specifications: input.grabbedAnyway ? FORCED_IMPORT_SPECS : IMPORT_SPECS },
+        { specifications: importSpecs(input) },
       ),
     )
     const decision = {
@@ -452,7 +459,8 @@ export function createEpisodeImport(
       return refuse(show, 'failed', `${folder} can’t be read.`, input)
     }
     const blocked = findBlocked(found.map((f) => f.path))
-    if (blocked) return refuse(show, 'blocked', blockedMessage(basename(blocked)), input)
+    if (blocked && !input.force)
+      return refuse(show, 'blocked', blockedMessage(basename(blocked)), input)
     let unpacked: string | null = null
     try {
       unpacked = await extractDownload(
@@ -466,7 +474,7 @@ export function createEpisodeImport(
     }
     const extracted = unpacked ? await listFiles(unpacked) : []
     const blockedInside = findBlocked(extracted.map((f) => f.path))
-    if (blockedInside)
+    if (blockedInside && !input.force)
       return refuse(show, 'blocked', blockedMessage(basename(blockedInside)), input)
 
     const lone = found.length === 1 && found[0]?.path === folder

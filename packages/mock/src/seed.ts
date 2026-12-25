@@ -1448,6 +1448,7 @@ function seedBySlug(kind: 'populated' | 'empty', now: number): ServerState {
           level: 'warning',
           message: 'No indexers are enabled, so searches won’t find any releases.',
           since: iso(now - 10 * MIN),
+          actions: [{ kind: 'open', path: '/indexers' }],
         },
       ],
       speeds: samples(now, () => ({ down: 0, up: 0 })),
@@ -1855,13 +1856,18 @@ function seedBySlug(kind: 'populated' | 'empty', now: number): ServerState {
       level: 'warning',
       message: 'Keel is backing off after 3 failed searches. highsea retries in 4 minutes.',
       since: iso(now - 6 * MIN),
+      actions: [{ kind: 'open', path: '/indexers' }],
     },
     {
-      id: 'h-blocked',
+      id: 'import-blocked-t-nosferatu',
       source: 'Downloads',
       level: 'notice',
       message: '1 download was blocked because it contained an executable file.',
       since: iso(now - 2 * HOUR),
+      actions: [
+        { kind: 'remove', downloadId: 't-nosferatu', refusal: 'blocked-file' },
+        { kind: 'import', downloadId: 't-nosferatu', refusal: 'blocked-file' },
+      ],
     },
   ]
 

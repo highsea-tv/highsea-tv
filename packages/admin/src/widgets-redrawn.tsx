@@ -354,6 +354,7 @@ export function HealthRedrawn({ settings: _, ...props }: NewWidgetProps) {
     useQuery('widget:system-health', (c) => c.system.healthChecks(), [
       'server.updated',
       'settings.updated',
+      INDEXER_TOPICS.health,
       DOWNLOAD_TOPICS.queue,
       DOWNLOAD_TOPICS.vpn,
     ]),
@@ -431,7 +432,7 @@ export function HealthRedrawn({ settings: _, ...props }: NewWidgetProps) {
                 </Text>
                 <Press
                   role="link"
-                  {...({ href: h.action?.path ?? '/system/health' } as object)}
+                  {...({ href: '/system/health' } as object)}
                   style={{ alignSelf: 'flex-start', borderRadius: tokens.radius.sm }}
                 >
                   {({ hovered }) => (

@@ -381,7 +381,7 @@ describe('protection and replacement', () => {
 })
 
 describe('imports', () => {
-  test('a blocked import waits for the owner, and Import without the blocked file runs it again', async () => {
+  test('a blocked import waits for the owner, and Import anyway runs it again', async () => {
     let calls = 0
     const t = await start({
       importer: async (input) =>
@@ -404,7 +404,12 @@ describe('imports', () => {
       state: 'import-blocked',
       stateReason: 'The release contains an executable file (setup.exe).',
     })
-    expect(t.downloads.issues().map((i) => i.id)).toEqual([`import-blocked-${item.id}`])
+    expect(t.downloads.issues()).toMatchObject([
+      {
+        id: `import-blocked-${item.id}`,
+        refused: { id: item.id, reason: 'The release contains an executable file (setup.exe).' },
+      },
+    ])
     t.downloads.forceImport(item.id)
     await t.drain()
     expect(t.imports.map((i) => i.force)).toEqual([false, true])

@@ -64,12 +64,12 @@ Two views of the same downloads, for two jobs. **Activity** is the library's vie
   - *As built:* a download's steps arrive over `queue.updated`, and a torrent's state and progress over `torrents.updated`, at most once a second per torrent (since 2026-12-24 progress no longer comes as `queue.updated` too); A8's rates refresh every 2 seconds, since no event carries them. A torrent waiting for the VPN's binding (or the engine started offline) reads as **Queued**. At most three download at once by default (Settings › Download client).
 - **Needs attention:**
   - **Stalled:** "No seeds for 2 hours. highsea will search for another release at 3 hours." · **Replace** now. At 3 hours highsea blocklists it and grabs the best other approved release on its own.
-  - **Import blocked:** "The release contains an executable file (Nosferatu.exe). It wasn't downloaded, and it has been blocklisted." · **Find another**; the row menu also offers **Import without the blocked file**. *As built:* the engine checks a release's file list before anything downloads ([ADR 0038](../adr/0038-downloads.md)), so the copy says "wasn't downloaded"; the import checks again.
+  - **Import blocked:** "The release contains an executable file (Nosferatu.exe). It wasn't downloaded, and it has been blocklisted." · **Find another**; the row menu also offers **Import anyway** ("Import without the blocked file" until 2026-12-24: most refusals have no blocked file). *As built:* the engine checks a release's file list before anything downloads ([ADR 0038](../adr/0038-downloads.md)), so the copy says "wasn't downloaded"; the import checks again.
 - **No reduced states.** Only the owner and admins open the admin ([ADR 0032](../adr/0032-administrative-and-normal-access.md)); users get the refusal page.
 
 ## Interactions
 
-- **Row actions (Activity):** Pause or Resume show on hover and focus (`RowActions`); the More menu always holds every action: Import without the blocked file (when blocked), Blocklist and search again, Remove from queue (asks first).
+- **Row actions (Activity):** Pause or Resume show on hover and focus (`RowActions`); the More menu always holds every action: Import anyway (when blocked), Blocklist and search again, Remove from queue (asks first).
 - **Find another / Replace** blocklists the release and grabs the best remaining one in one step, then toasts.
 - **Unblock** removes the entry; the toast says highsea may grab it again.
 - **Open a torrent:** its name is a button that opens the sheet. Escape closes it and returns focus to the name.
@@ -86,7 +86,7 @@ Two views of the same downloads, for two jobs. **Activity** is the library's vie
 | Activity description | What's downloading for the library, what happened, and the releases highsea won't grab again. |
 | Find another toast | Blocklisted. Searching for another release · {Title} |
 | Replace toast | Searching for a release with seeds · {release} is blocklisted. |
-| Force import toast | Imported without the blocked file · {Title} |
+| Force import toast | Importing it now · {Title} |
 | Remove from queue | Remove {Title}? · The download stops and its data is deleted. The movie stays in the library, still monitored. |
 | Unblock toast | Removed from the blocklist · highsea may grab that release again. |
 | VPN up | Through {provider} · {ip} ({country}) · Port {port} |

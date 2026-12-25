@@ -129,9 +129,10 @@ type State = {
     level: string
     message: string
     since: string
-    action?: { kind: string; path: string }
+    actions?: Record<string, unknown>[]
     dismissible?: boolean
   }[]
+  dismissed: State['health']
   tasks: Record<string, unknown>[]
   queue: ReturnType<typeof queueItem>[]
   /** The queue's summary, when it's not simply `queue`'s. */
@@ -268,10 +269,31 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
     case 'GET /api/v1/catalog/status':
       return json({ version: null, lastCheck: null, available: null })
     case 'GET /api/v1/system/health':
-      return json(state.health)
+      return json(state.health.map((h) => ({ actions: [], dismissible: false, ...h })))
+    case 'GET /api/v1/system/health/dismissed':
+      return json(state.dismissed.map((h) => ({ actions: [], dismissible: false, ...h })))
     case 'POST /api/v1/system/health/reverse-proxy/dismiss':
+      state.dismissed = state.health.filter((h) => h.id === 'reverse-proxy')
       state.health = state.health.filter((h) => h.id !== 'reverse-proxy')
       return new Response(null, { status: 204 })
+    case 'POST /api/v1/system/health/reverse-proxy/restore':
+      state.health = state.dismissed
+      state.dismissed = []
+      return new Response(null, { status: 204 })
+    case 'POST /api/v1/system/health/catalog-check/retry':
+      state.health = []
+      return json({ fixed: true })
+    case 'POST /api/v1/queue/d1/forceImport':
+      state.health = state.health.filter((h) => h.id !== 'import-blocked-d1')
+      return json(queueItem(1, 'importing'))
+    case 'DELETE /api/v1/queue/d1':
+      state.health = state.health.filter((h) => h.id !== 'import-blocked-d1')
+      return new Response(null, { status: 204 })
+    case 'POST /api/v1/bulk/queue': {
+      const { ids } = JSON.parse(String(init.body)) as { ids: string[] }
+      state.health = []
+      return json({ ids, skipped: [], job: null })
+    }
     case 'GET /api/v1/system/tasks':
       return json(state.tasks)
     case 'POST /api/v1/system/tasks/indexers.rss/run':
@@ -314,6 +336,7 @@ beforeEach(() => {
   state = {
     sources: ['system', 'movies', 'indexers', 'downloads'],
     health: [],
+    dismissed: [],
     tasks: [],
     queue: [],
     torrents: [],
@@ -458,10 +481,12 @@ describe('System › Health’s reverse proxy notice (HT-53)', () => {
     message:
       'A reverse proxy looks to be in front of highsea, for watch.example.net. Set highsea up for it, so it knows who’s visiting and whether they came over HTTPS.',
     since: new Date(Date.now() - 60_000).toISOString(),
-    action: {
-      kind: 'reverse-proxy',
-      path: '/settings/network?proxy=1&externalUrl=https%3A%2F%2Fwatch.example.net&trustedProxies=127.0.0.1',
-    },
+    actions: [
+      {
+        kind: 'reverse-proxy',
+        path: '/settings/network?proxy=1&externalUrl=https%3A%2F%2Fwatch.example.net&trustedProxies=127.0.0.1',
+      },
+    ],
     dismissible: true,
   }
 
@@ -473,21 +498,112 @@ describe('System › Health’s reverse proxy notice (HT-53)', () => {
     expect(within(list).getByText('Notice')).toBeTruthy()
     expect(within(list).getByText(/for watch\.example\.net/)).toBeTruthy()
     await user.click(within(list).getByRole('button', { name: 'Set it up' }))
-    expect(pushed).toEqual([notice.action.path])
+    expect(pushed).toEqual(notice.actions.map((a) => a.path))
 
     await user.click(within(list).getByRole('button', { name: 'Dismiss' }))
     await settle()
     expect(requested('/api/v1/system/health/reverse-proxy/dismiss')).toHaveLength(1)
     expect(page.getByText('Everything’s healthy')).toBeTruthy()
+
+    // it waits under Dismissed, and comes back from there
+    const hidden = page.getByRole('list', { name: 'Dismissed' })
+    await user.click(within(hidden).getByRole('button', { name: 'Restore' }))
+    await settle()
+    expect(page.queryByRole('list', { name: 'Dismissed' })).toBeNull()
+    expect(page.getByRole('button', { name: 'Set it up' })).toBeTruthy()
   })
 
   test('an admin sees it without the owner’s buttons', async () => {
     role = 'admin'
-    state.health = [notice]
+    // the server leaves out what an admin can't do
+    state.health = [{ ...notice, actions: [], dismissible: false }]
+    state.dismissed = [{ ...notice, id: 'router', actions: [], dismissible: false }]
     const { page } = await open(<System tab="health" />)
-    expect(page.getByText(/for watch\.example\.net/)).toBeTruthy()
+    expect(page.getAllByText(/for watch\.example\.net/)).toHaveLength(2)
     expect(page.queryByRole('button', { name: 'Set it up' })).toBeNull()
     expect(page.queryByRole('button', { name: 'Dismiss' })).toBeNull()
+    expect(page.queryByRole('button', { name: 'Restore' })).toBeNull()
+  })
+})
+
+describe('System › Health’s actions', () => {
+  const blocked = (id: string) => ({
+    id: `import-blocked-${id}`,
+    source: 'Downloads',
+    level: 'warning',
+    message: `Release ${id} couldn’t be imported: Not an upgrade.`,
+    since: new Date().toISOString(),
+    actions: [
+      { kind: 'remove', downloadId: id, refusal: 'not-an-upgrade' },
+      { kind: 'import', downloadId: id, refusal: 'not-an-upgrade' },
+    ],
+    dismissible: true,
+  })
+
+  test('a refused download is imported or removed once that’s confirmed', async () => {
+    for (const [button, confirm, method, path] of [
+      ['Import anyway', 'Import', 'POST', '/api/v1/queue/d1/forceImport'],
+      ['Remove download', 'Remove', 'DELETE', '/api/v1/queue/d1'],
+    ] as const) {
+      state.health = [blocked('d1')]
+      state.requests = []
+      const { page, user } = await open(<System tab="health" />)
+      await user.click(page.getByRole('button', { name: button }))
+      expect(requested(path)).toHaveLength(0)
+      shown()
+      // the question says which download it's about
+      expect(within(page.getByRole('dialog')).getByText(/Release d1/)).toBeTruthy()
+      await user.click(within(page.getByRole('dialog')).getByRole('button', { name: confirm }))
+      await settle()
+      expect(state.requests).toContainEqual({ method, path })
+      expect(page.getByText('Everything’s healthy')).toBeTruthy()
+      cleanup()
+    }
+  })
+
+  test('several that weren’t an upgrade are removed together', async () => {
+    state.health = [blocked('d1'), blocked('d2')]
+    const { page, user } = await open(<System tab="health" />)
+    await user.click(page.getByRole('button', { name: 'Remove all' }))
+    shown()
+    const dialog = page.getByRole('dialog')
+    expect(within(dialog).getByText('Remove 2 downloads?')).toBeTruthy()
+    await user.click(within(dialog).getByRole('button', { name: 'Remove all' }))
+    await settle()
+    expect(requested('/api/v1/bulk/queue')).toHaveLength(1)
+    expect(page.getByText('Everything’s healthy')).toBeTruthy()
+  })
+
+  test('a page to open, the guide’s steps, and trying again', async () => {
+    pushed.length = 0
+    const row = { source: 'Test', level: 'error', since: new Date().toISOString() }
+    state.health = [
+      {
+        ...row,
+        id: 'vpn-down',
+        message: 'The VPN is down.',
+        actions: [{ kind: 'open', path: '/settings/vpn' }],
+      },
+      {
+        ...row,
+        id: 'disk-space:/data',
+        message: 'The disk is full.',
+        actions: [{ kind: 'guide', url: 'https://docs.highsea.tv/system/health/#library' }],
+      },
+      { ...row, id: 'catalog-check', message: 'No answer.', actions: [{ kind: 'retry' }] },
+    ]
+    const { page, user } = await open(<System tab="health" />)
+    await user.click(page.getByRole('button', { name: 'Open VPN settings' }))
+    expect(pushed).toEqual(['/settings/vpn'])
+    expect(page.getByRole('link', { name: /See how to fix it/ }).getAttribute('href')).toBe(
+      'https://docs.highsea.tv/system/health/#library',
+    )
+    // an error has no Dismiss
+    expect(page.queryByRole('button', { name: 'Dismiss' })).toBeNull()
+    await user.click(page.getByRole('button', { name: 'Try again' }))
+    await settle()
+    expect(requested('/api/v1/system/health/catalog-check/retry')).toHaveLength(1)
+    expect(page.getByText('Everything’s healthy')).toBeTruthy()
   })
 })
 

@@ -224,7 +224,7 @@ export type MediaFile = {
 // ---------------------------------------------------------------- acquisition
 
 // Profiles, custom formats and the decision engine's reasons are @highsea-tv/quality's (ADR 0031).
-import type { EpisodeMarkers } from '@highsea-tv/api-contract'
+import type { EpisodeMarkers, HealthAction } from '@highsea-tv/api-contract'
 import type { CustomFormat, DecisionReason, QualityProfile } from '@highsea-tv/quality'
 
 export type { CustomFormat, DecisionReason, QualityProfile }
@@ -1405,6 +1405,9 @@ export type HealthCheck = {
   level: 'ok' | 'notice' | 'warning' | 'error'
   message: string
   since: ISODate
+  /** What can be done about it, as the server says it. */
+  actions?: HealthAction[]
+  dismissed?: boolean
 }
 
 export type Disk = {

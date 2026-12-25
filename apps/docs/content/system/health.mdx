@@ -6,7 +6,8 @@ description: What System › Health lists, and what to do about each message, by
 {/* SPDX-License-Identifier: AGPL-3.0-only */}
 {/*
   Sources:
-  - In highsea: the Health tab (packages/admin/src/system.tsx, system-messages.ts), the health
+  - In highsea: the Health tab (packages/admin/src/health.tsx, system-messages.ts), what can be done about each
+    check and dismissing (packages/runtime/src/health.ts), the health
     list as the server assembles it (packages/runtime/src/runtime.ts, network.ts) with each source's
     messages (packages/indexers/src/service.ts, packages/catalog/src/service.ts,
     packages/downloads/src/service.ts, ip-blocklist.ts, packages/vpn/src/copy.ts,
@@ -21,7 +22,19 @@ Written for highsea 0.1.0.
 
 **Health** lists what needs your attention, each with its level (**Notice**, **Warning** or **Error**), where it comes from, since when, and a message. The tab's count is the number of warnings and errors. The checks run on their own, and the list updates as things change. When there's nothing, it says "Everything's healthy".
 
-![System's Health tab with one warning from Network: the external URL isn't HTTPS.](/images/admin/system/health.png)
+![System's Health tab with a warning from Network, that the external URL isn't HTTPS, and a notice from Library, each with a button to its settings and Dismiss.](/images/admin/system/health.png)
+
+## Act on a message
+
+Each message has buttons for what you can do about it:
+
+- **Open …**, such as **Open VPN settings**, goes to the page where the problem is fixed. Some pages are the Owner's, so an Admin doesn't see their buttons.
+- **Try again** repeats what failed, and says whether it worked.
+- **See how to fix it** opens this guide, for a problem outside highsea, such as a missing folder or a full disk.
+- **Remove download** and **Import anyway** are for a finished download that wasn't imported. See [Downloads](#downloads).
+- **Dismiss** hides a warning or a notice, here and in the dashboard's **Needs you**, and stops its notifications. Only the Owner can. An error can't be dismissed, only fixed.
+
+A dismissed message is listed under **Dismissed** for as long as the problem lasts, and **Restore** brings it back. It also comes back on its own when the problem gets worse, or clears and happens again.
 
 What each message means, and what to do, by source:
 
@@ -34,14 +47,14 @@ What each message means, and what to do, by source:
 
 ## Catalog
 
-- **A failed catalog check**, with its reason. highsea keeps the catalog it has. Try **Check now** under **Status › About** later.
+- **A failed catalog check**, with its reason. highsea keeps the catalog it has. **Try again** checks it now.
 - **The local definition … doesn't validate, so it's skipped.** A definition file you added has a mistake. The log says what.
 
 ## Downloads
 
 - **The torrent client can't accept connections: …** Usually the torrent port is taken or blocked. The Owner can check the **Listening port** in [Downloads](/settings/downloads/); check your firewall too.
-- **… couldn't be imported: …** A finished download is blocked from import; the reason says why. Look at it in [Activity](/activity/).
-- **The IP blocklist couldn't be updated: …** The blocklist's address may be wrong or unreachable. The Owner can check it in Downloads; highsea tries again each day.
+- **… couldn't be imported: …** A finished download is blocked from import; the reason says why. **Remove download** deletes the download and its data, and leaves your library as it is. **Import anyway** puts it in your library in place of what's there now; it shows only when the reason is one you can overrule. Both ask first. When several downloads weren't an upgrade on what you have, **Remove all** removes them together. See [Blocked imports](/activity/queue/#blocked-imports).
+- **The IP blocklist couldn't be updated: …** The blocklist's address may be wrong or unreachable. The Owner can check it in Downloads; highsea tries again each day, and **Try again** does it now.
 
 ## VPN
 
@@ -55,7 +68,7 @@ What each message means, and what to do, by source:
 - **The certificate in … can't be used: …** highsea's built-in HTTPS can't read the certificate or key in `/config/tls`. Replace them with a full chain and its key. See [Network](/settings/network/).
 - **Discovery couldn't listen on UDP …** Something else is using the port apps use to find the server at home. Apps can still connect by address.
 - **The external URL isn't HTTPS.** Passwords cross the internet unencrypted, and passkeys can't work. Set an `https://` address in Network.
-- **A reverse proxy looks to be in front of highsea, for …** A notice: requests came through a proxy for that name, but highsea isn't set up for one. The owner sees **Set it up**, which opens Network with the proxy's settings filled in to check and save, and **Dismiss**, which hides it for good. See [When highsea notices your proxy](/settings/network/reverse-proxy-and-tls/#when-highsea-notices-your-proxy).
+- **A reverse proxy looks to be in front of highsea, for …** A notice: requests came through a proxy for that name, but highsea isn't set up for one. The owner sees **Set it up**, which opens Network with the proxy's settings filled in to check and save, and **Dismiss**, which hides it. See [When highsea notices your proxy](/settings/network/reverse-proxy-and-tls/#when-highsea-notices-your-proxy).
 
 ## Subtitles
 
@@ -80,7 +93,16 @@ What each message means, and what to do, by source:
 - **highsea can't write to the … folder …** An error. The folder is read-only to highsea: a read-only mount, or a folder owned by another user than the one highsea runs as. highsea runs as whoever owns the data folder, unless `PUID` and `PGID` choose another; see [Install with Docker](/install/docker/#if-something-goes-wrong).
 - **The disk that holds … has only … free.** An error, under 1 GB. Downloads and imports stop when the disk is full; free some space.
 - **The disk that holds … is …% full.** A warning, when less than a tenth of the disk is free and that is under 100 GB. Each disk is listed once.
+- **highsea only reads the … folder ….** A notice, for a root folder that isn't managed: highsea plays what's in it, but doesn't rename, delete or import there. Change it in [Root folders](/settings/media-management/root-folders/) if you want highsea to.
 - **… isn't watched for changes.** A notice. highsea can't watch that folder for files you add or remove, so the library scan finds changes every 12 hours instead.
+
+## Metadata
+
+- **There's no TMDB key, so Discover, adding movies and refreshing their details don't work.** Add one in [General](/settings/general/).
+
+## Storage
+
+- **At the pace of the last 30 days, the disk that holds … is full in about … days.** A warning, before the disk is full. Delete films or shows you no longer want, remove finished downloads, or add a disk.
 
 ## Connections
 

@@ -245,7 +245,9 @@ export type ImportInput = {
   releaseTitle: string
   quality: string | null
   indexer: string | null
-  /** Import without a blocked file (the queue's Import without the blocked file). */
+  /**
+   * Import anyway, after a refusal: the profile isn't asked again and a blocked file stays behind.
+   */
   force: boolean
   /**
    * The owner grabbed it anyway over the profile's rejection (Search's Grab anyway): the import
@@ -1487,7 +1489,7 @@ export function createDownloads(deps: DownloadsDeps) {
       announce({ queue: [id], torrents: torrentId ? [torrentId] : undefined, history: true })
     },
 
-    /** Import without the blocked file. */
+    /** Import anyway: over the profile's refusal, and without a blocked file. */
     forceImport(id: string): QueueItem {
       const d = required(id)
       if (d.state !== 'import-blocked')
@@ -1830,8 +1832,15 @@ export function createDownloads(deps: DownloadsDeps) {
       return speeds.map((s) => ({ at: iso(s.at), down: s.down, up: s.up }))
     },
 
-    issues(): { id: string; level: 'warning' | 'error'; message: string; since: number }[] {
-      const out: { id: string; level: 'warning' | 'error'; message: string; since: number }[] = []
+    issues(): {
+      id: string
+      level: 'warning' | 'error'
+      message: string
+      since: number
+      /** The refused download, for what can be done about it. */
+      refused?: { id: string; reason: string | null }
+    }[] {
+      const out: ReturnType<typeof this.issues> = []
       const problem = engine.problem()
       if (problem)
         out.push({
@@ -1847,6 +1856,7 @@ export function createDownloads(deps: DownloadsDeps) {
           level: 'warning',
           message: `${d.releaseTitle} couldn’t be imported: ${d.stateReason ?? 'no reason given'}`,
           since: d.updatedAt,
+          refused: { id: d.id, reason: d.stateReason },
         })
       return out
     },

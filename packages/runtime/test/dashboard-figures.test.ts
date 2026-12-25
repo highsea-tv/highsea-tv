@@ -32,6 +32,7 @@ function setup(over: Partial<DashboardFiguresDeps> = {}) {
     jobs,
     disks: () => [disk],
     issues: () => [],
+    dismissed: () => false,
     indexers: () => [],
     history: () => [],
     ...over,
@@ -225,6 +226,22 @@ describe('needs you', () => {
     expect(items[1]).toMatchObject({ count: 1, subject: 'Release d2', path: '/downloads' })
     expect(items[2]).toMatchObject({ subject: 'TorrentKitty', since: '2026-12-03T05:00:00.000Z' })
     expect(items[4]).toMatchObject({ count: 1, subject: 'Metadata', level: 'warning' })
+  })
+
+  test('leaves out what the owner dismissed in System › Health', () => {
+    const gone = new Set(['tmdb-key', 'import-blocked-d1'])
+    const { db, raw, clock, figures } = setup({
+      issues: () => [
+        { id: 'tmdb-key', source: 'Metadata', level: 'warning', message: 'No key.', since: 1 },
+      ],
+      dismissed: (i) => gone.has(i.id),
+    })
+    movie(db, 1, clock.now())
+    for (const id of ['d1', 'd2'])
+      download(raw, id, 'itm_1', 'import-blocked', { grabbed: clock.now() }, GB, 'No space')
+    expect(figures.attention().items).toMatchObject([
+      { kind: 'import-blocked', count: 1, subject: 'Release d2' },
+    ])
   })
 })
 

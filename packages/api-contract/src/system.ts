@@ -332,6 +332,30 @@ export const Task = z
   })
   .openapi('Task')
 
+/** Why an import was refused, for what can be done about it. */
+export const ImportRefusal = z.enum(['not-an-upgrade', 'quality', 'blocked-file', 'other'])
+
+/**
+ * One thing to do about a check, the likeliest first:
+ *
+ * - `open`: an admin page, where the setting or the account is.
+ * - `reverse-proxy`: Settings › Network, set for the proxy seen, by its query (HT-53).
+ * - `guide`: a public guide's steps, for what's outside highsea (a folder, a disk, a program).
+ * - `retry`: try what failed again (`POST /system/health/{id}/retry`).
+ * - `remove`: delete the refused download and its data (`DELETE /queue/{id}`).
+ * - `import`: import the refused download anyway (`POST /queue/{id}/force-import`).
+ */
+export const HealthAction = z
+  .discriminatedUnion('kind', [
+    z.object({ kind: z.literal('open'), path: z.string() }),
+    z.object({ kind: z.literal('reverse-proxy'), path: z.string() }),
+    z.object({ kind: z.literal('guide'), url: z.string() }),
+    z.object({ kind: z.literal('retry') }),
+    z.object({ kind: z.literal('remove'), downloadId: z.string(), refusal: ImportRefusal }),
+    z.object({ kind: z.literal('import'), downloadId: z.string(), refusal: ImportRefusal }),
+  ])
+  .openapi('HealthAction')
+
 export const HealthCheck = z
   .object({
     id: z.string(),
@@ -339,13 +363,10 @@ export const HealthCheck = z
     level: z.enum(['ok', 'notice', 'warning', 'error']),
     message: z.string(),
     since: IsoDate,
-    /**
-     * The one thing to do about it, for the owner: an admin page to open, with what to fill in
-     * there in its query. `reverse-proxy` opens Settings › Network set for the proxy seen (HT-53).
-     */
-    action: z.object({ kind: z.enum(['reverse-proxy']), path: z.string() }).optional(),
-    /** Whether the owner can dismiss it for good (`POST /system/health/{id}/dismiss`). */
-    dismissible: z.boolean().optional(),
+    /** What the person asking can do about it, the likeliest first. */
+    actions: z.array(HealthAction),
+    /** Whether the person asking can dismiss it (`POST /system/health/{id}/dismiss`). */
+    dismissible: z.boolean(),
   })
   .openapi('HealthCheck')
 
@@ -455,10 +476,45 @@ export const system = {
     method: 'post',
     path: `${API_PREFIX}/system/health/{id}/dismiss`,
     tags: ['System'],
-    summary: 'Dismiss a check that can be dismissed, for good',
+    summary: 'Dismiss a warning or a notice',
+    description:
+      'It leaves the list and Needs you until it gets worse, or is over and happens again. An error can’t be dismissed.',
     ...access('owner'),
     request: { params: IdParam },
     responses: { ...noContent, ...errors('unauthorized', 'forbidden', 'not-found') },
+  }),
+  dismissedHealthChecks: createRoute({
+    method: 'get',
+    path: `${API_PREFIX}/system/health/dismissed`,
+    tags: ['System'],
+    summary: 'The dismissed checks that are still so',
+    ...access('staff'),
+    responses: {
+      200: json(z.array(HealthCheck), 'Checks'),
+      ...errors('unauthorized', 'forbidden'),
+    },
+  }),
+  restoreHealthCheck: createRoute({
+    method: 'post',
+    path: `${API_PREFIX}/system/health/{id}/restore`,
+    tags: ['System'],
+    summary: 'Show a dismissed check again',
+    ...access('owner'),
+    request: { params: IdParam },
+    responses: { ...noContent, ...errors('unauthorized', 'forbidden', 'not-found') },
+  }),
+  retryHealthCheck: createRoute({
+    method: 'post',
+    path: `${API_PREFIX}/system/health/{id}/retry`,
+    tags: ['System'],
+    summary: 'Try what a check says failed again',
+    description: 'Answers once it’s been tried, with whether the check is gone.',
+    ...access('staff'),
+    request: { params: IdParam },
+    responses: {
+      200: json(z.object({ fixed: z.boolean() }), 'Whether it worked'),
+      ...errors('unauthorized', 'forbidden', 'not-found'),
+    },
   }),
 
   // ---------------------------------------------------------------- the owner's tools (8b)
@@ -630,6 +686,7 @@ export const system = {
 export type Server = z.infer<typeof Server>
 export type SystemStatus = z.infer<typeof SystemStatus>
 export type JobInfo = z.infer<typeof JobInfo>
+export type HealthAction = z.infer<typeof HealthAction>
 export type HealthCheck = z.infer<typeof HealthCheck>
 export type Task = z.infer<typeof Task>
 export type Backup = z.infer<typeof Backup>

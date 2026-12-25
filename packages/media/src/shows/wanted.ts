@@ -75,12 +75,20 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
 
   /** An episode file as the decision engine weighs an upgrade over it, under a profile. */
   function existingOf(
-    file: { path: string; size: number; quality: string | null; sceneName: string | null },
+    file: {
+      path: string
+      size: number
+      quality: string | null
+      sceneName: string | null
+      releaseGroup: string | null
+    },
     profile: ReturnType<Media['profiles']['get']>,
     originalLanguage: string | null,
     formats: ReturnType<Media['customFormats']>,
   ): ExistingFile {
-    const release = parse(file.sceneName ?? basename(file.path))
+    const named = parse(file.sceneName ?? basename(file.path))
+    // a pack's name may leave out the group its files say, which the import scored them by
+    const release = { ...named, releaseGroup: named.releaseGroup ?? file.releaseGroup }
     return existingFile({
       quality:
         file.quality && isQualityName(file.quality) ? file.quality : qualityOf(release.quality),
@@ -137,6 +145,7 @@ export function createShowWanted(ctx: ShowsDeps, deps: { media: Media }) {
         size: mediaFiles.size,
         quality: mediaFiles.quality,
         sceneName: mediaFiles.sceneName,
+        releaseGroup: mediaFiles.releaseGroup,
       })
       .from(versions)
       .innerJoin(mediaItems, eq(mediaItems.id, versions.itemId))

@@ -11,7 +11,6 @@ import {
   type Backup,
   type ClientReport,
   type CrashReport,
-  DOWNLOAD_TOPICS,
   type HealthCheck,
   INDEXER_TOPICS,
   LOG_LEVELS,
@@ -36,7 +35,6 @@ import {
   Figure,
   GetTheAppsDialog,
   Icon,
-  type IconName,
   Panel,
   Press,
   ProgressBar,
@@ -65,8 +63,8 @@ import {
 import { type ReactNode, useEffect, useState } from 'react'
 import { ActivityIndicator, ScrollView, View } from 'react-native'
 import { TmdbNotice } from './attribution.tsx'
+import { HEALTH_TOPICS, Health } from './health.tsx'
 import { Loadable } from './loadable.tsx'
-import { useRouter } from './navigation.tsx'
 import { Group } from './settings.tsx'
 import { AdminPage, useShell } from './shell.tsx'
 import { system as messages } from './system-messages.ts'
@@ -484,23 +482,6 @@ function Catalog() {
   )
 }
 
-const levels: Record<HealthCheck['level'], { tone: BadgeTone; icon: IconName }> = {
-  ok: { tone: 'success', icon: 'success' },
-  notice: { tone: 'info', icon: 'info' },
-  warning: { tone: 'warning', icon: 'warning' },
-  error: { tone: 'danger', icon: 'error' },
-}
-
-/** What changes a check: the server and its settings, an indexer, a download, the VPN, a backup. */
-const HEALTH_TOPICS = [
-  'server.updated',
-  OPERATIONS_TOPICS.settings,
-  INDEXER_TOPICS.health,
-  DOWNLOAD_TOPICS.queue,
-  DOWNLOAD_TOPICS.vpn,
-  OPERATIONS_TOPICS.backups,
-]
-
 /** What Status shows that an event announces: the server, the catalog's version. */
 const STATUS_TOPICS = ['server.updated', INDEXER_TOPICS.catalog]
 
@@ -510,113 +491,6 @@ const divided = (i: number, color: string) =>
 
 /** Text that breaks anywhere rather than overflow (the web's overflow-wrap: anywhere). */
 const ANYWHERE = { overflowWrap: 'anywhere' } as object
-
-/**
- * The prototype's Health list: each check with its level, where it comes from and since when.
- * Since HT-53 a check may carry one action and a dismiss for the owner, as small buttons below its
- * message (the owner's choice of place, 2026-11-18): the reverse proxy highsea noticed.
- */
-function Health() {
-  const t = useT(messages)
-  const theme = useTheme()
-  const { relative } = useRelative()
-  const { role } = useShell()
-  const router = useRouter()
-  const health = useQuery('system:health', (c) => c.system.healthChecks(), HEALTH_TOPICS)
-  const dismiss = useAction((c, id: string) => c.system.dismissHealthCheck({ params: { id } }))
-  const onDismiss = (id: string) =>
-    dismiss.run(id).then(
-      () => health.refetch(),
-      (e: Error) => toast.error(t('health.dismissFailed'), { description: e.message }),
-    )
-  return (
-    <Loadable query={health} what={t('health.what')}>
-      {(checks) =>
-        checks.length === 0 ? (
-          <EmptyState icon="success" title={t('health.none')}>
-            {t('health.noneBody')}
-          </EmptyState>
-        ) : (
-          <View role="list" aria-label={t('health.label')} style={{ gap: sp['2'] }}>
-            {checks.map((c) => {
-              const l = levels[c.level]
-              return (
-                <View
-                  key={c.id}
-                  role="listitem"
-                  style={{
-                    flexDirection: 'row',
-                    gap: sp['3'],
-                    padding: sp['4'],
-                    borderWidth: line.thin,
-                    borderColor: theme.colors.line,
-                    borderRadius: tokens.radius.lg,
-                    backgroundColor: theme.colors.s1,
-                  }}
-                >
-                  <View style={{ marginTop: sp['0.5'] }}>
-                    <Icon name={l.icon} size={tokens.icon.size.md} color="text-2" />
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0, gap: sp['1'] }}>
-                    <View
-                      style={{
-                        flexDirection: 'row',
-                        flexWrap: 'wrap',
-                        alignItems: 'center',
-                        gap: sp['2'],
-                      }}
-                    >
-                      <Badge tone={l.tone}>{t(`health.${c.level}`)}</Badge>
-                      <Text size={ui.size} leading={ui.leading} weight={600}>
-                        {c.source}
-                      </Text>
-                      <Text numeric variant="caption" color="text-3">
-                        {t('health.since', { ago: relative(c.since) })}
-                      </Text>
-                    </View>
-                    <Text color="text-2" style={ANYWHERE}>
-                      {c.message}
-                    </Text>
-                    {role === 'owner' && (c.action || c.dismissible) && (
-                      <View
-                        style={{
-                          flexDirection: 'row',
-                          flexWrap: 'wrap',
-                          gap: sp['2'],
-                          marginTop: sp['1'],
-                        }}
-                      >
-                        {c.action && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onPress={() => c.action && router.push(c.action.path)}
-                          >
-                            {t(`health.action.${c.action.kind}`)}
-                          </Button>
-                        )}
-                        {c.dismissible && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            loading={dismiss.pending}
-                            onPress={() => onDismiss(c.id)}
-                          >
-                            {t('health.dismiss')}
-                          </Button>
-                        )}
-                      </View>
-                    )}
-                  </View>
-                </View>
-              )
-            })}
-          </View>
-        )
-      }
-    </Loadable>
-  )
-}
 
 const taskStates: Record<Task['state'], BadgeTone> = {
   running: 'accent',
