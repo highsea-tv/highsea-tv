@@ -30,7 +30,7 @@ A grab turns a release from checkpoint 5's search into a torrent for a movie's v
 - **Seeding rules** come from the release's indexer (checkpoint 5's answer 5), field by field, else from Settings › Download client. The default is a ratio of 2 or 7 days, whichever comes first, the spec's example. An indexer can set a minimum seeding time, below which a torrent is never stopped, so a hit-and-run can't happen on a private tracker.
 - **Letting go:** once the rule is met, the torrent is removed with its data, but only if the import made its own copy (a hardlink or a copy). A move leaves nothing to seed, so the torrent goes at import.
 - **Manual torrents** (Downloads › Add) go to the downloads folder's `manual` folder and aren't imported; categories and the watch folder are 6b.
-- **Events:** `queue.updated` (ids are download ids), `torrents.updated` (torrent ids), and `history.updated` (history and the blocklist).
+- **Events:** `queue.updated` (ids are download ids; a download's own steps, not its progress, since 2026-12-24), `torrents.updated` (torrent ids, with each second's progress), and `history.updated` (history and the blocklist).
 
 ## Consequences
 - A stalled or poisoned release recovers without the owner: within 3 hours a stall is replaced; a refused one is replaced at once.

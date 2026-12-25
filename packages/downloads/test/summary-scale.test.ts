@@ -6,7 +6,7 @@
 // whole list says.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { QueueState } from '../src/index.ts'
-import { ITEM, makeTorrent, setup, VERSION } from './helpers.ts'
+import { ITEM, makeTorrent, setup, until, VERSION } from './helpers.ts'
 
 const TORRENTS = 1_700
 const LIMIT = 20
@@ -227,5 +227,15 @@ describe(`the dashboard at ${TORRENTS.toLocaleString('en')} downloads`, () => {
           items.length + ACTIVE,
         )
       }
+  })
+
+  test('a torrent’s progress is announced to the lists alone, not as a step of the queue', async () => {
+    // Needs you, Health and Wanted follow `queue.updated`: progress can't change their answers
+    const id = s.engine.glance()[0]?.id ?? ''
+    s.seen.length = 0
+    s.engine.move(id, 'top')
+    await until(() => s.seen.some((e) => e.topic === 'torrents.updated'), 5_000, 'the change')
+    expect(s.seen.find((e) => e.topic === 'torrents.updated')?.ids).toContain(id)
+    expect(s.seen.filter((e) => e.topic === 'queue.updated')).toEqual([])
   })
 })

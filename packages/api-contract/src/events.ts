@@ -66,8 +66,10 @@ export const INDEXER_TOPICS = {
 
 /**
  * Downloading and importing (checkpoint 6):
- * - `queue.updated`: a grab started, moved on or was removed; ids are queue ids;
- * - `torrents.updated`: a torrent's state or progress changed; ids are torrent ids;
+ * - `queue.updated`: a grab started, moved on, stalled or was removed, never its progress alone; ids
+ *   are queue ids;
+ * - `torrents.updated`: a torrent's state or progress changed, once a second at most; ids are torrent
+ *   ids. What shows progress listens to both;
  * - `history.updated`: history or the blocklist changed;
  * - `vpn.updated`: the VPN's state or checks changed.
  * An import changes the title, so it announces `item.updated`.

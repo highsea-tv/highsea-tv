@@ -23,6 +23,7 @@ import {
   type Movie,
   type MovieCalendarEntry,
   type MovieMetadata,
+  pickIndex,
   type QueueItem,
   type Release,
 } from '@highsea-tv/api-contract'
@@ -73,6 +74,13 @@ export function moviesAnswers(kit: AdminKit): Answers {
   const episodes_ = episodeWanted(kit)
 
   const movies = (ctx: Ctx) => libraryOf(ctx.srv.state).map(movieOf)
+  /** Tonight's film (Pick for tonight): of those that can be watched, by title, as the server's. */
+  const pick = (ctx: Ctx, day: number, turn: number) => {
+    const films = movies(ctx)
+      .filter((m) => m.status === 'available')
+      .sort((a, b) => a.sortTitle.localeCompare(b.sortTitle))
+    return films.length ? (films[pickIndex(films.length, day, turn)] ?? null) : null
+  }
   const enabledIndexers = (ctx: Ctx) => ctx.srv.state.indexers.filter((i) => i.enabled)
   const requireIndexers = (ctx: Ctx) => {
     if (!enabledIndexers(ctx).length)
@@ -230,6 +238,10 @@ export function moviesAnswers(kit: AdminKit): Answers {
   }
 
   const answers: Answers = {
+    widgets: {
+      pick: ({ query }, ctx) => ({ film: pick(ctx, query.day, query.turn ?? 0) }),
+    },
+
     movies: {
       list: ({ query }, ctx) => {
         const state = ctx.srv.state

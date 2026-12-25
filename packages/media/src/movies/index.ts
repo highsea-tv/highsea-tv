@@ -125,6 +125,7 @@ export function createMovies(deps: MoviesDeps, media: Media) {
     searchInput: library.searchInput,
     upcoming: library.upcoming,
     recent: library.recent,
+    pick: library.pick,
     versions: library.versions,
     inLibrary: library.inLibrary,
     libraryStates: library.libraryStates,

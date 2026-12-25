@@ -8,6 +8,7 @@
 // what is the owner's alone, enforced by the server.
 import { createRoute, z } from '@hono/zod-openapi'
 import { API_PREFIX, access, errors, IsoDate, IsoDay, json } from './common.ts'
+import { Movie } from './movies.ts'
 
 const WIDGETS = `${API_PREFIX}/widgets`
 
@@ -265,6 +266,27 @@ export const SubtitleWeek = z
   })
   .openapi('SubtitleWeek')
 
+export const FilmPick = z
+  .object({
+    /** Null when no film in the library can be watched yet. */
+    film: Movie.nullable(),
+  })
+  .openapi('FilmPick')
+
+/**
+ * Which of `count` films is picked on a day (its number since 1970): the same one all day, and the
+ * next one each `turn`. The day's number is mixed (a hash of Chris Wellons's "prospecting" family),
+ * so a library of 7 or 14 films still changes each day: stepping by the day alone, times 7, gave
+ * the same film every day when the count was a multiple of 7 (the review of HT-165's round).
+ */
+export const pickIndex = (count: number, day: number, turn: number): number => {
+  let h = day >>> 0
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d)
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b)
+  h = (h ^ (h >>> 16)) >>> 0
+  return (h + turn) % count
+}
+
 const Latitude = z.coerce.number<number>().min(-90).max(90)
 const Longitude = z.coerce.number<number>().min(-180).max(180)
 
@@ -356,6 +378,28 @@ export const widgets = {
       ...errors('invalid', 'unauthorized', 'forbidden'),
     },
   }),
+  pick: createRoute({
+    method: 'get',
+    path: `${WIDGETS}/pick`,
+    tags: ['Dashboard'],
+    summary: 'One film from the library to watch tonight',
+    description: 'Of every film that can be watched: the same one all day, and another each turn.',
+    ...access('staff'),
+    request: {
+      query: z.object({
+        day: z.coerce.number<number>().int().min(0).max(10_000_000).openapi({
+          description: 'The day, in days since 1970-01-01',
+        }),
+        turn: z.coerce.number<number>().int().min(0).max(1_000_000).optional().openapi({
+          description: 'How many times another was asked for; 0 when absent',
+        }),
+      }),
+    },
+    responses: {
+      200: json(FilmPick, 'The film'),
+      ...errors('invalid', 'unauthorized', 'forbidden'),
+    },
+  }),
   library: createRoute({
     method: 'get',
     path: `${WIDGETS}/library`,
@@ -439,6 +483,7 @@ export type AttentionKind = (typeof ATTENTION_KINDS)[number]
 export type DownloadDay = z.infer<typeof DownloadDay>
 export type DownloadsWeek = z.infer<typeof DownloadsWeek>
 export type Watching = z.infer<typeof Watching>
+export type FilmPick = z.infer<typeof FilmPick>
 export type LibraryFigures = z.infer<typeof LibraryFigures>
 export type QualityTier = (typeof QUALITY_TIERS)[number]
 export type StorageTrend = z.infer<typeof StorageTrend>

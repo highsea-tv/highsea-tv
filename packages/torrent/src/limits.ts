@@ -75,20 +75,23 @@ export function createBucket(now: () => number = () => performance.now()) {
 export function createMeter(seconds = 5, now: () => number = () => Date.now()) {
   const slots = new Float64Array(seconds)
   let slotAt = Math.floor(now() / 1000)
-  const roll = () => {
-    const s = Math.floor(now() / 1000)
+  const roll = (at: number) => {
+    const s = Math.floor(at / 1000)
     const gap = Math.min(seconds, s - slotAt)
     for (let i = 1; i <= gap; i++) slots[(slotAt + i) % seconds] = 0
     if (s > slotAt) slotAt = s
   }
   return {
     add(bytes: number) {
-      roll()
+      roll(now())
       slots[slotAt % seconds] = (slots[slotAt % seconds] as number) + bytes
     },
-    /** Bytes per second, averaged over the window's full seconds. */
-    rate(): number {
-      roll()
+    /**
+     * Bytes per second, averaged over the window's full seconds. A walk over every torrent passes
+     * the time it read once: at 1,700 torrents, a clock read per meter was a third of the walk.
+     */
+    rate(at = now()): number {
+      roll(at)
       let sum = 0
       for (let i = 1; i < seconds; i++) sum += slots[(slotAt - i + seconds * 2) % seconds] as number
       return sum / (seconds - 1)
