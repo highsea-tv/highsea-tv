@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The status bar's numbers (CPU, memory, disks) from node:os and node:fs, the last minute of them
-// for System › Status (8b), and the health checks behind the server card's dot.
+// for System › Status (8b), and the health checks behind the status bar's dot.
 
 import {
   accessSync,

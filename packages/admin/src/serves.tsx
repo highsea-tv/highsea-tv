@@ -9,7 +9,7 @@
 import type { ClientSource, DraftRound } from '@highsea-tv/api-contract'
 import { useQuery } from '@highsea-tv/sdk/react'
 import type { ReactNode } from 'react'
-import { type Page, pageGroups } from './nav.ts'
+import { type PageGroup, pageGroups } from './nav.ts'
 import { AdminNotFound } from './not-found.tsx'
 
 const usePublicInfo = () =>
@@ -28,14 +28,15 @@ export function useDraft(round: DraftRound): boolean {
 }
 
 /** The sidebar's and the palette's pages, without those this server doesn't serve. */
-export function usePageGroups(): Page[][] {
+export function usePageGroups(): PageGroup[] {
   const shows = useServes('shows')
   const music = useServes('music')
-  return pageGroups.map((group) =>
-    group.filter(
+  return pageGroups.map((group) => ({
+    ...group,
+    pages: group.pages.filter(
       (p) => !p.source || (p.source === 'shows' && shows) || (p.source === 'music' && music),
     ),
-  )
+  }))
 }
 
 /**

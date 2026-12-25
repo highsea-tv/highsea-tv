@@ -46,6 +46,7 @@ export async function drawWithReactNativeWeb(): Promise<void> {
       React.createElement(web.Image, { source, accessibilityLabel, style }),
   }))
   mock.module('react-native-safe-area-context', () => ({
+    SafeAreaInsetsContext: React.createContext(null),
     useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
     SafeAreaProvider: ({ children }: { children: unknown }) => children,
   }))

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Settings › Network and what follows from it: the external URL, the trusted proxies, built-in
 // TLS's certificate, and LAN discovery (UDP and mDNS, ADR 0020), restarted when the settings
-// change. Also counts the clients with the event stream open, for the server card. Since 4.3c,
+// change. Also counts the clients with the event stream open, for the status bar. Since 4.3c,
 // remote access by a forwarded port asks the router to forward it, with NAT-PMP or UPnP through
 // the torrent engine's port mapper, only once the owner has chosen it (install-simplicity.md,
 // answer 10); Health says whether the router did.

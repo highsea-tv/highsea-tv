@@ -18,9 +18,10 @@ The frame every signed-in admin page sits in: where you are, how to get anywhere
 
 - **Sidebar** ([admin.md › Sidebar](../design-language/platforms/admin.md#sidebar)):
   - the lockup at the top;
-  - three nav groups separated by hairlines: Dashboard, Discover, Movies, Shows (stage 6, [shows.md](shows.md)), Wanted, Activity, Downloads · Indexers, Subtitles, Curation · Settings, System;
-  - counts in mono `text-3` on Movies and Shows (each library's size) and Activity (the queue length);
-  - the **server card** pinned to the bottom: a status dot, the server name, and "v{version} · {n} clients".
+  - the account card: who's signed in and their role, opening Your account;
+  - four nav groups separated by hairlines: Dashboard, Discover, Now playing · **Media:** Movies, Shows, Music, Collections · **Getting media:** Wanted, Activity, Downloads, Indexers, Subtitles · **Server:** Curation, Settings, System;
+  - Watch on highsea at the foot;
+  - counts in mono `text-3` on Movies (the library's size) and Now playing (who's watching).
 - **Main area:** an optional announcement banner stack, then the page. Each page starts with a `PageHeader` row: the title, the search trigger (with a ⌘K hint in a regular window), and the page's actions.
 - **Status bar** (a labelled region, "Server status"), along the bottom of the main column:
   - left: the server name with a status dot, then the version and the connected clients (in a regular window);
@@ -49,10 +50,10 @@ The owner's note: refreshing metadata, and other jobs that touch media, need a m
 
 ## States
 
-- **Populated:** live counts, server card and status bar, updated from the event stream and the mock clock.
-- **Loading:** the server card reads "Connecting… · Looking for the server"; the status bar reads "Connecting…".
-- **Error (server unreachable):** the server card reads "Not connected · Retrying every few seconds" with the offline dot; so does the status bar.
-- **Degraded:** the server card's dot turns to degraded when any health check is at error level.
+- **Populated:** live counts and the status bar, updated from the event stream and the mock clock.
+- **Loading:** the status bar reads "Connecting…".
+- **Error (server unreachable):** the status bar reads "Not connected" and "Retrying every few seconds" with the offline dot.
+- **Degraded:** the status bar's dot turns to degraded when any health check is at error level.
 - **Refusal (users):** a user who signs in to the admin gets this page at every admin address, instead of the shell: "This is where the server's owner and admins run it. To watch, use a highsea app." with **Sign out**. It's a server component and loads no admin data. Once the web client exists (Phase 4), it links there. An open admin whose person is made a User reloads into it.
 - **Not found:** "There's nothing at this address" with **Go to the dashboard**.
 - **Empty:** not applicable; the shell has no content of its own.
@@ -82,8 +83,7 @@ The owner's note: refreshing metadata, and other jobs that touch media, need a m
 | Skip link | Skip to content |
 | Compact menu button | Menu (icon only, labelled) |
 | Search trigger | Search library, TMDB, actions |
-| Server card, loading | Connecting… · Looking for the server |
-| Server card, offline | Not connected · Retrying every few seconds |
+| Status bar, offline | Not connected · Retrying every few seconds |
 | Status bar, idle | No jobs running |
 | Status bar, busy | 2 jobs running · {next job} in 12 min |
 | No access | Only owners and admins can open {page} · Ask the server's owner if you need access. · Go to the dashboard |
@@ -99,7 +99,7 @@ The owner's note: refreshing metadata, and other jobs that touch media, need a m
 - `system.server()` → `GET /api/v1/system/server`: name, version, branding, `clientsConnected`. Refetched on `server.updated`.
 - `system.status()` → `GET /api/v1/system/status` (owners and admins): CPU, memory, disks. Refetched every few seconds; the server has no `tick` event.
 - `system.jobs()` → `GET /api/v1/system/jobs`: `{ name, state, nextRun }[]`. Refetched on `jobs.updated`.
-- `system.healthChecks()` → `GET /api/v1/system/health` (owners and admins), for the server card's dot. Refetched on `server.updated`.
+- `system.healthChecks()` → `GET /api/v1/system/health` (owners and admins), for the status bar's dot. Refetched on `server.updated`.
 - `system.work()` → `GET /api/v1/system/work` (staff): every film, show, collection, artist and album with work in hand, each with its jobs (a show's carry its seasons' and episodes'), for a library's marks in one read. Refetched on `jobs.updated`.
 - `system.itemWork({ kind, id })` → `GET /api/v1/system/work/{kind}/{id}` (staff): one item's active jobs and what finished on it in the last ten minutes, with the outcome and reason, for its page. Refetched on `jobs.updated`; an item with nothing in hand answers empty lists.
 - `auth.session()` → `GET /api/v1/auth/session`: who's signed in, for the account menu.
@@ -117,8 +117,10 @@ The owner's note: refreshing metadata, and other jobs that touch media, need a m
 - **The status bar is a labelled region, not a footer,** so screen readers can jump to it by name ("Server status"). It's the library's `StatusBar` (`@highsea-tv/ui`), which gives it the region's role and name.
 - **The admin has one shape** (owner's decision, 2026-10-20; [ADR 0032](../adr/0032-administrative-and-normal-access.md)). Only the owner and admins open it, so the members' shorter sidebar, palette and status bar are gone. Users use the clients and see the refusal page here.
 - **The refusal page tells an outsider nothing** beyond what the sign-in page already does: that this is a highsea server.
-- **The server card is degraded only at error-level health,** not warnings. Warnings belong to the System page, so the dot doesn't nag.
-- **Health stays in two places**, the server card and the System page, as admin.md says. The status bar shows resources and jobs, not health.
+- **The sidebar has no server card** (the owner, 2026-12-24): it repeated the status bar's name, version and clients. Its health dot moved to the status bar, with the status in words for screen readers.
+- **The sidebar's groups have headings, with Media in a group of its own** (the owner, 2026-12-24, from a mockup they reviewed). The account moved from the last group to a card at the top, and Watch on highsea to the foot. The palette lists the pages in the same order.
+- **The status bar's dot is degraded only at error-level health,** not warnings. Warnings belong to the System page, so the dot doesn't nag.
+- **Health stays in two places**, the status bar's dot and the System page, as admin.md says.
 - **Background toasts** are for things you'd otherwise miss: an import finishing. Routine progress stays in the queue.
 - **A job names the item it works on** (HT-106): a `subject` on the job's row (`movie:603`, `episode:62085`, `season:1396:2`), with the show that holds a season or an episode in `subject_of`, so the whole library's work is one indexed read rather than each job's payload read again. Each job type says its subject when it's queued; a type that doesn't stays unmarked.
 - **Banners render bold only.** The composer (A11) has the full markdown preview. A banner is a sentence or two.
@@ -127,6 +129,6 @@ The owner's note: refreshing metadata, and other jobs that touch media, need a m
 ## Open questions
 
 - **Server branding in the sidebar.** admin.md says a branded server's name and mark lead the lockup. Should the sidebar show the server's mark too?
-- **The status bar's place at compact.** It takes a row at 390px. Should it hide in a compact window, leaving the server card in the sheet? (As built, a compact window keeps the server's name and the jobs, and hides the rest.)
+- **The status bar's place at compact.** It takes a row at 390px. Should it hide in a compact window? (As built, a compact window keeps the server's name and the jobs, and hides the rest.)
 - **Palette recents.** Should the palette open on the last few pages and titles visited?
-- **Sign out** is a palette action only. Should the server card open a menu with the account, Settings and Sign out?
+- **Sign out** is in Your account and the palette. Should the sidebar's account card open a menu with Your account, Settings and Sign out instead?

@@ -24,9 +24,9 @@ import {
   PageHeader,
   ScrollSourceProvider,
   SearchTrigger,
-  ServerCard,
   Sheet,
   Sidebar,
+  SidebarAccount,
   STATUS_BAR_HEIGHT,
   StatusBar,
   StatusItem,
@@ -43,7 +43,6 @@ import {
 import {
   type ComponentRef,
   createContext,
-  Fragment,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -275,8 +274,6 @@ function Navigation({ inSheet, onNavigate }: { inSheet?: boolean; onNavigate?: (
   const current = pageAt(path)
   // Shows only when the server serves them (serves.tsx, D3's answer 5)
   const pageGroups = usePageGroups()
-  const server = useQuery('server', (c) => c.system.server(), ['server.updated'])
-  const health = useQuery('health', (c) => c.system.healthChecks(), ['server.updated'])
   // the library's size, not its movies: one row is enough for the total
   const movies = useQuery('movies-count', (c) => c.movies.list({ query: { limit: 1 } }), [
     'movies.updated',
@@ -289,54 +286,44 @@ function Navigation({ inSheet, onNavigate }: { inSheet?: boolean; onNavigate?: (
     'now-playing': playing.data?.sessions.filter((s) => !s.stopped).length || undefined,
   }
 
-  const card =
-    server.status === 'error' ? (
-      <ServerCard name={t('server.notConnected')} detail={t('server.retrying')} status="offline" />
-    ) : server.status === 'loading' ? (
-      <ServerCard name={t('server.connecting')} detail={t('server.looking')} status="degraded" />
-    ) : (
-      <ServerCard
-        name={server.data.name}
-        detail={t('server.detail', {
-          version: server.data.version,
-          clients: server.data.clientsConnected,
-        })}
-        status={health.data?.some((h) => h.level === 'error') ? 'degraded' : 'online'}
-      />
-    )
+  const session = useQuery('session', (c) => c.auth.session(), ['users.updated'])
+  const name = session.data?.user.displayName
+  const role = t(`account.${shell.role}`)
 
-  const last = pageGroups.length - 1
   return (
-    <Sidebar inSheet={inSheet} header={<Lockup />} footer={card} label={t('nav.label')}>
+    <Sidebar
+      inSheet={inSheet}
+      label={t('nav.label')}
+      header={<Lockup />}
+      account={
+        <SidebarAccount
+          name={name}
+          detail={role}
+          label={name ? t('account.card', { name, role }) : t('nav.account')}
+          onPress={() => {
+            onNavigate?.()
+            shell.openAccount()
+          }}
+        />
+      }
+      // the web client, for watching (checkpoint 4.2a)
+      footer={<NavItem icon="tv" label={t('nav.watch')} href={WEB_APP} leaves />}
+    >
       <NavGroups
-        groups={pageGroups.map((group, i) => (
-          <Fragment key={group[0]?.id}>
-            {group.map((p) => (
-              <NavItem
-                key={p.id}
-                icon={p.icon}
-                label={t(p.label)}
-                href={p.path}
-                count={counts[p.id]}
-                active={current?.id === p.id}
-                onPress={onNavigate}
-              />
-            ))}
-            {/* your own account sits with the last group */}
-            {i === last && (
-              <NavItem
-                icon="user"
-                label={t('nav.account')}
-                onPress={() => {
-                  onNavigate?.()
-                  shell.openAccount()
-                }}
-              />
-            )}
-            {/* the web client, for watching (checkpoint 4.2a) */}
-            {i === last && <NavItem icon="tv" label={t('nav.watch')} href={WEB_APP} />}
-          </Fragment>
-        ))}
+        groups={pageGroups.map((group) => ({
+          heading: group.heading && t(group.heading),
+          items: group.pages.map((p) => (
+            <NavItem
+              key={p.id}
+              icon={p.icon}
+              label={t(p.label)}
+              href={p.path}
+              count={counts[p.id]}
+              active={current?.id === p.id}
+              onPress={onNavigate}
+            />
+          )),
+        }))}
       />
     </Sidebar>
   )
@@ -377,15 +364,17 @@ function usePaletteGroups(shell: Shell, search: string): CommandGroup[] {
   return useMemo(() => {
     const go: CommandGroup = {
       heading: t('palette.goTo'),
-      items: pageGroups.flat().map((p) => ({
-        id: `go-${p.id}`,
-        label: t(p.label),
-        icon: p.icon,
-        keywords: t(p.keywords)
-          .split(',')
-          .map((k) => k.trim()),
-        onSelect: () => router.push(p.path),
-      })),
+      items: pageGroups
+        .flatMap((g) => g.pages)
+        .map((p) => ({
+          id: `go-${p.id}`,
+          label: t(p.label),
+          icon: p.icon,
+          keywords: t(p.keywords)
+            .split(',')
+            .map((k) => k.trim()),
+          onSelect: () => router.push(p.path),
+        })),
     }
     const actions: CommandGroup = {
       heading: t('palette.actions'),
@@ -482,6 +471,7 @@ function AdminStatusBar() {
   const ts = useT(systemMessages)
   const { relative } = useRelative()
   const server = useQuery('server', (c) => c.system.server(), ['server.updated'])
+  const health = useQuery('health', (c) => c.system.healthChecks(), ['server.updated'])
   const status = useQuery('status', (c) => c.system.status(), [], { interval: STATUS_INTERVAL })
   const jobs = useQuery('jobs', (c) => c.system.jobs(), ['jobs.updated'], {
     interval: STATUS_INTERVAL,
@@ -501,6 +491,8 @@ function AdminStatusBar() {
       </StatusBar>
     )
 
+  // only an error turns the dot: a warning belongs to System › Health
+  const degraded = health.data?.some((h) => h.level === 'error')
   const s = status.data
   const running = jobs.data.filter((j) => j.state === 'running')
   const nextJob = jobs.data
@@ -509,7 +501,12 @@ function AdminStatusBar() {
   const running_ = t('status.jobs', { count: running.length })
   return (
     <StatusBar>
-      <StatusItem dot="success">{server.data.name}</StatusItem>
+      <StatusItem
+        dot={degraded ? 'warning' : 'success'}
+        status={t(degraded ? 'server.degraded' : 'server.online')}
+      >
+        {server.data.name}
+      </StatusItem>
       <StatusItem hideCompact>{t('server.version', { version: server.data.version })}</StatusItem>
       <StatusItem hideCompact>
         {t('status.clients', { clients: server.data.clientsConnected })}

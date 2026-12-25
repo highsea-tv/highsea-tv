@@ -400,7 +400,7 @@ export const system = {
     method: 'get',
     path: `${API_PREFIX}/system/server`,
     tags: ['System'],
-    summary: 'The server card: name, version, branding, clients connected',
+    summary: 'The status bar’s server: name, version, branding, clients connected',
     ...access('user'),
     responses: { 200: json(Server, 'The server'), ...errors('unauthorized') },
   }),
@@ -444,7 +444,7 @@ export const system = {
     method: 'get',
     path: `${API_PREFIX}/system/health`,
     tags: ['System'],
-    summary: 'What needs attention, for the server card’s dot and System › Health',
+    summary: 'What needs attention, for the status bar’s dot and System › Health',
     ...access('staff'),
     responses: {
       200: json(z.array(HealthCheck), 'Checks'),

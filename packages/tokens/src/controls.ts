@@ -324,8 +324,8 @@ export const searchTrigger = { width: 320 } as const
 /** SectionHeading's action's square. */
 export const sectionHeading = { action: 28 } as const
 
-/** The server card's mark in the sidebar. */
-export const serverCard = { mark: 26 } as const
+/** Stat's figure in a panel or widget. */
+export const stat = { size: 26 } as const
 
 /** Sheet's header. */
 export const sheet = { header: 56 } as const

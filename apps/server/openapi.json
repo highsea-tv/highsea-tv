@@ -23694,7 +23694,7 @@
         "tags": [
           "System"
         ],
-        "summary": "The server card: name, version, branding, clients connected",
+        "summary": "The status bar’s server: name, version, branding, clients connected",
         "x-highsea-access": "user",
         "security": [
           {
@@ -24068,7 +24068,7 @@
         "tags": [
           "System"
         ],
-        "summary": "What needs attention, for the server card’s dot and System › Health",
+        "summary": "What needs attention, for the status bar’s dot and System › Health",
         "x-highsea-access": "staff",
         "security": [
           {

@@ -10,9 +10,13 @@
 
 import { useT } from '@highsea-tv/i18n/react'
 import { line, sheet } from '@highsea-tv/tokens'
-import { type ReactNode, useEffect, useId, useRef, useSyncExternalStore } from 'react'
+import { type ReactNode, useContext, useEffect, useId, useRef, useSyncExternalStore } from 'react'
 import { Modal, Platform, Pressable, View } from 'react-native'
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
+import {
+  SafeAreaInsetsContext,
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context'
 import { Button } from './button.tsx'
 import { visuallyHidden } from './hidden-heading.tsx'
 import { uiMessages } from './messages.ts'
@@ -143,6 +147,9 @@ function PageSheet(props: SheetProps) {
   const { open, onClose, onDismiss, turns } = props
   const titleId = useId()
   const { visible, dismissed } = useYielding(open)
+  // the admin's pages have no provider above them, and reading the insets without one throws
+  // (https://appandflow.github.io/react-native-safe-area-context/api/use-safe-area-insets)
+  const bare = useContext(SafeAreaInsetsContext) === null
   return (
     <Modal
       visible={visible}
@@ -159,7 +166,7 @@ function PageSheet(props: SheetProps) {
       {/* a sheet that turns measures its own safe area, since the screens under it stay upright:
           "You may need to add it in other places like the root of modals and routes when using
           react-native-screens" (https://appandflow.github.io/react-native-safe-area-context/api/safe-area-provider) */}
-      {turns ? (
+      {turns || bare ? (
         <SafeAreaProvider>
           <PageSheetBody {...props} titleId={titleId} />
         </SafeAreaProvider>

@@ -83,5 +83,5 @@ The refusal page is gone. With the web client at `/web` (Phase 4, checkpoint 4.2
 
 - One session cookie serves both, so a user signed in on the admin is signed in on `/web`, and signing out of either signs out of both.
 - An open admin whose person is demoted reloads, and the reload sends them to `/web/`.
-- The owner and admins reach the web client from **Watch on highsea**, in the sidebar beside Your account and in the command palette (the owner's answer 5 to the 4.2 scope). The admin's link handler leaves `/web` to the browser, since it isn't one of Next's routes.
+- The owner and admins reach the web client from **Watch on highsea**, in the sidebar (at its foot since 2026-12-24) and in the command palette (the owner's answer 5 to the 4.2 scope). The admin's link handler leaves `/web` to the browser, since it isn't one of Next's routes.
 - The prototype does the same: a user at `#/admin` is sent to `#/web`.

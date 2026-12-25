@@ -2,7 +2,7 @@
 // The admin's own parts (admin.md › Shell), drawn once in the library (one-client-platform-d.md ›
 // D1) at the web renderer's sizes (web/components/sidebar.tsx, status-bar.tsx and page.tsx), so
 // the admin on Next.js and its prototype draw the same thing through react-native-web: the
-// sidebar with its groups, items and server card; the page's top row with the search that opens
+// sidebar with its groups and items; the page's top row with the search that opens
 // the command palette; and the status bar along the bottom. The admin is drawn with a pointer,
 // at the admin's denser type (tokens.adminText) and sizes (tokens.density).
 // A link is a Press with `href`, which react-native-web writes as an `<a>` (its View's `href`,
@@ -13,8 +13,8 @@ import {
   line,
   REGULAR_WIDTH,
   searchTrigger,
-  serverCard,
   sidebar,
+  stat,
   statusBar,
   webText,
   wrapBasis,
@@ -28,6 +28,7 @@ import type { IconName } from './icons.ts'
 import { Image } from './image.tsx'
 import { OWN_SIZE } from './own-size.ts'
 import { Press } from './press.tsx'
+import { ScrollView } from './scroll-view.tsx'
 import { Text } from './text.tsx'
 import { tokens, useControl, useTheme } from './theme.tsx'
 import { webTitle } from './web-title.ts'
@@ -71,32 +72,43 @@ export function useRegularWindow(): boolean {
 export type SidebarProps = {
   /** The lockup. */
   header?: ReactNode
-  /** The server card. */
-  footer?: ReactNode
-  /** Its groups. */
+  /** Who's signed in (`SidebarAccount`), under the lockup. */
+  account?: ReactNode
+  /** Its groups (`NavGroups`). They scroll in a short window, between the account and the foot. */
   children: ReactNode
+  /** A NavItem kept at the foot. */
+  footer?: ReactNode
   /** `sheet`: inside the compact menu's sheet, without its own width, surface and line. */
   inSheet?: boolean
   /** Its landmark's name. Default "Main". */
   label?: string
 }
 
-/** The admin's navigation: 216 wide on `s1` with a line at its end, the groups, then the card. */
-export function Sidebar({ header, footer, children, inSheet, label = 'Main' }: SidebarProps) {
+/**
+ * The admin's navigation: 216 wide on `s1` with a line at its end, the lockup and the account,
+ * then the groups, and a foot under a hairline.
+ */
+export function Sidebar({
+  header,
+  account,
+  children,
+  footer,
+  inSheet,
+  label = 'Main',
+}: SidebarProps) {
   const theme = useTheme()
+  const side = inSheet ? 0 : s['2'] + s['0.5']
   return (
     <View
       role="navigation"
       aria-label={label}
       style={
         inSheet
-          ? { gap: s['0.5'], flexGrow: 1 }
+          ? { flexGrow: 1 }
           : {
               width: tokens.density.sidebar,
               flexShrink: 0,
-              paddingHorizontal: s['2'] + s['0.5'],
-              paddingVertical: s['4'],
-              gap: s['0.5'],
+              paddingTop: s['4'],
               backgroundColor: theme.colors.s1,
               borderRightWidth: line.thin,
               borderRightColor: theme.colors.line,
@@ -104,52 +116,145 @@ export function Sidebar({ header, footer, children, inSheet, label = 'Main' }: S
             }
       }
     >
-      {header ? (
+      <View style={{ gap: s['4'], paddingHorizontal: side }}>
+        {header ? (
+          <View style={{ paddingHorizontal: s['2'], paddingTop: s['0.5'] }}>{header}</View>
+        ) : null}
+        {account}
+      </View>
+      {/* the sheet scrolls its own body */}
+      {inSheet ? (
+        <View style={{ paddingVertical: s['4'] }}>{children}</View>
+      ) : (
+        // its scrollbar is drawn over this box
+        <View style={{ flex: 1, minHeight: 0 }}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ paddingHorizontal: side, paddingVertical: s['4'] }}
+          >
+            {children}
+          </ScrollView>
+        </View>
+      )}
+      {footer ? (
         <View
+          role="list"
           style={{
-            paddingBottom: s['4'] + s['0.5'],
-            paddingHorizontal: s['2'],
-            paddingTop: s['0.5'],
+            paddingHorizontal: side,
+            paddingTop: s['2'] + s['0.5'],
+            paddingBottom: side,
+            borderTopWidth: line.thin,
+            borderTopColor: theme.colors.line,
           }}
         >
-          {header}
+          {footer}
         </View>
       ) : null}
-      <View style={{ flexShrink: 1, gap: s['0.5'] }}>{children}</View>
-      {footer ? <View style={{ marginTop: 'auto', paddingTop: s['4'] }}>{footer}</View> : null}
     </View>
   )
 }
 
-/**
- * The groups, each after the first with a hairline above it, as the web's NavGroup draws
- * between siblings (web/components/sidebar.tsx's `[&+&]:mt-2.5 [&+&]:border-t`).
- */
-export function NavGroups({ groups }: { groups: ReactNode[] }) {
+export type SidebarAccountProps = {
+  /** Their name; nothing is written until it's known. */
+  name?: string
+  /** Under it: their role. */
+  detail: string
+  /** What a screen reader says: the name, the detail and what it opens. */
+  label: string
+  onPress: () => void
+}
+
+/** Who's signed in, as a card that opens their account. */
+export function SidebarAccount({ name, detail, label, onPress }: SidebarAccountProps) {
   const theme = useTheme()
   return (
-    <>
-      {groups.map((group, i) => (
-        <View
-          // biome-ignore lint/suspicious/noArrayIndexKey: the groups are fixed, in order
-          key={i}
-          role="list"
-          style={{
-            gap: s['0.5'],
-            ...(i > 0
-              ? {
-                  marginTop: s['2'] + s['0.5'],
-                  paddingTop: s['2'] + s['0.5'],
-                  borderTopWidth: line.thin,
-                  borderTopColor: theme.colors.line,
-                }
-              : null),
-          }}
+    <Press
+      role="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ hovered }) => ({
+        minHeight: s['12'],
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: s['2'] + s['0.5'],
+        padding: s['2'],
+        borderRadius: tokens.radius.md,
+        backgroundColor: alpha(theme.colors.text, hovered ? 0.08 : 0.05),
+      })}
+    >
+      <View
+        aria-hidden
+        style={{
+          width: s['8'],
+          height: s['8'],
+          flexShrink: 0,
+          alignItems: 'center',
+          justifyContent: 'center',
+          borderRadius: tokens.radius.sm,
+          backgroundColor: theme.colors['accent-soft'],
+        }}
+      >
+        <Text size={ui.size} leading={ui.leading} weight={600} color="accent-text">
+          {name?.charAt(0) ?? ''}
+        </Text>
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text size={ui.size} leading={1.35} weight={600} numberOfLines={1}>
+          {name ?? ''}
+        </Text>
+        <Text size={webText.label.size} leading={1.35} color="text-3" numberOfLines={1}>
+          {name ? detail : ''}
+        </Text>
+      </View>
+      <Icon name="chevron-right" size={tokens.icon.size.xs} color="text-3" />
+    </Press>
+  )
+}
+
+export type NavGroupProps = {
+  /** Said over it and as its list's name. */
+  heading?: string
+  /** NavItems. */
+  items: ReactNode
+}
+
+/** The groups, each after the first with a hairline above it, under its heading. */
+export function NavGroups({ groups }: { groups: NavGroupProps[] }) {
+  return groups.map((group, i) => <NavGroup key={group.heading ?? i} {...group} first={i === 0} />)
+}
+
+function NavGroup({ heading, items, first }: NavGroupProps & { first: boolean }) {
+  const theme = useTheme()
+  return (
+    <View
+      style={
+        first
+          ? undefined
+          : {
+              marginTop: s['3'],
+              paddingTop: s['3'],
+              borderTopWidth: line.thin,
+              borderTopColor: theme.colors.line,
+            }
+      }
+    >
+      {heading ? (
+        // the list says it, so it isn't read twice
+        <Text
+          aria-hidden
+          size={webText.label.size}
+          leading={ui.leading}
+          weight={500}
+          color="text-3"
+          style={{ paddingHorizontal: s['2'] + s['0.5'], paddingBottom: s['1'] }}
         >
-          {group}
-        </View>
-      ))}
-    </>
+          {heading}
+        </Text>
+      ) : null}
+      <View role="list" aria-label={heading} style={{ gap: s['0.5'] }}>
+        {items}
+      </View>
+    </View>
   )
 }
 
@@ -161,12 +266,14 @@ export type NavItemProps = {
   onPress?: () => void
   /** A count after the label (the library's size), in mono. */
   count?: number
-  /** The page it's on: a 6% wash, the icon in accent, and `aria-current="page"`. */
+  /** The page it's on: an 8% wash, the icon in accent, and `aria-current="page"`. */
   active?: boolean
+  /** It leaves this app: drawn with the external mark at its end. */
+  leaves?: boolean
 }
 
-/** A page in the sidebar: 32 tall at least, the icon 16 at 85%, the label, a count at its end. */
-export function NavItem({ icon, label, href, onPress, count, active }: NavItemProps) {
+/** A page in the sidebar: 32 tall at least, a quiet 16 icon, the label, a count at its end. */
+export function NavItem({ icon, label, href, onPress, count, active, leaves }: NavItemProps) {
   const theme = useTheme()
   return (
     <View role="listitem">
@@ -185,21 +292,23 @@ export function NavItem({ icon, label, href, onPress, count, active }: NavItemPr
           paddingVertical: sidebar.itemY,
           borderRadius: tokens.radius.sm,
           backgroundColor: active
-            ? alpha(theme.colors.text, 0.06)
+            ? alpha(theme.colors.text, 0.08)
             : hovered
-              ? theme.colors.s2
+              ? alpha(theme.colors.text, 0.04)
               : 'transparent',
         })}
       >
         {({ hovered }) => (
           <>
-            <View style={{ opacity: active ? 1 : 0.85 }}>
-              <Icon name={icon} size={tokens.icon.size.sm} color={active ? 'accent' : 'text-2'} />
-            </View>
+            <Icon
+              name={icon}
+              size={tokens.icon.size.sm}
+              color={active ? 'accent' : hovered ? 'text-2' : 'text-3'}
+            />
             <Text
               size={ui.size}
               leading={ui.leading}
-              weight={active ? 500 : 400}
+              weight={500}
               color={active || hovered ? 'text' : 'text-2'}
               numberOfLines={1}
               style={{ flex: 1, minWidth: 0 }}
@@ -211,69 +320,10 @@ export function NavItem({ icon, label, href, onPress, count, active }: NavItemPr
                 {count.toLocaleString()}
               </Text>
             )}
+            {leaves ? <Icon name="external" size={tokens.icon.size.xs} color="text-3" /> : null}
           </>
         )}
       </Press>
-    </View>
-  )
-}
-
-const statusDot: Record<'online' | 'degraded' | 'offline', ColorRole> = {
-  online: 'success',
-  degraded: 'warning',
-  offline: 'danger',
-}
-
-export type ServerCardProps = {
-  name: string
-  /** Its version and clients, in a line. */
-  detail: string
-  status: keyof typeof statusDot
-  /** The status in words, for screen readers. Default Online, Degraded or Offline. */
-  statusLabel?: string
-}
-
-const STATUS_WORD = { online: 'Online', degraded: 'Degraded', offline: 'Offline' } as const
-
-/** The server at the sidebar's foot: a dot with a soft ring, its name and a line under it. */
-export function ServerCard({ name, detail, status, statusLabel }: ServerCardProps) {
-  const theme = useTheme()
-  const dot = theme.colors[statusDot[status]]
-  return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: s['2'] + s['0.5'],
-        padding: s['2'] + s['0.5'],
-        borderWidth: line.thin,
-        borderColor: theme.colors.line,
-        borderRadius: tokens.radius.md,
-        backgroundColor: theme.colors.s2,
-      }}
-    >
-      <View
-        aria-hidden
-        style={{
-          width: s['2'],
-          height: s['2'],
-          borderRadius: tokens.radius.pill,
-          backgroundColor: dot,
-          boxShadow: `0 0 0 3px ${alpha(dot, 0.25)}`,
-          flexShrink: 0,
-        }}
-      />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text size={ui.size} leading={ui.leading} weight={500} numberOfLines={1}>
-          {name}
-          <Text size={ui.size} leading={ui.leading} style={HIDDEN_TEXT}>
-            {`: ${statusLabel ?? STATUS_WORD[status]}`}
-          </Text>
-        </Text>
-        <Text numeric size={webText.label.size} leading={1.4} color="text-3" numberOfLines={1}>
-          {detail}
-        </Text>
-      </View>
     </View>
   )
 }
@@ -499,8 +549,10 @@ const itemDot: Record<'success' | 'warning' | 'danger' | 'neutral', ColorRole> =
 
 export type StatusItemProps = {
   children: string
-  /** A dot before the text, which says the status too. */
+  /** A dot before the text. The status is in words too: in the text itself or in `status`. */
   dot?: keyof typeof itemDot
+  /** The dot's status in words, for screen readers, when the text doesn't say it (a server's name). */
+  status?: string
   /** Pushes this item and the ones after it to the end. */
   end?: boolean
   /**
@@ -510,7 +562,7 @@ export type StatusItemProps = {
   hideCompact?: boolean
 }
 
-export function StatusItem({ children, dot, end, hideCompact }: StatusItemProps) {
+export function StatusItem({ children, dot, status, end, hideCompact }: StatusItemProps) {
   const theme = useTheme()
   const shown = useWindowAtLeast(hideCompact ? REGULAR_WIDTH : 0)
   if (!shown) return null
@@ -538,6 +590,11 @@ export function StatusItem({ children, dot, end, hideCompact }: StatusItemProps)
       ) : null}
       <Text size={webText.label.size} mono color="text-3" numberOfLines={1} style={{ minWidth: 0 }}>
         {children}
+        {status ? (
+          <Text size={webText.label.size} mono style={HIDDEN_TEXT}>
+            {`: ${status}`}
+          </Text>
+        ) : null}
       </Text>
     </View>
   )
@@ -631,7 +688,7 @@ export type StatProps = {
 
 /** A figure in a panel or widget: 26 semibold with the display tracking, a caption under it. */
 export function Stat({ value, unit, caption }: StatProps) {
-  const size = serverCard.mark
+  const size = stat.size
   return (
     <View style={{ minWidth: 0, gap: s['1'] }}>
       <Text
