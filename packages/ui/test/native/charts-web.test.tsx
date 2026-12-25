@@ -16,6 +16,7 @@ await drawWithReactNativeWeb()
 const testing = await import('@testing-library/react')
 const { cleanup, screen } = testing
 const { ThemeProvider } = await import('../../src/native/theme.tsx')
+const { sparkPaths } = await import('../../src/native/sparkline.tsx')
 const { Bars, HeatStrip, Legend, Ring, SplitBar, TrendChart, heatStep } = await import(
   '../../src/native/index.ts'
 )
@@ -114,5 +115,18 @@ describe('the chart parts', () => {
     expect(heatStep(5, 10)).toBe(2)
     expect(heatStep(10, 10)).toBe(4)
     expect(heatStep(3, 0)).toBe(0)
+  })
+})
+
+describe('Sparkline', () => {
+  test('spaces its values evenly from edge to edge', () => {
+    expect(sparkPaths([0, 10, 5], 10).line).toBe('M0.00 31.00 L50.00 1.00 L100.00 16.00')
+  })
+
+  test('places them by their time when it’s given, the area under them alone', () => {
+    // a server that started halfway through the window: its line and its area start there
+    const { line, area } = sparkPaths([0, 10], 10, [0.5, 1])
+    expect(line).toBe('M50.00 31.00 L100.00 1.00')
+    expect(area).toBe('M50.00 31.00 L100.00 1.00 L100.00 32 L50.00 32 Z')
   })
 })

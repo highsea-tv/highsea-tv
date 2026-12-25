@@ -29,23 +29,32 @@ const DASH = {
 const W = 100
 const H = 32
 
+/** A series' line, and the area under it, in the graph's own 100 × 32 box. */
+export function sparkPaths(values: number[], max: number, at?: number[]) {
+  const x = (i: number) =>
+    ((at?.[i] ?? (values.length > 1 ? i / (values.length - 1) : 0)) * W).toFixed(2)
+  const line = values
+    .map((v, i) => `${i ? 'L' : 'M'}${x(i)} ${(H - 1 - (v / max) * (H - 2)).toFixed(2)}`)
+    .join(' ')
+  return { line, area: `${line} L${x(values.length - 1)} ${H} L${x(0)} ${H} Z` }
+}
+
 export function Sparkline({
   series,
+  at,
   height = sparkline.height,
 }: {
   series: SparkSeries[]
+  /**
+   * Where each value sits across the graph, 0 to 1, for samples placed by their time: a gap keeps
+   * its width and a line that has just begun isn't stretched. Evenly spaced from edge to edge
+   * without it.
+   */
+  at?: number[]
   height?: number
 }) {
   const theme = useTheme()
   const max = Math.max(1, ...series.flatMap((s) => s.values))
-  const path = (values: number[]) =>
-    values
-      .map((v, i) => {
-        const x = values.length > 1 ? (i / (values.length - 1)) * W : 0
-        const y = H - 1 - (v / max) * (H - 2)
-        return `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`
-      })
-      .join(' ')
   return (
     <View
       style={{ height, width: '100%' }}
@@ -58,13 +67,13 @@ export function Sparkline({
           <G key={`${s.color}-${s.fill ? 1 : 0}-${s.dash ?? 'solid'}`}>
             {s.fill && s.values.length > 1 ? (
               <Path
-                d={`${path(s.values)} L${W} ${H} L0 ${H} Z`}
+                d={sparkPaths(s.values, max, at).area}
                 fill={theme.colors[s.color]}
                 opacity={0.1}
               />
             ) : null}
             <Path
-              d={path(s.values)}
+              d={sparkPaths(s.values, max, at).line}
               fill="none"
               stroke={theme.colors[s.color]}
               strokeWidth={sparkline.stroke}

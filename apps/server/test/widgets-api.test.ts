@@ -27,14 +27,18 @@ async function started(clock?: Clock) {
 
 describe('the network’s activity', () => {
   test('is the samples taken, with what’s running now', async () => {
-    const { runtime, ownerApi } = await started()
+    const clock = createFakeClock()
+    const { runtime, ownerApi } = await started(clock)
     runtime.networkActivity.sent(2_048)
+    runtime.networkActivity.sample()
+    // the step the sample is in is given once it's over
+    clock.advance(3_000)
     runtime.networkActivity.sample()
     const read = await ownerApi.widgets.network({ query: { minutes: 5 } })
     expect(read).toMatchObject({ minutes: 5, downloads: 0, seeding: 0 })
     expect(read.streams).toEqual({ local: 0, remote: 0 })
-    expect(read.samples).toHaveLength(1)
     expect(read.samples[0]?.streams).toBeGreaterThan(0)
+    expect(read.now.streams).toBeGreaterThan(0)
   })
 
   test('is for staff', async () => {

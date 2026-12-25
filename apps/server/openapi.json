@@ -5614,6 +5614,25 @@
               "$ref": "#/components/schemas/NetworkSample"
             }
           },
+          "now": {
+            "type": "object",
+            "properties": {
+              "down": {
+                "type": "number"
+              },
+              "up": {
+                "type": "number"
+              },
+              "streams": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "down",
+              "up",
+              "streams"
+            ]
+          },
           "downloads": {
             "type": "integer"
           },
@@ -5639,6 +5658,7 @@
         "required": [
           "minutes",
           "samples",
+          "now",
           "downloads",
           "seeding",
           "streams"
@@ -29909,7 +29929,7 @@
           "Dashboard"
         ],
         "summary": "The network’s activity: downloads, uploads and streams",
-        "description": "Kept in memory a second at a time for an hour, and averaged to at most 120 samples.",
+        "description": "Kept in memory a second at a time for an hour, and averaged over at most 120 steps at fixed times. A sample is given once its step is over and doesn’t change after.",
         "x-highsea-access": "staff",
         "security": [
           {

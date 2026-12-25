@@ -100,19 +100,17 @@ export function NetworkWidget(props: WidgetProps) {
   return (
     <Widget {...props} kind="network" query={query} meta={() => t('network.meta', { minutes })}>
       {(activity) => {
-        const latest = activity.samples[activity.samples.length - 1]
-        const now = {
-          down: latest?.down ?? 0,
-          up: latest?.up ?? 0,
-          streams: latest?.streams ?? 0,
-        }
+        const { now } = activity
         const values: Record<SeriesKey, number[]> = {
           down: activity.samples.map((x) => x.down),
           up: activity.samples.map((x) => x.up),
           streams: activity.samples.map((x) => x.streams),
         }
-        // a line needs two points: a server that just started has none yet
-        for (const k of SERIES) if (values[k].length < 2) values[k] = [now[k], now[k]]
+        // each point at its own time, back from the newest: a server that started two minutes ago
+        // draws two minutes, not ten
+        const times = activity.samples.map((x) => Date.parse(x.at))
+        const end = times.at(-1) ?? 0
+        const at = times.map((x) => Math.max(0, 1 - (end - x) / (minutes * 60_000)))
         const drawn = SERIES.filter((k) => filter === 'all' || filter === k)
         const peak = Math.max(0, ...drawn.flatMap((k) => values[k]))
         const playing = activity.streams.local + activity.streams.remote
@@ -197,6 +195,7 @@ export function NetworkWidget(props: WidgetProps) {
               <View style={{ flex: 1, minHeight: 0 }}>
                 <Sparkline
                   height={'100%' as unknown as number}
+                  at={at}
                   series={drawn.map((k) => ({
                     values: values[k],
                     color: LOOK[k].color,
