@@ -38,6 +38,11 @@ on:
     types: [opened, synchronize, reopened, labeled]
   # the release runs it beside its builds (release.yml)
   workflow_call:
+    inputs:
+      keep-cache:
+        description: Write the fixtures' build cache for later runs (a minute or more)
+        type: boolean
+        default: true
   # the nightly run on next (nightly.yml), or by hand
   workflow_dispatch:
 
@@ -86,29 +91,25 @@ jobs:
         timeout-minutes: 5
         run: bunx playwright-core install chromium
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-      # from ci.yml's amd64 cache when it's there
-      - name: Build the image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
-          context: .
-          platforms: linux/amd64
+          # the runner is thrown away after the job, and removing the builder took 40 s of it
+          # (https://github.com/docker/setup-buildx-action#inputs)
+          cleanup: false
+      # Both at once (scripts/e2e/docker-bake.hcl): one after the other they took 4 and 3.6 minutes,
+      # most of the second spent exporting an image whose stages the first had built. `source: .`
+      # builds the checkout; by default the action builds the commit from GitHub
+      # (https://github.com/docker/bake-action#source-semantics).
+      - name: Build the image and the fixtures
+        uses: docker/bake-action@5be5f02ff8819ecd3092ea6b2e6261c31774f2b4 # v6.10.0
+        with:
+          source: .
+          files: scripts/e2e/docker-bake.hcl
           load: true
           provenance: false
-          tags: highsea:ci
-          cache-from: type=gha,scope=image-linux/amd64
-      - name: Build the fixtures
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
-        with:
-          context: .
-          target: e2e-fixtures
-          platforms: linux/amd64
-          load: true
-          provenance: false
-          tags: highsea-e2e-fixtures
-          cache-from: |
-            type=gha,scope=image-linux/amd64
-            type=gha,scope=e2e-fixtures
-          cache-to: type=gha,scope=e2e-fixtures,mode=max
+          # A release only reads the cache: the nightly run writes it. `inputs` is empty outside a
+          # call, and `'false'` is what a release's `false` formats to
+          set: |
+            ${{ format('{0}', inputs.keep-cache) != 'false' && 'fixtures.cache-to=type=gha,scope=e2e-fixtures,mode=max' || '' }}
       - name: The run
         run: bun scripts/e2e/run.ts
         env:

@@ -35,7 +35,8 @@
 # (https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
 name: CI
 
-# A push to next or main runs the fast tier whatever it changed, the internal docs alone included.
+# A push to next or main runs the fast tier whatever it changed, the internal docs alone included,
+# unless next's files are exactly what a pull request's CI just tested (`changes`, below).
 #
 # A pull request has no path filter: next and main require `check`, and a workflow its paths skip
 # leaves its required checks pending, which blocks the merge (troubleshooting-required-status-checks,
@@ -54,8 +55,13 @@ on:
     branches: [next, main]
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-  # the release runs it whole beside its builds (release.yml)
+  # the release runs it beside its builds (release.yml)
   workflow_call:
+    inputs:
+      image-elsewhere:
+        description: The caller builds and checks the image itself, so `image` is skipped
+        type: boolean
+        default: false
   # the nightly run on next (nightly.yml), or by hand: every tier
   workflow_dispatch:
 
@@ -92,13 +98,24 @@ jobs:
   # (https://github.com/actions/checkout#usage). `--no-renames` lists a moved file under both its
   # names, so moving code into docs/ still counts as code. Any other event (a push, a release's
   # `workflow_call`) says `true` without looking, and so does a failed step: the fast tier runs then.
+  #
+  # A push to next is the other time it says `false` (since 2026-12-25): when the pull request it
+  # merged was up to date and its own CI passed, next has exactly the files that run tested, and
+  # testing them again shows nothing new. .github/scripts/already-tested.sh has the rule, and says
+  # `false`, so the tests run, for anything it can't show. The release still tests everything.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    # already-tested.sh reads the merged pull request and its runs; a caller must allow these too
+    # (https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
       code: ${{ steps.files.outputs.code }}
     steps:
-      - if: github.event_name == 'pull_request'
+      - if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/next')
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
@@ -108,8 +125,19 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [ "$EVENT" = push ] && [ "$REF" = refs/heads/next ]; then
+            if [ "$(bash .github/scripts/already-tested.sh)" = true ]; then
+              echo "code=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::The pull request's CI tested exactly these files, so the checks are skipped"
+              exit 0
+            fi
+          fi
           if [ "$EVENT" != pull_request ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -501,8 +529,17 @@ jobs:
   # better-sqlite3 compiles without QEMU (https://docs.docker.com/build/ci/github-actions/multi-platform/).
   # Its cache has a scope per platform, so the two don't overwrite each other
   # (https://docs.docker.com/build/cache/backends/gha/#scope).
+  #
+  # A release skips it (since 2026-12-25, ADR 0050): its own `image` job runs the same checks on the
+  # image it ships, where this one built the image a second time and spent 4 of its 11 minutes
+  # writing the cache below. Outside a call `inputs` is empty, so this runs. Otherwise it's
+  # `&heavy`, written again because an alias can't be added to.
   image:
-    if: *heavy
+    if: >-
+      !inputs.image-elsewhere
+      && ((github.event_name == 'pull_request'
+          && (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')))
+        || (github.event_name != 'pull_request' && github.event_name != 'push'))
     strategy:
       fail-fast: false
       matrix:
@@ -553,27 +590,10 @@ jobs:
             org.opencontainers.image.created=${{ steps.meta.outputs.created }}
           cache-from: type=gha,scope=image-${{ matrix.platform }}
           cache-to: type=gha,scope=image-${{ matrix.platform }},mode=max
-      - name: It boots and reports healthy
-        run: |
-          docker run -d --name highsea -p 3000:3000 highsea:ci
-          for _ in $(seq 1 30); do
-            status=$(docker inspect --format '{{.State.Health.Status}}' highsea)
-            [ "$status" = healthy ] && break
-            sleep 2
-          done
-          docker logs highsea
-          curl -fsS http://127.0.0.1:3000/api/health
-          curl -fsS -o /dev/null http://127.0.0.1:3000/
-          docker stop highsea
-          test "$(docker inspect --format '{{.State.ExitCode}}' highsea)" = 0
-      - name: Its size and largest folders
-        run: bun scripts/image.ts size highsea:ci
-      - name: Its hardware encoders, filters and drivers
-        run: bun scripts/image.ts hardware highsea:ci
-      - name: The user its entrypoint runs highsea as
-        run: bun scripts/image.ts user highsea:ci
-      - name: The TUN device the built-in VPN makes its interface on
-        run: bun scripts/image.ts tun highsea:ci
+      # the same checks a release runs on the image it ships
+      - uses: ./.github/actions/image-checks
+        with:
+          image: highsea:ci
       # The same build again from the cache, exported as an OCI layout with what a release pushes:
       # BuildKit's provenance (mode=min, its default) and the SBOM, which is opt-in
       # (https://docs.docker.com/build/metadata/attestations/). `tar=false` writes a folder

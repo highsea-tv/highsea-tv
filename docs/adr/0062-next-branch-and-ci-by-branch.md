@@ -145,3 +145,13 @@ The owner asked, on 2026-12-02, not to wait 30 to 60 minutes per merge while sti
 ## 2026-12-19: the Android TV build in the heavy tier (android-tv.md › T1, HT-186)
 
 `native.yml` gains an `androidtv` job on `ubuntu-24.04` with the iOS and tvOS jobs' condition: the bundle check for the web renderer (`client-androidtv`), the release APK signed with the debug key, and the licence audit with the build's Maven libraries. An Android build needs no Mac, so it doesn't wait on GitHub's short macOS runners. The D-pad walk on an emulator stays local until T5 (the owner's answer 8).
+
+## 2026-12-25: a merge whose files were just tested doesn't test them again
+
+The owner asked, on 2026-12-25, for quicker hotfixes. A squash merge of an up-to-date pull request puts exactly the files its CI tested on `next`, and `next` then spent about 5 minutes testing them again before a release could start.
+
+- **`ci.yml`'s `changes` job skips the fast tier on a push to `next`** when `.github/scripts/already-tested.sh` can show three things: the pull request's head held `next`'s latest commit before the merge, so GitHub's test merge ([Events › pull_request](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)) had the head's own files; the merged commit's git tree is the head's; and `ci.yml` passed for that head with its `check` job run, not skipped as it is for the internal docs alone.
+- **Anything else runs the tests:** a pull request that wasn't up to date, a commit pushed without one (a release's own), a merge with other files, or a request to GitHub that fails.
+- **`changes` gains `actions: read` and `pull-requests: read`** to look, and the release grants them when it calls `ci.yml` ([Reusing workflow configurations](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)).
+
+**Consequences.** `next`'s own run after such a merge is one short job, so a release can start at once. What it no longer catches is a test that fails only sometimes and passed the first time; the release and the nightly run still test every commit they use whole. Read against `next`'s last eight commits, the rule skipped the six merges and tested the two release commits.
