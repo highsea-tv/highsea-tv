@@ -246,14 +246,17 @@ export function dashboardAnswers({ wall, wallMs, userOf }: AdminKit): Answers {
       network: ({ query }) => {
         const minutes = query.minutes ?? 10
         const a = networkActivity(Date.now(), minutes, 'mixed')
+        const samples = a.samples.map((x) => ({
+          at: new Date(x.at).toISOString(),
+          down: Math.round(x.down),
+          up: Math.round(x.up),
+          streams: Math.round(x.local + x.remote),
+        }))
+        const { down = 0, up = 0, streams = 0 } = samples.at(-1) ?? {}
         return {
           minutes,
-          samples: a.samples.map((x) => ({
-            at: new Date(x.at).toISOString(),
-            down: Math.round(x.down),
-            up: Math.round(x.up),
-            streams: Math.round(x.local + x.remote),
-          })),
+          samples,
+          now: { down, up, streams },
           downloads: a.downloads,
           seeding: a.seeding,
           streams: a.streams,

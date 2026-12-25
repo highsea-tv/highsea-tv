@@ -102,8 +102,9 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
         minutes: 10,
         samples: [
           { at: '2026-11-18T12:00:00.000Z', down: 2_000_000, up: 300_000, streams: 0 },
-          { at: '2026-11-18T12:00:05.000Z', down: 2_500_000, up: 250_000, streams: 1_200_000 },
+          { at: '2026-11-18T12:05:00.000Z', down: 2_500_000, up: 250_000, streams: 1_200_000 },
         ],
+        now: { down: 2_600_000, up: 240_000, streams: 1_100_000 },
         downloads: 2,
         seeding: 4,
         streams: { local: 1, remote: 0 },
@@ -306,6 +307,11 @@ describe('the widgets', () => {
     expect(legend.getByRole('radio', { name: /Uploads/ }).getAttribute('aria-checked')).toBe('true')
     expect(all.getAttribute('aria-checked')).toBe('false')
     expect(page.getByRole('img', { name: /Now: downloads .*, uploads .*, streams/ })).toBeTruthy()
+  })
+
+  test('Network’s figures are the server’s rates now, not the graph’s last point', async () => {
+    const { page } = await open()
+    expect(page.getByRole('img', { name: /Now: downloads 2\.6 MB\/s/ })).toBeTruthy()
   })
 
   test('Weather asks nothing without a place; Choose a place sets one and saves it', async () => {

@@ -14,23 +14,27 @@ const WIDGETS = `${API_PREFIX}/widgets`
 
 // ---------------------------------------------------------------- network
 
-export const NetworkSample = z
-  .object({
-    at: IsoDate,
-    /** The torrent client's rates, bytes a second. */
-    down: z.number(),
-    up: z.number(),
-    /** What the server sent to players (direct play, direct stream and transcodes), bytes a second. */
-    streams: z.number(),
-  })
-  .openapi('NetworkSample')
+const networkRates = {
+  /** The torrent client's rates, bytes a second. */
+  down: z.number(),
+  up: z.number(),
+  /** What the server sent to players (direct play, direct stream and transcodes), bytes a second. */
+  streams: z.number(),
+}
+
+export const NetworkSample = z.object({ at: IsoDate, ...networkRates }).openapi('NetworkSample')
 
 export const NetworkActivity = z
   .object({
     /** The window asked for, in minutes. */
     minutes: z.number().int(),
-    /** Oldest first, each the average of the seconds up to it; at most 120. */
+    /**
+     * Oldest first, each the average of the step that ended then; at most 121. Steps sit at fixed
+     * times and are given once they're over, so a sample is the same in every answer.
+     */
     samples: z.array(NetworkSample),
+    /** The rates now, averaged over the last few seconds. */
+    now: z.object(networkRates),
     /** Torrents downloading and seeding now. */
     downloads: z.number().int(),
     seeding: z.number().int(),
@@ -297,7 +301,7 @@ export const widgets = {
     tags: ['Dashboard'],
     summary: 'The network’s activity: downloads, uploads and streams',
     description:
-      'Kept in memory a second at a time for an hour, and averaged to at most 120 samples.',
+      'Kept in memory a second at a time for an hour, and averaged over at most 120 steps at fixed times. A sample is given once its step is over and doesn’t change after.',
     ...access('staff'),
     request: {
       query: z.object({

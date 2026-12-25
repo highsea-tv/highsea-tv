@@ -286,6 +286,7 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
       return json({
         minutes: Number(u.searchParams.get('minutes') ?? 10),
         samples: state.speeds.map((x) => ({ ...x, streams: 0 })),
+        now: { down: 0, up: 0, ...state.speeds.at(-1), streams: 0 },
         downloads: state.torrents.filter((t) => t.state === 'downloading').length,
         seeding: state.torrents.filter((t) => t.state === 'seeding').length,
         streams: { local: 0, remote: 0 },

@@ -31,27 +31,85 @@ describe('the network’s activity', () => {
     activity.sent(1_000)
     tick()
     tick()
-    const read = activity.read(10)
+    const read = activity.read(1)
     expect(read.samples.map((s) => s.streams)).toEqual([4_000, 0])
     expect(read.samples[0]).toMatchObject({ down: 5_000, up: 1_000 })
-    expect(read).toMatchObject({ minutes: 10, downloads: 2, seeding: 3, streams: { local: 1 } })
+    expect(read).toMatchObject({ minutes: 1, downloads: 2, seeding: 3, streams: { local: 1 } })
   })
 
-  test('a read is the window asked for, averaged to at most 120 points', () => {
+  test('a point keeps its value from one read to the next, and only a finished step is given', () => {
+    const { activity, tick, set } = sampler()
+    let i = 0
+    const next = (seconds: number) => {
+      // a rate that changes every second, so any other grouping gives other averages
+      for (let n = 0; n < seconds; n++, i++) {
+        set({ down: (i * 7_919) % 100_003, up: (i * 104_729) % 9_973 })
+        activity.sent((i * 1_299_709) % 50_021)
+        tick()
+      }
+    }
+    next(700)
+    let before = activity.read(10).samples
+    for (let poll = 0; poll < 60; poll++) {
+      next(2)
+      const after = activity.read(10).samples
+      const known = new Map(after.map((s) => [s.at, s]))
+      // all but the step or so that left the window are still there, unchanged
+      const kept = before.filter((s) => known.has(s.at))
+      expect(kept.length).toBeGreaterThanOrEqual(before.length - 1)
+      for (const s of kept) expect(known.get(s.at)).toEqual(s)
+      before = after
+    }
+  })
+
+  test('the hour’s oldest point is whole until it leaves', () => {
+    const { activity, tick, set } = sampler()
+    for (let i = 0; i < 3_700; i++) {
+      set({ down: i, up: 0 })
+      tick()
+    }
+    const oldest = activity.read(60).samples[1]
+    for (let i = 0; i < 29; i++) tick()
+    expect(activity.read(60).samples.find((s) => s.at === oldest?.at)).toEqual(
+      oldest as NonNullable<typeof oldest>,
+    )
+  })
+
+  test('a held-up server leaves a gap, not points out of place', () => {
+    const { activity, tick } = sampler()
+    for (let i = 0; i < 20; i++) tick()
+    tick(20)
+    for (let i = 0; i < 10; i++) tick()
+    const at = activity.read(10).samples.map((s) => Date.parse(s.at) / 1000)
+    const gaps = at.slice(1).map((x, i) => x - (at[i] as number))
+    expect(gaps.every((g) => g % 5 === 0)).toBe(true)
+    expect(Math.max(...gaps)).toBeGreaterThanOrEqual(15)
+  })
+
+  test('the current rates are the last five seconds’ average', () => {
+    const { activity, tick } = sampler()
+    expect(activity.read(10).now).toEqual({ down: 0, up: 0, streams: 0 })
+    for (let i = 0; i < 10; i++) tick()
+    activity.sent(10_000)
+    tick()
+    expect(activity.read(10).now.streams).toBe(2_000)
+  })
+
+  test('a read is the window asked for, averaged over at most 120 steps', () => {
     const { activity, tick, set } = sampler()
     set({ down: 100, up: 0 })
-    for (let i = 0; i < 3_600; i++) tick()
-    expect(activity.read(60).samples).toHaveLength(120)
-    expect(activity.read(10).samples).toHaveLength(120)
-    expect(activity.read(1).samples).toHaveLength(60)
+    for (let i = 0; i < 3_700; i++) tick()
+    expect(activity.read(60).samples).toHaveLength(121)
+    expect(activity.read(10).samples).toHaveLength(121)
+    expect(activity.read(1).samples).toHaveLength(61)
     expect(activity.read(60).samples.every((s) => s.down === 100)).toBe(true)
   })
 
   test('keeps an hour, no more', () => {
     const { activity, tick } = sampler()
     for (let i = 0; i < 4_000; i++) tick()
-    // the hour's 3,600 samples, five a point
-    expect(activity.read(120).samples).toHaveLength(120)
+    // an hour and a minute, a minute a point
+    expect(activity.read(120).samples.length).toBeLessThanOrEqual(62)
   })
 })
 
