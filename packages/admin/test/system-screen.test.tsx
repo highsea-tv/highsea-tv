@@ -287,12 +287,10 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
       state.health = state.health.filter((h) => h.id !== 'import-blocked-d1')
       return json(queueItem(1, 'importing'))
     case 'DELETE /api/v1/queue/d1':
-      state.health = state.health.filter((h) => h.id !== 'import-blocked-d1')
+    case 'DELETE /api/v1/queue/d2': {
+      const id = u.pathname.split('/').at(-1)
+      state.health = state.health.filter((h) => h.id !== `import-blocked-${id}`)
       return new Response(null, { status: 204 })
-    case 'POST /api/v1/bulk/queue': {
-      const { ids } = JSON.parse(String(init.body)) as { ids: string[] }
-      state.health = []
-      return json({ ids, skipped: [], job: null })
     }
     case 'GET /api/v1/system/tasks':
       return json(state.tasks)
@@ -570,8 +568,22 @@ describe('System › Health’s actions', () => {
     expect(within(dialog).getByText('Remove 2 downloads?')).toBeTruthy()
     await user.click(within(dialog).getByRole('button', { name: 'Remove all' }))
     await settle()
-    expect(requested('/api/v1/bulk/queue')).toHaveLength(1)
+    expect(requested('/api/v1/queue/d1')).toHaveLength(1)
+    expect(requested('/api/v1/queue/d2')).toHaveLength(1)
     expect(page.getByText('Everything’s healthy')).toBeTruthy()
+  })
+
+  test('one that can’t be removed doesn’t stop the rest', async () => {
+    // the fake has no answer for `gone`
+    state.health = [blocked('gone'), blocked('d1')]
+    const { page, user } = await open(<System tab="health" />)
+    await user.click(page.getByRole('button', { name: 'Remove all' }))
+    shown()
+    await user.click(within(page.getByRole('dialog')).getByRole('button', { name: 'Remove all' }))
+    await settle()
+    expect(requested('/api/v1/queue/d1')).toHaveLength(1)
+    expect(page.getByText(/Release gone/)).toBeTruthy()
+    expect(page.queryByText(/Release d1/)).toBeNull()
   })
 
   test('a page to open, the guide’s steps, and trying again', async () => {

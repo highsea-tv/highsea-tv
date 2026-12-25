@@ -107,9 +107,18 @@ export function Health() {
   const remove = useAction((c, id: string) =>
     c.queue.remove({ params: { id }, body: { deleteData: true, blocklist: false } }),
   )
-  const removeAll = useAction((c, ids: string[]) =>
-    c.bulk.queue({ body: { action: 'remove', ids, deleteData: true } }),
-  )
+  // one at a time: the queue's bulk route is still a draft (library-in-bulk.md › B2), which a real
+  // server answers 501. One that fails doesn't stop the rest.
+  const removeAll = useAction(async (c, ids: string[]) => {
+    const failed: Error[] = []
+    for (const id of ids)
+      try {
+        await c.queue.remove({ params: { id }, body: { deleteData: true, blocklist: false } })
+      } catch (e) {
+        failed.push(e as Error)
+      }
+    return { removed: ids.length - failed.length, failed }
+  })
 
   const work = async <R,>(
     key: string,
@@ -163,7 +172,13 @@ export function Health() {
         'remove-all',
         () => removeAll.run(asking.ids),
         t('health.removeFailed'),
-        (o) => toast({ title: t('health.removedAll', { count: o.ids.length }) }),
+        ({ removed, failed }) => {
+          if (removed > 0) toast({ title: t('health.removedAll', { count: removed }) })
+          if (failed.length > 0)
+            toast.error(t('health.removeAllFailed', { count: failed.length }), {
+              description: failed[0]?.message,
+            })
+        },
       )
     else if (asking.kind === 'remove')
       void work(
