@@ -12,15 +12,15 @@
 #      commit: on next, its parents are next's commit and, when main isn't already its ancestor,
 #      main's, so both branches can fast-forward to it. From main nothing is written: a real
 #      release there must be prepared in a commit first, as before.
-#   2. checks: the whole of CI and the end-to-end run, as reusable workflows from the commit the
-#      run started from, beside the builds below. This is the one full gate: since 2026-12-02
+#   2. checks: CI and the end-to-end run, as reusable workflows from the commit the run started
+#      from, beside the builds below. CI's image checks run in `image` instead, on what ships. This is the one full gate: since 2026-12-02
 #      (HT-169) a push to next runs only CI's fast tier, so nothing before the release has run the
 #      heavy jobs for this commit (the nightly run on next may have; nothing reads it). The bump on
 #      top changes only versions and notes, which prepare's own checks and the builds cover.
 #      `checks` passes only when both passed. Native isn't here: nothing it builds ships yet.
 #   3. image: each platform on its own runner, with highsea's keys as build secrets, labels,
-#      provenance and an SBOM, built beside the checks as an OCI layout and its attestations
-#      checked. A dry run uploads it; a real one waits for `checks` to pass and then pushes it by
+#      provenance and an SBOM, built beside the checks as an OCI layout, its attestations
+#      checked, then booted and checked as CI does its own (.github/actions/image-checks). A dry run uploads it; a real one waits for `checks` to pass and then pushes it by
 #      digest, the way Docker's GitHub Builder distributes a build
 #      (https://docs.docker.com/build/ci/github-actions/multi-platform/,
 #      https://docs.docker.com/build/exporters/image-registry/).
@@ -319,11 +319,25 @@ jobs:
   # when they end before the desktop builds (about 7 against 13 to 26 in the releases of
   # 2026-12-02). Nothing waits on them but what publishes: `publishable` (so `merge` and `pages`),
   # the image's push and `github-release`'s gate.
+  #
+  # Since 2026-12-25 (ADR 0050) neither does what the release does better itself: CI's own `image`
+  # is skipped, because the `image` job below runs the same checks on the image that ships, and the
+  # end-to-end run doesn't write its build cache.
   ci:
     uses: ./.github/workflows/ci.yml
+    # what ci.yml's `changes` asks for; a called workflow can't have more than its caller gives
+    # (https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations)
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    with:
+      image-elsewhere: true
 
   e2e:
     uses: ./.github/workflows/e2e.yml
+    with:
+      keep-cache: false
 
   # Both checks passed. It runs whatever they did (`!cancelled()`) and fails unless each result is
   # success: a job whose `needs` failed is skipped, and a skipped job counts as passing
@@ -434,6 +448,10 @@ jobs:
           HIGHSEA_CATALOG_KEY_ID: ${{ secrets.HIGHSEA_CATALOG_KEY_ID }}
           DRY_RUN: ${{ inputs.dry-run }}
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        with:
+          # removing the builder took up to 67 s, on a runner thrown away after the job, with the
+          # release waiting (https://github.com/docker/setup-buildx-action#inputs)
+          cleanup: false
       - name: Labels
         id: meta
         run: echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
@@ -465,6 +483,31 @@ jobs:
           outputs: type=oci,dest=${{ runner.temp }}/highsea-oci,tar=false
       - name: Labels and attestations are there
         run: bun scripts/image.ts attestations "$RUNNER_TEMP/highsea-oci"
+      # What CI's `image` checks on a build of its own (.github/actions/image-checks), here on the
+      # image that ships, before the push. Loaded from this job's builder, whose layers the build
+      # above just made; the docker exporter can't keep attestations, which were checked above.
+      - name: Load it
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          load: true
+          provenance: false
+          tags: highsea:release
+          build-args: VERSION=${{ needs.prepare.outputs.version }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.prepare.outputs.version }}
+            org.opencontainers.image.revision=${{ needs.prepare.outputs.commit }}
+            org.opencontainers.image.created=${{ steps.meta.outputs.created }}
+          secrets: |
+            opensubtitles=${{ secrets.HIGHSEA_OPENSUBTITLES_KEY }}
+            trakt_id=${{ secrets.HIGHSEA_TRAKT_CLIENT_ID }}
+            trakt_secret=${{ secrets.HIGHSEA_TRAKT_CLIENT_SECRET }}
+            tmdb=${{ secrets.HIGHSEA_TMDB_READ_TOKEN }}
+            fanart=${{ secrets.HIGHSEA_FANART_KEY }}
+      - uses: ./.github/actions/image-checks
+        with:
+          image: highsea:release
       - name: The image, for a dry run's review
         if: ${{ inputs.dry-run }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

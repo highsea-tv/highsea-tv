@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# What an image must do before it can ship, on one already loaded into Docker: it boots, reports
+# healthy, serves the admin and stops cleanly, and has its hardware encoders, its user and its TUN
+# device. Its size is reported, not limited. ci.yml's `image` runs this on the image it builds (the
+# nightly run on next, a pull request into main or with `full-ci`), and a release on the image it
+# ships (release.yml's `image`), so the two can't drift. Bun must be set up first.
+name: Image checks
+description: Boot an image and check what it holds
+inputs:
+  image:
+    description: The image, as Docker has it
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: It boots and reports healthy
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+      run: |
+        docker run -d --name highsea -p 3000:3000 "$IMAGE"
+        for _ in $(seq 1 30); do
+          status=$(docker inspect --format '{{.State.Health.Status}}' highsea)
+          [ "$status" = healthy ] && break
+          sleep 2
+        done
+        docker logs highsea
+        curl -fsS http://127.0.0.1:3000/api/health
+        curl -fsS -o /dev/null http://127.0.0.1:3000/
+        docker stop highsea
+        test "$(docker inspect --format '{{.State.ExitCode}}' highsea)" = 0
+    - name: Its size and largest folders
+      shell: bash
+      run: bun scripts/image.ts size "$IMAGE"
+      env:
+        IMAGE: ${{ inputs.image }}
+    - name: Its hardware encoders, filters and drivers
+      shell: bash
+      run: bun scripts/image.ts hardware "$IMAGE"
+      env:
+        IMAGE: ${{ inputs.image }}
+    - name: The user its entrypoint runs highsea as
+      shell: bash
+      run: bun scripts/image.ts user "$IMAGE"
+      env:
+        IMAGE: ${{ inputs.image }}
+    - name: The TUN device the built-in VPN makes its interface on
+      shell: bash
+      run: bun scripts/image.ts tun "$IMAGE"
+      env:
+        IMAGE: ${{ inputs.image }}

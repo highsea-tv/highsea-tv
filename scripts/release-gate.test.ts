@@ -324,6 +324,7 @@ describe('release.yml’s conditions', () => {
     needs?: string | string[]
     if?: string
     uses?: string
+    with?: Record<string, unknown>
     environment?: unknown
     steps?: Step[]
   }
@@ -400,6 +401,39 @@ describe('release.yml’s conditions', () => {
     // and the build beside the checks writes only the local layout
     for (const s of steps.slice(0, wait))
       expect(String(s.with?.outputs ?? ''), s.name).not.toContain('push')
+  })
+
+  // since 2026-12-25 CI's own `image` is skipped in a release, so its checks must run here instead
+  test('the image that ships is loaded and checked before it’s pushed', () => {
+    expect((workflow.jobs.ci as Job).with).toEqual({ 'image-elsewhere': true })
+    const steps = (workflow.jobs.image as Job).steps ?? []
+    const wait = steps.findIndex((s) => s.run === 'bun scripts/release-gate.ts wait checks')
+    const check = steps.findIndex((s) => s.uses === './.github/actions/image-checks')
+    const load = steps.findIndex((s) => s.with?.load === true)
+    expect(load).toBeGreaterThan(-1)
+    expect(check).toBeGreaterThan(load)
+    expect(wait).toBeGreaterThan(check)
+    // on a dry run too
+    expect(steps[load]?.if).toBeUndefined()
+    expect(steps[check]?.if).toBeUndefined()
+    expect(steps[check]?.with?.image).toBe(steps[load]?.with?.tags)
+    // the same build as the one checked before it and the one pushed after it
+    const builds = steps.filter((s) => s.uses?.startsWith('docker/build-push-action@'))
+    expect(builds.length).toBe(3)
+    for (const key of ['context', 'platforms', 'build-args', 'labels', 'secrets'])
+      for (const b of builds) expect(b.with?.[key], key).toEqual(builds[0]?.with?.[key])
+  })
+
+  test('CI’s own image job runs the same checks, and only a caller can skip it', () => {
+    const ci = Bun.YAML.parse(
+      readFileSync(join(import.meta.dir, '..', '.github', 'workflows', 'ci.yml'), 'utf8'),
+    ) as { on: { workflow_call: { inputs: Record<string, unknown> } }; jobs: Record<string, Job> }
+    expect(ci.on.workflow_call.inputs['image-elsewhere']).toMatchObject({ default: false })
+    const image = ci.jobs.image as Job
+    expect(image.steps?.some((s) => s.uses === './.github/actions/image-checks')).toBe(true)
+    // the heavy tier's condition, which an alias can't add to, still said the same
+    const flat = (condition = '') => condition.replace(/\s+/g, '')
+    expect(flat(image.if)).toBe(`!inputs.image-elsewhere&&(${flat((ci.jobs.playback as Job).if)})`)
   })
 
   // Whether a job after prepare runs, from its `if:`: every term is `!cancelled()`,
