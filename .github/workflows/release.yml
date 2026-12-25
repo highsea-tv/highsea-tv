@@ -153,7 +153,9 @@ jobs:
             exit 1
           else
             bun scripts/release.ts merged > "$RUNNER_TEMP/merged.json"
-            from=$(bun scripts/release.ts changelog "$RUNNER_TEMP/merged.json")
+            # a dry run goes on with nothing to release, to try a change to the release itself
+            flags=(); if [ "$DRY_RUN" = true ]; then flags=(--dry-run); fi
+            from=$(bun scripts/release.ts changelog "$RUNNER_TEMP/merged.json" "${flags[@]}")
             echo "$from"
             case "$from" in *hand*) echo "NOTES_FROM=Unreleased, written by hand" ;; *) echo "NOTES_FROM=the pull requests merged since the last tag" ;; esac >> "$GITHUB_ENV"
             bun scripts/release.ts prepare "$VERSION" --date "$(date -u +%Y-%m-%d)"
