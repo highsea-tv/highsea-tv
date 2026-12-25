@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.4.30",
+    "channel": "stable",
+    "date": "2026-12-25",
+    "notes": [
+      "Retake the guides' screenshots with the new sidebar (#205)",
+      "Keep the Network graph's points in place between refreshes (#206)",
+      "Make System › Health's warnings and errors actionable (#207)"
+    ],
+    "url": "https://github.com/highsea-tv/highsea-tv/releases/tag/v0.4.30"
+  },
+  {
     "version": "0.4.29",
     "channel": "stable",
     "date": "2026-12-25",
@@ -228,15 +239,5 @@
       "HT-115 Discover's shows filled, Discover paged as the libraries, bigger cards with one-line titles (#119)"
     ],
     "url": "https://github.com/highsea-tv/highsea-tv/releases/tag/v0.4.11"
-  },
-  {
-    "version": "0.4.10",
-    "channel": "stable",
-    "date": "2026-11-19",
-    "notes": [
-      "HT-100 Downloads: show where the data comes from, peers or web seeds (#104)",
-      "HT-107 Let the desktop app's styles load and its top bar drag the window (#105)"
-    ],
-    "url": "https://github.com/highsea-tv/highsea-tv/releases/tag/v0.4.10"
   }
 ]

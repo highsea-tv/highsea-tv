@@ -7,6 +7,14 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.30] - 2026-12-25
+
+### Changed
+
+- Retake the guides' screenshots with the new sidebar ([#205](https://github.com/highsea-tv/highsea-tv/pull/205))
+- Keep the Network graph's points in place between refreshes ([#206](https://github.com/highsea-tv/highsea-tv/pull/206))
+- Make System › Health's warnings and errors actionable ([#207](https://github.com/highsea-tv/highsea-tv/pull/207))
+
 ## [0.4.29] - 2026-12-25
 
 ### Changed
@@ -446,7 +454,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.29...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.30...HEAD
+[0.4.30]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.29...v0.4.30
 [0.4.29]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.28...v0.4.29
 [0.4.28]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.27...v0.4.28
 [0.4.27]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.26...v0.4.27
