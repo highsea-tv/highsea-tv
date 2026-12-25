@@ -247,7 +247,7 @@ export type PublicInfo = {
   attributions: Attribution[]
 }
 
-/** The server card and status bar's server. */
+/** The status bar's server. */
 export type ServerView = {
   id: string
   name: string
@@ -410,7 +410,7 @@ export type Runtime = {
   completeSetup(input: SetupInput, meta: RequestMeta): Promise<Issued>
   server(): ServerView
   status(): SystemStatus
-  /** What needs attention, for the server card and System › Health. */
+  /** What needs attention, for the status bar's dot and System › Health. */
   issues(): HealthIssue[]
   /** Dismisses a check that can be dismissed, for good; false for any other id. */
   dismissIssue(id: string): boolean

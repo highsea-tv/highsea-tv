@@ -10,17 +10,19 @@ This layout is locked in [direction.md](../../brand/direction.md#layouts).
 
 - 216px wide on `s1`, with a `line` border on the right.
 - **Lockup:** the highsea mark and wordmark at the top. When server branding is set, the server's name and mark lead instead.
-- **Nav groups,** separated by hairlines:
-  1. Dashboard, Discover, Movies, Wanted, Activity, Downloads (Wanted joined in Phase 2, [wanted.md](../../product/wanted.md));
-  2. Indexers, Subtitles, Curation;
-  3. Settings, System.
+- **Account card:** under the lockup, a `radius-md` card on a 5% `text` wash: a 32px square with the person's initial, their name (600), their role in `text-3`, and a chevron. It opens Your account.
+- **Nav groups,** separated by hairlines, each after the first under a small `text-3` heading (redrawn by the owner on 2026-12-24):
+  1. Dashboard, Discover, Now playing (no heading);
+  2. **Media:** Movies, Shows, Music, Collections;
+  3. **Getting media:** Wanted, Activity, Downloads, Indexers, Subtitles;
+  4. **Server:** Curation, Settings, System.
 
-  Later media types (TV, Music, Books…) join group 1.
+  Later media types (Books, Podcasts…) join Media, before Collections. In a short window the groups scroll, between the account card and the foot.
+- **Foot:** Watch on highsea, under a hairline, with the external mark.
 - **Nav item:**
-  - a 16px icon and a 13px label, with 7 × 10px padding and `radius-sm`;
+  - a 16px icon in `text-3` and a 13px label (500) in `text-2`, with 7 × 10px padding and `radius-sm`;
   - an optional count on the right in mono `text-3` (for example, Movies 412, Activity 5).
-- **Active item:** a subtle `rgb(255 255 255 / 0.06)` background, `text` label, and the icon in `accent`.
-- **Server card,** pinned to the bottom: a status dot, the server name, and the version with connected-client count.
+- **Active item:** a subtle 8% `text` wash (4% on hover), `text` label, and the icon in `accent`.
 
 ### Main area
 
@@ -70,7 +72,7 @@ Comfortable spacing comes from grouping, not from padding. Whitespace separates 
 ## Status and live data
 
 - **Updates without motion:** live values (speeds, progress, ETAs) update in place. Bars animate their width with `duration.color`; numbers change without animation.
-- **Server health:** shown in two places only, the sidebar's server card and the System page. Widgets show their own domain's health (for example, indexers backing off).
+- **Server health:** shown in two places only, the status bar's dot and the System page. Widgets show their own domain's health (for example, indexers backing off).
 - **Status bar:** a thin status bar at the bottom shows server, version, connected clients, resources and background jobs, its items hidden by width as the window narrows. It comes from the archived Signal layout ([admin-shell.md](../../product/admin-shell.md)).
 
 ## Responsive
