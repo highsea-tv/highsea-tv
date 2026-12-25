@@ -7,6 +7,12 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.31] - 2026-12-25
+
+### Fixed
+
+- Fix Remove all in System › Health ([#208](https://github.com/highsea-tv/highsea-tv/pull/208))
+
 ## [0.4.30] - 2026-12-25
 
 ### Changed
@@ -455,7 +461,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.30...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.31...HEAD
+[0.4.31]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.30...v0.4.31
 [0.4.30]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.29...v0.4.30
 [0.4.29]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.28...v0.4.29
 [0.4.28]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.27...v0.4.28
