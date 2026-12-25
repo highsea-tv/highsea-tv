@@ -84,6 +84,7 @@ export const system = defineMessages({
   'health.removeAll.title': 'Remove {count} downloads?',
   'health.removeAll.body':
     'The downloads and their data are deleted, so they stop seeding. What’s in your library stays as it is.',
+  'health.removeAllFailed': 'Couldn’t remove {count, plural, one {# download} other {# downloads}}',
   'health.removedAll': 'Removed {count, plural, one {# download} other {# downloads}}',
   'health.dismissed': 'Dismissed',
   'health.dismissedBody': 'Each comes back if it gets worse, or clears and happens again.',
