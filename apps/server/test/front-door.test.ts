@@ -7,7 +7,7 @@ import { request } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { readSetting } from '@highsea-tv/db'
 import { defaultNetworkSettings, HSTS, PRIVATE_RANGES } from '@highsea-tv/network'
-import { PROXY_NOTICE_KEY } from '@highsea-tv/runtime'
+import { HEALTH_DISMISSED_KEY } from '@highsea-tv/runtime'
 import { createApi } from '../src/api/app.ts'
 import { createHttpServer } from '../src/http.ts'
 import { bootRuntime, cleanup, withOwner } from './helpers.ts'
@@ -63,8 +63,8 @@ async function serve() {
       id: string
       level: string
       message: string
-      action?: { kind: string; path: string }
-      dismissible?: boolean
+      actions: { kind: string; path: string }[]
+      dismissible: boolean
     }[]
   return { runtime, send, auth, checks }
 }
@@ -132,7 +132,7 @@ describe('noticing a reverse proxy', () => {
     const notice = (await checks()).find((c) => c.id === 'reverse-proxy')
     expect(notice).toMatchObject({ level: 'notice', dismissible: true })
     expect(notice?.message).toContain('watch.example.net')
-    const path = new URL(notice?.action?.path ?? '', 'http://x')
+    const path = new URL(notice?.actions[0]?.path ?? '', 'http://x')
     expect(path.pathname).toBe('/settings/network')
     expect(Object.fromEntries(path.searchParams)).toEqual({
       proxy: '1',
@@ -159,7 +159,7 @@ describe('noticing a reverse proxy', () => {
     expect((await checks()).some((c) => c.id === 'reverse-proxy')).toBe(false)
   })
 
-  test('dismissed, it stays dismissed', async () => {
+  test('dismissed, it stays dismissed until it’s restored', async () => {
     const { runtime, send, auth, checks } = await serve()
     await send('/', { host: 'watch.example.net', 'x-forwarded-proto': 'https' })
     const dismissed = await send('/api/v1/system/health/reverse-proxy/dismiss', auth, 'POST')
@@ -167,8 +167,56 @@ describe('noticing a reverse proxy', () => {
     await send('/', { host: 'other.example.net', 'x-forwarded-proto': 'https' })
     expect((await checks()).some((c) => c.id === 'reverse-proxy')).toBe(false)
     // kept in the database, so a restart doesn't bring it back
-    expect(readSetting(runtime.db, PROXY_NOTICE_KEY, { dismissed: false }).dismissed).toBe(true)
-    // nothing else can be dismissed
-    expect((await send('/api/v1/system/health/tmdb-key/dismiss', auth, 'POST')).status).toBe(404)
+    expect(Object.keys(readSetting(runtime.db, HEALTH_DISMISSED_KEY, {}))).toEqual([
+      'reverse-proxy',
+    ])
+    const listed = async () =>
+      JSON.parse((await send('/api/v1/system/health/dismissed', auth)).body) as { id: string }[]
+    expect((await listed()).map((c) => c.id)).toEqual(['reverse-proxy'])
+    const restore = () => send('/api/v1/system/health/reverse-proxy/restore', auth, 'POST')
+    expect((await restore()).status).toBe(204)
+    expect((await checks()).some((c) => c.id === 'reverse-proxy')).toBe(true)
+    expect(await listed()).toEqual([])
+    expect((await restore()).status).toBe(404)
+  })
+})
+
+describe('acting on a check', () => {
+  test('a warning is dismissed; an id with no check, or nothing to try again, isn’t found', async () => {
+    const { send, auth, checks } = await serve()
+    const post = (path: string) => send(`/api/v1/system/health/${path}`, auth, 'POST')
+    const key = (await checks()).find((c) => c.id === 'tmdb-key')
+    expect(key).toMatchObject({
+      level: 'warning',
+      dismissible: true,
+      actions: [{ kind: 'open', path: '/settings/general' }],
+    })
+    expect((await post('tmdb-key/retry')).status).toBe(404)
+    expect((await post('tmdb-key/dismiss')).status).toBe(204)
+    expect((await checks()).some((c) => c.id === 'tmdb-key')).toBe(false)
+    expect((await post('nothing/dismiss')).status).toBe(404)
+  })
+
+  test('an id with a path in it, and an error, which is never dismissed', async () => {
+    const { runtime, send, auth, checks } = await serve()
+    const missing = '/nowhere/films'
+    const issues = runtime.issues
+    runtime.issues = () => [
+      ...issues.call(runtime),
+      ...(['error', 'notice'] as const).map((level) => ({
+        id: `${level === 'error' ? 'folder-missing' : 'watch'}:${missing}`,
+        level,
+        source: 'Library',
+        message: 'Something.',
+        since: 1,
+      })),
+    ]
+    const dismiss = (id: string) =>
+      send(`/api/v1/system/health/${encodeURIComponent(id)}/dismiss`, auth, 'POST')
+    expect((await dismiss(`folder-missing:${missing}`)).status).toBe(404)
+    expect((await dismiss(`watch:${missing}`)).status).toBe(204)
+    const ids = (await checks()).map((c) => c.id)
+    expect(ids).toContain(`folder-missing:${missing}`)
+    expect(ids).not.toContain(`watch:${missing}`)
   })
 })

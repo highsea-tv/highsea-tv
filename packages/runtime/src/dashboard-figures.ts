@@ -84,6 +84,8 @@ export type DashboardFiguresDeps = {
   disks(): { path: string; free: number; total: number }[]
   /** System › Health's issues, the forecast's own left out (it's raised from here). */
   issues(): HealthIssue[]
+  /** Whether the owner dismissed it: Needs you leaves it out. */
+  dismissed(issue: Pick<HealthIssue, 'id' | 'level'>): boolean
   /** The indexers, with their health. */
   indexers(): {
     id: string
@@ -215,10 +217,12 @@ export function createDashboardFigures(deps: DashboardFiguresDeps) {
     const now = clock.now()
     const items: AttentionItem[] = []
 
-    const blocked = raw.all(
-      `SELECT release_title AS title, state_reason AS reason, updated_at AS at FROM downloads
+    const blocked = raw
+      .all(
+        `SELECT id, release_title AS title, state_reason AS reason, updated_at AS at FROM downloads
        WHERE state = 'import-blocked' ORDER BY updated_at`,
-    )
+      )
+      .filter((d) => !deps.dismissed({ id: `import-blocked-${d.id}`, level: 'warning' }))
     const latestBlocked = blocked.at(-1)
     if (latestBlocked)
       items.push({
@@ -310,6 +314,7 @@ export function createDashboardFigures(deps: DashboardFiguresDeps) {
       .filter(
         (i) =>
           (i.level === 'warning' || i.level === 'error') &&
+          !deps.dismissed(i) &&
           !i.id.startsWith('import-blocked-') &&
           i.source !== 'Indexers',
       )

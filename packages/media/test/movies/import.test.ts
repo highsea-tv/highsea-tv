@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import { schema } from '@highsea-tv/db'
 import { nodeFs, type TransferFs } from '@highsea-tv/media/shared'
 import { eq } from 'drizzle-orm'
+import { refusalOf } from '../../src/shared/index.ts'
 import { type Clips, hasFfmpeg, makeClips } from '../clips.ts'
 import { reason, SINTEL, setup } from './helpers.ts'
 
@@ -231,6 +232,69 @@ describe.skipIf(!hasFfmpeg)('importing a download', () => {
       releaseTitle: bluray,
     })
     expect(third).toMatchObject({ status: 'imported', already: true })
+  })
+
+  test('a file from the library is scored by its name, as the search that found the upgrade did', async () => {
+    const s = await start()
+    // YTS is one of the low-quality groups every preset scores at -10000
+    const old = 'Sintel.2010.1080p.WEBRip.x264-YTS'
+    const folder = join(s.library, 'Sintel (2010)')
+    mkdirSync(folder, { recursive: true })
+    copyFileSync(clips.main, join(folder, `${old}.mkv`))
+    await s.movies.libraryScan.scan()
+    expect(s.movies.files(SINTEL).map((f) => f.quality.name)).toEqual(['WEBRip-1080p'])
+    const better = 'Sintel.2010.1080p.WEB-DL.x264-GRP'
+    const r = await s.movies.importDownload({
+      itemId: s.row.id,
+      folder: s.download(better, { [`${better}.mkv`]: clips.main }),
+      releaseTitle: better,
+    })
+    expect(r).toMatchObject({ status: 'imported', quality: 'WEBDL-1080p' })
+  })
+
+  test('forced, a release that isn’t an upgrade replaces the file', async () => {
+    const s = await start()
+    const bluray = 'Sintel.2010.1080p.BluRay.x264-GRP'
+    const web = 'Sintel.2010.1080p.WEB-DL.x264-GRP'
+    await s.movies.importDownload({
+      itemId: s.row.id,
+      folder: s.download(bluray, { [`${bluray}.mkv`]: clips.main }),
+      releaseTitle: bluray,
+    })
+    const input = {
+      itemId: s.row.id,
+      folder: s.download(web, { [`${web}.mkv`]: clips.main }),
+      releaseTitle: web,
+    }
+    const refused = await s.movies.importDownload(input)
+    expect(refused.status).toBe('blocked')
+    if (refused.status !== 'imported') expect(refusalOf(refused.reason)).toBe('not-an-upgrade')
+    expect(await s.movies.importDownload({ ...input, force: true })).toMatchObject({
+      status: 'imported',
+      quality: 'WEBDL-1080p',
+    })
+    expect(s.movies.files(SINTEL).map((f) => f.quality.name)).toEqual(['WEBDL-1080p'])
+  })
+
+  test('forced, a release with a blocked file imports without it; one with no film still doesn’t', async () => {
+    const s = await start()
+    const name = 'Sintel.2010.1080p.BluRay.x264-GRP'
+    const input = {
+      itemId: s.row.id,
+      folder: s.download(name, { 'sintel.mkv': clips.main, 'Codec.Installer.exe': 'MZ' }),
+      releaseTitle: name,
+      force: true,
+    }
+    expect(await s.movies.importDownload(input)).toMatchObject({ status: 'imported' })
+    expect(readdirSync(join(s.library, 'Sintel (2010)'))).toEqual([
+      'Sintel (2010) Bluray-1080p.mkv',
+    ])
+    const empty = await s.movies.importDownload({
+      ...input,
+      releaseTitle: `${name}2`,
+      folder: s.download(`${name}2`, { 'readme.txt': 'no film' }),
+    })
+    expect(empty.status).toBe('blocked')
   })
 
   test('a folder outside the root folders and downloads is refused', async () => {

@@ -43,6 +43,11 @@ Page header "System", "What the server is doing, and how it's holding up." Line 
     - The tab refetches every 10 seconds, because CPU and memory have no event.
     - **About** and its Indexer catalog move to the bottom of Status, so TMDB's notice stays on System's first page.
   - **Health:** the list as before, without **Check now**: the checks run on their own, and there's no health job to run.
+  - **Health's actions** (2026-12-24, the owner's request; `packages/runtime/src/health.ts` holds the table): every warning and error says what can be done, in small buttons under its message.
+    - A setting or account: **Open {page}**. A check that can be repeated: **Try again**, then "It worked this time" or "It failed again". A problem outside highsea: **See how to fix it**, a link to the guide.
+    - A refused download: **Remove download** and, when the refusal can be overruled (not an upgrade, its quality, a blocked file), **Import anyway**. Both ask first. Two or more that weren't an upgrade add a line above the list with **Remove all**.
+    - **Dismiss** on warnings and notices, for the owner. It clears the check here, in the dashboard's System health and Needs you, and from notifications. It ends when the check gets worse, or once it's been gone 10 minutes, so its next time shows. Dismissed checks still going are listed under **Dismissed**, with **Restore**. Errors can't be dismissed.
+    - The server leaves out what the person's role can't do. `GET /system/health/dismissed`, `POST /system/health/{id}/dismiss`, `/restore` and `/retry`.
   - **Logs:**
     - Show filters by level on the server, and the search filters the 1,000 lines that come back.
     - **Download logs** has every day still on disk, and a caption says so.

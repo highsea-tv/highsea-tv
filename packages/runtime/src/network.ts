@@ -48,6 +48,7 @@ export type ProxyNotice = {
 }
 
 /** The proxy last seen and whether the owner dismissed the notice, kept across restarts. */
+/** `dismissed`: from before every check could be dismissed (health.ts); one kept there still holds. */
 type ProxyState = { seen: (ProxySighting & { at: number }) | null; dismissed: boolean }
 export const PROXY_NOTICE_KEY = 'network.proxy-notice'
 const noProxy: ProxyState = { seen: null, dismissed: false }
@@ -77,8 +78,6 @@ export type NetworkService = {
   sawProxy(sighting: ProxySighting): void
   /** What to offer about the proxy seen: null when none was, it's dismissed, or highsea is set. */
   proxyNotice(): ProxyNotice | null
-  /** Dismisses the notice for good. */
-  dismissProxyNotice(): void
 }
 
 const URL_PROBLEM = 'Enter the full address, starting with https://'
@@ -263,9 +262,6 @@ export function createNetworkService({
         trustedProxies,
         since: seen.at,
       }
-    },
-    dismissProxyNotice() {
-      if (!proxy.dismissed) keepProxy({ ...proxy, dismissed: true })
     },
   }
   return service

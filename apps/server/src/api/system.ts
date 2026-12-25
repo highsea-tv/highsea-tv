@@ -113,7 +113,16 @@ export function registerSystem(app: OpenAPIHono<Env>) {
   app.openapi(routes.system.healthChecks, (c) =>
     c.json(
       rt(c)
-        .issues()
+        .healthChecks(me(c).user.role)
+        .map((i) => ({ ...i, since: iso(i.since) })),
+      200,
+    ),
+  )
+
+  app.openapi(routes.system.dismissedHealthChecks, (c) =>
+    c.json(
+      rt(c)
+        .dismissedChecks(me(c).user.role)
         .map((i) => ({ ...i, since: iso(i.since) })),
       200,
     ),
@@ -123,6 +132,18 @@ export function registerSystem(app: OpenAPIHono<Env>) {
     if (!rt(c).dismissIssue(c.req.valid('param').id))
       throw new AppError('not-found', 'There’s no check to dismiss there.')
     return c.body(null, 204)
+  })
+
+  app.openapi(routes.system.restoreHealthCheck, (c) => {
+    if (!rt(c).restoreIssue(c.req.valid('param').id))
+      throw new AppError('not-found', 'That check isn’t dismissed.')
+    return c.body(null, 204)
+  })
+
+  app.openapi(routes.system.retryHealthCheck, async (c) => {
+    const result = await rt(c).retryIssue(c.req.valid('param').id)
+    if (!result) throw new AppError('not-found', 'There’s nothing to try again there.')
+    return c.json({ fixed: result === 'fixed' }, 200)
   })
 
   // ---------------------------------------------------------------- setup

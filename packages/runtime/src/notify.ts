@@ -27,6 +27,7 @@ import { IMAGE_ROUTE } from '@highsea-tv/metadata'
 import type { Notifications } from '@highsea-tv/notifications/service'
 import type { EpisodesRef, MovieRef } from '@highsea-tv/notifications/shared'
 import { and, eq, inArray } from 'drizzle-orm'
+import type { Dismissals } from './health.ts'
 import type { HealthIssue } from './system.ts'
 
 const { mediaItems, downloads, subtitleFiles, users } = schema
@@ -50,6 +51,8 @@ export type NotifyDeps = {
   showPoster?(tmdbId: number): string | null
   externalUrl(): string | null
   issues(): HealthIssue[]
+  /** The owner's dismissals: nothing is sent about a check they've dismissed. */
+  dismissals: Dismissals
   /** The server's language and time zone, from General. */
   general(): { language: string; timeZone: string }
 }
@@ -394,12 +397,15 @@ export function createNotify(deps: NotifyDeps) {
     const now = clock.now()
     const seen = readSetting<Record<string, SeenIssue>>(db, HEALTH_SETTING, {})
     const current = new Map<string, HealthIssue & { level: 'warning' | 'error' }>()
-    for (const i of deps.issues())
+    const issues = deps.issues()
+    deps.dismissals.sweep(issues)
+    for (const i of issues)
       if (i.level === 'warning' || i.level === 'error')
         current.set(`${i.id}|${i.level}`, i as HealthIssue & { level: 'warning' | 'error' })
     const next: Record<string, SeenIssue> = {}
     const url = page('/system/health')
     let changes = 0
+    let kept = false
     for (const [k, i] of current) {
       const before = seen[k]
       if (before) {
@@ -407,6 +413,8 @@ export function createNotify(deps: NotifyDeps) {
         continue
       }
       next[k] = { source: i.source, level: i.level, message: i.message, since: now }
+      kept = true
+      if (deps.dismissals.has(i)) continue
       notifications.notify(
         'health',
         { level: i.level, source: i.source, message: i.message, cleared: false, url },
@@ -416,6 +424,9 @@ export function createNotify(deps: NotifyDeps) {
     }
     for (const [k, before] of Object.entries(seen)) {
       if (current.has(k)) continue
+      kept = true
+      const id = k.slice(0, k.lastIndexOf('|'))
+      if (deps.dismissals.has({ id, level: before.level })) continue
       notifications.notify(
         'health',
         {
@@ -429,7 +440,7 @@ export function createNotify(deps: NotifyDeps) {
       )
       changes++
     }
-    if (changes) writeSetting(db, HEALTH_SETTING, next, now)
+    if (kept) writeSetting(db, HEALTH_SETTING, next, now)
     return changes
   }
 

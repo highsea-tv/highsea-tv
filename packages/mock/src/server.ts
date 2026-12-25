@@ -1632,7 +1632,22 @@ export function createApi(srv: MockServer, ctx: Ctx) {
       },
       health: () => {
         requireStaff()
-        return state.health
+        // a refused download's check goes with it, as on the server
+        return state.health.filter(
+          (h) =>
+            !h.id.startsWith('import-blocked-') ||
+            state.torrents.some(
+              (t) => h.id === `import-blocked-${t.id}` && t.state === 'import-blocked',
+            ),
+        )
+      },
+      dismissHealth: (id: string, dismissed: boolean) => {
+        requireOwner()
+        const h = state.health.find((x) => x.id === id)
+        if (!h || (dismissed ? h.level === 'error' || h.level === 'ok' : !h.dismissed))
+          throw new ApiError(404, 'not-found', 'There’s no check to dismiss there.')
+        h.dismissed = dismissed
+        srv.events.emit({ type: 'health.updated' })
       },
       jobs: () => state.jobs,
       speeds: () => {

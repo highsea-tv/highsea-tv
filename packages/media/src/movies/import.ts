@@ -17,7 +17,6 @@ import { type ParsedRelease, parse } from '@highsea-tv/parser'
 import {
   decide,
   defaultSpecifications,
-  type ExistingFile,
   fileQualitySpec,
   isQualityName,
   type QualityName,
@@ -130,6 +129,8 @@ export type ImportInput = {
   mode?: ImportMode
   /** The owner grabbed it anyway over the profile's rejection: its quality isn't judged again. */
   grabbedAnyway?: boolean
+  /** The owner chose Import anyway after a refusal; its blocked files stay behind. */
+  force?: boolean
 }
 
 export type ImportResult =
@@ -213,6 +214,14 @@ export const IMPORT_SPECS = withSpecification(
  * import imports a file the person picked with no rejections at all (ManualImportService).
  */
 export const FORCED_IMPORT_SPECS = IMPORT_SPECS.filter((s) => s.id !== 'quality')
+
+/**
+ * A refused download the owner imports anyway: nothing the profile says, as Radarr's manual import
+ * (ManualImportService) imports the file a person picked with no rejections. What isn't the
+ * profile's still holds: samples, unreadable files, and folders highsea only reads.
+ */
+export const importSpecs = (args: { grabbedAnyway?: boolean; force?: boolean }) =>
+  args.force ? [] : args.grabbedAnyway ? FORCED_IMPORT_SPECS : IMPORT_SPECS
 
 export function parsedQuality(
   quality: QualityName,
@@ -417,6 +426,7 @@ export function createImports(ctx: Ctx, deps: { media: Media; library: Library }
     grabbedQuality?: string | null
     /** Grabbed anyway: the profile's allowed qualities don't refuse it (FORCED_IMPORT_SPECS). */
     grabbedAnyway?: boolean
+    force?: boolean
     indexer?: string | null
     downloadId?: string | null
     mode: ImportMode
@@ -467,15 +477,10 @@ export function createImports(ctx: Ctx, deps: { media: Media; library: Library }
 
     // Step 4, decide: the version's profile must want it, as a first file or an upgrade.
     const profile = media.profiles.get(version.qualityProfileId)
-    const stored = existing?.mediaInfo as StoredFileInfo | null | undefined
-    const existingFile: ExistingFile | null =
-      existing && isQualityName(existing.quality ?? '')
-        ? {
-            quality: existing.quality as QualityName,
-            revision: stored?.revision ?? { version: 1, real: 0, proper: false, repack: false },
-            formatScore: stored?.formatScore ?? 0,
-          }
-        : null
+    // the file it would replace is scored now, by its name, as the search that grabbed this did: the
+    // score kept with it is the day's it came in, and none for a file found in the library, so an
+    // upgrade over a low-quality group's file was grabbed and then refused
+    const existingFile = library.internal.existingOf(version, profile, meta)
     const decision = decide(
       {
         // the quality decided above, which the probe may have completed, in the parser's terms
@@ -492,7 +497,7 @@ export function createImports(ctx: Ctx, deps: { media: Media; library: Library }
         sizes: media.qualitySizes(),
         existing: existingFile,
       },
-      { specifications: args.grabbedAnyway ? FORCED_IMPORT_SPECS : IMPORT_SPECS },
+      { specifications: importSpecs(args) },
     )
     if (!decision.approved) {
       const why =
@@ -714,7 +719,8 @@ export function createImports(ctx: Ctx, deps: { media: Media; library: Library }
       return failed(row, 'failed', `${folder} can’t be read.`, history)
     }
     const blocked = findBlocked(files.map((f) => f.path))
-    if (blocked) return failed(row, 'blocked', blockedMessage(basename(blocked)), history)
+    if (blocked && !input.force)
+      return failed(row, 'blocked', blockedMessage(basename(blocked)), history)
 
     // Step 2, extract: archives into a folder beside the download, whose files join the rest. A
     // password-protected archive can never import, so the release is replaced.
@@ -732,7 +738,7 @@ export function createImports(ctx: Ctx, deps: { media: Media; library: Library }
     }
     const extracted = unpacked ? await listFiles(unpacked) : []
     const blockedInside = findBlocked(extracted.map((f) => f.path))
-    if (blockedInside)
+    if (blockedInside && !input.force)
       return failed(row, 'blocked', blockedMessage(basename(blockedInside)), history)
 
     const meta = library.internal.cached(row.tmdbId)
@@ -769,6 +775,7 @@ export function createImports(ctx: Ctx, deps: { media: Media; library: Library }
       sourceTitle,
       grabbedQuality: input.quality,
       grabbedAnyway: input.grabbedAnyway,
+      force: input.force,
       indexer: input.indexer,
       downloadId: input.downloadId,
       // a download that's one file has no folder of its own: its parent is the downloads folder

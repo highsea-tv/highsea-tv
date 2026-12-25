@@ -48,6 +48,7 @@ To do it sooner, select **Replace**. highsea blocklists the stalled release and 
 
 When a download finishes but can't be imported, its status is **Import blocked**, with the reason under it. Common reasons:
 
+- it isn't an upgrade on the file you already have;
 - the quality profile doesn't want what the file turned out to be, once highsea has read the file itself;
 - there's no video file in the download, or only samples;
 - an archive couldn't be unpacked, or held an executable file;
@@ -56,8 +57,10 @@ When a download finishes but can't be imported, its status is **Import blocked**
 You can:
 
 - **Find another**: blocklist the release and grab the best remaining one.
-- **Import without the blocked file**, in the row's menu: import anyway.
+- **Import anyway**, in the row's menu: import it over what your library has. A blocked executable file is always left out.
 - **Remove from queue**, in the row's menu.
+
+**System › Health** lists each one too, with **Remove download** and **Import anyway**. See [Health](/system/health/#downloads).
 
 Some releases are never left waiting. A torrent that lists an executable file is refused before anything downloads, then blocklisted and replaced. A release packed in a password-protected archive is blocklisted and replaced too, since it can never import. An executable found only once an archive is unpacked blocks the import, and says so.
 

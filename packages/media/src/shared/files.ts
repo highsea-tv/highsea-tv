@@ -73,6 +73,23 @@ export const blockedMessage = (name: string) =>
   `The release contains an executable file (${name}). It wasn’t downloaded, and it has been blocklisted.`
 
 /**
+ * What kind of refusal an import's reason is, for what can be done about it: a release that isn't
+ * an upgrade, one whose quality the profile doesn't allow, and one with a blocked file can each be
+ * imported anyway; `other` (a folder highsea only reads, no video) would be refused again. Read
+ * from the reason, so the downloads refused before this was asked have one too; the import tests
+ * check each against the messages it comes from (packages/quality's and `blockedMessage`).
+ */
+export type Refusal = 'not-an-upgrade' | 'quality' | 'blocked-file' | 'other'
+export function refusalOf(reason: string | null): Refusal {
+  if (!reason) return 'other'
+  if (/Not an upgrade: |already meets the cutoff: |There’s a file already, and /.test(reason))
+    return 'not-an-upgrade'
+  if (/ isn’t allowed in |^(Nothing to import: )?Unknown quality: /.test(reason)) return 'quality'
+  if (reason.includes('contains an executable file (')) return 'blocked-file'
+  return 'other'
+}
+
+/**
  * The reason to refuse a release for its files, or null when none is blocked. The torrent engine
  * calls it with the `.torrent`'s file list before anything downloads; the import calls it again.
  */

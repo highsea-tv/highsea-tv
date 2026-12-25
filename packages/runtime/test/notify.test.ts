@@ -298,6 +298,22 @@ describe('health, updates and lists', () => {
     await rt.jobs.idle()
   })
 
+  test('nothing about an issue that’s dismissed, its clearing included', async () => {
+    const { rt } = await start()
+    const network = rt.network.settings()
+    const insecure = {
+      ...network,
+      remoteAccess: 'reverse-proxy' as const,
+      externalUrl: 'http://harbor.example.net',
+    }
+    rt.network.save(insecure)
+    rt.notifications.checkHealth()
+    expect(rt.dismissIssue('external-url')).toBe(true)
+    rt.network.save(network)
+    expect(rt.notifications.checkHealth()).toBe(0)
+    expect(rt.dismissedChecks('owner')).toEqual([])
+  })
+
   test('a new version once, however often it’s announced', async () => {
     const { rt, sent } = await start()
     rt.events.emit({ topic: UPDATES_TOPIC, ids: ['9.9.9'] })

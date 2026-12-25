@@ -51,6 +51,7 @@ import {
   schema,
   writeSetting,
 } from '@highsea-tv/db'
+import type { Role } from '@highsea-tv/db/schema'
 import {
   createDownloads,
   createIpBlocklist,
@@ -146,6 +147,13 @@ import { createCurationLibrary } from './curation-library.ts'
 import { createDashboardFigures, type DashboardFigures } from './dashboard-figures.ts'
 import { scheduleFileFacts } from './file-facts.ts'
 import { createHardware, type Host } from './hardware.ts'
+import {
+  actionsOf,
+  checkView,
+  createDismissals,
+  type HealthCheckView,
+  refusedActions,
+} from './health.ts'
 import { homeRows } from './home-rows.ts'
 import { ffmpegResizer } from './image-resize.ts'
 import { createListLibrary } from './list-library.ts'
@@ -412,8 +420,16 @@ export type Runtime = {
   status(): SystemStatus
   /** What needs attention, for the status bar's dot and System › Health. */
   issues(): HealthIssue[]
-  /** Dismisses a check that can be dismissed, for good; false for any other id. */
+  /** `issues` as `role` sees them: what they can do about each, the dismissed ones left out. */
+  healthChecks(role: Role): HealthCheckView[]
+  /** The checks dismissed that are still so. */
+  dismissedChecks(role: Role): HealthCheckView[]
+  /** Dismisses a warning or a notice; false for an error, and for an id there's no check of. */
   dismissIssue(id: string): boolean
+  /** Shows a dismissed check again; false when it wasn't. */
+  restoreIssue(id: string): boolean
+  /** Tries what a check says failed again, and waits for it; null when there's nothing to try. */
+  retryIssue(id: string): Promise<'fixed' | 'failed' | null>
   health(): HealthReport
   /**
    * The owner's tools (8b, ADR 0047): General's settings, the log and its level, crash reports,
@@ -1331,6 +1347,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
           indexer: input.indexer,
           downloadId: input.downloadId,
           grabbedAnyway: input.grabbedAnyway,
+          force: input.force,
         })
         if (shown.status === 'imported') {
           // one message for the download, a season pack's for its season (HT-109)
@@ -1352,6 +1369,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
         indexer: input.indexer,
         downloadId: input.downloadId,
         grabbedAnyway: input.grabbedAnyway,
+        force: input.force,
       })
       if (result.status === 'imported') return { ok: true, transfer: result.transfer }
       return result.status === 'blocked' && result.replace
@@ -1441,6 +1459,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
   // the dashboard's Weather (HT-60): asks nothing until a widget has a place
   const weather = createWeather({ fetch: options.weather?.fetch ?? outside, clock, logger })
   // the dashboard's HT-173 widgets, and the daily disk sample Storage's forecast reads
+  const dismissals = createDismissals({ db, clock })
   const dashboard = createDashboardFigures({
     raw: database.raw,
     clock,
@@ -1449,6 +1468,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
     // free space alone: what uses each disk adds up the library, for every ask of Needs you
     disks: options.dashboard?.disks ?? (() => disks(diskFolders())),
     issues: () => runtime.issues(),
+    dismissed: (i) => dismissals.has(i),
     indexers: () => indexers.list(),
     history: () => nowPlaying.history(),
   })
@@ -1677,6 +1697,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
     showPoster: (tmdbId) => metadata.cachedShow(tmdbId)?.art.poster ?? null,
     externalUrl: () => network.externalUrl(),
     issues: () => runtime.issues(),
+    dismissals,
     general: () => operations.general.get(),
   })
   const notifyRef = notify
@@ -1945,10 +1966,39 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
         disks: disks(diskFolders({ filed, downloaded })),
       }
     },
+    healthChecks: (role) =>
+      runtime
+        .issues()
+        .filter((i) => !dismissals.has(i))
+        .map((i) => checkView(i, role)),
+    dismissedChecks: (role) =>
+      runtime
+        .issues()
+        .filter((i) => dismissals.has(i))
+        .map((i) => checkView(i, role)),
     dismissIssue(id) {
-      if (id !== 'reverse-proxy' || !network.proxyNotice()) return false
-      network.dismissProxyNotice()
+      const issue = runtime.issues().find((i) => i.id === id)
+      if (!issue || !dismissals.dismiss(issue)) return false
+      events.emit({ topic: 'health.updated' })
       return true
+    },
+    restoreIssue(id) {
+      if (!dismissals.restore(id)) return false
+      events.emit({ topic: 'health.updated' })
+      return true
+    },
+    async retryIssue(id) {
+      const issue = runtime.issues().find((i) => i.id === id)
+      if (!issue || !actionsOf(issue).some((a) => a.kind === 'retry')) return null
+      try {
+        if (id === 'ip-blocklist') await ipBlocklist.refresh()
+        else await catalog.check()
+      } catch (e) {
+        // each keeps what went wrong itself, for the check's message
+        logger.warn('Trying a health check again failed.', { id, error: e })
+      }
+      events.emit({ topic: 'health.updated' })
+      return runtime.issues().some((i) => i.id === id) ? 'failed' : 'fixed'
     },
     issues() {
       const out: HealthIssue[] = []
@@ -1998,8 +2048,7 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
           level: 'notice',
           message: `A reverse proxy looks to be in front of highsea, for ${proxy.host}. Set highsea up for it, so it knows who’s visiting and whether they came over HTTPS.`,
           since: proxy.since,
-          action: { kind: 'reverse-proxy', path: `/settings/network?${query}` },
-          dismissible: true,
+          actions: [{ kind: 'reverse-proxy', path: `/settings/network?${query}` }],
         })
       }
       // no key from the owner or the image (install-simplicity.md B): nothing new can be found
@@ -2032,7 +2081,12 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
         })
       for (const i of catalog.issues()) out.push({ ...i, source: 'Catalog', since: startedAt })
       for (const i of indexers.issues()) out.push({ ...i, source: 'Indexers' })
-      for (const i of downloads.issues()) out.push({ ...i, source: 'Downloads' })
+      for (const { refused, ...i } of downloads.issues())
+        out.push({
+          ...i,
+          source: 'Downloads',
+          ...(refused ? { actions: refusedActions(refused) } : {}),
+        })
       for (const i of ipBlocklist.issues()) out.push({ ...i, source: 'Downloads' })
       for (const i of vpn.issues()) out.push({ ...i, source: 'VPN' })
       for (const i of subtitles.issues()) out.push({ ...i, source: 'Subtitles' })

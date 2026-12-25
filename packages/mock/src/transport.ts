@@ -1269,6 +1269,17 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
 
   /** When Check now last ran, on the real clock; before it, the catalog job's last run. */
   let lastCatalogCheck: number | null = null
+  /** System › Health's checks, the dismissed ones or the rest, as the owner and an admin get them. */
+  const healthOf = (ctx: Ctx, dismissed: boolean) =>
+    ctx.api.system
+      .health()
+      .filter((h) => !!h.dismissed === dismissed)
+      .map(({ dismissed: _, actions = [], ...h }) => ({
+        ...h,
+        since: wall(h.since),
+        actions,
+        dismissible: state.role === 'owner' && (h.level === 'notice' || h.level === 'warning'),
+      }))
   const catalogOf = (ctx: Ctx) => {
     // read as the server's catalog.status reads it, for any staff member: the mock's own
     // settings call is the owner's (General's Indexer catalog)
@@ -1333,8 +1344,16 @@ export function createMockFetch(options: TransportOptions = {}): MockTransport {
           })),
         }
       },
-      healthChecks: (_, ctx) =>
-        ctx.api.system.health().map((h) => ({ ...h, since: wall(h.since) })),
+      healthChecks: (_, ctx) => healthOf(ctx, false),
+      dismissedHealthChecks: (_, ctx) => healthOf(ctx, true),
+      dismissHealthCheck: ({ params }, ctx) => {
+        ctx.api.system.dismissHealth(params.id, true)
+        return undefined
+      },
+      restoreHealthCheck: ({ params }, ctx) => {
+        ctx.api.system.dismissHealth(params.id, false)
+        return undefined
+      },
       jobs: (_, ctx) =>
         ctx.api.system.jobs().map((j) => ({
           id: j.id,
