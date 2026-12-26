@@ -7,6 +7,12 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.34] - 2026-12-26
+
+### Changed
+
+- Combine Downloads and Activity into one Downloads page ([#213](https://github.com/highsea-tv/highsea-tv/pull/213))
+
 ## [0.4.33] - 2026-12-26
 
 ### Changed
@@ -476,7 +482,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.33...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.34...HEAD
+[0.4.34]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.33...v0.4.34
 [0.4.33]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.32...v0.4.33
 [0.4.32]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.31...v0.4.32
 [0.4.31]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.30...v0.4.31
