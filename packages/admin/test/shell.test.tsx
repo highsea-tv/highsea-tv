@@ -52,10 +52,21 @@ const answers: Record<string, () => unknown> = {
   '/api/v1/system/jobs': () => [],
   '/api/v1/system/info/public': () => ({ sources, auth: { passkeys: true } }),
   '/api/v1/movies': () => ({ items: [], total: 0, nextCursor: null }),
+  // TMDB has the exact words typed, and still comes after what's in the library
+  '/api/v1/discover/movies': () => ({
+    items: [{ id: 7, title: 'Cher', year: null, inLibrary: false, art: { poster: null } }],
+  }),
   '/api/v1/library/find': () => [
     { kind: 'show', id: '87108', title: 'Chernobyl', year: 2019, artist: null, art: '/show.jpg' },
     { kind: 'artist', id: 'ar_1', title: 'Cher', year: null, artist: null, art: null },
-    { kind: 'album', id: 'al_1', title: 'Cherry', year: 1994, artist: 'Blur', art: '/cover.jpg' },
+    {
+      kind: 'album',
+      id: 'al_1',
+      title: 'Dear Cher',
+      year: 1994,
+      artist: 'Blur',
+      art: '/cover.jpg',
+    },
   ],
   '/api/v1/auth/session': () => ({
     user: { id: 'u1', username: 'ines', displayName: 'Ines', role: 'owner', email: null },
@@ -167,6 +178,12 @@ test('⌘K finds shows, artists and albums, each with its artwork', async () => 
   expect(options('Shows')[0]?.innerHTML).toContain('/show.jpg')
   expect(options('Artists').map((o) => o.textContent)).toEqual(['Cher'])
   expect(options('Artists')[0]?.querySelector('img')).toBeNull()
-  expect(options('Albums').map((o) => o.textContent)).toEqual(['Cherry · Blur'])
+  expect(options('Albums').map((o) => o.textContent)).toEqual(['Dear Cher · Blur'])
   expect(options('Albums')[0]?.innerHTML).toContain('/cover.jpg')
+  const tmdb = view.getByRole('group', { name: 'On TMDB' })
+  for (const name of ['Shows', 'Artists', 'Albums'])
+    expect(
+      view.getByRole('group', { name }).compareDocumentPosition(tmdb) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
 })

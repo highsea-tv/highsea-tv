@@ -68,7 +68,7 @@ The owner's note: refreshing metadata, and other jobs that touch media, need a m
   - **Actions:** Add a movie; Customize the dashboard; Pause all downloads or Resume all downloads; Sign out;
   - **Movies:** every title as "Title (Year)", matched on genres too, with its poster;
   - **Shows, Artists and Albums:** once something's typed, up to eight of each from the library, the best match first, whatever the case or accents. A show is "Title (Year)" with its poster, an artist its name with its picture, an album "Title · Artist" with its cover, the last two square. Each opens its page. One without artwork keeps its icon in the artwork's place;
-  - **On TMDB:** once something's typed, up to eight of Discover's results that aren't in the library, each opening the film's page, where it's added;
+  - **On TMDB:** once something's typed, up to eight of Discover's results that aren't in the library, each opening the film's page, where it's added. It stays below the library's groups that match, however well its titles do;
   - **Settings:** every Settings area matched on its name, the owner's alone left out for admins; Subtitles opens the Subtitles page;
   - the field says what it searches: "Search the library, TMDB, Settings and actions" (prototype-gaps.md, stage 5);
   - arrows move, Enter runs, Escape closes, and closing clears what was typed. Running an action toasts its result, for example "Downloads paused".

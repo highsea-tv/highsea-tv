@@ -67,6 +67,19 @@ describe('command-score', () => {
 })
 
 describe('rankCommands', () => {
+  test('a group stays below those it names, however well it matches', () => {
+    const albums = { heading: 'Albums', items: [item('al', 'Foxgloves')] }
+    const shows = { heading: 'Shows', items: [item('sh', 'Big Love')] }
+    const tmdb = { heading: 'On TMDB', items: [item('tm', 'Love')], below: ['Shows', 'Albums'] }
+    const order = (groups: Group[], typed = 'love') =>
+      rankCommands(groups, typed).map((g) => g.heading)
+    expect(order([albums, shows, { ...tmdb, below: undefined }])[0]).toBe('On TMDB')
+    expect(order([albums, shows, tmdb])).toEqual(['Shows', 'Albums', 'On TMDB'])
+    // with nothing of theirs matching, it ranks by its own best again
+    const weak = { heading: 'Actions', items: [item('x', 'Clover exports')] }
+    expect(order([weak, { ...shows, items: [] }, tmdb])).toEqual(['On TMDB', 'Actions'])
+  })
+
   test('nothing typed keeps every group as given', () => {
     expect(rankCommands(GROUPS, '  ').map((g) => g.heading)).toEqual(['Go to', 'Actions'])
   })

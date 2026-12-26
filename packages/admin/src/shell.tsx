@@ -487,6 +487,8 @@ function usePaletteGroups(shell: Shell, search: string): CommandGroup[] {
     ]
     const onTmdb: CommandGroup = {
       heading: t('palette.tmdb'),
+      // what's in the library comes before what could be added to it
+      below: [movies, ...library].map((g) => g.heading),
       items: (elsewhere ?? [])
         .filter((m) => !m.inLibrary)
         .slice(0, PALETTE_TMDB)
