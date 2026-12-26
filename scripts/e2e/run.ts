@@ -318,7 +318,10 @@ try {
     // imported, and seeding on until the seeding rules say stop (ADR 0038)
     await until('Seeding on Downloads', async () => {
       await owner.goto(`${BASE}/downloads`)
+      // the download's own row: the list's Seeding filter says the word too
       return owner
+        .getByRole('row')
+        .filter({ hasText: RELEASE })
         .getByText('Seeding', { exact: true })
         .waitFor({ timeout: 2000 })
         .then(
