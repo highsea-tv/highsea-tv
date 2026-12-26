@@ -52,7 +52,15 @@ export type CommandItem = {
   onSelect: () => void
 }
 
-export type CommandGroup = { heading: string; items: CommandItem[] }
+export type CommandGroup = {
+  heading: string
+  items: CommandItem[]
+  /**
+   * The headings of groups this one stays below, however well its items match: suggestions from
+   * elsewhere, under what's already in the library. It must come after them in the list.
+   */
+  below?: string[]
+}
 
 export type CommandPaletteProps = {
   open: boolean
@@ -98,11 +106,14 @@ export function useCommandPaletteShortcut(toggle: () => void): void {
   }, [toggle])
 }
 
-/** The commands that match what's typed, best first, in groups ordered by their best (cmdk's). */
+/**
+ * The commands that match what's typed, best first, in groups ordered by their best (cmdk's). A
+ * group with `below` ranks no higher than the lowest of the groups it names that matched.
+ */
 export function rankCommands(groups: CommandGroup[], typed: string): CommandGroup[] {
   const words = typed.trim()
   if (!words) return groups.filter((g) => g.items.length > 0)
-  const ranked = groups
+  const matched = groups
     .map((g) => {
       const items = g.items
         .map((item) => ({
@@ -111,10 +122,13 @@ export function rankCommands(groups: CommandGroup[], typed: string): CommandGrou
         }))
         .filter((x) => x.score > 0)
         .sort((a, b) => b.score - a.score)
-      return { heading: g.heading, items, best: items[0]?.score ?? 0 }
+      return { heading: g.heading, below: g.below, items, best: items[0]?.score ?? 0 }
     })
     .filter((g) => g.items.length > 0)
-    .sort((a, b) => b.best - a.best)
+  const rank = (g: (typeof matched)[number]) =>
+    Math.min(g.best, ...matched.filter((x) => g.below?.includes(x.heading)).map((x) => x.best))
+  // a tie keeps the order given, which puts a group after those it stays below
+  const ranked = matched.map((g) => ({ ...g, rank: rank(g) })).sort((a, b) => b.rank - a.rank)
   return ranked.map((g) => ({ heading: g.heading, items: g.items.map((x) => x.item) }))
 }
 
