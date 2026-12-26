@@ -125,6 +125,9 @@ export type PeerInfo = {
   flags: string
 }
 
+/** A torrent as a list sorts it. */
+export type SessionOutline = Pick<SessionStats, 'name' | 'size' | 'progress' | 'eta' | 'ratio'>
+
 export type SessionStats = {
   state: EngineState
   hasMetadata: boolean
@@ -326,6 +329,26 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
 
   /** Bytes of wanted pieces still missing. */
   const left = (): number => (metainfo && have ? missing : 0)
+  const nameNow = () => metainfo?.name ?? init.magnet?.name ?? infoHash
+  /** Its size as chosen, how much of it is here, the time left at a rate, and what it gave back. */
+  const amounts = (downRate: number) => {
+    const m = metainfo
+    const size = m
+      ? m.files.reduce((n, f, i) => n + (priorities[i] === 'skip' ? 0 : f.length), 0)
+      : 0
+    const remaining = m ? left() : 0
+    return {
+      size,
+      progress: m && size > 0 ? (size - remaining) / size : state === 'seeding' ? 1 : 0,
+      eta:
+        state === 'downloading' && downRate > 0
+          ? Math.round(remaining / downRate)
+          : state === 'seeding'
+            ? 0
+            : null,
+      ratio: m && m.length > 0 ? uploaded / m.length : 0,
+    }
+  }
 
   const allWantedIn = () => metainfo !== null && have !== null && left() === 0
 
@@ -1233,13 +1256,16 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
     /** The rates alone, for the engine's totals: no walk over pieces or peers (HT-180). */
     rates: (at = Date.now()) => ({ down: down.rate(at), up: up.rate(at) }),
 
+    /** What a list sorts by: no walk over pieces, peers or trackers. */
+    outline(at = Date.now()): SessionOutline {
+      const { size, progress, eta, ratio } = amounts(down.rate(at))
+      return { name: nameNow(), size, progress, eta, ratio }
+    },
+
     stats(): SessionStats {
       const m = metainfo
-      const size = m
-        ? m.files.reduce((n, f, i) => n + (priorities[i] === 'skip' ? 0 : f.length), 0)
-        : 0
-      const remaining = m ? left() : 0
       const downRate = down.rate()
+      const { size, progress: whole, eta, ratio } = amounts(downRate)
       let connectedSeeds = 0
       for (const p of peers.values())
         if (p.handshaked && have && have.length > 0) {
@@ -1252,20 +1278,15 @@ export function createSession(init: SessionInit, ctx: SessionContext) {
       return {
         state,
         hasMetadata: m !== null,
-        name: m?.name ?? init.magnet?.name ?? infoHash,
+        name: nameNow(),
         size,
-        progress: m && size > 0 ? (size - remaining) / size : state === 'seeding' ? 1 : 0,
+        progress: whole,
         downloaded,
         uploaded,
         downRate,
         upRate: up.rate(),
-        eta:
-          state === 'downloading' && downRate > 0
-            ? Math.round(remaining / downRate)
-            : state === 'seeding'
-              ? 0
-              : null,
-        ratio: m && m.length > 0 ? uploaded / m.length : 0,
+        eta,
+        ratio,
         peers: {
           connected: connected - connectedSeeds,
           total: Math.max(connected - connectedSeeds, swarm.leechers ?? 0),

@@ -16,9 +16,9 @@ Written for highsea 0.2.0-beta.3.
 
 ## Import files by hand
 
-**Manual import**, at the top of Activity, brings in files highsea didn't download, or a download it couldn't import on its own.
+**Manual import**, at the top of Downloads, brings in files highsea didn't download, or a download it couldn't import on its own.
 
-![Manual import open on a release folder in the downloads folder, with Folder, Look inside and Up at the top, Hardlink or Move and Import 1 file above the list, and a row matching the file to Nosferatu (1922) with its version, quality, size and the name it becomes](/images/admin/activity/manual-import.png)
+![Manual import open on a release folder in the downloads folder, with Folder, Look inside and Up at the top, Hardlink or Move and Import 1 file above the list, and a row matching the file to Nosferatu (1922) with its version, quality, size and the name it becomes](/images/admin/downloads/manual-import.png)
 
 1. In **Folder**, choose a folder on the server. highsea starts in the downloads folder; **Folders here** and **Up** move around. You can browse the root folders and the downloads folder.
 2. Select **Look inside**. highsea lists the video files in the folder and one level down.
@@ -30,12 +30,12 @@ Written for highsea 0.2.0-beta.3.
 4. Under **How to bring them in**, choose **Hardlink** (no extra space, and anything seeding keeps seeding) or **Move** (the files leave this folder). As with downloads, Hardlink copies when the folder is on another disk.
 5. Select **Import**. Each file comes back imported, or with the reason it couldn't be.
 
-The **Downloads** page can open Manual import on a finished torrent's folder too, with **Import into the library**.
+A finished torrent you added by hand opens Manual import on its own folder, with **Import into the library** in its menu.
 
 ## A library already on disk
 
 Manual import's other mode, **Library import**, adds films already sorted into a root folder, where they are. highsea adds the films it can match surely on its own when the folder is added or a new film appears in it ([Root folders](/settings/media-management/root-folders/#films-already-in-the-folder)), so Library import is for the rest, or for importing them renamed. It reads each folder inside the root folder as one film, by its name, such as `Title (Year)`, or with a TMDB or IMDb id in it. You choose a quality profile, and whether to **Rename to my format** or leave everything as it is. Matching uses TMDB, with highsea's key or yours, and the root folder must be added in **Settings › Media management** first.
 
-![Library import on the root folder /data/movies, with Rename to my format, the quality profile Ultra HD and Import above a list of the root folder's film folders, each with the film it matched, its quality and size, and both marked In the library](/images/admin/activity/library-import.png)
+![Library import on the root folder /data/movies, with Rename to my format, the quality profile Ultra HD and Import above a list of the root folder's film folders, each with the film it matched, its quality and size, and both marked In the library](/images/admin/downloads/library-import.png)
 
 If you're moving from Radarr, [Migrating from Radarr and qBittorrent](/migrate-from-radarr-and-qbittorrent/) brings your library and settings across instead.

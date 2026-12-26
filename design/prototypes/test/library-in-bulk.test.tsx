@@ -3,12 +3,12 @@
 // the mock's round: Movies' bar (a range, every film picked past 50 with the number typed, Keep
 // one file's dry run, a result with skipped rows and Details), its Unmonitored and More than one
 // file tabs and the Not upgrading chip; a film's files side by side; Wanted's season and show
-// reach; Activity's and Downloads' bars; Media management's bin and the merge's dry run with each
+// reach; Downloads, its History and Blocklist; Media management's bin and the merge's dry run with each
 // kind of conflict. Each screen is checked with axe.
 import './dom.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { createMock } from '@highsea-tv/mock/client'
-import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { memoryLocation } from 'wouter/memory-location'
 import { defaultState } from '../src/proto/state.ts'
@@ -29,11 +29,23 @@ const settle = () =>
     for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0))
   })
 
-async function open(path: string) {
+/**
+ * Sizes the window as react-native-web's Dimensions reads it: happy-dom has no visualViewport, so
+ * it's the root's clientWidth, read again on `resize`.
+ */
+const wide = (width: number) => {
+  Object.defineProperty(document.documentElement, 'clientWidth', {
+    configurable: true,
+    value: width,
+  })
+  window.dispatchEvent(new Event('resize'))
+}
+
+async function open(path: string, mock = createMock()) {
   const location = memoryLocation({ path, record: true })
   const state = { ...defaultState, data: 'populated' as const, time: 'pause' as const }
   await act(async () => {
-    render(<ScreenApp mock={createMock()} state={state} hook={location.hook} latency={0} />)
+    render(<ScreenApp mock={mock} state={state} hook={location.hook} latency={0} />)
   })
   await settle()
   return userEvent.setup()
@@ -163,13 +175,15 @@ describe('Wanted (drafted)', () => {
   })
 })
 
-describe('Activity and Downloads (drafted)', () => {
-  test('the queue’s bar', async () => {
+describe('Downloads, History and the Blocklist', () => {
+  beforeEach(() => wide(1440))
+  afterEach(() => wide(0))
+  test('Activity’s address leads to it, and its bar has every control', async () => {
     const user = await open('/admin/activity')
     const first = page().getAllByRole('checkbox', { name: /^Select (?!every)/ })[0] as HTMLElement
     await user.click(first)
     const b = within(page().getByRole('toolbar', { name: 'Bulk edit' }))
-    for (const name of ['Pause', 'Resume', 'Remove from queue'])
+    for (const name of ['Pause', 'Resume', 'Move', 'Blocklist and search again', 'Remove'])
       expect(b.getByRole('button', { name })).toBeTruthy()
     expect(await violations(page().getByRole('toolbar', { name: 'Bulk edit' }))).toEqual([])
   })
@@ -179,6 +193,84 @@ describe('Activity and Downloads (drafted)', () => {
     const first = page().getAllByRole('checkbox', { name: /^Select (?!every)/ })[0] as HTMLElement
     await user.click(first)
     expect(page().getByRole('button', { name: 'Set category' })).toBeTruthy()
+  })
+
+  test('a waiting download goes next, and search narrows the list', async () => {
+    const mock = createMock()
+    for (const x of mock.servers.populated.state.torrents.filter((y) => y.state === 'downloading'))
+      Object.assign(x, { state: 'queued', downRate: 0 })
+    const user = await open('/admin/downloads', mock)
+    const menus = page().getAllByRole('button', { name: /^Download next: / })
+    const last = menus.at(-1) as HTMLElement
+    const title = (last.getAttribute('aria-label') ?? '').replace('Download next: ', '')
+    await user.click(last)
+    await waitFor(() =>
+      expect(page().queryByRole('button', { name: `Download next: ${title}` })).toBeNull(),
+    )
+    await user.type(page().getByRole('textbox', { name: 'Search downloads' }), 'zzzz')
+    expect(await page().findByText('No downloads match these filters.')).toBeTruthy()
+  })
+
+  test('the VPN is in the status bar, and on the page only while it needs a person', async () => {
+    await open('/admin/downloads')
+    const item = page().getByRole('link', { name: 'VPN on' })
+    expect(item.getAttribute('href')).toContain('/settings/vpn')
+    expect(page().queryByText(/^Through /)).toBeNull()
+    cleanup()
+
+    const mock = createMock()
+    mock.servers.populated.state.vpn.phase = 'failed'
+    await open('/admin/downloads', mock)
+    expect(page().getByRole('link', { name: 'VPN down' })).toBeTruthy()
+    expect(page().getAllByText(/Torrents are stopped/).length).toBeGreaterThan(0)
+  })
+
+  test('a blocklisted download is in History and on the Blocklist, and can be unblocked', async () => {
+    const user = await open('/admin/downloads')
+    const blocked = () =>
+      Number(/\d+/.exec(page().getByRole('tab', { name: /^Blocklist/ }).textContent ?? '')?.[0])
+    const before = blocked()
+    await user.click(page().getAllByRole('button', { name: 'Find another' })[0] as HTMLElement)
+    const d = await dialog()
+    await user.click(d.getByRole('button', { name: /Blocklist/ }))
+    await settle()
+    await user.click(page().getByRole('tab', { name: /^Blocklist/ }))
+    await waitFor(() => expect(blocked()).toBe(before + 1))
+    const rows = page().getAllByRole('button', { name: /^Unblock / })
+    await user.click(rows[0] as HTMLElement)
+    await waitFor(() => expect(blocked()).toBe(before))
+    await user.click(page().getByRole('tab', { name: /^History/ }))
+    expect(page().getAllByText('Blocklisted').length).toBeGreaterThan(0)
+  })
+
+  test('History’s states and search narrow it', async () => {
+    const user = await open('/admin/downloads/history')
+    await user.click(page().getByRole('tab', { name: /^Imported/ }))
+    const table = () => within(page().getByRole('table', { name: 'History' }))
+    expect(table().queryByText('Grabbed')).toBeNull()
+    expect(table().getAllByText('Imported').length).toBeGreaterThan(0)
+    await user.type(page().getByRole('textbox', { name: 'Search history' }), 'zzzz')
+    expect(await page().findByText('Nothing in the history matches these filters.')).toBeTruthy()
+  })
+
+  test('a phone stacks each list, with the filters and sorting in a sheet', async () => {
+    for (const [path, name] of [
+      ['/admin/downloads', 'Downloads'],
+      ['/admin/downloads/history', 'History'],
+      ['/admin/downloads/blocklist', 'Blocklist'],
+    ] as const) {
+      wide(390)
+      const user = await open(path)
+      expect(page().queryByRole('table')).toBeNull()
+      const list = page().getByRole('list', { name })
+      expect(within(list).getAllByRole('listitem').length).toBeGreaterThan(2)
+      expect(await violations(list)).toEqual([])
+      await user.click(page().getByRole('button', { name: 'Filter' }))
+      const sheet = await dialog()
+      expect(sheet.getByText('Filter and sort')).toBeTruthy()
+      expect(sheet.getByLabelText(/^Sort by/)).toBeTruthy()
+      cleanup()
+    }
   })
 })
 

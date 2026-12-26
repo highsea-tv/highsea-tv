@@ -2,7 +2,7 @@
 // A show's download into the library (Phase 5 C1, ADR 0039's 2026-11-19 section): the files a
 // release brings filed into the show's season folder under its episode naming, a multi-episode
 // file once for every episode it holds, and what the download has that wasn't grabbed for (another
-// episode, a name with no number) left where it is, Activity saying so once per file. A root
+// episode, a name with no number) left where it is, History saying so once per file. A root
 // folder highsea only reads takes nothing. The probe is the fixture's fake, so no ffmpeg is needed;
 // TMDB is replayed (Chernobyl, 87108).
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -93,7 +93,7 @@ describe('a show’s download, into the library', () => {
       S01E03: { status: 'available' },
       S01E05: { file: null },
     })
-    // the others stay in the download, and Activity says why, once each
+    // the others stay in the download, and History says why, once each
     expect(r.left.map((l) => l.path.split('/').pop()).sort()).toEqual([
       'Chernobyl - Behind the Scenes.mkv',
       'Chernobyl.S01E05.1080p.WEB-DL.DDP5.1.H.264-GRP.mkv',

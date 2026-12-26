@@ -108,7 +108,7 @@ export const shows = defineMessages({
   'remove.files': 'Also delete its files from disk',
   'searching.title': 'Searching for {what}',
   'searching.body':
-    '{count, plural, one {# episode} other {# episodes}} to find. Follow it in Activity.',
+    '{count, plural, one {# episode} other {# episodes}} to find. Follow it in Downloads.',
   'nothing.title': 'Nothing to search for in {what}',
   'nothing.body': 'Every monitored episode that has aired has a file at its cutoff.',
   'what.season': '{show}, {season}',
@@ -207,7 +207,7 @@ export const shows = defineMessages({
   'searchNow.none': 'Nothing is monitored, so there’s nothing to look for yet.',
   'searchNow.hint': 'Otherwise the next RSS sync picks up new episodes as they air.',
   'added.title': '{title} added',
-  'added.searching': 'Searching your indexers for its missing episodes. Follow it in Activity.',
+  'added.searching': 'Searching your indexers for its missing episodes. Follow it in Downloads.',
   'added.none': 'Nothing is monitored yet. Monitor a season on its page.',
   'added.monitored': 'It’s monitored. highsea grabs each episode when a release turns up.',
   'added.open': 'Open',

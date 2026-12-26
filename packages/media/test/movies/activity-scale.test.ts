@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Activity › History, Wanted and the calendar at 100k movies (checkpoint 9a): the pages the parent
+// Downloads › History, Wanted and the calendar at 100k movies (checkpoint 9a): the pages the parent
 // plan's 100k test didn't reach until now. History holds three entries a movie (300k rows), paged
 // for everything and for one movie, first and deep; Wanted's Missing and Cutoff unmet, first and
 // later pages; the calendar's month, and the feed's 400 days. Each query is checked with EXPLAIN
@@ -109,7 +109,7 @@ const noScan = (p: string) => {
   expect(p).not.toMatch(/SCAN (media_items|history|mi|h)(?! USING)/)
 }
 
-describe(`Activity › History at ${(ROWS * 3).toLocaleString('en')} entries`, () => {
+describe(`Downloads › History at ${(ROWS * 3).toLocaleString('en')} entries`, () => {
   test('everything, the first page and one deep in it', () => {
     const first = timed(() => s.media.history.list())
     expect(first.result.items).toHaveLength(50)
@@ -149,6 +149,38 @@ describe(`Activity › History at ${(ROWS * 3).toLocaleString('en')} entries`, (
     noScan(p)
     expect(p).toContain('history_item')
     expect(p).not.toContain('TEMP B-TREE')
+  })
+})
+
+describe('Downloads › History’s search', () => {
+  const all = { types: null, words: [], sort: 'when', down: true, limit: 100 } as const
+
+  test('words, a type and a sort narrow and order it, and the counts agree', () => {
+    const found = s.media.history.search({ ...all, words: ['movie', '99999'] })
+    expect(found.items.map((h) => h.type)).toEqual(['subtitle-downloaded', 'imported', 'grabbed'])
+    expect(Object.fromEntries(found.byType)).toEqual({
+      grabbed: 1,
+      imported: 1,
+      'subtitle-downloaded': 1,
+    })
+    expect(found.all).toBe(ROWS * 3)
+    // a wildcard is only a character
+    expect(s.media.history.search({ ...all, words: ['99%99'] }).items).toEqual([])
+    expect(s.media.history.search({ ...all, kind: 'show' }).items).toEqual([])
+    const one = s.media.history.search({ ...all, types: ['grabbed'], sort: 'title', down: false })
+    expect(one.items).toHaveLength(100)
+    expect(new Set(one.items.map((h) => h.type))).toEqual(new Set(['grabbed']))
+    expect(one.items[0]?.title).toBe('Movie 0')
+    expect(one.byType.get('imported')).toBe(ROWS)
+  })
+
+  // It reads every entry to count and match them, so it grows with the history: this is a hundred
+  // times what a large library keeps, and the page asks once typing pauses.
+  test('reads the whole history in a bounded time', () => {
+    const ms = Math.min(
+      ...[1, 2, 3].map(() => timed(() => s.media.history.search({ ...all, words: ['x264'] })).ms),
+    )
+    expect(ms).toBeLessThan(5000)
   })
 })
 

@@ -23,7 +23,7 @@ export const titlePath = (x: ForTitle): string | null =>
   x.show ? showPath(x.show.id) : x.movieId === null ? null : moviePath(x.movieId)
 
 /**
- * Its name as Activity says it: a film's with its year, a show's with its episodes ("Chernobyl
+ * Its name as Downloads says it: a film's with its year, a show's with its episodes ("Chernobyl
  * S01E02–E03"), or the show's alone for its blocklist, which is the show's.
  */
 export const titleOf = (x: ForTitle & { title: string; year: number | null }): string =>

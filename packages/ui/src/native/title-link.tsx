@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A title that's a link, in a table's row or a list (the web's `<a className="hover:underline">`
-// round a movie's title in Activity, Now playing and the history tables): the text as it is, in
+// round a movie's title in Downloads, Now playing and the history tables): the text as it is, in
 // the admin's ui type, underlined while a pointer is over it. On the web the Pressable takes the
 // address and react-native-web draws it as an `<a href>` with the link role
 // (https://necolas.github.io/react-native-web/docs/accessibility/), so it opens in a new tab with

@@ -141,7 +141,7 @@ test('the sidebar groups the pages, with the media the server serves together', 
   expect(lists(all.sidebar)).toEqual([
     [null, 'Dashboard', 'Discover', 'Now playing'],
     ['Media', 'Movies', 'Shows', 'Music', 'Collections'],
-    ['Getting media', 'Wanted', 'Activity', 'Downloads', 'Indexers', 'Subtitles'],
+    ['Getting media', 'Wanted', 'Downloads', 'Indexers', 'Subtitles'],
     ['Server', 'Curation', 'Settings', 'System'],
     [null, 'Watch on highsea'],
   ])

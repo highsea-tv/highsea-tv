@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Activity › Queue at 100k downloads (checkpoint 9a): a library of 100,000 movies, each grabbed
+// The queue at 100k downloads (checkpoint 9a): a library of 100,000 movies, each grabbed
 // once, nearly all long since imported and let go. The queue reads only what's still in it (the
 // active states, and completed downloads still seeding), so its size follows the queue, not the
 // history. EXPLAIN QUERY PLAN (https://sqlite.org/eqp.html) checks it reads the partial index
-// `downloads_queue` and A6's In the queue card `downloads_item`, never scanning `downloads`. Activity › History is
+// `downloads_queue` and A6's In the queue card `downloads_item`, never scanning `downloads`. Downloads › History is
 // packages/media's activity-scale test.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { setup } from './helpers.ts'
@@ -86,7 +86,7 @@ const plan = (sql: string) =>
     .map((r) => String((r as { detail: string }).detail))
     .join(' | ')
 
-describe(`Activity › Queue at ${ROWS.toLocaleString('en')} downloads`, () => {
+describe(`The queue at ${ROWS.toLocaleString('en')} downloads`, () => {
   test('the queue holds what’s downloading or seeding, newest first', () => {
     const { ms, result } = timed(() => s.downloads.queue())
     expect(result).toHaveLength((ROWS / EVERY) * 2)

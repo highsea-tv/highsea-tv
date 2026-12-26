@@ -19,7 +19,7 @@ The frame every signed-in admin page sits in: where you are, how to get anywhere
 - **Sidebar** ([admin.md › Sidebar](../design-language/platforms/admin.md#sidebar)):
   - the lockup at the top;
   - the account card: who's signed in and their role, opening Your account;
-  - four nav groups separated by hairlines: Dashboard, Discover, Now playing · **Media:** Movies, Shows, Music, Collections · **Getting media:** Wanted, Activity, Downloads, Indexers, Subtitles · **Server:** Curation, Settings, System;
+  - four nav groups separated by hairlines: Dashboard, Discover, Now playing · **Media:** Movies, Shows, Music, Collections · **Getting media:** Wanted, Downloads, Indexers, Subtitles · **Server:** Curation, Settings, System;
   - Watch on highsea at the foot;
   - counts in mono `text-3` on Movies (the library's size) and Now playing (who's watching).
 - **Main area:** an optional announcement banner stack, then the page. Each page starts with a `PageHeader` row: the title, the search trigger (with a ⌘K hint in a regular window), and the page's actions.
@@ -51,6 +51,7 @@ The owner's note: refreshing metadata, and other jobs that touch media, need a m
 ## States
 
 - **Populated:** live counts and the status bar, updated from the event stream and the mock clock.
+- **The VPN** (2026-12-26): the status bar has the VPN after the server's name, with its provider and exit address on hover; for an Owner it opens the VPN settings ([activity-downloads.md](activity-downloads.md#one-downloads-page-2026-12-26)).
 - **Loading:** the status bar reads "Connecting…".
 - **Error (server unreachable):** the status bar reads "Not connected" and "Retrying every few seconds" with the offline dot.
 - **Degraded:** the status bar's dot turns to degraded when any health check is at error level.
@@ -61,10 +62,10 @@ The owner's note: refreshing metadata, and other jobs that touch media, need a m
 ## Interactions
 
 - **Navigation:** sidebar items are links (middle-click and ⌘-click open new tabs). In the compact sheet, choosing one closes the sheet. Each page change scrolls the main area to the top.
-- **Tabs in the address** (prototype-gaps.md, stage 5): a page's tabs are part of its address, so a tab can be linked, reloaded and reached with Back. The first tab is the page's own address (`/activity`), the rest a segment after it (`/activity/history`, `/movies/1/files`); one the page doesn't have draws not found. This holds for Activity, Now playing, Indexers, Subtitles, Wanted, System, a movie's page, a show's page (`/shows/{id}/files`) and Discover's Shows (`/discover/shows`).
+- **Tabs in the address** (prototype-gaps.md, stage 5): a page's tabs are part of its address, so a tab can be linked, reloaded and reached with Back. The first tab is the page's own address (`/downloads`), the rest a segment after it (`/downloads/history`, `/movies/1/files`); one the page doesn't have draws not found. This holds for Downloads, Now playing, Indexers, Subtitles, Wanted, System, a movie's page, a show's page (`/shows/{id}/files`) and Discover's Shows (`/discover/shows`).
 - **Skip to content:** the first Tab stop is a "Skip to content" link that moves focus to the main area.
 - **Command palette** (⌘K, or the search trigger):
-  - **Go to:** every page, matched on label and keywords (for example "queue" finds Activity);
+  - **Go to:** every page, matched on label and keywords (for example "queue" finds Downloads);
   - **Actions:** Add a movie; Customize the dashboard; Pause all downloads or Resume all downloads; Sign out;
   - **Movies:** every title as "Title (Year)", matched on genres too, with its poster;
   - **Shows, Artists and Albums:** once something's typed, up to eight of each from the library, the best match first, whatever the case or accents. A show is "Title (Year)" with its poster, an artist its name with its picture, an album "Title · Artist" with its cover, the last two square. Each opens its page. One without artwork keeps its icon in the artwork's place;

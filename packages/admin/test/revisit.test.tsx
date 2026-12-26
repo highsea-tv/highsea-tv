@@ -36,10 +36,10 @@ const { cacheFor } = await import('../../sdk/src/cache.ts')
 const { ClientProvider, useQuery } = await import('@highsea-tv/sdk/react')
 const { ThemeProvider, Toaster } = await import('@highsea-tv/ui/native')
 const { MoviesLibrary } = await import('../src/library.tsx')
-const { Activity } = await import('../src/activity.tsx')
+const { Downloads } = await import('../src/downloads.tsx')
 const { shown } = await import('./modal.ts')
 
-import { queuePage } from './queue-page.ts'
+import { blocklistPage, downloadRow, downloadsPage } from './downloads-page.ts'
 
 // ---------------------------------------------------------------- the fake API
 
@@ -72,23 +72,8 @@ const movie = (id: number, title: string, monitored = true) => ({
   gone: false,
 })
 
-const queued = (id: string, title: string) => ({
-  id,
-  torrentId: `t_${id}`,
-  movieId: 45745,
-  title,
-  year: 2010,
-  release: `${title}.2010.1080p.BluRay.x264-GRP`,
-  quality: 'Bluray-1080p',
-  size: 4_000_000_000,
-  progress: 0.4,
-  downRate: 2_000_000,
-  upRate: 0,
-  eta: 1800,
-  ratio: 0,
-  state: 'downloading',
-  stateReason: null,
-})
+const queued = (id: string, title: string) =>
+  downloadRow({ id, title, name: `${title}.2010.1080p.BluRay.x264-GRP` })
 
 let state: {
   titles: string[]
@@ -137,10 +122,14 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
     case 'GET /api/v1/import-lists':
     case 'GET /api/v1/tags':
     case 'GET /api/v1/system/work':
-    case 'GET /api/v1/blocklist':
+    case 'GET /api/v1/torrents/categories':
       return json([])
-    case 'GET /api/v1/queue/page':
-      return json(queuePage(state.queue, u.searchParams))
+    case 'GET /api/v1/torrents/limits':
+      return json({ downloadRate: 0, uploadRate: 0 })
+    case 'GET /api/v1/blocklist/search':
+      return json(blocklistPage([], u.searchParams))
+    case 'GET /api/v1/downloads':
+      return json(downloadsPage(state.queue, u.searchParams))
     case 'POST /api/v1/movies/bulk':
       state.monitored = body.action !== 'unmonitor'
       return json({ ids: body.ids, missing: [] })
@@ -154,10 +143,10 @@ function Shell({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
-type Page = 'movies' | 'activity' | 'none'
+type Page = 'movies' | 'downloads' | 'none'
 const PAGES: Record<Page, ReactNode> = {
   movies: <MoviesLibrary />,
-  activity: <Activity />,
+  downloads: <Downloads />,
   none: null,
 }
 
@@ -228,7 +217,7 @@ describe('pages seen before (HT-119)', () => {
     expect(first.busy).toBe(true)
     await settle()
     expect(document.body.textContent).toContain('Big Buck Bunny')
-    a.go('activity')
+    a.go('downloads')
     await settle()
 
     // the server has a new film, and answers slowly: the page draws what it had meanwhile
@@ -253,7 +242,7 @@ describe('pages seen before (HT-119)', () => {
     expect(document.body.textContent).toContain('Tears of Steel')
 
     // within the window, an answer no event has named since it came is current: drawn, not asked
-    a.go('activity')
+    a.go('downloads')
     await settle()
     const fresh = asked('/api/v1/movies')
     a.go('movies')
@@ -262,7 +251,7 @@ describe('pages seen before (HT-119)', () => {
 
     // an event naming movies while the page is away makes it stale: not asked while hidden; back,
     // it's drawn at once and asked again
-    a.go('activity')
+    a.go('downloads')
     await settle()
     state.titles = ['Sintel', 'Big Buck Bunny', 'Tears of Steel', 'Spring']
     state.push?.('movies.updated')
@@ -279,11 +268,11 @@ describe('pages seen before (HT-119)', () => {
 
   test('a save shows on the page when its event comes, and marks what no page shows stale', async () => {
     const a = admin()
-    a.go('activity')
+    a.go('downloads')
     await settle()
     a.go('movies')
     await settle()
-    const queueAsked = asked('/api/v1/queue/page')
+    const queueAsked = asked('/api/v1/downloads')
     const user = userEvent.setup()
     const page = within(document.body)
     await user.click(page.getByRole('checkbox', { name: 'Select Sintel' }))
@@ -299,22 +288,22 @@ describe('pages seen before (HT-119)', () => {
     await settle()
     expect(state.monitored).toBe(false)
     // the queue, hidden and fresh, was marked stale by the save: back to it, it's asked again
-    expect(asked('/api/v1/queue/page')).toBe(queueAsked)
-    a.go('activity')
+    expect(asked('/api/v1/downloads')).toBe(queueAsked)
+    a.go('downloads')
     await settle()
-    expect(asked('/api/v1/queue/page')).toBe(queueAsked + 1)
+    expect(asked('/api/v1/downloads')).toBe(queueAsked + 1)
   })
 
   test('a live page never shows an old answer as now: after its event it loads again', async () => {
     const a = admin()
-    a.go('activity')
+    a.go('downloads')
     await settle()
     expect(document.body.textContent).toContain('Sintel')
     a.go('none')
     await settle()
 
     // nothing changed: the queue is current, so it's drawn at once
-    const current = a.go('activity')
+    const current = a.go('downloads')
     expect(current.busy).toBe(false)
     expect(current.text).toContain('Sintel')
     a.go('none')
@@ -324,7 +313,7 @@ describe('pages seen before (HT-119)', () => {
     state.queue = [queued('q2', 'Cosmos Laundromat')]
     state.push?.('queue.updated')
     await settle()
-    const changed = a.go('activity')
+    const changed = a.go('downloads')
     expect(changed.busy).toBe(true)
     expect(changed.text).not.toContain('Sintel.2010')
     await settle()

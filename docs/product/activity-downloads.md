@@ -1,10 +1,25 @@
-# Activity and Downloads
+# Downloads (A7 and A8, once Activity and Downloads)
 
 - **Platforms:** Admin (`apps/server`), compact and regular windows.
-- **Screen:** `packages/admin/src/activity.tsx` and `packages/admin/src/downloads.tsx`, routed by `apps/server/app/(admin)/activity/` and `downloads/`.
-- **Prototype:** `#/admin/activity` (A7), `#/admin/downloads` (A8).
+- **Screen:** `packages/admin/src/downloads.tsx` (the list and a torrent's details), `downloads-log.tsx` (History and Blocklist), `list-tools.tsx` and `download-parts.tsx`, routed by `apps/server/app/(admin)/downloads/`.
+- **Prototype:** `#/admin/downloads`, `/history` and `/blocklist`.
+- **One page since 2026-12-26:** [One Downloads page](#one-downloads-page-2026-12-26) is the current layout. The sections after it are the two pages as first built; where they differ, that section wins.
 - **Built:** checkpoint 6a, 2026-10-20: `/activity` and `/downloads` in `apps/server` (`src/admin/activity.tsx`, `downloads.tsx`), on `@highsea-tv/downloads` and `@highsea-tv/torrent` ([ADR 0037](../adr/0037-the-torrent-engine-as-built.md), [ADR 0038](../adr/0038-downloads.md)). What real data changed from the prototype is marked *As built* below. Checkpoint 6b added the categories, the watch folder ([settings.md](settings.md)) and the sheet's **Import into the library**.
 - **Roadmap:** [Phase 2 › A7, A8](../roadmap.md#phase-2-design-prototypes-gate-user-sign-off), [Built-in torrent engine](../roadmap.md#built-in-torrent-engine-highseatorrent), [Movie pipeline](../roadmap.md#movie-pipeline), [Admin UI routes](../roadmap.md#admin-ui-routes-built-to-match-the-phase-2-prototypes) (`/activity`, `/downloads`). Engine: [ADR 0005](../adr/0005-in-process-torrent-engine.md).
+
+## One Downloads page (2026-12-26)
+
+The owner's ask of 2026-12-26: Activity and Downloads listed the same downloads, neither could be searched or sorted, and neither gave enough control over one item. Approved as a prototype, then built.
+
+- **One page, three tabs:** Downloads, History and Blocklist, at `/downloads`, `/downloads/history` and `/downloads/blocklist`. Activity left the sidebar and ⌘K; `/activity` and its tabs redirect permanently. Manual import keeps `/activity/import`, so links to it hold, and opens from the page's header.
+- **The list** (`GET /api/v1/downloads`): state tabs with counts (All, Downloading, Waiting, Seeding, Paused, Needs attention), a search over the title and the release, media, quality and indexer, and nine sorts from the menu or a heading. **Queue order** is running, then needs attention, then waiting in the order the engine will start them, each with its place ("Next", "2 in line"), then the rest. The search, filters, sort and paging run on the server, in `packages/api-contract/src/download-lists.ts`, which the mock shares.
+- **An item's menu:** Download next, Move to the end; Details, Open the movie or show; Contact trackers, Recheck files; Import anyway (blocked), Import into the library (added by hand), Blocklist and search again, Remove. A row in need of a person has its fix as a button: Replace, Find another or Resume.
+- **Several at once** (`POST /api/v1/downloads/act`): pause, resume, move, set category, blocklist and search again, remove. What an action can't apply to is skipped and counted.
+- **Details** gain **Peers**. **Pause all** turns to **Resume all** once nothing but seeding is left; seeding torrents aren't paused by it.
+- **History** (`GET /api/v1/history/search`): tabs by kind of event, media, indexer and time, and **Only this title's history**. **Blocklist** (`GET /api/v1/blocklist/search`): by reason, media and indexer; unblock one or several, or unblock and search again. An entry records its cause (`blocklist.cause`, migration 0042).
+- **The VPN** is an item of the status bar on every admin page (**VPN on**, **VPN connecting**, **VPN down**, **No VPN**), with the provider, exit address and port on hover; for an Owner it opens the VPN settings. The line at the top of Downloads shows only while the VPN is off, down or failed.
+- **Compact and upright tablet windows** stack each row and put the filters and the sort behind **Filter**.
+- **Remove** has **Also delete the downloaded data** ticked to begin with, where the old Downloads page had it clear.
 
 ## Purpose
 

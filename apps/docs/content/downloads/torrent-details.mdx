@@ -16,14 +16,14 @@ description: A torrent's progress and swarm, its files and their priorities, its
 
 Written for highsea 0.1.0.
 
-On [Downloads](/downloads/), select a torrent's name to open its details. The top shows its status and size, the buttons for it (**Pause** or **Resume**, **Open the movie** for a library download, **Remove**, and **More** for a torrent you added by hand), and, when there is one, the reason for its state, such as why it stalled or failed. [Pause, resume and remove](/downloads/#pause-resume-and-remove) covers the buttons.
+On [Downloads](/downloads/), select a title to open its details. The top shows its status and size, the release's name, **Pause** or **Resume**, **Open the movie** or **Open the show** for a library download, a menu with [everything else it can do](/downloads/#what-each-download-can-do) and, when there is one, the reason for its state, such as why it stalled or failed.
 
 ## General
 
-![A torrent's details on the General tab: Sintel's release, Queued, with Pause, Open the movie and Remove, then Progress, Speed, Source (a dash while it waits in the queue), Time left, Seeds, Peers, Uploaded, Added, Swarm Public, Saved to /data/downloads/movies and the info hash](/images/admin/downloads/details-general.png)
+![Sintel's details on the General tab: Waiting, with Pause, Open the movie and a menu, then Progress, Speed, Source (a dash while it waits in the queue), Time left, Seeds, Peers, Uploaded, Added, Swarm Public, Saved to /data/downloads/movies and the info hash](/images/admin/downloads/details-general.png)
 
 - **Progress** and **Speed**.
-- **Source**: where the data comes from, as the list shows it. When peers and web seeds both send, a second line splits the speed between them, such as "9.2 MB/s from peers · 5.0 MB/s from web seeds".
+- **Source**: where the data comes from right now. **Peers 9/18** is the seeds it's connected to, then the peers. **Web seed · archive.org** is a web server that holds the torrent's files sending it over the web instead, so a torrent can download at full speed with no peers at all. **Waiting for peers** means nothing is sending yet. When peers and web seeds both send, a second line splits the speed between them, such as "9.2 MB/s from peers · 5.0 MB/s from web seeds".
 - **Time left**.
 - **Seeds** and **Peers**: how many it's connected to, of how many it knows about.
 - **Web seeds**, for a torrent that has them: how many are sending, of how many it lists.
@@ -46,6 +46,10 @@ Each file shows its size, its progress and its priority:
 Changing a priority takes effect at once. Use **Don’t download** to skip the extras or samples in a torrent you added by hand.
 
 A torrent added from a magnet link has no file list until its details arrive from the swarm, and the tab says so.
+
+## Peers
+
+The peers it's connected to now: each one's address, its client and how much of the torrent it has, with the speed each way.
 
 ## Trackers
 

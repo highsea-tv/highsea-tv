@@ -331,7 +331,7 @@ describe('protection and replacement', () => {
     )
     expect(t.downloads.torrent(id)).toMatchObject({ state: 'stalled' })
     expect(t.downloads.torrent(id).trackers[0]).toMatchObject({ kind: 'tracker' })
-    // the change is pushed, so Downloads and Activity redraw without a reload
+    // the change is pushed, so Downloads redraws without a reload
     expect(t.seen.some((e) => e.topic === 'torrents.updated')).toBe(true)
 
     // the seeder comes back: data flows and the torrent is downloading again by itself
@@ -357,7 +357,7 @@ describe('protection and replacement', () => {
     const { replaced } = await t.downloads.searchAlternative(first.id)
     expect(t.searches).toEqual([ITEM])
     expect(replaced?.release).not.toBe(first.release)
-    expect(t.downloads.blocklist()[0]?.reason).toBe('Replaced from Activity.')
+    expect(t.downloads.blocklist()[0]?.reason).toBe('You asked for another release.')
   })
 
   test('with nothing left, the history says so', async () => {
@@ -377,6 +377,89 @@ describe('protection and replacement', () => {
       type: 'download-failed',
       message: 'No other approved release was found. highsea will try again on the next search.',
     })
+  })
+})
+
+describe('acting on the rows a person picked', () => {
+  const grabbed = async (options?: Parameters<typeof start>[0]) => {
+    const t = await start(options)
+    await t.indexers.search(sintelSearch())
+    const item = await t.downloads.grab({
+      itemId: ITEM,
+      versionId: VERSION,
+      indexerId: t.indexer.id,
+      guid: BEST,
+    })
+    return { t, item, id: item.torrentId as string }
+  }
+
+  test('each row is done, or skipped with why', async () => {
+    const { t, id } = await grabbed()
+    expect(await t.downloads.act('pause', [id, 'gone'])).toMatchObject({
+      ids: [id],
+      skipped: [{ id: 'gone', reason: 'not-found' }],
+    })
+    expect(t.downloads.outlines()[0]).toMatchObject({ id, state: 'paused', kind: 'movie' })
+    expect(await t.downloads.act('pause', [id])).toMatchObject({
+      ids: [],
+      skipped: [{ id, reason: 'already' }],
+    })
+    expect((await t.downloads.act('resume', [id])).ids).toEqual([id])
+    expect((await t.downloads.act('importAnyway', [id])).skipped[0]?.reason).toBe('already')
+    expect((await t.downloads.act('setCategory', [id], { category: 'manual' })).ids).toEqual([id])
+    expect(t.downloads.views([id])[0]?.category).toBe('manual')
+    await expect(t.downloads.act('setCategory', [id], { category: 'nope' })).rejects.toThrow()
+    expect(t.downloads.peers(id)).toEqual([])
+  })
+
+  test('replacing blocklists at once and searches in a job', async () => {
+    const { t, item, id } = await grabbed()
+    expect((await t.downloads.act('replace', [id])).ids).toEqual([id])
+    expect(t.downloads.blocklist()).toMatchObject([
+      { sourceTitle: item.release, cause: 'you', reason: 'You asked for another release.' },
+    ])
+    expect(t.downloads.outlines()).toEqual([])
+    await t.drain()
+    const next = t.downloads.queue()
+    expect(next).toHaveLength(1)
+    expect(next[0]?.release).not.toBe(item.release)
+  })
+
+  test('removing leaves nothing behind', async () => {
+    const { t, id } = await grabbed()
+    expect((await t.downloads.act('remove', [id], { deleteData: true })).ids).toEqual([id])
+    expect(t.downloads.outlines()).toEqual([])
+    expect(t.downloads.blocklist()).toEqual([])
+  })
+
+  test('a refused import stays listed once its torrent is gone', async () => {
+    const { t, item, id } = await grabbed()
+    t.raw.run(
+      `UPDATE downloads SET state = 'import-blocked', state_reason = 'No.', torrent_id = NULL WHERE id = ?`,
+      item.id,
+    )
+    await t.engine.remove(id, true)
+    expect(t.downloads.outlines()).toMatchObject([{ id: item.id, state: 'import-blocked' }])
+    expect(t.downloads.views([item.id])).toMatchObject([
+      { id: item.id, torrentId: null, downloadId: item.id, stateReason: 'No.' },
+    ])
+    expect((await t.downloads.act('pause', [item.id])).skipped[0]?.reason).toBe('not-found')
+    expect((await t.downloads.act('remove', [item.id])).ids).toEqual([item.id])
+    expect(t.downloads.outlines()).toEqual([])
+  })
+
+  test('unblocking with a search can bring the same release back', async () => {
+    const { t, item, id } = await grabbed()
+    await t.downloads.act('replace', [id])
+    const [blocked] = t.downloads.blocklist()
+    // nothing else is waiting: only the search the unblocking asks for
+    for (const j of t.jobs.list({ status: ['queued'] })) t.jobs.cancel(j.id)
+    const done = await t.downloads.unblockMany([blocked?.id ?? '', 'gone'], true)
+    expect(done).toMatchObject({ ids: [blocked?.id], skipped: [{ reason: 'not-found' }] })
+    expect(t.downloads.blocklist()).toEqual([])
+    await t.drain()
+    expect(t.downloads.outlines().map((x) => x.name)).toHaveLength(1)
+    expect(t.downloads.queue()[0]?.release).toBe(item.release)
   })
 })
 

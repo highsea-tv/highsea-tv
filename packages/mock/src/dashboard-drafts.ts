@@ -56,7 +56,7 @@ export function attention(now: number): Attention {
         subject: null,
         detail: 'Not enough space left in /data/media/movies to move the file.',
         since: iso(now - 3 * HOUR - 12 * MINUTE),
-        path: '/activity',
+        path: '/downloads',
       },
       {
         id: 'indexer-failing',

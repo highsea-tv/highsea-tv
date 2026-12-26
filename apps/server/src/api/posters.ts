@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Posters for the lists that name a title: Activity's queue, history and blocklist, Downloads and
+// Posters for the lists that name a title: Downloads, its history and blocklist and
 // the dashboard's Queue. Those rows carry the film's or the show's TMDB id, so what they show is
 // looked up here, once for the whole answer, rather than by each package that lists them.
 import type { Runtime } from '@highsea-tv/runtime'

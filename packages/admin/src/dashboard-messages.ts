@@ -194,7 +194,7 @@ export const widgets = defineMessages({
   'page.indexers': 'Indexers',
   'page.calendar': 'Calendar',
   'page.health': 'Health',
-  'page.activity': 'Activity',
+  'page.downloads': 'Downloads',
   'page.now-playing': 'Now playing',
   'page.media': 'Media management',
   'page.movies': 'Movies',

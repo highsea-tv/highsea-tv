@@ -56,7 +56,7 @@ export const downloads = sqliteTable(
     index('downloads_item').on(t.itemId, t.grabbedAt),
     index('downloads_torrent').on(t.torrentId),
     index('downloads_hash').on(t.infoHash),
-    // Activity › Queue: only the rows still in it, so 100k imported downloads cost it nothing
+    // The queue: only the rows still in it, so 100k imported downloads cost it nothing
     // (https://sqlite.org/partialindex.html); the queue's query repeats this WHERE word for word
     index('downloads_queue')
       .on(t.grabbedAt)
@@ -65,6 +65,8 @@ export const downloads = sqliteTable(
       ),
   ],
 )
+
+export const BLOCKLIST_CAUSES = ['you', 'stalled', 'import', 'failed'] as const
 
 export const blocklist = sqliteTable(
   'blocklist',
@@ -80,6 +82,8 @@ export const blocklist = sqliteTable(
     infoHash: text('info_hash'),
     quality: text('quality'),
     reason: text('reason').notNull(),
+    /** Who or what put it here: the kinds Downloads › Blocklist filters by. */
+    cause: text('cause', { enum: BLOCKLIST_CAUSES }).notNull().default('failed'),
     date: integer('date').notNull(),
   },
   (t) => [

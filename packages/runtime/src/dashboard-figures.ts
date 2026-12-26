@@ -233,7 +233,7 @@ export function createDashboardFigures(deps: DashboardFiguresDeps) {
         subject: blocked.length === 1 ? String(latestBlocked.title) : null,
         detail: String(latestBlocked.reason ?? 'It couldn’t be imported by itself.'),
         since: iso(n(blocked[0]?.at)),
-        path: '/activity',
+        path: '/downloads',
       })
 
     const stalled = raw.all(

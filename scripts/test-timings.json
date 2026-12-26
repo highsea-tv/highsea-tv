@@ -51,7 +51,7 @@
     "packages/media/test/movies/archive-import.test.ts": 1626,
     "apps/server/test/stream-hls.test.ts": 1609,
     "packages/db/test/library-scale.test.ts": 1547,
-    "packages/admin/test/activity-screen.test.tsx": 1508,
+    "packages/admin/test/manual-import-screen.test.tsx": 1508,
     "packages/downloads/test/scale.test.ts": 1495,
     "packages/media/test/shared/importing.test.ts": 1491,
     "packages/torrent/test/portmap.test.ts": 1472,

@@ -537,9 +537,8 @@ try {
         path: `/activity/import?mode=library&root=${encodeURIComponent(join(dataDir, 'films'))}`,
       },
       // A7, A17 and A8 (checkpoint 6a)
-      { name: 'activity', path: '/activity' },
-      { name: 'activity:history', path: '/activity/history' },
-      { name: 'activity:blocklist', path: '/activity/blocklist' },
+      { name: 'downloads:history', path: '/downloads/history' },
+      { name: 'downloads:blocklist', path: '/downloads/blocklist' },
       // Now playing (4.3a): nobody, then a stream and its Stop dialog, then the last 30 days
       { name: 'now-playing:empty', path: '/now-playing' },
       { name: 'now-playing', path: '/now-playing', act: playing },
@@ -826,7 +825,7 @@ try {
       { name: 'admin:movies', path: '/movies' },
       { name: 'admin:movie', path: '/movies/45745' },
       { name: 'admin:discover', path: '/discover' },
-      { name: 'admin:activity', path: '/activity' },
+      { name: 'admin:history', path: '/downloads/history' },
       { name: 'admin:downloads', path: '/downloads' },
       // Settings › VPN and Download client are the owner's: not there for an admin
       { name: 'admin:vpn', path: '/settings/vpn' },

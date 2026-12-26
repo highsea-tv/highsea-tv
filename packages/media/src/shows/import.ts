@@ -521,7 +521,7 @@ export function createEpisodeImport(
       await removeUnpacked(folder).catch((e) =>
         log.warn('couldn’t remove the extracted copy', { folder, error: (e as Error).message }),
       )
-    // Activity says what was left and why, once per file (a sample or an extra isn't news)
+    // History says what was left and why, once per file (a sample or an extra isn't news)
     for (const l of left) {
       if (/sample|extra/i.test(l.why)) continue
       const key = `${input.downloadId ?? ''}|${l.path}`

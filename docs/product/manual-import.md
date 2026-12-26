@@ -12,13 +12,13 @@ Bring in files highsea didn't download, or couldn't import on its own: a folder 
 
 ## Entry points
 
-- Activity › **Manual import** in the page header (owners and admins).
+- Downloads › **Manual import** in the page header (owners and admins).
 - Downloads › a finished manual torrent's sheet › More › **Import into the library** (6b, answer 7): `/activity/import?path=…` opens on the torrent's folder, or its one file, and looks inside straight away.
 - Settings › Media management › Root folders › **Import what’s already here** opens the Library import mode on that folder (6b). *As built (4.1a's review, the owner's change):* the library scan adds the sure matches on its own, when a root folder is added and as new folders appear ([settings.md](settings.md)); Library import is for the rest, or to rename.
 
 ## Layout
 
-- Page header "Manual import", "Bring in files highsea didn't download, or couldn't import on its own.", and **Back to Activity**.
+- Page header "Manual import", "Bring in files highsea didn't download, or couldn't import on its own.", and **Back to Downloads**.
 - **Folder:** the path (mono), **Look inside**, and the folders there as buttons, with **Up**. It opens on the downloads folder and looks inside straight away.
   - *As built:* the browser may go inside the data root, the root folders and the downloads folder, never elsewhere (paths are resolved through symlinks before the check). It starts in the downloads folder when it exists, else the data root, and **Up** stops at the top of what it may browse.
 - **The files** (a table):

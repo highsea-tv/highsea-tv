@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The admin's work routes through the mock transport (one-client-platform-d.md › D2): Activity's
+// The admin's work routes through the mock transport (one-client-platform-d.md › D2): the queue's
 // queue, history and blocklist, Downloads, the folder picker, manual and library import, indexers
 // and the catalog's definitions, in the contract's shapes, with the server's refusals.
 import { describe, expect, test } from 'bun:test'
@@ -45,15 +45,6 @@ describe('the queue', () => {
     const summary = await c.queue.summary()
     shaped(routes.queue.summary, summary)
     expect(summary.counts.all).toBe(queue.length)
-    const first = await c.queue.page({ query: { filter: 'downloading', limit: 1 } })
-    shaped(routes.queue.page, first)
-    expect(first.items).toHaveLength(1)
-    expect(first.counts).toEqual(summary.counts)
-    const list = await c.downloads.list()
-    const torrents = await c.downloads.page({ query: { limit: 2 } })
-    shaped(routes.downloads.page, torrents)
-    expect(torrents.total).toBe(list.length)
-    expect(torrents.items.map((t) => t.id)).toEqual(list.slice(0, 2).map((t) => t.id))
     expect(queue.length).toBeGreaterThan(0)
     const row = queue.find((q) => q.movieId !== null && q.state === 'downloading')
     if (!row?.movieId) throw new Error('nothing downloading')
@@ -92,6 +83,59 @@ describe('the queue', () => {
   test('is staff’s', async () => {
     const c = await setup('ruth')
     expect((await caught(c.queue.list())).status).toBe(403)
+  })
+})
+
+describe('Downloads’ lists', () => {
+  test('the downloads: filtered, searched, moved in line and paused', async () => {
+    const c = await setup()
+    const all = await c.downloadLists.downloads({ query: {} })
+    shaped(routes.downloadLists.downloads, all)
+    expect(all.total).toBe((await c.downloads.list()).length)
+    const running = await c.downloadLists.downloads({ query: { filter: 'downloading' } })
+    expect(running.total).toBe(all.counts.downloading)
+    const [first] = running.items
+    if (!first) throw new Error('nothing downloading')
+    const found = await c.downloadLists.downloads({ query: { q: first.title } })
+    expect(found.items.map((x) => x.id)).toContain(first.id)
+    shaped(routes.downloadLists.peers, await c.downloadLists.peers({ params: { id: first.id } }))
+
+    // everything that matches, less one unticked; pausing what's paused is skipped, not refused
+    const matching = { filter: 'downloading' as const }
+    const done = await c.downloadLists.act({
+      body: { action: 'pause', matching, except: [first.id] },
+    })
+    shaped(routes.downloadLists.act, done)
+    expect(done.ids).toHaveLength(running.total - 1)
+    expect(done.ids).not.toContain(first.id)
+    const again = await c.downloadLists.act({ body: { action: 'pause', ids: done.ids } })
+    expect(again.ids).toEqual([])
+    expect(new Set(again.skipped.map((x) => x.reason))).toEqual(new Set(['already']))
+
+    const last = done.ids.at(-1) as string
+    await c.downloadLists.act({ body: { action: 'top', ids: [last] } })
+    expect((await c.downloads.list())[0]?.id).toBe(last)
+    expect((await caught(c.downloadLists.act({ body: { action: 'pause' } }))).status).toBe(400)
+  })
+
+  test('the blocklist: a release gets there from history, and off it again', async () => {
+    const c = await setup()
+    const history = await c.downloadLists.history({ query: { filter: 'imported' } })
+    shaped(routes.downloadLists.history, history)
+    const [event] = history.items
+    if (!event) throw new Error('nothing imported')
+    const before = await c.downloadLists.blocklist({ query: {} })
+    shaped(routes.downloadLists.blocklist, before)
+    await c.downloadLists.blockEvent({ params: { id: event.id } })
+    const after = await c.downloadLists.blocklist({ query: { cause: 'you' } })
+    expect(after.all).toBe(before.all + 1)
+    const [entry] = after.items
+    expect(entry?.sourceTitle).toBe(event.sourceTitle)
+    const done = await c.downloadLists.blocklistAct({
+      body: { action: 'unblock', ids: [entry?.id ?? '', 'gone'] },
+    })
+    expect(done.skipped.map((x) => x.reason)).toEqual(['not-found'])
+    expect((await c.downloadLists.blocklist({ query: {} })).all).toBe(before.all)
   })
 })
 

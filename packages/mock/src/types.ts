@@ -838,7 +838,7 @@ export type Torrent = {
   seedingRule: SeedingRule
 }
 
-/** A row in Activity › Queue: a torrent seen from the media item it's for. */
+/** A row in the queue: a torrent seen from the media item it's for. */
 export type QueueItem = {
   id: string
   torrentId: string

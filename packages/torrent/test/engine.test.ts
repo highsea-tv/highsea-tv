@@ -224,9 +224,16 @@ describe('two engines on loopback', () => {
       'downloading',
       'queued',
     ])
-    b.engine.move(ids[3] as string, 'top')
+    b.engine.move([ids[3] as string], 'top')
     expect(b.engine.get(ids[3] as string).state).toBe('downloading')
     expect(b.engine.get(ids[2] as string).state).toBe('queued')
+    // several move together and keep their order, and the outline follows the queue's
+    const order = () => b.engine.outline().map((t) => ids.indexOf(t.id))
+    b.engine.move([ids[2], ids[0]] as string[], 'bottom')
+    expect(order()).toEqual([3, 1, 0, 2])
+    b.engine.move([ids[2], ids[0]] as string[], 'top')
+    expect(order()).toEqual([0, 2, 3, 1])
+    expect(b.engine.outline()[0]).toMatchObject({ name: 'Movie 0.mkv', size: 50_000, ratio: 0 })
   })
 })
 
@@ -356,7 +363,7 @@ describe('fast resume', () => {
     first.engine.pause(a)
     first.engine.setRule(b, { ratio: 2, minutes: 60, minMinutes: 30 })
     first.engine.setSequential(b, true)
-    first.engine.move(c, 'top')
+    first.engine.move([c], 'top')
     const told = (e: typeof first.engine) =>
       e.list().map(({ id, name, category, rule, sequential, position, savePath, state }) => ({
         id,

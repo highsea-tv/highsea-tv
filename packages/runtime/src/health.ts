@@ -73,8 +73,8 @@ export function actionsOf(issue: HealthIssue): HealthAction[] {
 export function refusedActions(download: { id: string; reason: string | null }): HealthAction[] {
   const refusal = refusalOf(download.reason)
   const remove: HealthAction = { kind: 'remove', downloadId: download.id, refusal }
-  // forced, it would be refused again for the same reason: Activity has the rest
-  if (refusal === 'other') return [open('/activity'), remove]
+  // forced, it would be refused again for the same reason: Downloads has the rest
+  if (refusal === 'other') return [open('/downloads'), remove]
   return [remove, { kind: 'import', downloadId: download.id, refusal }]
 }
 

@@ -1,0 +1,48 @@
+---
+title: History and the blocklist
+description: Everything that happened to the library's titles, newest first, and the releases highsea won't grab again.
+---
+
+{/* SPDX-License-Identifier: AGPL-3.0-only */}
+{/*
+  Sources:
+  - The two tabs: packages/admin/src/downloads-log.tsx and downloads-list-messages.ts.
+  - The filters and sorting: packages/api-contract/src/download-lists.ts.
+  - What's recorded: packages/media/src/shared/history.ts; the blocklist in
+    packages/downloads/src/service.ts.
+*/}
+
+Written for highsea 0.4.34.
+
+![Downloads' History tab, with the filters All, Grabbed, Imported, Failed, Subtitles and Other, a search box, menus for media, indexer and time, and rows for subtitles synced and files imported](/images/admin/downloads/history.png)
+
+**History** records everything that happened to the library's titles, newest first. Each entry shows what happened, the title, the release or what was done to it, the indexer it came from, and when.
+
+The tabs narrow it, each with its count:
+
+- **Grabbed** and **Imported**;
+- **Failed**: **Import failed**, **Download failed**, **Blocklisted** and **Subtitles not synced**;
+- **Subtitles**: **Subtitles downloaded**, **Subtitles synced**, **Subtitles upgraded**, **Subtitles deleted** and **Subtitles not synced**;
+- **Other**: **Deleted** and **Renamed**.
+
+**Search history** looks in the title, the release and what was done. The menus beside it narrow the list to movies or shows, to one indexer, or to the **Last 24 hours**, **Last 7 days** or **Last 30 days**. Sort by date, title, event or indexer from the last menu or a column's heading.
+
+An entry's menu has:
+
+- **Open the movie** or **Open the show**;
+- **Only this title’s history**;
+- **Blocklist and search again**, for a release that was grabbed, imported or failed. Use it when a release turned out to be the wrong one.
+
+A film's own history is also on its page, under **History**.
+
+## The blocklist
+
+![Downloads' Blocklist tab with one entry, a Sintel release from the Torznab indexer, the reason "Removed from the queue and blocklisted." and Unblock](/images/admin/downloads/blocklist.png)
+
+**Blocklist** lists the releases highsea won't grab again: ones that failed, stalled, couldn't be imported, carried something unsafe, or that someone blocklisted. Each entry belongs to one title, so a blocklisted release can still be taken for another.
+
+Search it, or narrow it by reason (**Blocked by you**, **Stalled**, **Not imported** or **Download failed**), by media or by indexer.
+
+**Unblock** removes a release from the blocklist, and highsea may grab it again. **Unblock and search again**, in the row's menu, also looks for the title straight away. Tick several to unblock them together.
+
+To blocklist a release yourself, use **Blocklist and search again** on a [download](/downloads/#what-each-download-can-do) or in History.

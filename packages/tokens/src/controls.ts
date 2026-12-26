@@ -463,6 +463,8 @@ export const admin = {
   },
   activity: {
     blockReasonWidth: 320,
+    /** What a download's poster and title keep before its size, time left and speed hide. */
+    titleMin: 256,
     /**
      * The queue's Status (a badge, its reason cut to a line under it) and its actions (Find another
      * or Replace, Pause, More), and the blocklist's Unblock.

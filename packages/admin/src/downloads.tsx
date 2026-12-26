@@ -1,36 +1,30 @@
 'use client'
+// SPDX-License-Identifier: AGPL-3.0-only
+// Downloads: everything highsea is fetching or seeding, in one list by title and in the order it
+// will download, with search, filters, sorting, every control on each row, and the same for several
+// at once. History and the Blocklist are its other tabs (downloads-log.tsx). It took the place of
+// Activity and the old Downloads, which listed the same torrents twice.
+//
+// - The server searches, filters and sorts (downloadLists in the contract) and sends the first rows,
+//   so the list stays quick with thousands; it grows as its end is drawn.
+// - Rates change every second and no event says so: the list is read again quietly every two.
+// - The VPN is in the status bar (shell.tsx), and here only while it needs a person.
+// - A compact window stacks each row and folds the filters into a sheet (list-tools.tsx).
 import {
-  type Torrent,
-  type TorrentBulkInput,
-  type TorrentFile,
-  type TorrentFilter,
+  DOWNLOAD_SORTS,
+  type DownloadFilter,
+  type DownloadKind,
+  type DownloadRow,
+  type DownloadSort,
+  type DownloadsActInput,
+  type DownloadsPage,
+  downloadFilters,
   type TorrentLimits,
-  type TorrentRow,
-  torrentFilters,
-  type VpnStatus,
 } from '@highsea-tv/api-contract'
 import { bytes, duration, percent, rate } from '@highsea-tv/core/format'
 import { useLocale, useT } from '@highsea-tv/i18n/react'
 import { useAction, useQuery } from '@highsea-tv/sdk/react'
-import type { ColorRole } from '@highsea-tv/tokens'
-// SPDX-License-Identifier: AGPL-3.0-only
-// A8 Downloads (activity-downloads.md#downloads), ported from the prototype with real data: every
-// torrent, the library's and manual ones, with live rates; a detail sheet with files and their
-// priority, trackers and the seeding rule; add by magnet, address or file; global limits; and the
-// VPN's state, always visible. What real data changes from the prototype:
-// - categories come from the server (6b): the toolbar's filter lists the ones torrents use, as the
-//   prototype's does, and Add's select offers manual and the owner's, not movies, which is the
-//   library's (answer 5);
-// - a finished manual torrent's sheet has a More menu with Import into the library, opening A17
-//   on its folder (answer 7);
-// - Add takes a .torrent file too, picked or dropped, sent as base64; any http(s) address passes,
-//   since an indexer's download link rarely ends in .torrent, and the server has the last word;
-// - rates refresh every two seconds, as no event announces them; changes come by `torrents.updated`;
-// - the VPN line reads `vpn.status`, and an exit address not checked yet says so;
-// - trackers can be not contacted yet, private torrents say so in General, and the seeding rule
-//   carries its minimum time.
-// Drawn with the library's native renderer since D2 (one-client-platform-d.md).
-import { admin, line } from '@highsea-tv/tokens'
+import { admin } from '@highsea-tv/tokens'
 import {
   Badge,
   BulkAction,
@@ -39,17 +33,11 @@ import {
   Checkbox,
   ConfirmDialog,
   columnFor,
-  Details,
-  Dialog,
   EmptyState,
-  Field,
-  Figure,
-  Icon,
-  type IconName,
-  Input,
   Menu,
+  type MenuOption,
   ProgressBar,
-  Select,
+  RowActions,
   SelectBox,
   SelectPageBox,
   Sheet,
@@ -61,380 +49,256 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  TableToolbar,
   Tabs,
   Text,
-  TextLink,
   TitleButton,
   TitleCell,
+  Tooltip,
   toast,
   tokens,
+  useRegularWindow,
   useSelection,
-  useTheme,
 } from '@highsea-tv/ui/native'
 import { type ComponentRef, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { toBase64 } from './base64.ts'
 import { useBulkReport } from './bulk-parts.tsx'
-import { downloadSource, useDownloadSource } from './download-source.ts'
-import { downloads as messages } from './downloads-messages.ts'
+import {
+  AddTorrentDialog,
+  Files,
+  failed,
+  General,
+  importPath,
+  LIVE,
+  LimitsDialog,
+  RATES_EVERY,
+  SeedingRule,
+  sentence,
+  Trackers,
+  VpnBanner,
+} from './download-parts.tsx'
+import { downloadsList as messages } from './downloads-list-messages.ts'
+import { BlockedList, HistoryList } from './downloads-log.tsx'
+import { downloads as downloadsMessages } from './downloads-messages.ts'
 import { torrentTone } from './downloads-status.ts'
 import { useKept, useLimit } from './growing.ts'
+import {
+  ANY,
+  ListTools,
+  More,
+  SortHead,
+  type Sorting,
+  Stack,
+  StackLine,
+  StackRow,
+  same,
+  unlessAny,
+  useSettled,
+  useTables,
+} from './list-tools.tsx'
 import { Loadable } from './loadable.tsx'
-import { moviePath, titlePath } from './media-links.ts'
+import { titleOf, titlePath } from './media-links.ts'
 import { useRouter } from './navigation.tsx'
-import { pickFile, useFileDrop } from './pick-file.ts'
-import { useDraft } from './serves.tsx'
 import { AdminPage } from './shell.tsx'
-import { NoneShown, Release, RowMenu, ToolbarFigure } from './table-parts.tsx'
-import { useRelative } from './time.ts'
+import { NoneShown, Release, RowMenu } from './table-parts.tsx'
+import { useTabAddress } from './tabs.ts'
+
+export type DownloadsTab = 'list' | 'history' | 'blocklist'
+type Row = DownloadRow
 
 const sp = tokens.space
-const ui = tokens.adminText.ui
-const MBps = 1_000_000
-const LIVE = ['torrents.updated', 'queue.updated']
-/** Rates change every second and no event says so: the list refetches quietly this often. */
-const RATES_EVERY = 2_000
-const VPN_SETTINGS = '/settings/vpn'
-/** The category filter (the web's w-44), the progress column (w-40) and a file's priority (w-40). */
-const CATEGORY_WIDTH = admin.downloads.categoryWidth
-const PROGRESS_WIDTH = admin.progressWidth
 const col = admin.table.column
-/**
- * The table's fixed columns (HT-161), so a live update never moves them: the name takes the rest,
- * and in a narrow frame the upload rate hides first, then the ratio, the source and the size.
- */
-const COLUMNS: readonly TableColumn[] = [
-  'fill',
-  { width: col.size, hide: 4 },
-  columnFor(PROGRESS_WIDTH),
-  col.rate,
-  { width: col.rate, hide: 1 },
-  { width: col.source, hide: 3 },
-  { width: col.ratio, hide: 2 },
-  col.state,
-]
-const PRIORITY_WIDTH = admin.downloads.priorityWidth
-/** The detail sheet's widest (the web's min(40rem, 100vw - 2rem); the sheet keeps the margin). */
-const SHEET_WIDTH = admin.downloads.sheetWidth
 
-/** Whether a row is the filter's and the category's, `all` for either. */
-const matches = (t: TorrentRow, filter: TorrentFilter, category: string) =>
-  torrentFilters[filter](t.state) && (category === 'all' || t.category === category)
+const PAUSABLE = new Set<Row['state']>(['downloading', 'queued', 'stalled', 'seeding', 'checking'])
+const HALTED = new Set<Row['state']>(['paused', 'error'])
+const FILTERS = Object.keys(downloadFilters) as DownloadFilter[]
+/** Which way a sort starts: the most useful end first. */
+const DOWN_FIRST = new Set<DownloadSort>(['size', 'progress', 'speed', 'ratio', 'added'])
 
-const failed = (t: ReturnType<typeof useT<typeof messages>>) => (e: Error) =>
-  toast.error(t('failed'), { description: e.message })
+// ---------------------------------------------------------------- the list's choices
 
-export function Downloads() {
-  const t = useT(messages)
-  const tSource = useT(downloadSource)
-  const source = useDownloadSource()
-  const limits = useQuery('torrents:limits', (c) => c.downloads.limits(), ['torrents.updated'])
-  const [filter, setFilter] = useState<TorrentFilter>('all')
-  const [category, setCategory] = useState('all')
-  const { limit, grow } = useLimit(`${filter}:${category}`)
-  const torrents = useKept(
+/** What the list shows and in which order, and the server's answer to it. */
+function useDownloadList(shown: boolean) {
+  const [filter, setFilter] = useState<DownloadFilter>('all')
+  const [text, setText] = useState('')
+  const [kind, setKind] = useState<string>(ANY)
+  const [quality, setQuality] = useState<string>(ANY)
+  const [indexer, setIndexer] = useState<string>(ANY)
+  const [sort, setSort] = useState<Sorting<DownloadSort>>({ by: 'queue', down: false })
+  const q = useSettled(text.trim())
+  const matching = {
+    filter,
+    q: q || undefined,
+    kind: unlessAny(kind) as DownloadKind | undefined,
+    quality: unlessAny(quality),
+    indexer: unlessAny(indexer),
+  }
+  const matchingKey = JSON.stringify(matching)
+  const key = `${matchingKey}:${sort.by}:${sort.down}`
+  const { limit, grow } = useLimit(key)
+  const query = useKept(
     useQuery(
-      `torrents:${filter}:${category}:${limit}`,
+      `downloads:${key}:${limit}`,
       (c) =>
-        c.downloads.page({
-          query: { filter, limit, ...(category === 'all' ? {} : { category }) },
+        c.downloadLists.downloads({
+          query: { ...matching, sort: sort.by, way: sort.down ? 'down' : 'up', limit },
         }),
       LIVE,
-      { interval: RATES_EVERY },
+      // the other tabs only need its count, which the events keep
+      shown ? { interval: RATES_EVERY } : {},
     ),
   )
-  const [open, setOpen] = useState<string | null>(null)
+  return {
+    query,
+    grow,
+    matching,
+    matchingKey,
+    filter,
+    setFilter,
+    text,
+    setText,
+    kind,
+    setKind,
+    quality,
+    setQuality,
+    indexer,
+    setIndexer,
+    sort,
+    setSort,
+  }
+}
+type DownloadList = ReturnType<typeof useDownloadList>
+
+// ---------------------------------------------------------------- the page
+
+export function Downloads({ tab = 'list' }: { tab?: DownloadsTab }) {
+  const t = useT(messages)
+  const td = useT(downloadsMessages)
+  const setTab = useTabAddress<DownloadsTab>('/downloads', 'list')
+  const router = useRouter()
+  const list = useDownloadList(tab === 'list')
+  const { query } = list
+  const limits = useQuery('torrents:limits', (c) => c.downloads.limits(), ['torrents.updated'])
+  const blocked = useQuery(
+    'blocklist:count',
+    (c) => c.downloadLists.blocklist({ query: { limit: 1 } }),
+    ['history.updated'],
+  )
+  const wide = useRegularWindow()
   const [adding, setAdding] = useState(false)
   const [editingLimits, setEditingLimits] = useState(false)
-  // the round's bar (HT-167): pause, resume, a category and remove for the torrents picked
-  const draft = useDraft('library-in-bulk')
-  const order = useMemo(
-    () => (torrents.data?.items ?? []).filter((x) => matches(x, filter, category)).map((x) => x.id),
-    [torrents.data, filter, category],
+  const all = query.data?.all ?? 0
+  const running = !query.data?.allPaused
+  const pause = useAction((c, on: boolean) =>
+    on ? c.downloads.pauseAll() : c.downloads.resumeAll(),
   )
-  const selection = useSelection({ order, total: order.length, filterKey: `${filter}:${category}` })
-  const [report, details] = useBulkReport()
-  const bulk = useAction((c, body: TorrentBulkInput) => c.bulk.torrents({ body }))
-  const categoryAnchor = useRef<ComponentRef<typeof View>>(null)
-  const [choosing, setChoosing] = useState(false)
-  const [bulkRemoving, setBulkRemoving] = useState(false)
-  const [bulkData, setBulkData] = useState(false)
-  const categories = useQuery(
-    `torrents:categories:${draft}`,
-    (c) => (draft ? c.downloads.categories() : Promise.resolve([])),
-    ['torrents.updated'],
+  const pauseAll = () =>
+    pause.run(running).then(() => {
+      toast({ title: running ? td('paused') : td('resumed') })
+      query.refetch()
+    }, failed(td))
+  const pauseLabel = running ? td('pauseAll') : t('resumeAll')
+  const pauseIcon = running ? 'pause' : 'play'
+  const add = (
+    <Button variant="primary" icon="add" onPress={() => setAdding(true)}>
+      {td('add')}
+    </Button>
   )
-  const run = (body: Omit<TorrentBulkInput, 'ids'>, done: (n: number) => string) =>
-    bulk.run({ ...body, ids: selection.ids }).then((outcome) => {
-      report({ outcome, done: done(outcome.ids.length) })
-      selection.clear()
-    }, failed(t))
-  const pauseAll = useAction((c) => c.downloads.pauseAll())
-  const resumeAll = useAction((c) => c.downloads.resumeAll())
-
-  const actions = (
-    <>
-      <Button icon="speed" onPress={() => setEditingLimits(true)} disabled={!limits.data}>
-        {t('limits')}
-      </Button>
-      <Button
-        icon="pause"
-        onPress={() =>
-          pauseAll
-            .run()
-            .then(() => toast({ title: t('paused') }), failed(t))
-            .then(torrents.refetch)
-        }
-        disabled={!torrents.data?.counts.all}
-      >
-        {t('pauseAll')}
-      </Button>
-      <Button
-        icon="play"
-        onPress={() =>
-          resumeAll
-            .run()
-            .then(() => toast({ title: t('resumed') }), failed(t))
-            .then(torrents.refetch)
-        }
-        disabled={!torrents.data?.counts.all}
-      >
-        {t('resumeAll')}
-      </Button>
-      <Button variant="primary" icon="add" onPress={() => setAdding(true)}>
-        {t('add')}
-      </Button>
-    </>
-  )
-
   return (
-    <AdminPage title={t('title')} actions={actions}>
+    <AdminPage
+      title={td('title')}
+      description={t('description')}
+      actions={
+        wide ? (
+          <>
+            <Button icon={pauseIcon} disabled={!all} onPress={pauseAll}>
+              {pauseLabel}
+            </Button>
+            <Button icon="speed" disabled={!limits.data} onPress={() => setEditingLimits(true)}>
+              {td('limits')}
+            </Button>
+            <Button icon="import" href="/activity/import">
+              {t('manualImport')}
+            </Button>
+            {add}
+          </>
+        ) : (
+          <>
+            {add}
+            <RowMenu
+              label={t('morePage')}
+              items={[
+                {
+                  label: pauseLabel,
+                  icon: pauseIcon,
+                  disabled: !all,
+                  onSelect: pauseAll,
+                },
+                {
+                  label: td('limits'),
+                  icon: 'speed',
+                  disabled: !limits.data,
+                  onSelect: () => setEditingLimits(true),
+                },
+                {
+                  label: t('manualImport'),
+                  icon: 'import',
+                  closes: 'leave',
+                  onSelect: () => router.push('/activity/import'),
+                },
+              ]}
+            />
+          </>
+        )
+      }
+    >
       <View style={{ gap: sp['5'], minWidth: 0 }}>
-        {limits.data && <VpnBanner limits={limits.data} />}
-        <Loadable query={torrents} what={t('what')}>
-          {({ items, total, counts, categories: used, downRate, upRate }) => {
-            if (counts.all === 0)
-              return (
-                <EmptyState
-                  icon="downloads"
-                  title={t('empty.title')}
-                  action={
-                    <Button variant="primary" icon="add" onPress={() => setAdding(true)}>
-                      {t('add')}
-                    </Button>
-                  }
-                >
-                  {t('empty.body')}
-                </EmptyState>
-              )
-            // until the filter's own rows come, those of the last answer that match it
-            const shown = items.filter((x) => matches(x, filter, category))
-            const none = shown.length === 0 && !torrents.waiting
-            const more = !torrents.waiting && items.length < total
-            return (
-              <TableFrame>
-                <TableToolbar>
-                  <Tabs<TorrentFilter>
-                    aria-label={t('filterBy')}
-                    size="sm"
-                    value={filter}
-                    onValueChange={setFilter}
-                    options={(Object.keys(torrentFilters) as TorrentFilter[]).map((k) => ({
-                      value: k,
-                      label: t(`filter.${k}`),
-                      count: counts[k],
-                    }))}
-                  />
-                  <View style={{ width: CATEGORY_WIDTH }}>
-                    <Select
-                      size="sm"
-                      value={used.includes(category) ? category : 'all'}
-                      onValueChange={setCategory}
-                      aria-label={t('category')}
-                      options={[
-                        { value: 'all', label: t('category.all') },
-                        ...used.map((c) => ({ value: c, label: sentence(c) })),
-                      ]}
-                    />
-                  </View>
-                  <ToolbarFigure>
-                    {t('totals', { down: rate(downRate), up: rate(upRate) })}
-                  </ToolbarFigure>
-                </TableToolbar>
-                {draft ? (
-                  <BulkBar
-                    selection={selection}
-                    label={t('bulk')}
-                    counted={(n) => t('selected', { count: n })}
+        <VpnBanner />
+        <Tabs<DownloadsTab>
+          variant="line"
+          aria-label={t('sections')}
+          value={tab}
+          onValueChange={setTab}
+          options={[
+            { value: 'list', label: t('tab.list'), count: all || undefined },
+            { value: 'history', label: t('tab.history') },
+            {
+              value: 'blocklist',
+              label: t('tab.blocklist'),
+              count: blocked.data?.all || undefined,
+            },
+          ]}
+        />
+        <View role="tabpanel" aria-label={t(`tab.${tab}`)}>
+          {tab === 'history' ? (
+            <HistoryList />
+          ) : tab === 'blocklist' ? (
+            <BlockedList />
+          ) : (
+            <Loadable query={query} what={t('what')}>
+              {(page) =>
+                page.all === 0 ? (
+                  <EmptyState
+                    icon="downloads"
+                    title={td('empty.title')}
+                    action={
+                      <Button variant="primary" icon="add" onPress={() => setAdding(true)}>
+                        {td('add')}
+                      </Button>
+                    }
                   >
-                    <BulkAction
-                      icon="pause"
-                      loading={bulk.pending}
-                      onPress={() =>
-                        run({ action: 'pause' }, (n) => t('done.paused', { count: n }))
-                      }
-                    >
-                      {t('bulk.pause')}
-                    </BulkAction>
-                    <BulkAction
-                      icon="play"
-                      loading={bulk.pending}
-                      onPress={() =>
-                        run({ action: 'resume' }, (n) => t('done.resumed', { count: n }))
-                      }
-                    >
-                      {t('bulk.resume')}
-                    </BulkAction>
-                    <BulkAction
-                      ref={categoryAnchor}
-                      menu={{ open: choosing }}
-                      onPress={() => setChoosing(true)}
-                    >
-                      {t('bulk.category')}
-                    </BulkAction>
-                    <Menu
-                      title={t('bulk.category')}
-                      open={choosing}
-                      onClose={() => setChoosing(false)}
-                      anchor={categoryAnchor}
-                      items={(categories.data ?? []).map((c) => ({
-                        label: sentence(c.name),
-                        onSelect: () =>
-                          run({ action: 'setCategory', category: c.name }, (n) =>
-                            t('done.category', { count: n, category: sentence(c.name) }),
-                          ),
-                      }))}
-                    />
-                    <BulkAction
-                      variant="danger"
-                      icon="delete"
-                      onPress={() => setBulkRemoving(true)}
-                    >
-                      {t('bulk.remove')}
-                    </BulkAction>
-                  </BulkBar>
-                ) : null}
-                <View role="tabpanel" aria-label={t(`filter.${filter}`)}>
-                  {none ? (
-                    <NoneShown>{t('noMatch')}</NoneShown>
-                  ) : (
-                    <Table columns={draft ? [admin.table.checkColumn, ...COLUMNS] : COLUMNS}>
-                      <TableHeader>
-                        <TableRow>
-                          {draft ? (
-                            <TableHead>
-                              <SelectPageBox selection={selection} label={t('col.selectAll')} />
-                            </TableHead>
-                          ) : null}
-                          <TableHead>{t('col.name')}</TableHead>
-                          <TableHead numeric>{t('col.size')}</TableHead>
-                          <TableHead>{t('col.progress')}</TableHead>
-                          <TableHead numeric>↓</TableHead>
-                          <TableHead numeric>↑</TableHead>
-                          <TableHead>{tSource('title')}</TableHead>
-                          <TableHead numeric>{t('col.ratio')}</TableHead>
-                          <TableHead>{t('col.status')}</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody onEnd={more ? grow : undefined}>
-                        {shown.map((x) => {
-                          const s = torrentTone[x.state]
-                          return (
-                            <TableRow key={x.id} selected={draft ? selection.has(x.id) : undefined}>
-                              {draft ? (
-                                <TableCell tall>
-                                  <SelectBox
-                                    selection={selection}
-                                    id={x.id}
-                                    label={t('col.select', { name: x.name })}
-                                  />
-                                </TableCell>
-                              ) : null}
-                              <TableCell tall truncate>
-                                <TitleCell
-                                  title={
-                                    <TitleButton onPress={() => setOpen(x.id)}>
-                                      {x.name}
-                                    </TitleButton>
-                                  }
-                                  detail={t('detail', {
-                                    category: x.category,
-                                    indexer: x.indexer ?? t('byHand'),
-                                  })}
-                                  // an empty place for one added by hand, so the names line up
-                                  art={x.poster}
-                                />
-                              </TableCell>
-                              <TableCell numeric>{bytes(x.size)}</TableCell>
-                              <TableCell>
-                                <View style={{ width: PROGRESS_WIDTH }}>
-                                  <ProgressBar
-                                    look="panel"
-                                    value={x.progress * 100}
-                                    tone={s.bar}
-                                    showValue
-                                    label={t('progressOf', { name: x.name })}
-                                  />
-                                </View>
-                              </TableCell>
-                              <TableCell numeric>{x.downRate ? rate(x.downRate) : '—'}</TableCell>
-                              <TableCell numeric>{x.upRate ? rate(x.upRate) : '—'}</TableCell>
-                              {/* how the data arrives: peers, web seeds or both (HT-100) */}
-                              <TableCell truncate>{source(x) ?? '—'}</TableCell>
-                              <TableCell numeric>{x.ratio.toFixed(2)}</TableCell>
-                              <TableCell>
-                                <Badge tone={s.tone}>{t(`state.${x.state}`)}</Badge>
-                              </TableCell>
-                            </TableRow>
-                          )
-                        })}
-                      </TableBody>
-                    </Table>
-                  )}
-                </View>
-              </TableFrame>
-            )
-          }}
-        </Loadable>
+                    {td('empty.body')}
+                  </EmptyState>
+                ) : (
+                  <List page={page} list={list} limits={limits.data} />
+                )
+              }
+            </Loadable>
+          )}
+        </View>
       </View>
-      <TorrentSheet
-        id={open}
-        name={torrents.data?.items.find((x) => x.id === open)?.name}
-        onClose={() => setOpen(null)}
-        onChanged={torrents.refetch}
-      />
-      <AddTorrentDialog open={adding} onClose={() => setAdding(false)} onAdded={torrents.refetch} />
-      {details}
-      <ConfirmDialog
-        open={bulkRemoving}
-        onClose={() => {
-          setBulkRemoving(false)
-          setBulkData(false)
-        }}
-        title={t('bulkRemove.title', { count: selection.count })}
-        description={
-          <View style={{ gap: sp['3'] }}>
-            <Text
-              size={tokens.adminText.form.size}
-              leading={tokens.adminText.form.leading}
-              color="text-2"
-            >
-              {t('bulkRemove.body')}
-            </Text>
-            <Checkbox label={t('remove.data')} checked={bulkData} onCheckedChange={setBulkData} />
-          </View>
-        }
-        confirmLabel={t('bulk.remove')}
-        cancelLabel={t('cancel')}
-        destructive
-        onConfirm={() =>
-          run({ action: 'remove', deleteData: bulkData }, (n) => t('done.removed', { count: n }))
-        }
-      />
+      <AddTorrentDialog open={adding} onClose={() => setAdding(false)} onAdded={query.refetch} />
       {limits.data && (
         <LimitsDialog
-          // a fresh form each time it opens, from what's saved
           key={editingLimits ? 'open' : 'closed'}
           open={editingLimits}
           onClose={() => setEditingLimits(false)}
@@ -446,340 +310,623 @@ export function Downloads() {
   )
 }
 
-// ---------------------------------------------------------------- VPN
+/**
+ * The list's fixed columns: the title takes the rest, and in a narrow frame the size hides
+ * first, then the time left and the speed. The ratio is in a download's details, and sorts.
+ */
+const COLUMNS: readonly TableColumn[] = [
+  admin.table.checkColumn,
+  { width: 'fill', min: admin.activity.titleMin },
+  { width: col.size, hide: 1 },
+  columnFor(admin.progressWidth),
+  { width: col.rate, hide: 3 },
+  { width: col.eta, hide: 2 },
+  admin.activity.columns.actions,
+  admin.activity.columns.actions,
+]
 
-function vpnLine(
-  v: VpnStatus,
-  t: ReturnType<typeof useT<typeof messages>>,
-): [IconName, ColorRole, string, string] {
-  const provider = v.provider ?? ''
-  switch (v.state) {
-    case 'connected': {
-      const exit = !v.exitIp
-        ? t('vpn.unknownExit')
-        : v.country
-          ? t('vpn.exit', { ip: v.exitIp, country: v.country })
-          : v.exitIp
-      return [
-        'shield',
-        'success',
-        t('vpn.through', { provider }),
-        [exit, v.forwardedPort && t('vpn.port', { port: v.forwardedPort })]
-          .filter(Boolean)
-          .join(' · '),
-      ]
-    }
-    case 'connecting':
-      return ['loading', 'text-3', t('vpn.connecting', { provider }), t('vpn.connectingLine')]
-    case 'off':
-      // the built-in VPN, the default, before it's set up: the same warning, under its own name
-      return [
-        'warning',
-        'warning',
-        v.mode === 'builtin' ? t('vpn.notSetUp') : t('vpn.off'),
-        t('vpn.offLine'),
-      ]
-    default:
-      return [
-        'error',
-        'danger',
-        v.state === 'down' ? t('vpn.down', { provider }) : t('vpn.failed'),
-        t('vpn.stoppedLine'),
-      ]
-  }
-}
+/** The rows an action is for: some, or every one the choices match less those unticked. */
+type Target = Pick<DownloadsActInput, 'ids' | 'matching' | 'except'>
+type Asking = { what: 'remove' | 'blocklist'; target: Target; count: number }
 
-function VpnBanner({ limits: l }: { limits: TorrentLimits }) {
-  const t = useT(messages)
-  const theme = useTheme()
-  const status = useQuery('vpn:status', (c) => c.vpn.status(), ['vpn.updated'], { live: true })
-  const v = status.data
-  if (!v) return null
-  const [icon, tone, title, detail] = vpnLine(v, t)
-  const down = l.downloadRate
-    ? t('rate.down', { rate: rate(l.downloadRate) })
-    : t('rate.downUnlimited')
-  const up = l.uploadRate ? t('rate.up', { rate: rate(l.uploadRate) }) : t('rate.upUnlimited')
-  return (
-    <View
-      role="status"
-      style={{
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        columnGap: sp['3'],
-        rowGap: sp['1'],
-        paddingHorizontal: sp['3'] + sp['0.5'],
-        paddingVertical: sp['2'] + sp['0.5'],
-        borderWidth: line.thin,
-        borderColor: theme.colors.line,
-        borderRadius: tokens.radius.md,
-        backgroundColor: theme.colors.s1,
-        minWidth: 0,
-      }}
-    >
-      <Icon name={icon} size={tokens.icon.size.sm} color={tone} />
-      <Text size={ui.size} leading={ui.leading} weight={500}>
-        {title}
-      </Text>
-      <Text numeric size={ui.size} leading={ui.leading} color="text-2">
-        {detail}
-      </Text>
-      {v.state === 'off' && (
-        <TextLink href={VPN_SETTINGS} look="ui">
-          {t('vpn.setUp')}
-        </TextLink>
-      )}
-      <ToolbarFigure>{`${down} · ${up}`}</ToolbarFigure>
-    </View>
-  )
-}
-
-function LimitsDialog({
-  open,
-  onClose,
+function List({
+  page,
+  list,
   limits,
-  onSaved,
 }: {
-  open: boolean
-  onClose: () => void
-  limits: TorrentLimits
-  onSaved: () => void
+  page: DownloadsPage
+  list: DownloadList
+  limits?: TorrentLimits
 }) {
   const t = useT(messages)
-  const [down, setDown] = useState(String(limits.downloadRate / MBps))
-  const [up, setUp] = useState(String(limits.uploadRate / MBps))
-  const save = useAction((c, body: TorrentLimits) => c.downloads.setLimits({ body }))
-  const valid = (v: string) => v.trim() !== '' && Number(v) >= 0 && !Number.isNaN(Number(v))
-  return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      closable
-      size="sm"
-      title={t('limits.title')}
-      description={t('limits.description')}
-      footer={
-        <>
-          <Button variant="ghost" onPress={onClose}>
-            {t('cancel')}
-          </Button>
-          <Button
-            variant="primary"
-            disabled={!valid(down) || !valid(up)}
-            loading={save.pending}
-            onPress={() =>
-              save
-                .run({
-                  downloadRate: Math.round(Number(down) * MBps),
-                  uploadRate: Math.round(Number(up) * MBps),
-                })
-                .then(() => {
-                  onSaved()
-                  onClose()
-                  toast.success(t('limits.saved'))
-                }, failed(t))
-            }
-          >
-            {t('save')}
-          </Button>
-        </>
-      }
-    >
-      <View style={{ gap: sp['4'] }}>
-        <Field label={t('limits.download')} error={valid(down) ? undefined : t('limits.invalid')}>
-          <Input end={t('limits.unit')} inputMode="decimal" value={down} onChangeText={setDown} />
-        </Field>
-        <Field label={t('limits.upload')} error={valid(up) ? undefined : t('limits.invalid')}>
-          <Input end={t('limits.unit')} inputMode="decimal" value={up} onChangeText={setUp} />
-        </Field>
-      </View>
-    </Dialog>
+  const td = useT(downloadsMessages)
+  const locale = useLocale()
+  const router = useRouter()
+  const wide = useRegularWindow()
+  const tables = useTables()
+  const { items: rows, total, waiting: inLine } = page
+  const { query, filter, sort, setSort } = list
+  const more = !query.waiting && rows.length < total
+  const [open, setOpen] = useState<string | null>(null)
+  const [asking, setAsking] = useState<Asking | null>(null)
+  const [deleteData, setDeleteData] = useState(true)
+  const [moving, setMoving] = useState(false)
+  const moveAnchor = useRef<ComponentRef<typeof View>>(null)
+  const [choosing, setChoosing] = useState(false)
+  const categoryAnchor = useRef<ComponentRef<typeof View>>(null)
+
+  const sortBy = (by: DownloadSort) =>
+    setSort((s) => ({ by, down: s.by === by ? !s.down : DOWN_FIRST.has(by) }))
+  const order = useMemo(() => rows.map((x) => x.id), [rows])
+  const selection = useSelection({ order, total, filterKey: list.matchingKey })
+  const [report, reported] = useBulkReport()
+  const act = useAction((c, body: DownloadsActInput) => c.downloadLists.act({ body }))
+  /** Does it, says so with whatever was skipped, and reads the list again. */
+  const run = (body: DownloadsActInput, done: ((count: number) => string) | null) =>
+    act.run(body).then((outcome) => {
+      if (done || outcome.skipped.length)
+        report({ outcome, done: done?.(outcome.ids.length) ?? '' })
+      query.refetch()
+      return outcome
+    })
+  const one = (x: Row, action: DownloadsActInput['action'], done: string | null = null) => {
+    run({ action, ids: [x.id] }, done === null ? null : () => done).catch(failed(td))
+  }
+  const picked = (): Target =>
+    selection.all ? { matching: list.matching, except: selection.except } : { ids: selection.ids }
+  const bulk = (
+    body: Pick<DownloadsActInput, 'action' | 'category'>,
+    done: (count: number) => string,
+  ) => {
+    run({ ...body, ...picked() }, done).then(() => selection.clear(), failed(td))
+  }
+  const [opened, setOpened] = useState<Row | null>(null)
+  // the list's own row while it has it, else as it last was: a sort or a filter can take it away
+  const row = open === null ? null : (rows.find((x) => x.id === open) ?? opened)
+  const show = (x: Row) => {
+    setOpened(x)
+    setOpen(x.id)
+  }
+  const ask = (what: Asking['what'], x?: Row) => {
+    setDeleteData(true)
+    setAsking({
+      what,
+      target: x ? { ids: [x.id] } : picked(),
+      count: x ? 1 : selection.count,
+    })
+  }
+  const move = (x: Row, to: 'top' | 'bottom') =>
+    one(x, to, t(to === 'top' ? 'done.next' : 'done.last', { title: titleOf(x) }))
+  const waiting = (x: Row) => x.torrentId !== null && (x.state === 'queued' || x.state === 'paused')
+
+  /** Everything a download can do, for its row's menu and its details' own. */
+  const menuOf = (x: Row, details: boolean): MenuOption[] => [
+    ...(waiting(x)
+      ? [
+          {
+            group: t('group.queue'),
+            label: t('downloadNext'),
+            icon: 'chevron-up' as const,
+            disabled: x.place === 1,
+            onSelect: () => move(x, 'top'),
+          },
+          {
+            group: t('group.queue'),
+            label: t('moveLast'),
+            icon: 'chevron-down' as const,
+            disabled: x.place !== null && x.place === inLine,
+            onSelect: () => move(x, 'bottom'),
+          },
+        ]
+      : []),
+    ...(details
+      ? [
+          {
+            group: t('group.look'),
+            label: t('details'),
+            icon: 'info' as const,
+            onSelect: () => show(x),
+          },
+        ]
+      : []),
+    ...(titlePath(x)
+      ? [
+          {
+            group: t('group.look'),
+            label: x.kind === 'show' ? td('openShow') : td('openMovie'),
+            icon: x.kind === 'show' ? ('tv' as const) : ('movie' as const),
+            closes: 'leave' as const,
+            onSelect: () => router.push(titlePath(x) ?? ''),
+          },
+        ]
+      : []),
+    ...(x.torrentId
+      ? [
+          {
+            group: t('group.torrent'),
+            label: t('contact'),
+            icon: 'announcement' as const,
+            disabled: x.state === 'paused',
+            onSelect: () => one(x, 'reannounce', t('done.contact')),
+          },
+          {
+            group: t('group.torrent'),
+            label: t('recheck'),
+            icon: 'refresh' as const,
+            disabled: x.progress === 0 || x.state === 'checking',
+            onSelect: () => one(x, 'recheck', t('done.recheck', { title: titleOf(x) })),
+          },
+        ]
+      : []),
+    ...(x.state === 'import-blocked'
+      ? [
+          {
+            group: t('group.release'),
+            label: t('forceImport'),
+            icon: 'import' as const,
+            onSelect: () => one(x, 'importAnyway', t('done.forced')),
+          },
+        ]
+      : []),
+    ...(x.manual
+      ? [
+          {
+            group: t('group.release'),
+            label: x.progress < 1 ? td('importLater') : td('import'),
+            icon: 'import' as const,
+            disabled: x.progress < 1,
+            closes: 'leave' as const,
+            onSelect: () => router.push(importPath(x)),
+          },
+        ]
+      : []),
+    // one added by hand is for no title, so there's nothing to look for again
+    ...(x.downloadId
+      ? [
+          {
+            group: t('group.release'),
+            label: t('blocklistAgain'),
+            icon: 'search' as const,
+            onSelect: () => ask('blocklist', x),
+          },
+        ]
+      : []),
+    {
+      group: t('group.release'),
+      label: td('remove'),
+      icon: 'delete',
+      onSelect: () => ask('remove', x),
+    },
+  ]
+  /** A phone's menu, where nothing shows on hover: pausing too. */
+  const rowMenu = (x: Row): MenuOption[] => {
+    const halted = HALTED.has(x.state)
+    const [first, ...rest] = menuOf(x, true)
+    if (!x.torrentId) return first ? [first, ...rest] : []
+    const pause: MenuOption = {
+      group: t('group.queue'),
+      label: halted ? td('resume') : td('pause'),
+      icon: halted ? 'play' : 'pause',
+      disabled: !halted && !PAUSABLE.has(x.state),
+      onSelect: () => toggle(x),
+    }
+    return first ? [pause, first, ...rest] : [pause]
+  }
+  const toggle = (x: Row) => one(x, HALTED.has(x.state) ? 'resume' : 'pause')
+
+  const head = (by: DownloadSort, label: string, numeric = false) => (
+    <SortHead
+      label={label}
+      numeric={numeric}
+      way={sort.by === by ? (sort.down ? 'down' : 'up') : null}
+      onPress={() => sortBy(by)}
+    />
   )
-}
-
-// ---------------------------------------------------------------- add
-
-const LINK = /^(magnet:\?xt=urn:btih:|https?:\/\/.+)/i
-/** A category's name as a label: its own name, in sentence case (prototype-gaps.md, stage 5). */
-const sentence = (name: string) => name.charAt(0).toUpperCase() + name.slice(1)
-const TORRENT_FILES = '.torrent,application/x-bittorrent'
-
-/** Torrents added without a category go here (judgement call 25). */
-const MANUAL = 'manual'
-
-function AddTorrentDialog({
-  open,
-  onClose,
-  onAdded,
-}: {
-  open: boolean
-  onClose: () => void
-  onAdded: () => void
-}) {
-  const t = useT(messages)
-  const [link, setLink] = useState('')
-  const [file, setFile] = useState<File | null>(null)
-  const [start, setStart] = useState(true)
-  const [category, setCategory] = useState(MANUAL)
-  const [touched, setTouched] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  // the speeds, each with its limit when there is one
+  const held = (now: string, limit?: number) =>
+    limit ? t('limited', { rate: now, limit: rate(limit) }) : now
+  const speeds = td('totals', {
+    down: held(rate(page.downRate), limits?.downloadRate),
+    up: held(rate(page.upRate), limits?.uploadRate),
+  })
+  const moveItems: MenuOption[] = [
+    {
+      group: t('group.queue'),
+      label: t('downloadNext'),
+      icon: 'chevron-up',
+      onSelect: () => bulk({ action: 'top' }, (count) => t('done.nextMany', { count })),
+    },
+    {
+      group: t('group.queue'),
+      label: t('moveLast'),
+      icon: 'chevron-down',
+      onSelect: () => bulk({ action: 'bottom' }, (count) => t('done.lastMany', { count })),
+    },
+  ]
   const categories = useQuery('torrents:categories', (c) => c.downloads.categories(), [
     'torrents.updated',
   ])
-  const add = useAction(
-    async (
-      c,
-      input: { urlOrMagnet?: string; torrent?: string; paused: boolean; category: string },
-    ) => c.downloads.add({ body: input }),
+  const categoryItems: MenuOption[] = (categories.data ?? []).map(({ name }) => ({
+    group: t('setCategory'),
+    label: sentence(name),
+    onSelect: () =>
+      bulk({ action: 'setCategory', category: name }, (count) =>
+        td('done.category', { count, category: sentence(name) }),
+      ),
+  }))
+  const stateLabel = (x: Row) => (x.state === 'queued' ? t('state.queued') : td(`state.${x.state}`))
+  const noteOf = (x: Row) =>
+    x.stateReason ?? (x.place ? (x.place === 1 ? t('next') : t('place', { place: x.place })) : null)
+  const speedLabel = (x: Row) =>
+    x.downRate ? `↓ ${rate(x.downRate)}` : x.upRate ? `↑ ${rate(x.upRate)}` : null
+  /** The one press that fixes a row in need of a person. */
+  const fix = (x: Row) =>
+    x.downloadId && (x.state === 'stalled' || x.state === 'import-blocked') ? (
+      <Button size="sm" onPress={() => ask('blocklist', x)}>
+        {x.state === 'stalled' ? t('replace') : t('findAnother')}
+      </Button>
+    ) : x.state === 'error' ? (
+      <Button size="sm" onPress={() => toggle(x)}>
+        {t('resumeOne')}
+      </Button>
+    ) : null
+  const pick = (x: Row) => (
+    <SelectBox selection={selection} id={x.id} label={t('col.select', { title: titleOf(x) })} />
   )
-  const trimmed = link.trim()
-  const linkError = file
-    ? undefined
-    : !trimmed
-      ? t('add.needOne')
-      : LINK.test(trimmed)
-        ? undefined
-        : t('add.linkInvalid')
-
-  const reset = () => {
-    setLink('')
-    setFile(null)
-    setTouched(false)
-    setError(null)
-  }
-  const close = () => {
-    reset()
-    onClose()
-  }
-  const choose = (f: File) => {
-    setFile(f)
-    setError(null)
-  }
-  // the whole form takes a dropped file; Choose a .torrent file is the way in from a keyboard
-  const dropTarget = useFileDrop(choose)
-  const submit = async () => {
-    setTouched(true)
-    if (linkError) return
-    try {
-      const added = await add.run(
-        file
-          ? { torrent: await toBase64(file), paused: !start, category }
-          : { urlOrMagnet: trimmed, paused: !start, category },
-      )
-      onAdded()
-      close()
-      toast.success(t('add.added'), { description: added.name })
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }
+  const name = (x: Row) => (
+    <TitleCell
+      title={<TitleButton onPress={() => show(x)}>{titleOf(x)}</TitleButton>}
+      detail={x.name}
+      art={x.poster}
+    />
+  )
+  const bar = (x: Row) => (
+    <ProgressBar
+      look="panel"
+      value={x.progress * 100}
+      tone={torrentTone[x.state].bar}
+      showValue
+      label={td('progressOf', { name: titleOf(x) })}
+    />
+  )
+  const badge = (x: Row) => <Badge tone={torrentTone[x.state].tone}>{stateLabel(x)}</Badge>
 
   return (
-    <Dialog
-      open={open}
-      onClose={close}
-      closable
-      title={t('add.title')}
-      description={t('add.description')}
-      footer={
-        <>
-          <Button variant="ghost" onPress={close}>
-            {t('cancel')}
-          </Button>
-          <Button variant="primary" icon="add" loading={add.pending} onPress={submit}>
-            {t('add.submit')}
-          </Button>
-        </>
-      }
-    >
-      <View
-        ref={dropTarget}
-        role="group"
-        aria-label={t('add.title')}
-        style={{ gap: sp['4'], minWidth: 0 }}
-      >
-        <Field
-          label={t('add.link')}
-          hint={t('add.linkHint')}
-          error={touched && linkError ? linkError : undefined}
-          disabled={!!file}
+    <>
+      <TableFrame>
+        <ListTools<DownloadFilter, DownloadSort>
+          tabs={{
+            label: td('filterBy'),
+            value: filter,
+            set: list.setFilter,
+            options: FILTERS.map((k) => ({
+              value: k,
+              label: t(`filter.${k}`),
+              count: page.counts[k],
+            })),
+          }}
+          figure={speeds}
+          search={{ label: t('search'), value: list.text, set: list.setText }}
+          picks={[
+            {
+              label: t('kind'),
+              any: t('kind.all'),
+              value: list.kind,
+              set: list.setKind,
+              options: page.kinds.map((k) => ({ value: k, label: t(`kind.${k}`) })),
+            },
+            {
+              label: t('quality'),
+              any: t('quality.all'),
+              value: list.quality,
+              set: list.setQuality,
+              options: page.qualities.map(same),
+            },
+            {
+              label: t('indexer'),
+              any: t('indexer.all'),
+              value: list.indexer,
+              set: list.setIndexer,
+              options: page.indexers.map(same),
+            },
+          ]}
+          sort={{
+            value: sort,
+            set: setSort,
+            downFirst: DOWN_FIRST,
+            options: DOWNLOAD_SORTS.map((k) => ({
+              value: k,
+              label: t(`sort.${k}`),
+            })),
+          }}
+        />
+        <BulkBar
+          selection={selection}
+          label={td('bulk')}
+          counted={(count) => t('queue.selected', { count })}
         >
-          <Input
-            mono
-            value={link}
-            onChangeText={setLink}
-            placeholder="magnet:?xt=urn:btih:…"
-            spellCheck={false}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-        </Field>
-        <Field label={t('add.file')} hint={t('add.fileHint')}>
-          <View
-            style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: sp['2'] }}
+          <BulkAction
+            icon="pause"
+            onPress={() => bulk({ action: 'pause' }, (count) => t('done.paused', { count }))}
           >
-            <Button icon="import" onPress={() => pickFile(TORRENT_FILES, choose)}>
-              {t('add.fileChoose')}
-            </Button>
-            {file && (
-              <>
-                <Figure color="text-3">
-                  {t('add.fileChosen', { name: file.name, size: bytes(file.size) })}
-                </Figure>
-                <Button size="sm" variant="ghost" onPress={() => setFile(null)}>
-                  {t('add.fileClear')}
-                </Button>
-              </>
-            )}
-          </View>
-        </Field>
-        <Field label={t('add.category')} hint={t('add.categoryHint')}>
-          <Select
-            value={category}
-            onValueChange={setCategory}
-            options={(categories.data ?? [{ name: MANUAL }])
-              .filter((c) => c.name !== 'movies')
-              .map((c) => ({ value: c.name, label: sentence(c.name) }))}
+            {td('pause')}
+          </BulkAction>
+          <BulkAction
+            icon="play"
+            onPress={() => bulk({ action: 'resume' }, (count) => t('done.resumed', { count }))}
+          >
+            {td('resume')}
+          </BulkAction>
+          <BulkAction ref={moveAnchor} menu={{ open: moving }} onPress={() => setMoving(true)}>
+            {wide ? t('move') : t('moreActions')}
+          </BulkAction>
+          <Menu
+            title={wide ? t('move') : t('moreActions')}
+            open={moving}
+            onClose={() => setMoving(false)}
+            anchor={moveAnchor}
+            items={
+              wide
+                ? moveItems
+                : [
+                    ...moveItems,
+                    ...categoryItems,
+                    {
+                      group: t('group.release'),
+                      label: t('blocklistAgain'),
+                      icon: 'search',
+                      onSelect: () => ask('blocklist'),
+                    },
+                    {
+                      group: t('group.release'),
+                      label: td('remove'),
+                      icon: 'delete',
+                      onSelect: () => ask('remove'),
+                    },
+                  ]
+            }
           />
-        </Field>
-        <Checkbox label={t('add.start')} checked={start} onCheckedChange={setStart} />
-        {error && (
-          <Text role="alert" variant="caption" color="badge-danger">
-            {`${t('add.failed')}: ${error}`}
-          </Text>
+          {wide ? (
+            <>
+              <BulkAction
+                ref={categoryAnchor}
+                menu={{ open: choosing }}
+                onPress={() => setChoosing(true)}
+              >
+                {t('setCategory')}
+              </BulkAction>
+              <Menu
+                title={t('setCategory')}
+                open={choosing}
+                onClose={() => setChoosing(false)}
+                anchor={categoryAnchor}
+                items={categoryItems}
+              />
+              <BulkAction icon="search" onPress={() => ask('blocklist')}>
+                {t('blocklistAgain')}
+              </BulkAction>
+              <BulkAction variant="danger" icon="delete" onPress={() => ask('remove')}>
+                {td('remove')}
+              </BulkAction>
+            </>
+          ) : null}
+        </BulkBar>
+        {rows.length === 0 ? (
+          <NoneShown>{t('none')}</NoneShown>
+        ) : !tables ? (
+          <Stack
+            label={td('title')}
+            head={<SelectPageBox selection={selection} label={t('col.selectAll')} />}
+            figure={speeds}
+          >
+            {rows.map((x) => {
+              const now = [
+                noteOf(x),
+                speedLabel(x),
+                x.eta ? t('left', { time: duration(x.eta, locale) }) : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+              return (
+                <StackRow
+                  key={x.id}
+                  selected={selection.has(x.id)}
+                  box={pick(x)}
+                  title={name(x)}
+                  menu={<RowMenu label={t('moreFor', { title: titleOf(x) })} items={rowMenu(x)} />}
+                >
+                  {x.state === 'queued' && !x.progress ? null : bar(x)}
+                  <StackLine>
+                    <View
+                      style={{
+                        flexShrink: 1,
+                        minWidth: 0,
+                        flexDirection: 'row',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        columnGap: sp['2'],
+                        rowGap: sp['1'],
+                      }}
+                    >
+                      {badge(x)}
+                      {now ? (
+                        <Text numeric variant="caption" color="text-3" style={{ flexShrink: 1 }}>
+                          {now}
+                        </Text>
+                      ) : null}
+                    </View>
+                    {fix(x) ?? (
+                      <Text numeric variant="caption" color="text-3">
+                        {bytes(x.size)}
+                      </Text>
+                    )}
+                  </StackLine>
+                </StackRow>
+              )
+            })}
+            {more ? <More onPress={list.grow}>{t('history.more')}</More> : null}
+          </Stack>
+        ) : (
+          <Table columns={COLUMNS} label={td('title')}>
+            <TableHeader>
+              <TableRow>
+                <TableHead>
+                  <SelectPageBox selection={selection} label={t('col.selectAll')} />
+                </TableHead>
+                {head('title', t('col.title'))}
+                {head('size', td('col.size'), true)}
+                {head('progress', td('col.progress'))}
+                {head('speed', t('col.speed'), true)}
+                {head('eta', t('col.eta'), true)}
+                {head('status', td('col.status'))}
+                <TableHead hidden>{t('col.actions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody onEnd={more ? list.grow : undefined}>
+              {rows.map((x) => {
+                const title = titleOf(x)
+                const note = noteOf(x)
+                return (
+                  <TableRow key={x.id} selected={selection.has(x.id)}>
+                    <TableCell tall>{pick(x)}</TableCell>
+                    <TableCell tall truncate>
+                      {name(x)}
+                    </TableCell>
+                    <TableCell numeric>{bytes(x.size)}</TableCell>
+                    <TableCell>
+                      <View style={{ width: admin.progressWidth }}>{bar(x)}</View>
+                    </TableCell>
+                    <TableCell numeric>{speedLabel(x) ?? '—'}</TableCell>
+                    <TableCell numeric>{x.eta ? duration(x.eta, locale) : '—'}</TableCell>
+                    <TableCell tall truncate>
+                      <View style={{ gap: sp['1'], alignItems: 'flex-start', minWidth: 0 }}>
+                        {badge(x)}
+                        {note ? (
+                          <Tooltip content={note} whenTruncated>
+                            <Text variant="caption" color="text-3" numberOfLines={1}>
+                              {note}
+                            </Text>
+                          </Tooltip>
+                        ) : null}
+                      </View>
+                    </TableCell>
+                    <TableCell align="end">
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: sp['1'] }}>
+                        {fix(x) ?? (
+                          <RowActions>
+                            {waiting(x) && x.place !== 1 ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                iconOnly
+                                icon="chevron-up"
+                                accessibilityLabel={`${t('downloadNext')}: ${title}`}
+                                onPress={() => move(x, 'top')}
+                              />
+                            ) : null}
+                            {x.torrentId && (PAUSABLE.has(x.state) || HALTED.has(x.state)) ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                iconOnly
+                                icon={HALTED.has(x.state) ? 'play' : 'pause'}
+                                accessibilityLabel={t(
+                                  HALTED.has(x.state) ? 'resumeOf' : 'pauseOf',
+                                  {
+                                    title,
+                                  },
+                                )}
+                                onPress={() => toggle(x)}
+                              />
+                            ) : null}
+                          </RowActions>
+                        )}
+                        <RowMenu label={t('moreFor', { title })} items={menuOf(x, true)} />
+                      </View>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
         )}
-      </View>
-    </Dialog>
+      </TableFrame>
+      <DownloadSheet
+        row={row}
+        onClose={() => setOpen(null)}
+        onChanged={query.refetch}
+        onToggle={toggle}
+        menu={row ? menuOf(row, false) : []}
+      />
+      {reported}
+      <ConfirmDialog
+        open={asking !== null}
+        onClose={() => setAsking(null)}
+        destructive
+        title={t(asking?.what === 'blocklist' ? 'blocklist.title' : 'remove.title', {
+          count: asking?.count ?? 1,
+        })}
+        description={
+          asking?.what === 'blocklist' ? (
+            t('blocklist.body')
+          ) : (
+            <View style={{ gap: sp['3'] }}>
+              <Text variant="caption" color="text-2">
+                {t('remove.body')}
+              </Text>
+              <Checkbox
+                label={td('remove.data')}
+                checked={deleteData}
+                onCheckedChange={setDeleteData}
+              />
+            </View>
+          )
+        }
+        confirmLabel={asking?.what === 'blocklist' ? t('blocklist.confirm') : td('remove')}
+        cancelLabel={td('cancel')}
+        onConfirm={() => {
+          if (!asking) return
+          const { what, target } = asking
+          run(
+            what === 'blocklist'
+              ? { action: 'replace', ...target }
+              : { action: 'remove', deleteData, ...target },
+            (count) => t(what === 'blocklist' ? 'done.blocklisted' : 'done.removedMany', { count }),
+          ).then((outcome) => {
+            const gone = new Set(outcome.ids)
+            if (target.matching) selection.clear()
+            else for (const id of gone) if (selection.has(id)) selection.toggle(id, false)
+            if (open && gone.has(open)) setOpen(null)
+            setAsking(null)
+          }, failed(td))
+        }}
+      />
+    </>
   )
 }
 
-// ---------------------------------------------------------------- detail
+// ---------------------------------------------------------------- details
 
-const PRIORITIES: TorrentFile['priority'][] = ['high', 'normal', 'skip']
-type SheetTab = 'general' | 'files' | 'trackers' | 'seeding'
+const SHEET_TABS = ['general', 'files', 'peers', 'trackers', 'seeding'] as const
+type SheetTab = (typeof SHEET_TABS)[number]
 
-const fileName = (path: string) => path.split('/').pop() ?? path
-
-/** A17 on the torrent's content: its folder, or its one file (the scan takes either). */
-export const importPath = (x: Pick<Torrent, 'savePath' | 'name'>) =>
-  `/activity/import?path=${encodeURIComponent(`${x.savePath.replace(/\/+$/, '')}/${x.name}`)}`
-
-function TorrentSheet({
-  id,
-  name,
+function DownloadSheet({
+  row,
   onClose,
   onChanged: listChanged,
+  onToggle,
+  menu,
 }: {
-  id: string | null
-  /** Its name in the list, for the title until the torrent is in. */
-  name: string | undefined
+  row: Row | null
   onClose: () => void
   onChanged: () => void
+  onToggle: (x: Row) => void
+  menu: MenuOption[]
 }) {
   const t = useT(messages)
-  const theme = useTheme()
-  const router = useRouter()
+  const td = useT(downloadsMessages)
+  const [tab, setTab] = useState<SheetTab>('general')
+  const id = row?.torrentId ?? null
   // the torrent itself, with the files and trackers its row leaves out; null once it's gone
   const detail = useQuery(
     `torrent:${id}`,
@@ -793,392 +940,146 @@ function TorrentSheet({
     LIVE,
     id === null ? {} : { interval: RATES_EVERY },
   )
-  const x = id === null ? null : (detail.data ?? null)
-  const onChanged = () => {
-    listChanged()
-    detail.refresh().catch(() => {})
-  }
-  const [tab, setTab] = useState<SheetTab>('general')
-  const [removing, setRemoving] = useState(false)
-  const [deleteData, setDeleteData] = useState(false)
-  const pause = useAction((c, id: string) => c.downloads.pause({ params: { id } }))
-  const resume = useAction((c, id: string) => c.downloads.resume({ params: { id } }))
-  const remove = useAction((c, id: string, data: boolean) =>
-    c.downloads.delete({ params: { id }, body: { deleteData: data } }),
-  )
-  const then = (p: Promise<unknown>) => p.then(onChanged, failed(t))
-  const close = () => {
-    setTab('general')
-    onClose()
-  }
-
+  const torrent = id === null ? null : (detail.data ?? null)
+  const gone = id !== null && detail.data === null
+  const x = row && torrent ? { ...row, ...torrent, id: row.id, title: row.title } : row
+  const halted = x ? HALTED.has(x.state) : false
+  const path = x ? titlePath(x) : null
+  const counts: Partial<Record<SheetTab, number>> = torrent
+    ? { files: torrent.files.length, trackers: torrent.trackers.length }
+    : {}
   return (
     <Sheet
-      open={id !== null && detail.data !== null}
-      onClose={close}
+      open={x !== null && !gone}
+      onClose={() => {
+        setTab('general')
+        onClose()
+      }}
       side="right"
-      width={SHEET_WIDTH}
-      title={x?.name ?? name ?? t('sheet.fallback')}
+      width={admin.downloads.sheetWidth}
+      title={x ? titleOf(x) : td('sheet.fallback')}
       description={
         x
-          ? t('sheet.description', { status: t(`state.${x.state}`), size: bytes(x.size) })
+          ? td('sheet.description', {
+              status: x.state === 'queued' ? t('state.queued') : td(`state.${x.state}`),
+              size: bytes(x.size),
+            })
           : undefined
       }
     >
-      {id !== null && !x && (
-        <Loadable query={detail} what={t('sheet.what')}>
-          {() => null}
-        </Loadable>
-      )}
-      {x && (
+      {x ? (
         <View style={{ gap: sp['5'], minWidth: 0 }}>
+          <Release>{x.name}</Release>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: sp['2'] }}>
-            {x.state === 'paused' ? (
-              <Button size="sm" icon="play" onPress={() => then(resume.run(x.id))}>
-                {t('resume')}
-              </Button>
-            ) : (
-              <Button size="sm" icon="pause" onPress={() => then(pause.run(x.id))}>
-                {t('pause')}
-              </Button>
-            )}
-            {x.movieId !== null && (
+            {id !== null ? (
               <Button
                 size="sm"
-                icon="movie"
-                onPress={() => x.movieId !== null && router.push(moviePath(x.movieId))}
+                icon={halted ? 'play' : 'pause'}
+                disabled={!halted && !PAUSABLE.has(x.state)}
+                onPress={() => onToggle(x)}
               >
-                {t('openMovie')}
+                {halted ? td('resume') : td('pause')}
               </Button>
-            )}
-            {x.show !== null && (
-              <Button
-                size="sm"
-                icon="tv"
-                onPress={() => {
-                  const href = titlePath(x)
-                  if (href) router.push(href)
-                }}
-              >
-                {t('openShow')}
+            ) : null}
+            {path ? (
+              <Button size="sm" icon={x.kind === 'show' ? 'tv' : 'movie'} href={path}>
+                {x.kind === 'show' ? td('openShow') : td('openMovie')}
               </Button>
-            )}
-            <Button size="sm" variant="danger" icon="delete" onPress={() => setRemoving(true)}>
-              {t('remove')}
-            </Button>
-            {x.manual && (
-              <RowMenu
-                label={t('more', { name: x.name })}
-                items={[
-                  {
-                    label: x.progress < 1 ? t('importLater') : t('import'),
-                    icon: 'import',
-                    disabled: x.progress < 1,
-                    onSelect: () => router.push(importPath(x)),
-                  },
-                ]}
-              />
-            )}
+            ) : null}
+            <RowMenu label={t('moreFor', { title: titleOf(x) })} items={menu} />
           </View>
-          {x.stateReason && (
-            <View
-              style={{
-                padding: sp['3'],
-                borderWidth: line.thin,
-                borderColor: theme.colors.line,
-                borderRadius: tokens.radius.md,
-                backgroundColor: theme.colors.s2,
-              }}
-            >
-              <Text variant="caption" color="text-2">
-                {x.stateReason}
-              </Text>
-            </View>
-          )}
-          <View style={{ minWidth: 0 }}>
-            <Tabs<SheetTab>
-              variant="line"
-              aria-label={t('details')}
-              value={tab}
-              onValueChange={setTab}
-              options={[
-                { value: 'general', label: t('tab.general') },
-                { value: 'files', label: t('tab.files'), count: x.files.length },
-                { value: 'trackers', label: t('tab.trackers'), count: x.trackers.length },
-                { value: 'seeding', label: t('tab.seeding') },
-              ]}
-            />
-            <View role="tabpanel" aria-label={t(`tab.${tab}`)} style={{ paddingTop: sp['4'] }}>
-              {tab === 'general' ? (
-                <General torrent={x} />
-              ) : tab === 'files' ? (
-                <Files torrent={x} onChanged={onChanged} />
-              ) : tab === 'trackers' ? (
-                <Trackers torrent={x} />
-              ) : (
-                <SeedingRule torrent={x} />
-              )}
-            </View>
-          </View>
-        </View>
-      )}
-      <ConfirmDialog
-        open={removing}
-        onClose={() => setRemoving(false)}
-        title={t('remove.title')}
-        description={
-          <View style={{ gap: sp['3'] }}>
+          {x.stateReason ? (
             <Text variant="caption" color="text-2">
-              {t('remove.body')}
+              {x.stateReason}
             </Text>
-            <Checkbox
-              label={t('remove.data')}
-              checked={deleteData}
-              onCheckedChange={setDeleteData}
-            />
-          </View>
-        }
-        confirmLabel={t('remove')}
-        destructive
-        onConfirm={() =>
-          x &&
-          remove.run(x.id, deleteData).then(() => {
-            setDeleteData(false)
-            setRemoving(false)
-            onChanged()
-            close()
-            toast({ title: t('remove.done') })
-          }, failed(t))
-        }
-      />
+          ) : null}
+          {id !== null && !torrent ? (
+            <Loadable query={detail} what={td('sheet.what')}>
+              {() => null}
+            </Loadable>
+          ) : null}
+          {torrent ? (
+            <View style={{ gap: sp['5'], minWidth: 0 }}>
+              <Tabs<SheetTab>
+                variant="line"
+                aria-label={td('details')}
+                value={tab}
+                onValueChange={setTab}
+                options={SHEET_TABS.map((k) => ({
+                  value: k,
+                  label: k === 'peers' ? t('tab.peers') : td(`tab.${k}`),
+                  count: counts[k] || undefined,
+                }))}
+              />
+              <View
+                role="tabpanel"
+                aria-label={tab === 'peers' ? t('tab.peers') : td(`tab.${tab}`)}
+              >
+                {tab === 'general' ? (
+                  <General torrent={torrent} />
+                ) : tab === 'files' ? (
+                  <Files
+                    torrent={torrent}
+                    onChanged={() => {
+                      listChanged()
+                      detail.refresh().catch(() => {})
+                    }}
+                  />
+                ) : tab === 'peers' ? (
+                  <Peers id={torrent.id} />
+                ) : tab === 'trackers' ? (
+                  <Trackers torrent={torrent} />
+                ) : (
+                  <SeedingRule torrent={torrent} />
+                )}
+              </View>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
     </Sheet>
   )
 }
 
-function General({ torrent: x }: { torrent: Torrent }) {
+/** Who the torrent is connected to, read while the tab is open. */
+function Peers({ id }: { id: string }) {
   const t = useT(messages)
-  const tSource = useT(downloadSource)
-  const source = useDownloadSource()
-  const locale = useLocale()
-  const { relative } = useRelative()
-  const web = x.webSeeds
-  const swarm = x.seeds.connected + x.peers.connected > 0
-  const rows: [string, string][] = [
-    [
-      t('general.progress'),
-      t('general.progressValue', { percent: percent(x.progress), size: bytes(x.size) }),
-    ],
-    [t('general.speed'), t('totals', { down: rate(x.downRate), up: rate(x.upRate) })],
-    // where the data comes from, and how the speed splits when peers and web seeds both send
-    [
-      tSource('title'),
-      [
-        source(x) ?? '—',
-        web.connected > 0 && swarm && x.downRate > 0
-          ? tSource('split', {
-              peers: rate(Math.max(0, x.downRate - web.downRate)),
-              web: rate(web.downRate),
-            })
-          : null,
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    ],
-    [t('general.eta'), x.eta ? duration(x.eta, locale) : '—'],
-    [
-      t('general.seeds'),
-      t('general.count', { connected: x.seeds.connected, total: x.seeds.total }),
-    ],
-    [
-      t('general.peers'),
-      t('general.count', { connected: x.peers.connected, total: x.peers.total }),
-    ],
-    ...(web.total > 0
-      ? [
-          [
-            t('general.webSeeds'),
-            t('general.webSeedsValue', { connected: web.connected, total: web.total }),
-          ] as [string, string],
-        ]
-      : []),
-    [
-      t('general.uploaded'),
-      t('general.uploadedValue', { size: bytes(x.uploaded), ratio: x.ratio.toFixed(2) }),
-    ],
-    [t('general.added'), relative(x.addedAt)],
-    [t('general.swarm'), x.private ? t('swarm.private') : t('swarm.public')],
-    [t('general.savedTo'), x.savePath],
-    [t('general.hash'), x.infoHash],
-  ]
-  return (
-    <Details
-      terms="ui"
-      gap={sp['2']}
-      rows={rows.map(([term, value]) => ({ term, value: <Value>{value}</Value> }))}
-    />
+  const td = useT(downloadsMessages)
+  const peers = useQuery(
+    `torrent:${id}:peers`,
+    (c) => c.downloadLists.peers({ params: { id } }),
+    [],
+    { interval: RATES_EVERY },
   )
-}
-
-/** A value in General: mono `figure` in text-2, broken anywhere so a hash or a path wraps. */
-function Value({ children }: { children: string }) {
-  const figure = tokens.adminText.figure
   return (
-    <Text
-      size={figure.size}
-      leading={figure.leading}
-      mono
-      color="text-2"
-      style={{ minWidth: 0, flexShrink: 1, wordBreak: 'break-all' } as object}
-    >
-      {children}
-    </Text>
-  )
-}
-
-function Files({ torrent: x, onChanged }: { torrent: Torrent; onChanged: () => void }) {
-  const t = useT(messages)
-  const priority = useAction((c, id: string, path: string, p: TorrentFile['priority']) =>
-    c.downloads.setFilePriority({ params: { id }, body: { path, priority: p } }),
-  )
-  if (x.files.length === 0)
-    return (
-      <Text variant="caption" color="text-3">
-        {t('noFiles')}
-      </Text>
-    )
-  return (
-    <View role="list" style={{ gap: sp['3'] }}>
-      {x.files.map((f) => (
-        <View key={f.path} role="listitem" style={{ gap: sp['1'] + sp['0.5'], minWidth: 0 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: sp['3'] }}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Release>{f.path.split('/').slice(1).join('/') || f.path}</Release>
-            </View>
-            <Figure color="text-3">{bytes(f.size)}</Figure>
-            <View style={{ width: PRIORITY_WIDTH }}>
-              <Select
-                size="sm"
-                value={f.priority}
-                onValueChange={(p) =>
-                  priority
-                    .run(x.id, f.path, p as TorrentFile['priority'])
-                    .then(onChanged, failed(t))
-                }
-                aria-label={t('priorityFor', { name: fileName(f.path) })}
-                options={PRIORITIES.map((p) => ({ value: p, label: t(`priority.${p}`) }))}
-              />
-            </View>
-          </View>
-          <ProgressBar
-            look="panel"
-            value={f.priority === 'skip' ? 0 : f.progress * 100}
-            label={t('progressOf', { name: fileName(f.path) })}
-          />
-        </View>
-      ))}
-    </View>
-  )
-}
-
-/** A web seed's host (`archive.org`), as the server names it in a download's source. */
-const webSeedHost = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '') || url
-  } catch {
-    return url
-  }
-}
-
-const trackerTone = (status: Torrent['trackers'][number]['status']) =>
-  status === 'working'
-    ? 'success'
-    : status === 'error'
-      ? 'danger'
-      : status === 'not-contacted'
-        ? 'neutral'
-        : 'info'
-
-function Trackers({ torrent: x }: { torrent: Torrent }) {
-  const t = useT(messages)
-  const theme = useTheme()
-  if (x.trackers.length === 0)
-    return (
-      <Text variant="caption" color="text-3">
-        {t('noTrackers')}
-      </Text>
-    )
-  return (
-    <View role="list" style={{ gap: sp['2'] }}>
-      {x.trackers.map((tr) => (
-        <View
-          key={tr.url}
-          role="listitem"
-          style={{
-            gap: sp['0.5'],
-            padding: sp['3'],
-            borderWidth: line.thin,
-            borderColor: theme.colors.line,
-            borderRadius: tokens.radius.md,
-            minWidth: 0,
-          }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: sp['2'] }}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Release>{tr.url}</Release>
-            </View>
-            <Badge tone={trackerTone(tr.status)}>{t(`tracker.${tr.status}`)}</Badge>
-          </View>
-          <Text numeric variant="caption" color="text-3">
-            {[
-              tr.kind === 'web-seed'
-                ? t('tracker.webSeed', { host: webSeedHost(tr.url) })
-                : t('tracker.peers', { count: tr.peers }),
-              tr.kind === 'web-seed' && tr.downRate > 0
-                ? t('tracker.sending', { rate: rate(tr.downRate) })
-                : null,
-              tr.message,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+    <Loadable query={peers} what={t('peers.what')}>
+      {(list) =>
+        list.length === 0 ? (
+          <Text variant="caption" color="text-3">
+            {t('noPeers')}
           </Text>
-        </View>
-      ))}
-    </View>
-  )
-}
-
-/** The rule's sentence with its two values in bold, wherever the catalog puts them. */
-function SeedingRule({ torrent: x }: { torrent: Torrent }) {
-  const t = useT(messages)
-  const locale = useLocale()
-  const rule = x.seedingRule
-  const values: Record<string, string> = {
-    '': rule.ratio === null ? '∞' : String(rule.ratio),
-    '': rule.minutes ? duration(rule.minutes * 60, locale) : t('seeding.ever'),
-  }
-  const parts = t('seeding.rule', { ratio: '', time: '' }).split(/([])/)
-  return (
-    <View style={{ gap: sp['3'] }}>
-      <Text numeric size={ui.size} leading={ui.leading} color="text-2">
-        {parts.map((p, i) =>
-          values[p] ? (
-            // biome-ignore lint/suspicious/noArrayIndexKey: the sentence's parts never reorder
-            <Text key={i} size={ui.size} leading={ui.leading} weight={600} color="text">
-              {values[p]}
-            </Text>
-          ) : (
-            p
-          ),
-        )}
-      </Text>
-      {rule.minMinutes ? (
-        <Text numeric size={ui.size} leading={ui.leading} color="text-2">
-          {t('seeding.minimum', { time: duration(rule.minMinutes * 60, locale) })}
-        </Text>
-      ) : null}
-      <Text variant="caption" color="text-3">
-        {t('seeding.note')}
-      </Text>
-    </View>
+        ) : (
+          <View role="list" style={{ gap: sp['3'] }}>
+            {list.map((p) => (
+              <View
+                key={p.address}
+                role="listitem"
+                style={{ flexDirection: 'row', alignItems: 'center', gap: sp['3'] }}
+              >
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Release>{p.address}</Release>
+                  <Text variant="caption" color="text-3">
+                    {t('peerLine', { client: p.client, percent: percent(p.progress) })}
+                  </Text>
+                </View>
+                <Text variant="caption" numeric color="text-2">
+                  {td('totals', { down: rate(p.downRate), up: rate(p.upRate) })}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )
+      }
+    </Loadable>
   )
 }

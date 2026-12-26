@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Selecting many rows and acting on them (library-in-bulk.md › Part B, B1): one selection and one
-// bar for every admin table that lists things to act on, so Movies, Shows, Wanted, Activity and
+// bar for every admin table that lists things to act on, so Movies, Shows, Wanted and
 // Downloads select the same way. Before this part each page wrote its own.
 //
 // - `useSelection` keeps the picked ids, or "all that match" the page's filter with the ids unticked

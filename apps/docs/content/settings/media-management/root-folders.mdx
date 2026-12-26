@@ -45,7 +45,7 @@ Put it on the same disk as your downloads, so imports can use hardlinks. [Folder
 If Radarr, Sonarr or another app already files your films, highsea can play them without changing them. Turn on **Only read it** when you add the folder, or **Only read this folder** on a folder already there. highsea then:
 
 - finds films added to the folder and plays them, as with any root folder;
-- never renames, moves or deletes anything in it, and never imports a download into it: a download for a film filed there waits in Activity with the reason;
+- never renames, moves or deletes anything in it, and never imports a download into it: a download for a film filed there waits in Downloads with the reason;
 - keeps subtitles it downloads for those films in its own data folder, beside its database, instead of beside the film. Subtitles already beside the film, or in a `Subs` folder, are used and never deleted.
 
 **System** lists each folder highsea only reads, as a note rather than a problem. Turn **Only read this folder** off when you want highsea to manage the folder.
@@ -72,11 +72,11 @@ Each root folder has a **Subtitle languages for movies added here** setting. Fil
 
 ## Import what's already here
 
-**Import what's already here** opens the library import in Activity for that folder, for films that need a match, or to import them renamed. highsea reads each folder inside it as one film, by its name: `Title (Year)`, or with a `{tmdb-…}` or `{imdb-…}` ID in the name. It matches each on TMDB, with highsea's key or yours (see [Metadata](/settings/general/metadata/)).
+**Import what's already here** opens the library import for that folder, for films that need a match, or to import them renamed. highsea reads each folder inside it as one film, by its name: `Title (Year)`, or with a `{tmdb-…}` or `{imdb-…}` ID in the name. It matches each on TMDB, with highsea's key or yours (see [Metadata](/settings/general/metadata/)).
 
 A match read from the folder's NFO says **From the folder's NFO**. When the NFO names a different film from the folder's name, the row says which film it names and offers the match from the name instead, unticked: check it, or pick another, before you import it. A film in parts says how many, such as **One film in 2 parts**. A folder with no film in it says so, and one holding several films says "This folder holds 2 films. Library import takes one film per folder.": give each film a folder of its own to import them.
 
-You choose a quality profile, and whether to **Rename to my format**, which names folders and files with the [naming formats](/settings/media-management/naming/); otherwise nothing is moved or renamed. A folder highsea only reads has no **Rename to my format**. A folder with no match on TMDB says so: add `{tmdb-…}` with the film's TMDB ID to the folder's name and look again. [Activity](/activity/) has more on importing.
+You choose a quality profile, and whether to **Rename to my format**, which names folders and files with the [naming formats](/settings/media-management/naming/); otherwise nothing is moved or renamed. A folder highsea only reads has no **Rename to my format**. A folder with no match on TMDB says so: add `{tmdb-…}` with the film's TMDB ID to the folder's name and look again. [Manual import](/downloads/manual-import/) has more on importing.
 
 ## Scan now
 

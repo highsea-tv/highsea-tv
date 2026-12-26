@@ -584,8 +584,8 @@ function QueueLive(props: WidgetProps) {
             </View>
             <More
               count={clip.hidden + Math.max(0, counts[filter] - shown.length)}
-              page={t('page.activity')}
-              path="/activity"
+              page={t('page.downloads')}
+              path="/downloads"
             />
           </View>
         )

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The dashboard at the owner's queue: about 1,700 downloads, nearly all waiting their turn, each
 // torrent with its piece hashes in the database. The Network widget's counts, the Queue widget's
-// summary and the pages of Activity › Queue and Downloads are asked every second or two while they're
+// summary and the pages of the queue and Downloads are asked every second or two while they're
 // open, on the server's one thread, so none may build the whole list; each must still say what the
 // whole list says.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -155,21 +155,6 @@ describe(`the dashboard at ${TORRENTS.toLocaleString('en')} downloads`, () => {
     }
   })
 
-  test('Activity’s page is the first rows of its filter, with the queue’s counts', () => {
-    const queue = s.downloads.queue()
-    for (const f of Object.keys(queueFilters) as (keyof typeof queueFilters)[]) {
-      const page = timed(() => s.downloads.queuePage(queueFilters, f, PAGE))
-      const matching = queue.filter((q) => queueFilters[f](q.state))
-      if (f === 'all')
-        console.log(`Activity’s page ${page.ms.toFixed(1)} ms and ${kb(page.result)} KB`)
-      expect(page.result.counts[f]).toBe(matching.length)
-      expect(page.result.items).toEqual(matching.slice(0, PAGE))
-      expect(fullReads(() => s.downloads.queuePage(queueFilters, f, PAGE))).toBeLessThanOrEqual(
-        page.result.items.length + ACTIVE,
-      )
-    }
-  })
-
   test('the five-minute stall check reads only what’s downloading, and writes the rest at once', async () => {
     const { engine } = s
     const get = engine.get
@@ -206,34 +191,46 @@ describe(`the dashboard at ${TORRENTS.toLocaleString('en')} downloads`, () => {
     for (const r of rows) if (!active.has(r.id as string)) expect(r.at).toBe(s.clock.now())
   })
 
-  test('Downloads’ page is the first rows of its filter and category, with every count', () => {
+  test('Downloads places every download without reading them, then reads the page’s', () => {
     const list = s.downloads.torrents()
-    const page = timed(() => s.downloads.torrentPage(queueFilters, { filter: 'all', limit: PAGE }))
-    console.log(`Downloads’ page ${page.ms.toFixed(1)} ms and ${kb(page.result)} KB`)
-    for (const f of Object.keys(queueFilters) as (keyof typeof queueFilters)[])
-      for (const category of [undefined, 'movies', 'books']) {
-        const at = { filter: f, category, limit: PAGE }
-        const { items, total, counts, categories } = s.downloads.torrentPage(queueFilters, at)
-        const matching = list.filter(
-          (t) => queueFilters[f](t.state) && (!category || t.category === category),
-        )
-        expect(total).toBe(matching.length)
-        expect(counts[f]).toBe(list.filter((t) => queueFilters[f](t.state)).length)
-        expect(categories).toEqual(['movies'])
-        expect(items).toEqual(
-          matching.slice(0, PAGE).map(({ files: _, trackers: __, ...row }) => row),
-        )
-        expect(fullReads(() => s.downloads.torrentPage(queueFilters, at))).toBeLessThanOrEqual(
-          items.length + ACTIVE,
-        )
-      }
+    const all = timed(() => s.downloads.outlines())
+    const ids = all.result.slice(0, PAGE).map((x) => x.id)
+    const page = timed(() => s.downloads.views(ids))
+    console.log(
+      `placing them ${all.ms.toFixed(1)} ms, reading a page ${page.ms.toFixed(1)} ms and ${kb(page.result)} KB`,
+    )
+    // each outline says what the whole torrent does, in the engine's order
+    expect(all.result).toEqual(
+      list.map((t) => ({
+        id: t.id,
+        title: 'Sintel',
+        year: 2010,
+        name: t.name,
+        kind: 'movie',
+        quality: t.quality,
+        indexer: t.indexer,
+        state: t.state,
+        size: t.size,
+        progress: t.progress,
+        downRate: t.downRate,
+        upRate: t.upRate,
+        eta: t.eta,
+        ratio: t.ratio,
+        addedAt: Date.parse(t.addedAt),
+      })),
+    )
+    expect(fullReads(() => s.downloads.outlines())).toBeLessThanOrEqual(ACTIVE)
+    expect(page.result.map((d) => d.id)).toEqual(ids)
+    expect(page.result[0]).toMatchObject({ torrentId: ids[0], title: 'Sintel', kind: 'movie' })
+    expect(page.result[0]).not.toHaveProperty('files')
+    expect(fullReads(() => s.downloads.views(ids))).toBe(PAGE)
   })
 
   test('a torrent’s progress is announced to the lists alone, not as a step of the queue', async () => {
     // Needs you, Health and Wanted follow `queue.updated`: progress can't change their answers
     const id = s.engine.glance()[0]?.id ?? ''
     s.seen.length = 0
-    s.engine.move(id, 'top')
+    s.engine.move([id], 'top')
     await until(() => s.seen.some((e) => e.topic === 'torrents.updated'), 5_000, 'the change')
     expect(s.seen.find((e) => e.topic === 'torrents.updated')?.ids).toContain(id)
     expect(s.seen.filter((e) => e.topic === 'queue.updated')).toEqual([])

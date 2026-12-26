@@ -369,6 +369,8 @@ export function SearchField({
           text,
           {
             flex: 1,
+            // a browser's input keeps about 20 characters' width otherwise, and pushes Clear out
+            minWidth: 0,
             alignSelf: 'stretch',
             // the box's edge is inside its height (as Input with `end`)
             paddingVertical: m.inset - EDGE,

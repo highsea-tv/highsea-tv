@@ -6,7 +6,6 @@
 // System › Status; D2 the dashboard, the library and the work; D3 Settings, System and the flows,
 // so every admin address is drawn here, an unknown one by the admin's not-found page.
 
-import { Activity, type ActivityTab } from '@highsea-tv/admin/activity.tsx'
 import { AdminFrame } from '@highsea-tv/admin/admin-frame.tsx'
 import { Appearance } from '@highsea-tv/admin/appearance.tsx'
 import { BackupsSettings } from '@highsea-tv/admin/backups.tsx'
@@ -22,7 +21,7 @@ import { Dashboard } from '@highsea-tv/admin/dashboard.tsx'
 import { Discover } from '@highsea-tv/admin/discover.tsx'
 import { DiscoverShows } from '@highsea-tv/admin/discover-shows.tsx'
 import { DownloadClient } from '@highsea-tv/admin/download-client.tsx'
-import { Downloads } from '@highsea-tv/admin/downloads.tsx'
+import { Downloads, type DownloadsTab } from '@highsea-tv/admin/downloads.tsx'
 import { General } from '@highsea-tv/admin/general.tsx'
 import { ManualImport } from '@highsea-tv/admin/import.tsx'
 import { Indexers, type IndexersTab } from '@highsea-tv/admin/indexers.tsx'
@@ -304,15 +303,18 @@ export function SharedAdmin() {
         </Route>
         <Route path="/wanted/:tab">{(p) => <Wanted tab={p.tab as WantedTab} />}</Route>
         <Route path="/activity">
-          <Activity />
+          <Redirect to="/downloads" />
         </Route>
         <Route path="/activity/import">
           <ImportPage />
         </Route>
-        <Route path="/activity/:tab">{(p) => <Activity tab={p.tab as ActivityTab} />}</Route>
+        <Route path="/activity/:tab">
+          {(p) => <Redirect to={p.tab === 'queue' ? '/downloads' : `/downloads/${p.tab}`} />}
+        </Route>
         <Route path="/downloads">
           <Downloads />
         </Route>
+        <Route path="/downloads/:tab">{(p) => <Downloads tab={p.tab as DownloadsTab} />}</Route>
         <Route path="/now-playing">
           <NowPlayingPage />
         </Route>

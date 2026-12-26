@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Checkpoint 2 flows, walked as a user would: add a movie from Discover and watch it reach the
 // library; bulk edit the library; interactive search with its reasons; fix a blocked import from
-// Activity; manage torrents; add indexers from the catalog; fill the subtitle wanted list. Each
+// Downloads; manage torrents; add indexers from the catalog; fill the subtitle wanted list. Each
 // step that changes the screen is checked with axe, and its classes join the stylesheet check.
 import './dom.ts'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'

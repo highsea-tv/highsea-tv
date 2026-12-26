@@ -24,7 +24,14 @@ import { createPortMapper, type MappingStatus, type PortMapperOptions } from './
 import type { Binding, Family, PeerSocket, SocketRecord } from './sockets.ts'
 import { addressKey, createSocketFactory } from './sockets.ts'
 import type { Priority } from './storage.ts'
-import type { EngineState, PeerInfo, SeedRule, Session, SessionStats } from './torrent.ts'
+import type {
+  EngineState,
+  PeerInfo,
+  SeedRule,
+  Session,
+  SessionOutline,
+  SessionStats,
+} from './torrent.ts'
 import { createSession } from './torrent.ts'
 import { newPeerId } from './trackers.ts'
 import { createUdpMux, type UdpMux, type UdpSend } from './udp.ts'
@@ -116,6 +123,9 @@ export type TorrentGlance = {
   downRate: number
   upRate: number
 }
+
+/** A torrent as `outline` has it. */
+export type TorrentOutline = TorrentGlance & SessionOutline & { addedAt: number }
 
 const NO_RULE: SeedRule = { ratio: null, minutes: null, minMinutes: null }
 const RESUME_EVERY_MS = 30_000
@@ -969,16 +979,27 @@ export function createTorrentEngine(options: {
       write(id, { sequential: on })
     },
 
-    /** Moves a torrent in the queue: to the top or the bottom. */
-    move(id: string, to: 'top' | 'bottom') {
-      const all = db.select({ id: torrents.id, p: torrents.position }).from(torrents).all()
-      if (!all.some((r) => r.id === id))
-        throw new AppError('not-found', 'That torrent isn’t in the list any more.')
-      const ps = all.map((r) => r.p)
-      const p = to === 'top' ? Math.min(...ps) - 1 : Math.max(...ps) + 1
-      write(id, { position: p })
-      markChanged(id)
+    /** Moves torrents to the top or the bottom of the queue, in the order they're in now. */
+    move(ids: readonly string[], to: 'top' | 'bottom') {
+      const picked = new Set(ids)
+      const order = inOrder()
+      const moving = order.filter((r) => picked.has(r.id))
+      const first = order[0]
+      const last = order[order.length - 1]
+      if (!first || !last || !moving.length) return
+      const from = to === 'top' ? first.position - moving.length : last.position + 1
+      db.transaction(() => {
+        for (const [i, r] of moving.entries()) write(r.id, { position: from + i })
+      })
+      for (const r of moving) markChanged(r.id)
       schedule()
+    },
+
+    /** The category alone: its files stay where they are. */
+    setCategory(id: string, category: string) {
+      engine.get(id)
+      write(id, { category })
+      markChanged(id)
     },
 
     has: (id: string) => sessions.has(id),
@@ -1015,6 +1036,16 @@ export function createTorrentEngine(options: {
         const rates = s.rates(now)
         const { id, category } = r
         return [{ id, category, state: s.state(), downRate: rates.down, upRate: rates.up }]
+      })
+    },
+
+    /** `glance`, with what Downloads sorts and searches by. */
+    outline(): TorrentOutline[] {
+      const now = Date.now()
+      return engine.glance().flatMap((g) => {
+        const s = sessions.get(g.id)
+        const r = rows.get(g.id)
+        return s && r ? [{ ...g, ...s.outline(now), addedAt: r.addedAt }] : []
       })
     },
 

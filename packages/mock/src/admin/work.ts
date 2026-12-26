@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The admin's work routes (one-client-platform-d.md › D2), answered from the mock's api: Activity's
-// queue, history and blocklist, Downloads, and (from work-imports.ts and work-indexers.ts) manual
-// import, library import, the folder picker, indexers and the catalog's definitions.
+// The admin's work routes (one-client-platform-d.md › D2), answered from the mock's api: the queue,
+// history, blocklist and torrents, and (from work-downloads.ts) Downloads' own lists of them, and
+// (from work-imports.ts and work-indexers.ts) manual import, library import, the folder picker, indexers and the catalog's definitions.
 //
 // The mock keeps a title's own id on its torrents, history and blocklist (`itemId`); the contract
 // addresses a movie by its TMDB id, so each is looked up in the mock's items. A row for an episode
@@ -11,20 +11,18 @@ import {
   type BlocklistEntry,
   DOWNLOAD_TOPICS,
   type HistoryEvent,
-  LIST_PAGE,
   QUEUE_SUMMARY_ROWS,
   type QueueFilter,
   type QueueItem,
   queueFilters,
   type Torrent,
   type TorrentCategory,
-  type TorrentFilter,
-  torrentFilters,
 } from '@highsea-tv/api-contract'
 import { type ServerState, webSeedsOf } from '../seed.ts'
 import type { Torrent as MockTorrent } from '../types.ts'
 import { type AdminKit, type Answers, type Ctx, refuse } from './kit.ts'
 import { t } from './movies-shared.ts'
+import { downloadListAnswers } from './work-downloads.ts'
 import { importAnswers } from './work-imports.ts'
 import { indexerAnswers } from './work-indexers.ts'
 import { movieOf, tw } from './work-shared.ts'
@@ -37,6 +35,16 @@ const DOWNLOADS = '/data/downloads/complete'
 /** A torrent added by hand is `manual`'s; the mock files those under `movies`. */
 const categoryOf = (t: MockTorrent) =>
   t.itemId === null && t.category === 'movies' ? 'manual' : t.category
+
+/** Why a release is on the list, from the mock's own words: the server records it. */
+const causeOf = (reason: string): BlocklistEntry['cause'] =>
+  /^(Replaced|Removed|User)/.test(reason)
+    ? 'you'
+    : /peers|seeds|stalled/i.test(reason)
+      ? 'stalled'
+      : /sample|executable|password|import/i.test(reason)
+        ? 'import'
+        : 'failed'
 
 export function workAnswers(kit: AdminKit): Answers {
   const { wall, emit } = kit
@@ -181,6 +189,7 @@ export function workAnswers(kit: AdminKit): Answers {
         // the mock keeps no quality on a blocklisted release
         quality: null,
         reason: b.reason,
+        cause: causeOf(b.reason),
         date: wall(b.date),
       }
     })
@@ -237,20 +246,6 @@ export function workAnswers(kit: AdminKit): Answers {
           },
           downRate: all.reduce((sum, q) => sum + q.downRate, 0),
           items: all.filter((q) => first.has(q)),
-        }
-      },
-      page: ({ query }, ctx) => {
-        const all = queueRows(ctx)
-        const of = (f: QueueFilter) => all.filter((q) => queueFilters[f](q.state))
-        return {
-          counts: {
-            all: all.length,
-            downloading: of('downloading').length,
-            seeding: of('seeding').length,
-            issues: of('issues').length,
-          },
-          downRate: all.reduce((sum, q) => sum + q.downRate, 0),
-          items: of(query.filter ?? 'all').slice(0, query.limit ?? LIST_PAGE),
         }
       },
       pause: ({ params }, ctx) => {
@@ -316,29 +311,6 @@ export function workAnswers(kit: AdminKit): Answers {
 
     downloads: {
       list: (_, ctx) => ctx.api.downloads.list().map((t) => torrentOf(ctx.srv.state, t)),
-      page: ({ query }, ctx) => {
-        const all = ctx.api.downloads.list().map((t) => torrentOf(ctx.srv.state, t))
-        const of = (f: TorrentFilter) => all.filter((t) => torrentFilters[f](t.state))
-        const matching = of(query.filter ?? 'all').filter(
-          (t) => query.category === undefined || t.category === query.category,
-        )
-        return {
-          items: matching
-            .slice(0, query.limit ?? LIST_PAGE)
-            .map(({ files: _files, trackers: _trackers, ...row }) => row),
-          total: matching.length,
-          counts: {
-            all: all.length,
-            active: of('active').length,
-            seeding: of('seeding').length,
-            paused: of('paused').length,
-            issues: of('issues').length,
-          },
-          categories: [...new Set(all.map((t) => t.category))].sort(),
-          downRate: all.reduce((sum, t) => sum + t.downRate, 0),
-          upRate: all.reduce((sum, t) => sum + t.upRate, 0),
-        }
-      },
       get: ({ params }, ctx) => torrentOf(ctx.srv.state, torrent(ctx, params.id)),
       add: ({ body }, ctx) => {
         const s = ctx.srv.state
@@ -410,7 +382,13 @@ export function workAnswers(kit: AdminKit): Answers {
   }
 
   const out: Record<string, Record<string, unknown>> = {}
-  for (const area of [own, importAnswers(kit), indexerAnswers(kit)] as Record<
+  const lists = downloadListAnswers(kit, {
+    torrentOf: (ctx, x) => torrentOf(ctx.srv.state, x),
+    queueRows,
+    historyOf: (ctx) => historyOf(ctx.srv.state),
+    blocklistOf: (ctx) => blocklistOf(ctx.srv.state),
+  })
+  for (const area of [own, lists, importAnswers(kit), indexerAnswers(kit)] as Record<
     string,
     Record<string, unknown>
   >[])

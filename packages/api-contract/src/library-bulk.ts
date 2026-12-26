@@ -43,6 +43,8 @@ export const BULK_SKIPS = [
   'not-monitored',
   'in-use',
   'already',
+  // a torrent added by hand isn't for a title, so there's no other release to look for
+  'by-hand',
 ] as const
 export const BulkSkip = z
   .object({
@@ -131,31 +133,6 @@ export const WantedBulkInput = z
     ids: z.array(z.string().max(64)).max(10_000).optional(),
   })
   .openapi('WantedBulkInput')
-
-/** `POST /queue/bulk` (B2): Activity › Queue's bar. */
-export const QueueBulkInput = z
-  .object({
-    action: z.enum(['pause', 'resume', 'remove', 'blocklist']),
-    ids: StrIds,
-    /** With `remove`: delete what's downloaded too. */
-    deleteData: z.boolean().optional(),
-  })
-  .openapi('QueueBulkInput')
-
-/** `POST /torrents/bulk` (B2): Downloads' bar. No priority: the engine has no queue order (answer 9). */
-export const TorrentBulkInput = z
-  .object({
-    action: z.enum(['pause', 'resume', 'remove', 'setCategory']),
-    ids: StrIds,
-    deleteData: z.boolean().optional(),
-    category: z.string().min(1).max(40).optional(),
-  })
-  .openapi('TorrentBulkInput')
-
-/** `POST /blocklist/bulk` (B2): Activity › Blocklist's Unblock for many. */
-export const BlocklistBulkInput = z
-  .object({ action: z.literal('unblock'), ids: StrIds })
-  .openapi('BlocklistBulkInput')
 
 /** Discover's Add n (answer 11): one folder, profile and monitoring for every film picked. */
 export const AddManyInput = z
@@ -513,27 +490,6 @@ export const bulkRoutes = {
       ...errors('invalid', 'unauthorized', 'forbidden', 'conflict'),
     },
   }),
-  queue: createRoute({
-    method: 'post',
-    path: `${BULK}/queue`,
-    ...drafted('Pause, resume, remove or blocklist many downloads in the queue'),
-    request: { ...body(QueueBulkInput) },
-    responses: done(BulkOutcome),
-  }),
-  torrents: createRoute({
-    method: 'post',
-    path: `${BULK}/torrents`,
-    ...drafted('Pause, resume, remove or set the category of many torrents'),
-    request: { ...body(TorrentBulkInput) },
-    responses: done(BulkOutcome),
-  }),
-  blocklist: createRoute({
-    method: 'post',
-    path: `${BULK}/blocklist`,
-    ...drafted('Unblock many releases'),
-    request: { ...body(BlocklistBulkInput) },
-    responses: done(BulkOutcome),
-  }),
   addMovies: createRoute({
     method: 'post',
     path: `${BULK}/movies/add`,
@@ -675,9 +631,6 @@ export type BulkOutcome = z.infer<typeof BulkOutcome>
 export type MovieBulkDraft = z.infer<typeof MovieBulkDraft>
 export type SeriesBulkInput = z.infer<typeof SeriesBulkInput>
 export type WantedBulkInput = z.infer<typeof WantedBulkInput>
-export type QueueBulkInput = z.infer<typeof QueueBulkInput>
-export type TorrentBulkInput = z.infer<typeof TorrentBulkInput>
-export type BlocklistBulkInput = z.infer<typeof BlocklistBulkInput>
 export type AddManyInput = z.infer<typeof AddManyInput>
 export type BulkJob = z.infer<typeof BulkJob>
 export type DuplicateReason = z.infer<typeof DuplicateReason>

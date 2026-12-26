@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Activity's other tabs, each at its own address (admin-shell.md › Interactions); the first is `/activity`.
+// Activity's old tabs go to Downloads', where they are now.
 
-import { Activity, type ActivityTab } from '@highsea-tv/admin/activity.tsx'
-import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, permanentRedirect } from 'next/navigation'
 
-// here, not in the client module: a server component gets only a reference to a client module's values
-const TABS: ActivityTab[] = ['history', 'blocklist']
-
-export const metadata: Metadata = { title: 'Activity' }
+const MOVED: Record<string, string> = {
+  queue: '/downloads',
+  history: '/downloads/history',
+  blocklist: '/downloads/blocklist',
+}
 
 export default async function ActivityTabPage({ params }: { params: Promise<{ tab: string }> }) {
   const { tab } = await params
-  if (!TABS.includes(tab as ActivityTab)) notFound()
-  return <Activity tab={tab as ActivityTab} />
+  const to = Object.hasOwn(MOVED, tab) ? MOVED[tab] : undefined
+  if (!to) notFound()
+  permanentRedirect(to)
 }

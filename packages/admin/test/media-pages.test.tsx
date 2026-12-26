@@ -933,7 +933,7 @@ describe('a movie in the library', () => {
         indexerId: 'ix1',
       })
       expect(page.getAllByText('Grabbed').length).toBeGreaterThan(0)
-      expect(page.getAllByText(/is downloading\. Follow it in Activity\./).length).toBeGreaterThan(
+      expect(page.getAllByText(/is downloading\. Follow it in Downloads\./).length).toBeGreaterThan(
         0,
       )
     })

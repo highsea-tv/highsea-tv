@@ -180,17 +180,14 @@ export const flows: Flow[] = [
   ),
   admin(
     'A7',
-    'Activity',
-    '/activity',
+    'History and blocklist',
+    '/downloads/history',
     2,
-    'The live queue (stalled, blocked, rejected), history and blocklist.',
+    'What happened, and the releases highsea won’t grab: tabs of the Downloads page.',
     {
       ready: true,
       spec: 'docs/product/activity-downloads.md',
-      hints: [
-        'Needs attention holds the stalled Cosmos Laundromat and the blocked Nosferatu.',
-        'Nosferatu: Find another blocklists it and grabs the next release.',
-      ],
+      hints: ['A row’s menu shows only that title’s history, or blocklists its release.'],
     },
   ),
   admin(
@@ -198,12 +195,14 @@ export const flows: Flow[] = [
     'Downloads',
     '/downloads',
     2,
-    'The torrent client: files, peers, trackers, seeding rules, limits and the VPN binding.',
+    'What’s downloading and seeding: search, filters, sorting, queue order and several at once.',
     {
       ready: true,
       spec: 'docs/product/activity-downloads.md',
       hints: [
-        'Open a torrent for its files, trackers and seeding rule.',
+        'More on a row moves it in the queue, rechecks it or contacts its trackers.',
+        'Select several to pause, move, blocklist or remove them at once.',
+        'Press a title for its files, peers, trackers and seeding rule.',
         'Add torrent takes a magnet:?xt=urn:btih: link.',
       ],
     },
@@ -294,7 +293,7 @@ export const flows: Flow[] = [
       fidelity: 'reference',
       ready: true,
       spec: 'docs/product/wanted.md',
-      hints: ['Search all sends the missing movies to Activity.'],
+      hints: ['Search all sends the missing movies to Downloads.'],
     },
   ),
   admin(

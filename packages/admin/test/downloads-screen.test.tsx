@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A8 Downloads rendered against a fake of the API: the table with its state badges and filters,
-// the VPN line when off and when connected, adding a magnet and a .torrent file, the speed limits,
-// and the detail sheet (pause, a file's priority, not-contacted trackers, the seeding rule's
-// minimum, removing with the data). The shell is stood in for.
+// Downloads rendered against a fake of the API: the list with its order, filters, search and sorts,
+// what each row and several at once can do, History, the Blocklist, the VPN banner when it's off,
+// adding a magnet and a .torrent file, the speed limits, and the details (a file's priority, peers,
+// not-contacted trackers, the seeding rule's minimum). The shell is stood in for.
 import './dom.ts'
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
-import type { Torrent, TorrentFilter } from '@highsea-tv/api-contract'
+import type { BlocklistEntry, DownloadRow, HistoryEvent, Torrent } from '@highsea-tv/api-contract'
 import type { ReactNode } from 'react'
+import {
+  blocklistPage,
+  downloadRow,
+  downloadsPage,
+  historyPage,
+  outline,
+} from './downloads-page.ts'
 
 const pushed: string[] = []
 mock.module('../src/navigation.tsx', () => ({
@@ -35,7 +42,7 @@ mock.module('../src/shell.tsx', () => ({
 
 const { act, cleanup, render, within } = await import('@testing-library/react')
 const { default: userEvent } = await import('@testing-library/user-event')
-const { torrentFilters } = await import('@highsea-tv/api-contract')
+const { matchingDownloads, routes } = await import('@highsea-tv/api-contract')
 const { createClient } = await import('@highsea-tv/sdk')
 const { ClientProvider } = await import('@highsea-tv/sdk/react')
 const { ThemeProvider } = await import('@highsea-tv/ui/native')
@@ -47,34 +54,10 @@ const { Downloads } = await import('../src/downloads.tsx')
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
-const torrent = (extra: Partial<Torrent> = {}): Torrent => ({
-  show: null,
-  poster: null,
-  id: 'tr_1',
-  name: 'Sintel.2010.1080p.BluRay.x264-GRP',
-  infoHash: 'ab'.repeat(20),
-  movieId: 45745,
-  category: 'movies',
-  manual: false,
-  size: 2_000_000_000,
-  downloaded: 1_000_000_000,
-  uploaded: 0,
-  progress: 0.5,
-  downRate: 3_000_000,
-  upRate: 0,
-  eta: 330,
-  peers: { connected: 4, total: 30 },
-  seeds: { connected: 12, total: 80 },
-  webSeeds: { connected: 0, total: 0, hosts: [], downRate: 0 },
-  ratio: 0,
-  state: 'downloading',
-  stateReason: null,
-  indexer: 'Fake Torznab',
-  quality: 'Bluray-1080p',
-  addedAt: new Date(Date.now() - 10 * 60_000).toISOString(),
-  completedAt: null,
-  savePath: '/data/downloads/movies',
-  private: true,
+/** A row's details: the files and trackers the list leaves out. */
+const details = (x: DownloadRow): Torrent => ({
+  ...x,
+  private: !x.manual,
   files: [
     { path: 'Sintel/Sintel.mkv', size: 1_900_000_000, progress: 0.5, priority: 'normal' },
     { path: 'Sintel/Sample.mkv', size: 100_000_000, progress: 0, priority: 'normal' },
@@ -97,13 +80,27 @@ const torrent = (extra: Partial<Torrent> = {}): Torrent => ({
       downRate: 0,
     },
   ],
-  seedingRule: { ratio: 1.5, minutes: null, minMinutes: 4320 },
-  ...extra,
 })
 
-const STALLED = torrent({
+const waiting = (id: string, title: string, extra: Partial<DownloadRow> = {}) =>
+  downloadRow({
+    id,
+    title,
+    name: `${title}.2160p`,
+    state: 'queued',
+    progress: 0,
+    downRate: 0,
+    eta: null,
+    ...extra,
+  })
+
+const BY_HAND = downloadRow({
   id: 'tr_2',
+  title: 'Something.Else',
   name: 'Something.Else',
+  year: null,
+  kind: 'other',
+  downloadId: null,
   movieId: null,
   category: 'manual',
   manual: true,
@@ -111,7 +108,40 @@ const STALLED = torrent({
   state: 'stalled',
   stateReason: 'No one in the swarm has the rest.',
   downRate: 0,
-  private: false,
+})
+
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+
+const event = (id: string, extra: Partial<HistoryEvent> = {}): HistoryEvent => ({
+  id,
+  movieId: 45745,
+  show: null,
+  title: 'Sintel',
+  year: 2010,
+  poster: null,
+  type: 'grabbed',
+  date: ago(5),
+  sourceTitle: 'Sintel.2010.1080p.BluRay.x264-GRP',
+  quality: 'Bluray-1080p',
+  indexer: 'Fake Torznab',
+  message: null,
+  ...extra,
+})
+
+const blocked = (id: string, extra: Partial<BlocklistEntry> = {}): BlocklistEntry => ({
+  id,
+  movieId: 45745,
+  show: null,
+  title: 'Sintel',
+  year: 2010,
+  poster: null,
+  sourceTitle: 'Sintel.2010.CAM-BAD',
+  indexer: null,
+  quality: null,
+  reason: 'It stalled with no seeds.',
+  cause: 'stalled',
+  date: ago(60),
+  ...extra,
 })
 
 const vpnStatus = (extra: Record<string, unknown> = {}) => ({
@@ -130,7 +160,9 @@ const vpnStatus = (extra: Record<string, unknown> = {}) => ({
 
 type Req = { method: string; path: string; body: unknown }
 let state: {
-  torrents: ReturnType<typeof torrent>[]
+  rows: DownloadRow[]
+  history: HistoryEvent[]
+  blocklist: BlocklistEntry[]
   vpn: ReturnType<typeof vpnStatus>
   limits: { downloadRate: number; uploadRate: number }
   requests: Req[]
@@ -146,28 +178,34 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
     return new Response(new ReadableStream(), { headers: { 'content-type': 'text/event-stream' } })
   const body = init.body ? JSON.parse(String(init.body)) : undefined
   state.requests.push({ method, path, body })
-  const one = method === 'GET' && state.torrents.find((t) => path === `/api/v1/torrents/${t.id}`)
-  if (one) return json(one)
+  const one = method === 'GET' && state.rows.find((x) => path === `/api/v1/torrents/${x.torrentId}`)
+  if (one) return json(details(one))
   switch (`${method} ${path}`) {
-    case 'GET /api/v1/torrents/page': {
-      const q = u.searchParams
-      const filter = (q.get('filter') ?? 'all') as TorrentFilter
-      const limit = Number(q.get('limit') ?? 100)
-      const category = q.get('category')
-      state.pagesAsked.push(`${filter}:${limit}`)
-      const of = (f: TorrentFilter) => state.torrents.filter((t) => torrentFilters[f](t.state))
-      const matching = of(filter).filter((t) => !category || t.category === category)
-      return json({
-        items: matching.slice(0, limit).map(({ files: _, trackers: __, ...row }) => row),
-        total: matching.length,
-        counts: Object.fromEntries(
-          (Object.keys(torrentFilters) as TorrentFilter[]).map((f) => [f, of(f).length]),
-        ),
-        categories: [...new Set(state.torrents.map((t) => t.category))].sort(),
-        downRate: state.torrents.reduce((n, t) => n + t.downRate, 0),
-        upRate: 0,
-      })
+    case 'GET /api/v1/downloads':
+      state.pagesAsked.push(
+        `${u.searchParams.get('filter') ?? 'all'}:${u.searchParams.get('limit')}`,
+      )
+      return json(downloadsPage(state.rows, u.searchParams))
+    case 'POST /api/v1/downloads/act': {
+      const input =
+        routes.downloadLists.act.request.body.content['application/json'].schema.parse(body)
+      const ids = input.matching
+        ? matchingDownloads(state.rows.map(outline), input.matching, input.except)
+        : (input.ids ?? [])
+      return json({ ids, skipped: [], job: null })
     }
+    case 'GET /api/v1/downloads/tr_1/peers':
+      return json([
+        { address: '203.0.113.20', client: 'Test 1.0', progress: 0.5, downRate: 1000, upRate: 0 },
+      ])
+    case 'GET /api/v1/history/search':
+      return json(historyPage(state.history, u.searchParams))
+    case 'POST /api/v1/history/h_2/replace':
+      return new Response(null, { status: 204 })
+    case 'GET /api/v1/blocklist/search':
+      return json(blocklistPage(state.blocklist, u.searchParams))
+    case 'POST /api/v1/blocklist/act':
+      return json({ ids: (body as { ids: string[] }).ids, skipped: [], job: null })
     case 'GET /api/v1/torrents/limits':
       return json(state.limits)
     case 'PATCH /api/v1/torrents/limits':
@@ -182,24 +220,36 @@ async function api(url: string, init: RequestInit = {}): Promise<Response> {
     case 'GET /api/v1/vpn/status':
       return json(state.vpn)
     case 'POST /api/v1/torrents':
-      return json(
-        torrent({ id: 'tr_3', name: 'Added', movieId: null, category: 'manual', state: 'paused' }),
-        201,
-      )
-    case 'POST /api/v1/torrents/tr_1/pause':
-      return json(torrent({ state: 'paused' }))
+      return json(details(downloadRow({ id: 'tr_3', name: 'Added', state: 'paused' })), 201)
     case 'PATCH /api/v1/torrents/tr_1/files':
-      return json(torrent())
-    case 'DELETE /api/v1/torrents/tr_1':
-      return new Response(null, { status: 204 })
+      return json(details(downloadRow()))
   }
   return json({ error: { code: 'not-found', message: `No fake for ${method} ${path}` } }, 404)
 }
 
 beforeEach(() => {
+  widen(1440)
   pushed.length = 0
   state = {
-    torrents: [torrent(), STALLED],
+    rows: [downloadRow(), BY_HAND],
+    history: [
+      event('h_1'),
+      event('h_2', {
+        type: 'download-failed',
+        title: 'Big Buck Bunny',
+        sourceTitle: 'Big.Buck.Bunny.720p',
+        movieId: 10378,
+        date: ago(90),
+      }),
+    ],
+    blocklist: [
+      blocked('b_1'),
+      blocked('b_2', {
+        sourceTitle: 'Sintel.2010.EXE',
+        cause: 'import',
+        reason: 'It holds an executable.',
+      }),
+    ],
     vpn: vpnStatus(),
     limits: { downloadRate: 0, uploadRate: 0 },
     requests: [],
@@ -228,13 +278,22 @@ function picking(file: File) {
   }
 }
 
-async function open() {
+/** The window's width, as react-native-web's Dimensions reads it: the root's clientWidth. */
+const widen = (width: number) => {
+  Object.defineProperty(document.documentElement, 'clientWidth', {
+    configurable: true,
+    value: width,
+  })
+  window.dispatchEvent(new Event('resize'))
+}
+
+async function open(tab?: 'history' | 'blocklist') {
   const client = createClient({ fetch: api as never })
   await act(async () => {
     render(
       <ClientProvider client={client}>
         <ThemeProvider>
-          <Downloads />
+          <Downloads tab={tab} />
         </ThemeProvider>
       </ClientProvider>,
     )
@@ -248,135 +307,167 @@ const sent = (method: string, path: string) =>
 
 // ---------------------------------------------------------------- tests
 
-describe('A8 Downloads', () => {
-  test('the table: states, by hand, totals, and the filters', async () => {
-    const { user, page } = await open()
-    const sintel = within(page.getByRole('row', { name: /Sintel\.2010/ }))
-    expect(sintel.getByText('Downloading')).toBeTruthy()
-    expect(sintel.getByText('movies · Fake Torznab')).toBeTruthy()
-    expect(sintel.getByText('Peers 12/4')).toBeTruthy()
+const acted = () => sent('POST', '/api/v1/downloads/act').map((r) => r.body)
+/** The list's rows in order, by title. */
+const order = (page: ReturnType<typeof within>) =>
+  page
+    .getAllByRole('row')
+    .slice(1)
+    .map((r: HTMLElement) => within(r).getAllByRole('button')[0]?.textContent)
+const typed = () => act(async () => new Promise((r) => setTimeout(r, 250)))
+
+describe('Downloads: the list', () => {
+  test('running first, then what needs a person, then the line, numbered', async () => {
+    state.rows = [waiting('w1', 'Alpha'), waiting('w2', 'Beta'), BY_HAND, downloadRow()]
+    const { page } = await open()
+    expect(order(page)).toEqual(['Sintel (2010)', 'Something.Else', 'Alpha (2010)', 'Beta (2010)'])
+    expect(page.getByText('Next')).toBeTruthy()
+    expect(page.getByText('2 in line')).toBeTruthy()
     const other = within(page.getByRole('row', { name: /Something\.Else/ }))
     expect(other.getByText('Stalled')).toBeTruthy()
-    expect(other.getByText('manual · Added by hand')).toBeTruthy()
-
-    await user.click(page.getByRole('tab', { name: /Needs attention/ }))
-    await settle()
-    expect(page.queryByRole('row', { name: /Sintel\.2010/ })).toBeNull()
-    expect(page.getByRole('row', { name: /Something\.Else/ })).toBeTruthy()
-    await user.click(page.getByRole('tab', { name: /Paused/ }))
-    await settle()
-    expect(page.getByText('No torrents match.')).toBeTruthy()
+    expect(other.getByText('No one in the swarm has the rest.')).toBeTruthy()
+    // nothing to look for again: it was added by hand
+    expect(other.queryByRole('button', { name: 'Replace' })).toBeNull()
   })
 
-  test('a download fed by web seeds names the host, never 0/0 alone (HT-100)', async () => {
-    state.torrents = [
-      torrent({
-        id: 'tr_web',
-        name: 'Big.Buck.Bunny.1080p',
-        peers: { connected: 0, total: 0 },
-        seeds: { connected: 0, total: 0 },
-        webSeeds: { connected: 1, total: 1, hosts: ['archive.org'], downRate: 3_000_000 },
-        trackers: [
-          {
-            url: 'https://archive.org/download/BigBuckBunny/',
-            kind: 'web-seed',
-            status: 'working',
-            peers: 0,
-            message: null,
-            downRate: 3_000_000,
-          },
-        ],
-      }),
-      torrent({
-        id: 'tr_both',
-        name: 'Both.Kinds',
-        webSeeds: { connected: 1, total: 2, hosts: ['archive.org'], downRate: 1_000_000 },
-      }),
-      torrent({
-        id: 'tr_wait',
-        name: 'Nobody.Yet',
-        peers: { connected: 0, total: 0 },
-        seeds: { connected: 0, total: 0 },
-        downRate: 0,
-      }),
+  test('Pause all turns to Resume all once only seeding is left', async () => {
+    state.rows = [downloadRow({ state: 'seeding', progress: 1 }), waiting('w1', 'Alpha')]
+    const first = await open()
+    expect(first.page.getByRole('button', { name: 'Pause all' })).toBeTruthy()
+    cleanup()
+    state.rows = [
+      downloadRow({ state: 'seeding', progress: 1 }),
+      { ...waiting('w1', 'Alpha'), state: 'paused' },
+    ]
+    const { page } = await open()
+    expect(page.getByRole('button', { name: 'Resume all' })).toBeTruthy()
+  })
+
+  test('the tabs, the search and a menu narrow it together, and can be cleared', async () => {
+    state.rows = [downloadRow(), BY_HAND, waiting('w1', 'Alpha')]
+    const { user, page } = await open()
+    await user.click(page.getByRole('tab', { name: /Needs attention/ }))
+    await settle()
+    expect(order(page)).toEqual(['Something.Else'])
+    await user.click(page.getByRole('tab', { name: /^All/ }))
+    await user.type(page.getByLabelText('Search downloads'), 'alph')
+    await typed()
+    await settle()
+    expect(order(page)).toEqual(['Alpha (2010)'])
+    await user.click(page.getByRole('tab', { name: /Paused/ }))
+    await settle()
+    expect(page.getByText('No downloads match these filters.')).toBeTruthy()
+  })
+
+  test('a heading sorts, and again turns it round', async () => {
+    state.rows = [
+      waiting('w1', 'Beta', { size: 3e9 }),
+      waiting('w2', 'Alpha', { size: 1e9 }),
+      waiting('w3', 'Gamma', { size: 2e9 }),
     ]
     const { user, page } = await open()
-    const web = within(page.getByRole('row', { name: /Big\.Buck\.Bunny/ }))
-    expect(web.getByText('Web seed · archive.org')).toBeTruthy()
-    expect(web.queryByText('0/0')).toBeNull()
-    expect(
-      within(page.getByRole('row', { name: /Both\.Kinds/ })).getByText('Peers 12/4 + archive.org'),
-    ).toBeTruthy()
-    expect(
-      within(page.getByRole('row', { name: /Nobody\.Yet/ })).getByText('Waiting for peers'),
-    ).toBeTruthy()
+    await user.click(page.getByRole('button', { name: /^Size/ }))
+    await settle()
+    expect(order(page)).toEqual(['Beta (2010)', 'Gamma (2010)', 'Alpha (2010)'])
+    await user.click(page.getByRole('button', { name: /^Size/ }))
+    await settle()
+    expect(order(page)).toEqual(['Alpha (2010)', 'Gamma (2010)', 'Beta (2010)'])
+  })
 
-    await user.click(page.getByRole('button', { name: 'Both.Kinds' }))
+  test('a row: pause, next in line, and its menu', async () => {
+    state.rows = [downloadRow(), waiting('w1', 'Alpha'), waiting('w2', 'Beta')]
+    const { user, page } = await open()
+    await user.click(page.getByRole('button', { name: 'Pause Sintel (2010)' }))
     await settle()
-    let sheet = within(page.getByRole('dialog'))
-    // the speed's split, and how many web seeds send
-    expect(sheet.getByText(/2(\.0)? MB\/s from peers · 1(\.0)? MB\/s from web seeds/)).toBeTruthy()
-    expect(sheet.getByText('1 of 2 sending')).toBeTruthy()
+    // the first in line is already next
+    expect(page.queryByRole('button', { name: 'Download next: Alpha (2010)' })).toBeNull()
+    await user.click(page.getByRole('button', { name: 'Download next: Beta (2010)' }))
+    await settle()
+    for (const item of ['Contact trackers', 'Recheck files']) {
+      await user.click(page.getByRole('button', { name: 'More for Sintel (2010)' }))
+      await settle()
+      await user.click(page.getByRole('menuitem', { name: item }))
+      await settle()
+    }
+    expect(acted()).toEqual([
+      { action: 'pause', ids: ['tr_1'] },
+      { action: 'top', ids: ['w2'] },
+      { action: 'reannounce', ids: ['tr_1'] },
+      { action: 'recheck', ids: ['tr_1'] },
+    ])
+  })
 
-    await user.click(page.getByRole('button', { name: 'Big.Buck.Bunny.1080p' }))
+  test('a blocked import asks before it finds another', async () => {
+    state.rows = [downloadRow({ state: 'import-blocked', stateReason: 'It holds an executable.' })]
+    const { user, page } = await open()
+    await user.click(page.getByRole('button', { name: 'Find another' }))
     await settle()
-    sheet = within(page.getByRole('dialog'))
-    await user.click(sheet.getByRole('tab', { name: /Trackers/ }))
+    const ask = within(page.getByRole('dialog', { name: 'Blocklist 1 release?' }))
+    expect(acted()).toEqual([])
+    await user.click(ask.getByRole('button', { name: 'Blocklist and search' }))
     await settle()
-    expect(sheet.getByText(/^Web seed · archive\.org · Sending 3(\.0)? MB\/s$/)).toBeTruthy()
+    expect(acted()).toEqual([{ action: 'replace', ids: ['tr_1'] }])
+  })
+
+  test('removing asks first, and says whether the data goes', async () => {
+    const { user, page } = await open()
+    await user.click(page.getByRole('button', { name: 'More for Sintel (2010)' }))
+    await settle()
+    await user.click(page.getByRole('menuitem', { name: 'Remove' }))
+    await settle()
+    const ask = within(page.getByRole('dialog', { name: 'Remove 1 download?' }))
+    await user.click(ask.getByLabelText('Also delete the downloaded data'))
+    await user.click(ask.getByRole('button', { name: 'Remove' }))
+    await settle()
+    expect(acted()).toEqual([{ action: 'remove', deleteData: false, ids: ['tr_1'] }])
+  })
+
+  test('several at once go in one request', async () => {
+    const { user, page } = await open()
+    await user.click(page.getByRole('checkbox', { name: 'Select every row shown' }))
+    await settle()
+    expect(page.getByText('2 downloads selected')).toBeTruthy()
+    await user.click(page.getByRole('button', { name: 'Pause' }))
+    await settle()
+    expect(acted()).toEqual([{ action: 'pause', ids: ['tr_1', 'tr_2'] }])
+    expect(page.queryByText('2 downloads selected')).toBeNull()
+  })
+
+  test('on a phone the rows stack, and pausing is in the menu', async () => {
+    widen(390)
+    const { user, page } = await open()
+    expect(page.queryByRole('table')).toBeNull()
+    await user.click(page.getByRole('button', { name: 'More for Sintel (2010)' }))
+    await settle()
+    await user.click(page.getByRole('menuitem', { name: 'Pause' }))
+    await settle()
+    expect(acted()).toEqual([{ action: 'pause', ids: ['tr_1'] }])
+    expect(page.getByRole('button', { name: 'Filter' })).toBeTruthy()
   })
 
   test('a long list comes a page at a time, as its end is drawn', async () => {
-    state.torrents = Array.from({ length: 105 }, (_, i) =>
-      torrent({ id: `tr_${i}`, name: `Film.${i}.1080p`, state: i < 5 ? 'paused' : 'queued' }),
+    state.rows = Array.from({ length: 105 }, (_, i) =>
+      waiting(`w${i}`, `Film ${i}`, i < 5 ? { state: 'paused' } : {}),
     )
     const { user, page } = await open()
     await settle()
     // nothing scrolls here, so every row is drawn, and the first page's end asks for the next
     expect([...new Set(state.pagesAsked)]).toEqual(['all:100', 'all:200'])
-    expect(page.getAllByText(/^Film\./)).toHaveLength(105)
+    expect(order(page)).toHaveLength(105)
     // another tab starts from its own first page, and one that's all here asks for no more
     await user.click(page.getByRole('tab', { name: /Paused/ }))
     await settle()
     expect(new Set(state.pagesAsked.filter((p) => p.startsWith('paused')))).toEqual(
       new Set(['paused:100']),
     )
-    expect(page.getAllByText(/^Film\./)).toHaveLength(5)
+    expect(order(page)).toHaveLength(5)
   })
 
   test('no torrents: the empty state offers Add', async () => {
-    state.torrents = []
+    state.rows = []
     const { page } = await open()
     expect(page.getByText('No torrents')).toBeTruthy()
     expect(page.getAllByRole('button', { name: 'Add torrent' })).toHaveLength(2)
-  })
-
-  test('the VPN line: off links to Settings › VPN, with the limits', async () => {
-    state.limits = { downloadRate: 5_000_000, uploadRate: 0 }
-    const { page } = await open()
-    const status = within(page.getByRole('status'))
-    expect(status.getByText('No VPN')).toBeTruthy()
-    expect(status.getByRole('link', { name: 'Set up a VPN' }).getAttribute('href')).toBe(
-      '/settings/vpn',
-    )
-    expect(status.getByText(/↓ 5(\.0)? MB\/s/)).toBeTruthy()
-    expect(status.getByText(/↑ unlimited/)).toBeTruthy()
-  })
-
-  test('the VPN line: connected through a provider, with the exit and port', async () => {
-    state.vpn = vpnStatus({
-      mode: 'builtin',
-      provider: 'Proton VPN',
-      state: 'connected',
-      exitIp: '185.1.2.3',
-      country: 'Netherlands',
-      forwardedPort: 51413,
-    })
-    const { page } = await open()
-    const status = within(page.getByRole('status'))
-    expect(status.getByText('Through Proton VPN')).toBeTruthy()
-    expect(status.getByText('185.1.2.3 (Netherlands) · Port 51413')).toBeTruthy()
-    expect(status.queryByRole('link')).toBeNull()
   })
 
   test('Add: a magnet, paused when Start right away is off; a bad link is refused first', async () => {
@@ -455,16 +546,6 @@ describe('A8 Downloads', () => {
     })
   })
 
-  test('the category filter shows one category’s torrents', async () => {
-    const { user, page } = await open()
-    await user.click(page.getByRole('button', { name: 'Category' }))
-    await settle()
-    await user.click(page.getByRole('menuitemradio', { name: 'Manual' }))
-    await settle()
-    expect(page.queryByRole('row', { name: /Sintel\.2010/ })).toBeNull()
-    expect(page.getByRole('row', { name: /Something\.Else/ })).toBeTruthy()
-  })
-
   test('Limits sends bytes per second, 0 for no limit', async () => {
     const { user, page } = await open()
     await user.click(page.getByRole('button', { name: 'Limits' }))
@@ -481,20 +562,44 @@ describe('A8 Downloads', () => {
     })
   })
 
-  test('the sheet: details, pause, a file’s priority, trackers, the seeding rule', async () => {
+  test('the VPN: a banner only while it’s off or failing', async () => {
+    const { page } = await open()
+    expect(page.getByText('No VPN')).toBeTruthy()
+    expect(page.getByRole('link', { name: 'Set up a VPN' }).getAttribute('href')).toBe(
+      '/settings/vpn',
+    )
+    cleanup()
+    state.vpn = vpnStatus({ mode: 'builtin', provider: 'Proton VPN', state: 'connected' })
+    const again = await open()
+    expect(again.page.queryByText('No VPN')).toBeNull()
+    expect(again.page.queryByText(/Proton VPN/)).toBeNull()
+  })
+
+  test('the speeds name a limit when there is one', async () => {
+    state.limits = { downloadRate: 5_000_000, uploadRate: 0 }
+    const { page } = await open()
+    expect(page.getAllByText(/3(\.0)? MB\/s of 5(\.0)? MB\/s/).length).toBeGreaterThan(0)
+  })
+})
+
+describe('Downloads: a download’s details', () => {
+  const details = async (title: string) => {
     const { user, page } = await open()
-    await user.click(page.getByRole('button', { name: 'Sintel.2010.1080p.BluRay.x264-GRP' }))
+    await user.click(page.getByRole('button', { name: title }))
     await settle()
-    const sheet = within(page.getByRole('dialog'))
+    return { user, page, sheet: within(page.getByRole('dialog')) }
+  }
+
+  test('its title, files, peers, trackers and seeding rule', async () => {
+    const { user, page, sheet } = await details('Sintel (2010)')
     expect(sheet.getByText('Downloading · 2.0 GB')).toBeTruthy()
     expect(sheet.getByText(/^Private/)).toBeTruthy()
-
-    await user.click(sheet.getByRole('button', { name: 'Open the movie' }))
-    expect(pushed).toEqual(['/movies/45745'])
-
+    expect(sheet.getByRole('link', { name: 'Open the movie' }).getAttribute('href')).toBe(
+      '/movies/45745',
+    )
     await user.click(sheet.getByRole('button', { name: 'Pause' }))
     await settle()
-    expect(sent('POST', '/api/v1/torrents/tr_1/pause')).toHaveLength(1)
+    expect(acted()).toEqual([{ action: 'pause', ids: ['tr_1'] }])
 
     await user.click(sheet.getByRole('tab', { name: /Files/ }))
     await settle()
@@ -506,6 +611,11 @@ describe('A8 Downloads', () => {
       path: 'Sintel/Sample.mkv',
       priority: 'skip',
     })
+
+    await user.click(sheet.getByRole('tab', { name: 'Peers' }))
+    await settle()
+    expect(sheet.getByText('203.0.113.20')).toBeTruthy()
+    expect(sheet.getByText('Test 1.0 · has 50%')).toBeTruthy()
 
     await user.click(sheet.getByRole('tab', { name: /Trackers/ }))
     await settle()
@@ -520,69 +630,97 @@ describe('A8 Downloads', () => {
     expect(sheet.getByText(/It never stops before/)).toBeTruthy()
   })
 
-  test('the sheet: a torrent added by hand has no movie, and shows why it’s stalled', async () => {
-    const { user, page } = await open()
-    await user.click(page.getByRole('button', { name: 'Something.Else' }))
-    await settle()
-    const sheet = within(page.getByRole('dialog'))
-    expect(sheet.queryByRole('button', { name: 'Open the movie' })).toBeNull()
+  test('one added by hand has no title to open, and waits to be imported', async () => {
+    const { user, page, sheet } = await details('Something.Else')
+    expect(sheet.queryByRole('link', { name: 'Open the movie' })).toBeNull()
     expect(sheet.getByText('No one in the swarm has the rest.')).toBeTruthy()
     expect(sheet.getByText('Public')).toBeTruthy()
+    await user.click(sheet.getByRole('button', { name: 'More for Something.Else' }))
+    await settle()
+    const later = page.getByRole('menuitem', { name: 'Import into the library when it finishes' })
+    expect(later.getAttribute('aria-disabled')).toBe('true')
+    expect(page.queryByRole('menuitem', { name: 'Blocklist and search again' })).toBeNull()
   })
 
-  test('the sheet: a finished torrent added by hand can be imported into the library', async () => {
-    state.torrents = [
-      torrent({
-        id: 'tr_4',
+  test('one added by hand that finished can be imported into the library', async () => {
+    state.rows = [
+      {
+        ...BY_HAND,
+        title: 'Sintel (2010)',
         name: 'Sintel (2010)',
-        movieId: null,
-        category: 'books',
-        manual: true,
         progress: 1,
         state: 'seeding',
         savePath: '/data/downloads/books',
-      }),
+      },
     ]
-    const { user, page } = await open()
-    await user.click(page.getByRole('button', { name: 'Sintel (2010)' }))
-    await settle()
-    const sheet = within(page.getByRole('dialog'))
+    const { user, page, sheet } = await details('Sintel (2010)')
     await user.click(sheet.getByRole('button', { name: 'More for Sintel (2010)' }))
     await settle()
     await user.click(page.getByRole('menuitem', { name: 'Import into the library' }))
     expect(pushed).toEqual(['/activity/import?path=%2Fdata%2Fdownloads%2Fbooks%2FSintel%20(2010)'])
   })
+})
 
-  test('the sheet: until it finishes, Import into the library waits; grabs have no More', async () => {
-    const { user, page } = await open()
-    await user.click(page.getByRole('button', { name: 'Something.Else' }))
+describe('Downloads: History', () => {
+  test('its tabs, and only one title’s', async () => {
+    const { user, page } = await open('history')
+    expect(page.getAllByRole('row')).toHaveLength(3)
+    await user.click(page.getByRole('tab', { name: /^Failed/ }))
     await settle()
-    let sheet = within(page.getByRole('dialog'))
-    await user.click(sheet.getByRole('button', { name: 'More for Something.Else' }))
+    expect(page.getAllByRole('row')).toHaveLength(2)
+    expect(page.getByRole('link', { name: 'Big Buck Bunny' }).getAttribute('href')).toBe(
+      '/movies/10378',
+    )
+    await user.click(page.getByRole('tab', { name: /^All/ }))
     await settle()
-    const item = page.getByRole('menuitem', {
-      name: 'Import into the library when it finishes',
-    })
-    expect(item.getAttribute('aria-disabled')).toBe('true')
-    cleanup()
-
-    await open()
-    await user.click(page.getByRole('button', { name: 'Sintel.2010.1080p.BluRay.x264-GRP' }))
+    await user.click(page.getByRole('button', { name: 'More for Sintel (2010)' }))
     await settle()
-    sheet = within(page.getByRole('dialog'))
-    expect(sheet.queryByRole('button', { name: /^More for/ })).toBeNull()
+    await user.click(page.getByRole('menuitem', { name: 'Only this title’s history' }))
+    await typed()
+    await settle()
+    expect(page.getAllByRole('row')).toHaveLength(2)
+    expect(page.queryByRole('link', { name: 'Big Buck Bunny' })).toBeNull()
   })
 
-  test('Remove asks first, and can delete the data', async () => {
-    const { user, page } = await open()
-    await user.click(page.getByRole('button', { name: 'Sintel.2010.1080p.BluRay.x264-GRP' }))
+  test('a release can be blocklisted from its event, once asked', async () => {
+    const { user, page } = await open('history')
+    await user.click(page.getByRole('button', { name: 'More for Big Buck Bunny (2010)' }))
     await settle()
-    await user.click(within(page.getByRole('dialog')).getByRole('button', { name: 'Remove' }))
+    await user.click(page.getByRole('menuitem', { name: 'Blocklist and search again' }))
     await settle()
-    const confirm = within(page.getByRole('dialog', { name: 'Remove this torrent?' }))
-    await user.click(confirm.getByLabelText('Also delete the downloaded data'))
-    await user.click(confirm.getByRole('button', { name: 'Remove' }))
+    expect(sent('POST', '/api/v1/history/h_2/replace')).toHaveLength(0)
+    await user.click(
+      within(page.getByRole('dialog')).getByRole('button', { name: 'Blocklist and search' }),
+    )
     await settle()
-    expect(sent('DELETE', '/api/v1/torrents/tr_1')[0]?.body).toEqual({ deleteData: true })
+    expect(sent('POST', '/api/v1/history/h_2/replace')).toHaveLength(1)
+  })
+})
+
+describe('Downloads: the Blocklist', () => {
+  const PATH = '/api/v1/blocklist/act'
+
+  test('by reason, and Unblock', async () => {
+    const { user, page } = await open('blocklist')
+    expect(page.getAllByRole('row')).toHaveLength(3)
+    await user.click(page.getAllByRole('button', { name: 'Reason' })[0] as HTMLElement)
+    await settle()
+    await user.click(page.getByRole('menuitemradio', { name: 'Not imported' }))
+    await settle()
+    expect(page.getAllByRole('row')).toHaveLength(2)
+    expect(page.getByText('It holds an executable.')).toBeTruthy()
+    await user.click(page.getByRole('button', { name: 'Unblock Sintel.2010.EXE' }))
+    await settle()
+    expect(sent('POST', PATH)[0]?.body).toEqual({ action: 'unblock', ids: ['b_2'] })
+  })
+
+  test('several at once', async () => {
+    const { user, page } = await open('blocklist')
+    await user.click(page.getByRole('checkbox', { name: 'Select every row shown' }))
+    await settle()
+    expect(page.getByText('2 releases selected')).toBeTruthy()
+    await user.click(page.getByRole('button', { name: 'Unblock' }))
+    await settle()
+    expect(sent('POST', PATH)[0]?.body).toEqual({ action: 'unblock', ids: ['b_1', 'b_2'] })
   })
 })

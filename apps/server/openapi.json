@@ -279,7 +279,8 @@
               "no-files",
               "not-monitored",
               "in-use",
-              "already"
+              "already",
+              "by-hand"
             ]
           }
         },
@@ -582,98 +583,6 @@
               "deleteFiles"
             ]
           }
-        ]
-      },
-      "QueueBulkInput": {
-        "type": "object",
-        "properties": {
-          "action": {
-            "type": "string",
-            "enum": [
-              "pause",
-              "resume",
-              "remove",
-              "blocklist"
-            ]
-          },
-          "ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64
-            },
-            "minItems": 1,
-            "maxItems": 10000
-          },
-          "deleteData": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "action",
-          "ids"
-        ]
-      },
-      "TorrentBulkInput": {
-        "type": "object",
-        "properties": {
-          "action": {
-            "type": "string",
-            "enum": [
-              "pause",
-              "resume",
-              "remove",
-              "setCategory"
-            ]
-          },
-          "ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64
-            },
-            "minItems": 1,
-            "maxItems": 10000
-          },
-          "deleteData": {
-            "type": "boolean"
-          },
-          "category": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 40
-          }
-        },
-        "required": [
-          "action",
-          "ids"
-        ]
-      },
-      "BlocklistBulkInput": {
-        "type": "object",
-        "properties": {
-          "action": {
-            "type": "string",
-            "enum": [
-              "unblock"
-            ]
-          },
-          "ids": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64
-            },
-            "minItems": 1,
-            "maxItems": 10000
-          }
-        },
-        "required": [
-          "action",
-          "ids"
         ]
       },
       "AddManyInput": {
@@ -15034,48 +14943,6 @@
           "items"
         ]
       },
-      "QueuePage": {
-        "type": "object",
-        "properties": {
-          "counts": {
-            "type": "object",
-            "properties": {
-              "all": {
-                "type": "integer"
-              },
-              "downloading": {
-                "type": "integer"
-              },
-              "seeding": {
-                "type": "integer"
-              },
-              "issues": {
-                "type": "integer"
-              }
-            },
-            "required": [
-              "all",
-              "downloading",
-              "seeding",
-              "issues"
-            ]
-          },
-          "downRate": {
-            "type": "number"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QueueItem"
-            }
-          }
-        },
-        "required": [
-          "counts",
-          "downRate",
-          "items"
-        ]
-      },
       "SearchAlternativeInput": {
         "type": "object",
         "properties": {
@@ -15098,7 +14965,483 @@
           }
         }
       },
-      "HistoryPage": {
+      "DownloadsPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DownloadRow"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "all": {
+            "type": "integer"
+          },
+          "waiting": {
+            "type": "integer"
+          },
+          "allPaused": {
+            "type": "boolean"
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "all": {
+                "type": "integer"
+              },
+              "downloading": {
+                "type": "integer"
+              },
+              "waiting": {
+                "type": "integer"
+              },
+              "seeding": {
+                "type": "integer"
+              },
+              "paused": {
+                "type": "integer"
+              },
+              "issues": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "all",
+              "downloading",
+              "waiting",
+              "seeding",
+              "paused",
+              "issues"
+            ]
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "show",
+                "other"
+              ]
+            }
+          },
+          "qualities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "indexers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "downRate": {
+            "type": "number"
+          },
+          "upRate": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "all",
+          "waiting",
+          "allPaused",
+          "counts",
+          "kinds",
+          "qualities",
+          "indexers",
+          "downRate",
+          "upRate"
+        ]
+      },
+      "DownloadRow": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TorrentRow"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "torrentId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "downloadId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "year": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "movie",
+                  "show",
+                  "other"
+                ]
+              },
+              "place": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "torrentId",
+              "downloadId",
+              "title",
+              "year",
+              "kind",
+              "place"
+            ]
+          }
+        ]
+      },
+      "SeedingRule": {
+        "type": "object",
+        "properties": {
+          "ratio": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "minutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "minMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "ratio",
+          "minutes",
+          "minMinutes"
+        ]
+      },
+      "TorrentRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "infoHash": {
+            "type": "string"
+          },
+          "movieId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "show": {
+            "$ref": "#/components/schemas/EpisodeRef"
+          },
+          "poster": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
+          },
+          "category": {
+            "type": "string"
+          },
+          "manual": {
+            "type": "boolean"
+          },
+          "size": {
+            "type": "number"
+          },
+          "downloaded": {
+            "type": "number"
+          },
+          "uploaded": {
+            "type": "number"
+          },
+          "progress": {
+            "type": "number"
+          },
+          "downRate": {
+            "type": "number"
+          },
+          "upRate": {
+            "type": "number"
+          },
+          "eta": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "peers": {
+            "type": "object",
+            "properties": {
+              "connected": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "connected",
+              "total"
+            ]
+          },
+          "seeds": {
+            "type": "object",
+            "properties": {
+              "connected": {
+                "type": "integer"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "connected",
+              "total"
+            ]
+          },
+          "webSeeds": {
+            "$ref": "#/components/schemas/WebSeedSource"
+          },
+          "ratio": {
+            "type": "number"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "checking",
+              "downloading",
+              "stalled",
+              "paused",
+              "importing",
+              "import-blocked",
+              "seeding",
+              "completed",
+              "error"
+            ]
+          },
+          "stateReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "indexer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-10-17T20:15:00.000Z"
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "example": "2026-10-17T20:15:00.000Z"
+          },
+          "savePath": {
+            "type": "string"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "seedingRule": {
+            "$ref": "#/components/schemas/SeedingRule"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "infoHash",
+          "movieId",
+          "show",
+          "poster",
+          "category",
+          "manual",
+          "size",
+          "downloaded",
+          "uploaded",
+          "progress",
+          "downRate",
+          "upRate",
+          "eta",
+          "peers",
+          "seeds",
+          "webSeeds",
+          "ratio",
+          "state",
+          "stateReason",
+          "indexer",
+          "quality",
+          "addedAt",
+          "completedAt",
+          "savePath",
+          "private",
+          "seedingRule"
+        ]
+      },
+      "DownloadsActInput": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "pause",
+              "resume",
+              "top",
+              "bottom",
+              "recheck",
+              "reannounce",
+              "setCategory",
+              "importAnyway",
+              "replace",
+              "remove"
+            ]
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "minItems": 1,
+            "maxItems": 10000
+          },
+          "matching": {
+            "type": "object",
+            "properties": {
+              "filter": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "downloading",
+                  "waiting",
+                  "seeding",
+                  "paused",
+                  "issues"
+                ],
+                "default": "all"
+              },
+              "q": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "movie",
+                  "show",
+                  "other"
+                ]
+              },
+              "quality": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "indexer": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          },
+          "except": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "maxItems": 10000
+          },
+          "deleteData": {
+            "type": "boolean"
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "TorrentPeer": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "client": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "number"
+          },
+          "downRate": {
+            "type": "number"
+          },
+          "upRate": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "address",
+          "client",
+          "progress",
+          "downRate",
+          "upRate"
+        ]
+      },
+      "HistoryFound": {
         "type": "object",
         "properties": {
           "items": {
@@ -15107,16 +15450,56 @@
               "$ref": "#/components/schemas/HistoryEvent"
             }
           },
-          "next": {
-            "type": [
-              "string",
-              "null"
+          "total": {
+            "type": "integer"
+          },
+          "all": {
+            "type": "integer"
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "all": {
+                "type": "integer"
+              },
+              "grabbed": {
+                "type": "integer"
+              },
+              "imported": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "subtitles": {
+                "type": "integer"
+              },
+              "other": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "all",
+              "grabbed",
+              "imported",
+              "failed",
+              "subtitles",
+              "other"
             ]
+          },
+          "indexers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
           "items",
-          "next"
+          "total",
+          "all",
+          "counts",
+          "indexers"
         ]
       },
       "HistoryEvent": {
@@ -15206,6 +15589,35 @@
           "message"
         ]
       },
+      "BlocklistPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlocklistEntry"
+            }
+          },
+          "total": {
+            "type": "integer"
+          },
+          "all": {
+            "type": "integer"
+          },
+          "indexers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "all",
+          "indexers"
+        ]
+      },
       "BlocklistEntry": {
         "type": "object",
         "properties": {
@@ -15258,6 +15670,15 @@
           "reason": {
             "type": "string"
           },
+          "cause": {
+            "type": "string",
+            "enum": [
+              "you",
+              "stalled",
+              "import",
+              "failed"
+            ]
+          },
           "date": {
             "type": "string",
             "format": "date-time",
@@ -15275,7 +15696,55 @@
           "indexer",
           "quality",
           "reason",
+          "cause",
           "date"
+        ]
+      },
+      "BlocklistActInput": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "unblock",
+              "search"
+            ]
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "minItems": 1,
+            "maxItems": 10000
+          }
+        },
+        "required": [
+          "action",
+          "ids"
+        ]
+      },
+      "HistoryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryEvent"
+            }
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next"
         ]
       },
       "Torrent": {
@@ -15543,276 +16012,6 @@
           "status",
           "peers",
           "message"
-        ]
-      },
-      "SeedingRule": {
-        "type": "object",
-        "properties": {
-          "ratio": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "minutes": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "minMinutes": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "ratio",
-          "minutes",
-          "minMinutes"
-        ]
-      },
-      "TorrentPage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TorrentRow"
-            }
-          },
-          "total": {
-            "type": "integer"
-          },
-          "counts": {
-            "type": "object",
-            "properties": {
-              "all": {
-                "type": "integer"
-              },
-              "active": {
-                "type": "integer"
-              },
-              "seeding": {
-                "type": "integer"
-              },
-              "paused": {
-                "type": "integer"
-              },
-              "issues": {
-                "type": "integer"
-              }
-            },
-            "required": [
-              "all",
-              "active",
-              "seeding",
-              "paused",
-              "issues"
-            ]
-          },
-          "categories": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "downRate": {
-            "type": "number"
-          },
-          "upRate": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "counts",
-          "categories",
-          "downRate",
-          "upRate"
-        ]
-      },
-      "TorrentRow": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "infoHash": {
-            "type": "string"
-          },
-          "movieId": {
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "show": {
-            "$ref": "#/components/schemas/EpisodeRef"
-          },
-          "poster": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "example": "/api/v1/images/movie/603/poster/w342/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg"
-          },
-          "category": {
-            "type": "string"
-          },
-          "manual": {
-            "type": "boolean"
-          },
-          "size": {
-            "type": "number"
-          },
-          "downloaded": {
-            "type": "number"
-          },
-          "uploaded": {
-            "type": "number"
-          },
-          "progress": {
-            "type": "number"
-          },
-          "downRate": {
-            "type": "number"
-          },
-          "upRate": {
-            "type": "number"
-          },
-          "eta": {
-            "type": [
-              "number",
-              "null"
-            ]
-          },
-          "peers": {
-            "type": "object",
-            "properties": {
-              "connected": {
-                "type": "integer"
-              },
-              "total": {
-                "type": "integer"
-              }
-            },
-            "required": [
-              "connected",
-              "total"
-            ]
-          },
-          "seeds": {
-            "type": "object",
-            "properties": {
-              "connected": {
-                "type": "integer"
-              },
-              "total": {
-                "type": "integer"
-              }
-            },
-            "required": [
-              "connected",
-              "total"
-            ]
-          },
-          "webSeeds": {
-            "$ref": "#/components/schemas/WebSeedSource"
-          },
-          "ratio": {
-            "type": "number"
-          },
-          "state": {
-            "type": "string",
-            "enum": [
-              "queued",
-              "checking",
-              "downloading",
-              "stalled",
-              "paused",
-              "importing",
-              "import-blocked",
-              "seeding",
-              "completed",
-              "error"
-            ]
-          },
-          "stateReason": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "indexer": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "quality": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "addedAt": {
-            "type": "string",
-            "format": "date-time",
-            "example": "2026-10-17T20:15:00.000Z"
-          },
-          "completedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "example": "2026-10-17T20:15:00.000Z"
-          },
-          "savePath": {
-            "type": "string"
-          },
-          "private": {
-            "type": "boolean"
-          },
-          "seedingRule": {
-            "$ref": "#/components/schemas/SeedingRule"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "infoHash",
-          "movieId",
-          "show",
-          "poster",
-          "category",
-          "manual",
-          "size",
-          "downloaded",
-          "uploaded",
-          "progress",
-          "downRate",
-          "upRate",
-          "eta",
-          "peers",
-          "seeds",
-          "webSeeds",
-          "ratio",
-          "state",
-          "stateReason",
-          "indexer",
-          "quality",
-          "addedAt",
-          "completedAt",
-          "savePath",
-          "private",
-          "seedingRule"
         ]
       },
       "TorrentLimits": {
@@ -21737,306 +21936,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SeriesBulkInput"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Done",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BulkOutcome"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "invalid",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "not-found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Drafted: the server doesn’t serve this yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/bulk/queue": {
-      "post": {
-        "tags": [
-          "Library"
-        ],
-        "summary": "Pause, resume, remove or blocklist many downloads in the queue",
-        "x-highsea-access": "staff",
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "x-highsea-draft": true,
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/QueueBulkInput"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Done",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BulkOutcome"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "invalid",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "not-found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Drafted: the server doesn’t serve this yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/bulk/torrents": {
-      "post": {
-        "tags": [
-          "Library"
-        ],
-        "summary": "Pause, resume, remove or set the category of many torrents",
-        "x-highsea-access": "staff",
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "x-highsea-draft": true,
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TorrentBulkInput"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Done",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BulkOutcome"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "invalid",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "not-found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "501": {
-            "description": "Drafted: the server doesn’t serve this yet",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/bulk/blocklist": {
-      "post": {
-        "tags": [
-          "Library"
-        ],
-        "summary": "Unblock many releases",
-        "x-highsea-access": "staff",
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "x-highsea-draft": true,
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BlocklistBulkInput"
               }
             }
           }
@@ -36366,7 +36265,7 @@
           "Series"
         ],
         "summary": "Search for a show’s, a season’s or an episode’s wanted episodes",
-        "description": "Looks for monitored, aired episodes with no file and says how many; the search runs in the background, a season at a time, and grabs what it finds (Activity follows it). 409 `no-indexers` while no indexer is enabled, `read-only` when highsea only reads the show’s root folder.",
+        "description": "Looks for monitored, aired episodes with no file and says how many; the search runs in the background, a season at a time, and grabs what it finds (Downloads follows it). 409 `no-indexers` while no indexer is enabled, `read-only` when highsea only reads the show’s root folder.",
         "x-highsea-access": "staff",
         "security": [
           {
@@ -42591,7 +42490,7 @@
     "/api/v1/queue": {
       "get": {
         "tags": [
-          "Activity"
+          "Downloads"
         ],
         "summary": "What’s downloading or importing, newest first",
         "x-highsea-access": "staff",
@@ -42643,7 +42542,7 @@
     "/api/v1/queue/summary": {
       "get": {
         "tags": [
-          "Activity"
+          "Downloads"
         ],
         "summary": "The queue’s counts and rate, with the first rows of each filter",
         "description": "What the dashboard’s Queue shows. `items` holds the first 20 of each filter (all, downloading, seeding, issues), newest first, each once; `counts` covers the whole queue.",
@@ -42690,98 +42589,10 @@
         }
       }
     },
-    "/api/v1/queue/page": {
-      "get": {
-        "tags": [
-          "Activity"
-        ],
-        "summary": "The first rows of the queue, newest first, with each filter’s count",
-        "description": "What Activity › Queue shows. Ask again with a higher `limit` for more; `counts` and `downRate` cover the whole queue.",
-        "x-highsea-access": "staff",
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "enum": [
-                "all",
-                "downloading",
-                "seeding",
-                "issues"
-              ],
-              "default": "all"
-            },
-            "required": false,
-            "name": "filter",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 100
-            },
-            "required": false,
-            "name": "limit",
-            "in": "query"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The page",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/QueuePage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "invalid",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/queue/{id}/pause": {
       "post": {
         "tags": [
-          "Activity"
+          "Downloads"
         ],
         "summary": "Pause a download",
         "x-highsea-access": "staff",
@@ -42860,7 +42671,7 @@
     "/api/v1/queue/{id}/resume": {
       "post": {
         "tags": [
-          "Activity"
+          "Downloads"
         ],
         "summary": "Resume a download",
         "x-highsea-access": "staff",
@@ -42939,7 +42750,7 @@
     "/api/v1/queue/{id}/forceImport": {
       "post": {
         "tags": [
-          "Activity"
+          "Downloads"
         ],
         "summary": "Import a blocked download anyway",
         "x-highsea-access": "staff",
@@ -43018,7 +42829,7 @@
     "/api/v1/queue/{id}/searchAlternative": {
       "post": {
         "tags": [
-          "Activity"
+          "Downloads"
         ],
         "summary": "Blocklist the release and grab the best other one",
         "description": "The torrent and its data are removed. When no other approved release is found, history says so and the next search tries again.",
@@ -43101,7 +42912,7 @@
     "/api/v1/queue/{id}": {
       "delete": {
         "tags": [
-          "Activity"
+          "Downloads"
         ],
         "summary": "Remove a download, optionally with its data and onto the blocklist",
         "x-highsea-access": "staff",
@@ -43180,10 +42991,763 @@
         }
       }
     },
-    "/api/v1/history": {
+    "/api/v1/downloads": {
+      "get": {
+        "tags": [
+          "Downloads"
+        ],
+        "summary": "Downloads, searched, filtered and sorted: everything queued, running, seeding or blocked",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "downloading",
+                "waiting",
+                "seeding",
+                "paused",
+                "issues"
+              ],
+              "default": "all"
+            },
+            "required": false,
+            "name": "filter",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "show",
+                "other"
+              ]
+            },
+            "required": false,
+            "name": "kind",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "quality",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "indexer",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queue",
+                "title",
+                "size",
+                "progress",
+                "speed",
+                "eta",
+                "ratio",
+                "added",
+                "status"
+              ],
+              "default": "queue"
+            },
+            "required": false,
+            "name": "sort",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "up",
+                "down"
+              ],
+              "default": "up"
+            },
+            "required": false,
+            "name": "way",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 100
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The first rows, with every tab’s count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadsPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/downloads/act": {
+      "post": {
+        "tags": [
+          "Downloads"
+        ],
+        "summary": "Do one thing to one download or many",
+        "description": "Each row is done or skipped with a reason; one never stops the rest. `replace` blocklists the release, removes its torrent and data, and queues a search for another.",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadsActInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done, with what was skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/downloads/{id}/peers": {
+      "get": {
+        "tags": [
+          "Downloads"
+        ],
+        "summary": "The peers a torrent is connected to",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The peers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TorrentPeer"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not-found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/history/search": {
       "get": {
         "tags": [
           "Activity"
+        ],
+        "summary": "History, searched, filtered and sorted",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "grabbed",
+                "imported",
+                "failed",
+                "subtitles",
+                "other"
+              ],
+              "default": "all"
+            },
+            "required": false,
+            "name": "filter",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "show"
+              ]
+            },
+            "required": false,
+            "name": "kind",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "indexer",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ]
+            },
+            "required": false,
+            "name": "since",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "when",
+                "title",
+                "event",
+                "indexer"
+              ],
+              "default": "when"
+            },
+            "required": false,
+            "name": "sort",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "up",
+                "down"
+              ],
+              "default": "down"
+            },
+            "required": false,
+            "name": "way",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 100
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The first rows, with every tab’s count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryFound"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/history/{id}/replace": {
+      "post": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "Blocklist the release an event is about, and look for another",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not-found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blocklist/search": {
+      "get": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "The blocklist, searched, filtered and sorted",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "you",
+                "stalled",
+                "import",
+                "failed"
+              ]
+            },
+            "required": false,
+            "name": "cause",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "movie",
+                "show"
+              ]
+            },
+            "required": false,
+            "name": "kind",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "required": false,
+            "name": "indexer",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "when",
+                "title",
+                "reason",
+                "indexer"
+              ],
+              "default": "when"
+            },
+            "required": false,
+            "name": "sort",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "up",
+                "down"
+              ],
+              "default": "down"
+            },
+            "required": false,
+            "name": "way",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 100
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The first rows",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlocklistPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blocklist/act": {
+      "post": {
+        "tags": [
+          "Activity"
+        ],
+        "summary": "Take releases off the blocklist, and look again if asked",
+        "x-highsea-access": "staff",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlocklistActInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done, with what was skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/history": {
+      "get": {
+        "tags": [
+          "Downloads"
         ],
         "summary": "Everything that happened to the library’s titles, newest first",
         "description": "Cursor-paged, 50 to a page.",
@@ -43252,7 +43816,7 @@
       },
       "delete": {
         "tags": [
-          "Activity"
+          "Downloads"
         ],
         "summary": "Clear the history",
         "x-highsea-access": "staff",
@@ -43294,7 +43858,7 @@
     "/api/v1/blocklist": {
       "get": {
         "tags": [
-          "Activity"
+          "Downloads"
         ],
         "summary": "Releases search and grab skip, newest first",
         "x-highsea-access": "staff",
@@ -43346,7 +43910,7 @@
     "/api/v1/blocklist/{id}": {
       "delete": {
         "tags": [
-          "Activity"
+          "Downloads"
         ],
         "summary": "Take a release off the blocklist",
         "x-highsea-access": "staff",
@@ -43534,104 +44098,6 @@
           },
           "503": {
             "description": "unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/torrents/page": {
-      "get": {
-        "tags": [
-          "Downloads"
-        ],
-        "summary": "The first torrents of a filter and category, with each filter’s count",
-        "description": "What Downloads shows. Ask again with a higher `limit` for more; `counts`, `categories` and the rates cover every torrent. A row leaves out its files and trackers, which the torrent itself has.",
-        "x-highsea-access": "staff",
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "enum": [
-                "all",
-                "active",
-                "seeding",
-                "paused",
-                "issues"
-              ],
-              "default": "all"
-            },
-            "required": false,
-            "name": "filter",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "maxLength": 40
-            },
-            "required": false,
-            "name": "category",
-            "in": "query"
-          },
-          {
-            "schema": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 10000,
-              "default": 100
-            },
-            "required": false,
-            "name": "limit",
-            "in": "query"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The page",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TorrentPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "invalid",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -49032,7 +49498,7 @@
           "Wanted"
         ],
         "summary": "Search for some movies, or every movie on one of the lists",
-        "description": "Queues a search for each; results land in Activity. 409 `no-indexers` until an indexer is set up.",
+        "description": "Queues a search for each; results land in Downloads. 409 `no-indexers` until an indexer is set up.",
         "x-highsea-access": "staff",
         "security": [
           {

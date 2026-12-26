@@ -31,6 +31,7 @@ import { Press } from './press.tsx'
 import { ScrollView } from './scroll-view.tsx'
 import { Text } from './text.tsx'
 import { tokens, useControl, useTheme } from './theme.tsx'
+import { Tooltip } from './tooltip.tsx'
 import { webTitle } from './web-title.ts'
 
 const ui = tokens.adminText.ui
@@ -560,13 +561,28 @@ export type StatusItemProps = {
    * 768): the version and the resources.
    */
   hideCompact?: boolean
+  /** An icon before the text, in place of a dot, in its state's colour (the VPN's shield). */
+  icon?: { name: IconName; color: ColorRole }
+  /** Where it leads: the item is then a link. */
+  href?: string
+  /** More of it, in a tooltip (the VPN's exit address). */
+  tip?: string
 }
 
-export function StatusItem({ children, dot, status, end, hideCompact }: StatusItemProps) {
+export function StatusItem({
+  children,
+  dot,
+  status,
+  end,
+  hideCompact,
+  icon,
+  href,
+  tip,
+}: StatusItemProps) {
   const theme = useTheme()
   const shown = useWindowAtLeast(hideCompact ? REGULAR_WIDTH : 0)
   if (!shown) return null
-  return (
+  const item = (hovered: boolean) => (
     <View
       style={{
         minWidth: 0,
@@ -588,7 +604,14 @@ export function StatusItem({ children, dot, status, end, hideCompact }: StatusIt
           }}
         />
       ) : null}
-      <Text size={webText.label.size} mono color="text-3" numberOfLines={1} style={{ minWidth: 0 }}>
+      {icon ? <Icon name={icon.name} size={tokens.icon.size.xs} color={icon.color} /> : null}
+      <Text
+        size={webText.label.size}
+        mono
+        color={hovered ? 'text' : 'text-3'}
+        numberOfLines={1}
+        style={{ minWidth: 0 }}
+      >
         {children}
         {status ? (
           <Text size={webText.label.size} mono style={HIDDEN_TEXT}>
@@ -598,6 +621,14 @@ export function StatusItem({ children, dot, status, end, hideCompact }: StatusIt
       </Text>
     </View>
   )
+  const said = href ? (
+    <Press role="link" {...linkTo(href)} ringInset style={{ borderRadius: tokens.radius.sm }}>
+      {({ hovered }) => item(hovered)}
+    </Press>
+  ) : (
+    item(false)
+  )
+  return tip ? <Tooltip content={tip}>{said}</Tooltip> : said
 }
 
 // ---------------------------------------------------------------- panels and figures

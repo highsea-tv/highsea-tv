@@ -190,7 +190,7 @@ export const wanted = {
     tags: ['Wanted'],
     summary: 'Search for some movies, or every movie on one of the lists',
     description:
-      'Queues a search for each; results land in Activity. 409 `no-indexers` until an indexer is set up.',
+      'Queues a search for each; results land in Downloads. 409 `no-indexers` until an indexer is set up.',
     ...access('staff'),
     request: { ...body(WantedSearchInput) },
     responses: {

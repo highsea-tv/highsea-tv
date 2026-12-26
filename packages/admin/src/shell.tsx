@@ -66,6 +66,7 @@ import {
 import { AccountSheet } from './account.tsx'
 import { useLinksAhead } from './ahead.ts'
 import { AnnouncementBanners } from './announcement-banners.tsx'
+import { downloads as downloadsMessages } from './downloads-messages.ts'
 import { HeroArt } from './hero-art.ts'
 import { moviePath } from './media-links.ts'
 import { shell as messages } from './messages.ts'
@@ -78,6 +79,7 @@ import { settings as settingsMessages } from './settings-messages.ts'
 import { showPath } from './show-data.ts'
 import { system as systemMessages } from './system-messages.ts'
 import { useRelative } from './time.ts'
+import { useVpnStatus, VPN_SETTINGS, vpnLine } from './vpn-line.ts'
 
 type Shell = {
   role: Role
@@ -523,6 +525,29 @@ function usePaletteGroups(shell: Shell, search: string): CommandGroup[] {
 /** CPU and memory have no event: the status bar asks again every few seconds. */
 const STATUS_INTERVAL = 5000
 
+/**
+ * The VPN torrents go through (the one Downloads page's round): a shield, in green while the tunnel
+ * is up, on every page and in every window. Its tooltip has the exit address; an owner's leads to
+ * Settings › VPN, which nobody else can open.
+ */
+function VpnItem() {
+  const t = useT(messages)
+  const td = useT(downloadsMessages)
+  const { role } = useShell()
+  const v = useVpnStatus().data
+  if (!v) return null
+  const [icon, color, title, detail] = vpnLine(v, td)
+  return (
+    <StatusItem
+      icon={{ name: icon, color }}
+      href={role === 'owner' ? VPN_SETTINGS : undefined}
+      tip={`${title}. ${detail}`}
+    >
+      {t(`vpn.${v.state}`)}
+    </StatusItem>
+  )
+}
+
 function AdminStatusBar() {
   const t = useT(messages)
   const ts = useT(systemMessages)
@@ -564,6 +589,7 @@ function AdminStatusBar() {
       >
         {server.data.name}
       </StatusItem>
+      <VpnItem />
       <StatusItem hideCompact>{t('server.version', { version: server.data.version })}</StatusItem>
       <StatusItem hideCompact>
         {t('status.clients', { clients: server.data.clientsConnected })}

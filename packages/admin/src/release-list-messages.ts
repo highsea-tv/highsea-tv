@@ -29,7 +29,7 @@ export const releaseList = defineMessages({
   'search.grabAnywayTip': 'Grab anyway: overrides your profile',
   'search.grabbed': 'Grabbed',
   'grab.done': 'Grabbed',
-  'grab.doneBody': '{title} is downloading. Follow it in Activity.',
+  'grab.doneBody': '{title} is downloading. Follow it in Downloads.',
   'grab.failed': 'Couldn’t grab it',
   'search.failedIndexer': '{indexer} didn’t answer: {message}',
   'search.pack': 'Season {season}',

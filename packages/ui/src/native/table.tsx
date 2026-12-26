@@ -100,7 +100,7 @@ const WidthContext = createContext(0)
 
 /**
  * Bodies longer than this draw only the rows near the screen. The admin's tables page on the
- * server, 50 or 60 rows at a time (Wanted, Subtitles, the library, Activity's history), so a first
+ * server, 50 or 60 rows at a time (Wanted, Subtitles, the library, Downloads' history), so a first
  * page draws in full and a body is virtual from its first Show more.
  */
 export const VIRTUAL_FROM = 60
@@ -114,20 +114,21 @@ export const TRUNCATE_MIN = 160
 export type ColumnWidth = number | `${number}%` | 'fill'
 /**
  * A fixed table's column (`Table`'s `columns`): its width, and where it hides when the table's
- * frame is narrower than the columns need (1 hides first; none never hides).
+ * frame is narrower than the columns need (1 hides first; none never hides). One that takes the
+ * rest can say how much it needs (`min`, else TRUNCATE_MIN), so others hide before it's cut short.
  */
-export type TableColumn = ColumnWidth | { width: ColumnWidth; hide?: number }
+export type TableColumn = ColumnWidth | { width: ColumnWidth; hide?: number; min?: number }
 
-type Column = { width: ColumnWidth; hide?: number }
+type Column = { width: ColumnWidth; hide?: number; min?: number }
 const columnOf = (c: TableColumn): Column => (typeof c === 'object' ? c : { width: c })
-/** What a column needs at least: its px, or TRUNCATE_MIN for the one that takes the rest. */
+/** What a column needs at least: its px, or `min` for the one that takes the rest. */
 const needOf = (c: Column) =>
-  typeof c.width === 'number' ? c.width : c.width === 'fill' ? TRUNCATE_MIN : 0
+  typeof c.width === 'number' ? c.width : c.width === 'fill' ? (c.min ?? TRUNCATE_MIN) : 0
 /** A share's part of the table, 0 to 1 (`'20%'` is 0.2). */
 const shareOf = (c: Column) =>
   typeof c.width === 'string' && c.width.endsWith('%') ? Number.parseFloat(c.width) / 100 : 0
 /**
- * The least width a table of these columns needs: its px and the fill's TRUNCATE_MIN, which are
+ * The least width a table of these columns needs: its px and the fill's least, which are
  * what's left once the shares have theirs, so the shares count as their part of the whole.
  */
 function needOfAll(columns: readonly Column[]): number {
@@ -698,7 +699,11 @@ export function TableCell({
         style={[
           { minWidth: 0, maxWidth: most === undefined ? undefined : most - s['3'] * 2 },
           column
-            ? null
+            ? // a figure's tooltip box is only as wide as the figure: it goes to the end, under
+              // its header
+              numeric && (typeof children === 'string' || typeof children === 'number')
+              ? { alignItems: 'flex-end' }
+              : null
             : fill
               ? css('flex', { contain: 'inline-size', minWidth: TRUNCATE_MIN })
               : // the rest never squeeze, or only to their width: see the file's header
