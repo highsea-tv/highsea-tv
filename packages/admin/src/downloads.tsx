@@ -6,7 +6,8 @@
 // Activity and the old Downloads, which listed the same torrents twice.
 //
 // - The server searches, filters and sorts (downloadLists in the contract) and sends the first rows,
-//   so the list stays quick with thousands; it grows as its end is drawn.
+//   so the list stays quick with thousands; it grows as it's scrolled, and only the rows near
+//   the screen are asked for again (growing.ts).
 // - Rates change every second and no event says so: the list is read again quietly every two.
 // - The VPN is in the status bar (shell.tsx), and here only while it needs a person.
 // - A compact window stacks each row and folds the filters into a sheet (list-tools.tsx).
@@ -80,11 +81,10 @@ import { downloadsList as messages } from './downloads-list-messages.ts'
 import { BlockedList, HistoryList } from './downloads-log.tsx'
 import { downloads as downloadsMessages } from './downloads-messages.ts'
 import { torrentTone } from './downloads-status.ts'
-import { useKept, useLimit } from './growing.ts'
+import { useHeldRows, useWindow } from './growing.ts'
 import {
   ANY,
   ListTools,
-  More,
   SortHead,
   type Sorting,
   Stack,
@@ -134,13 +134,14 @@ function useDownloadList(shown: boolean) {
   }
   const matchingKey = JSON.stringify(matching)
   const key = `${matchingKey}:${sort.by}:${sort.down}`
-  const { limit, grow } = useLimit(key)
-  const query = useKept(
+  const { from, limit, look } = useWindow(key)
+  const query = useHeldRows(
+    key,
     useQuery(
-      `downloads:${key}:${limit}`,
+      `downloads:${key}:${from}:${limit}`,
       (c) =>
         c.downloadLists.downloads({
-          query: { ...matching, sort: sort.by, way: sort.down ? 'down' : 'up', limit },
+          query: { ...matching, sort: sort.by, way: sort.down ? 'down' : 'up', from, limit },
         }),
       LIVE,
       // the other tabs only need its count, which the events keep
@@ -149,7 +150,8 @@ function useDownloadList(shown: boolean) {
   )
   return {
     query,
-    grow,
+    // not while another list's rows are still on the page
+    look: query.own ? look : undefined,
     matching,
     matchingKey,
     filter,
@@ -346,7 +348,6 @@ function List({
   const tables = useTables()
   const { items: rows, total, waiting: inLine } = page
   const { query, filter, sort, setSort } = list
-  const more = !query.waiting && rows.length < total
   const [open, setOpen] = useState<string | null>(null)
   const [asking, setAsking] = useState<Asking | null>(null)
   const [deleteData, setDeleteData] = useState(true)
@@ -718,6 +719,7 @@ function List({
             label={td('title')}
             head={<SelectPageBox selection={selection} label={t('col.selectAll')} />}
             figure={speeds}
+            onRange={list.look}
           >
             {rows.map((x) => {
               const now = [
@@ -764,7 +766,6 @@ function List({
                 </StackRow>
               )
             })}
-            {more ? <More onPress={list.grow}>{t('history.more')}</More> : null}
           </Stack>
         ) : (
           <Table columns={COLUMNS} label={td('title')}>
@@ -782,7 +783,7 @@ function List({
                 <TableHead hidden>{t('col.actions')}</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody onEnd={more ? list.grow : undefined}>
+            <TableBody onRange={list.look}>
               {rows.map((x) => {
                 const title = titleOf(x)
                 const note = noteOf(x)

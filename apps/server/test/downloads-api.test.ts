@@ -103,6 +103,12 @@ describe('grabbing', () => {
       poster,
     })
     expect(page.items[0]).not.toHaveProperty('files')
+    expect(page.from).toBe(0)
+    expect(await lists.downloads({ query: { from: 1 } })).toMatchObject({
+      items: [],
+      from: 1,
+      total: 1,
+    })
     expect((await lists.downloads({ query: { q: 'something else' } })).total).toBe(0)
     expect((await lists.downloads({ query: { kind: 'show' } })).total).toBe(0)
     const one = await adminApi.downloads.get({ params: { id: torrents[0]?.id ?? '' } })

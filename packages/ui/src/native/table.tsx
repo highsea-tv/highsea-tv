@@ -316,16 +316,21 @@ export type TableBodyProps = {
   ref?: Ref<VirtualList>
   /** Its last row is drawn: a table read a page at a time asks for the next (Virtual's `onEnd`). */
   onEnd?: () => void
+  /** The first and last rows drawn, whenever they change (Virtual's `onRange`). */
+  onRange?: (first: number, last: number) => void
 }
 
 /** The rows. The last row has no line under it: the frame's border closes the table. */
-export function TableBody({ children, virtual: always, ref, onEnd }: TableBodyProps) {
+export function TableBody({ children, virtual: always, ref, onEnd, onRange }: TableBodyProps) {
   const rows = Children.toArray(children).filter(isValidElement)
   const virtual = useScrollSourceOrNull() !== null && (always || rows.length > VIRTUAL_FROM)
   // every row is drawn when the body isn't virtual, the last with them
   useEffect(() => {
     if (!virtual && rows.length > 0) onEnd?.()
   }, [virtual, rows.length, onEnd])
+  useEffect(() => {
+    if (!virtual && rows.length > 0) onRange?.(0, rows.length - 1)
+  }, [virtual, rows.length, onRange])
   return (
     <View role="rowgroup" style={css('table-row-group')}>
       {virtual ? (
@@ -337,6 +342,7 @@ export function TableBody({ children, virtual: always, ref, onEnd }: TableBodyPr
           overscan={OVERSCAN}
           spacer={spacerRow}
           onEnd={onEnd}
+          onRange={onRange}
           render={(i, onLayout) => (
             <MeasureContext.Provider value={onLayout}>
               <LastContext.Provider value={i === rows.length - 1}>{rows[i]}</LastContext.Provider>

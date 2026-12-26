@@ -156,6 +156,32 @@ describe('TableBody', () => {
     expect(container.querySelectorAll('[aria-hidden="true"]')).toHaveLength(2)
   })
 
+  test('it says which rows it draws, as they change', async () => {
+    const { Scroller, report } = harness()
+    const seen: [number, number][] = []
+    const onRange = (first: number, last: number) => seen.push([first, last])
+    render(
+      <Scroller>
+        <Table label="Releases">
+          <TableBody onRange={onRange}>{rows(1_000)}</TableBody>
+        </Table>
+      </Scroller>,
+    )
+    expect(seen.at(-1)?.[0]).toBe(0)
+    await report({ viewport: { width: 800, height: 400 }, content: { width: 800, height: 60_000 } })
+    await report({ offset: 20_000 })
+    const [first, last] = seen.at(-1) ?? [0, 0]
+    expect(first).toBeGreaterThan(200)
+    expect(last - first).toBeLessThan(60)
+    cleanup()
+    render(
+      <Table label="Loose">
+        <TableBody onRange={onRange}>{rows(300)}</TableBody>
+      </Table>,
+    )
+    expect(seen.at(-1)).toEqual([0, 299])
+  })
+
   test('a short body, or one outside a scroller, draws every row', () => {
     const { Scroller } = harness()
     render(
