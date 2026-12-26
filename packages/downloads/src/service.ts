@@ -431,14 +431,25 @@ export function createDownloads(deps: DownloadsDeps) {
   const speeds: { at: number; down: number; up: number }[] = []
 
   const settings = () => readSetting(db, DOWNLOAD_CLIENT_KEY, DEFAULT_DOWNLOAD_CLIENT)
-  const row = (id: string) => db.select().from(downloads).where(eq(downloads.id, id)).get()
+  // prepared once: Downloads asks both for each row it shows, and building the query cost most of
+  // the row (https://orm.drizzle.team/docs/perf-queries#prepared-statements)
+  const rowById = db
+    .select()
+    .from(downloads)
+    .where(eq(downloads.id, sql.placeholder('id')))
+    .prepare()
+  const row = (id: string) => rowById.get({ id })
   const required = (id: string): Row => {
     const r = row(id)
     if (!r) throw new AppError('not-found', 'That download isn’t in the queue any more.')
     return r
   }
-  const byTorrent = (torrentId: string) =>
-    db.select().from(downloads).where(eq(downloads.torrentId, torrentId)).get()
+  const rowByTorrent = db
+    .select()
+    .from(downloads)
+    .where(eq(downloads.torrentId, sql.placeholder('torrentId')))
+    .prepare()
+  const byTorrent = (torrentId: string) => rowByTorrent.get({ torrentId })
   const snapshot = (torrentId: string | null): TorrentSnapshot | null =>
     torrentId && engine.has(torrentId) ? engine.get(torrentId) : null
   const checkFolder =
@@ -1156,16 +1167,18 @@ export function createDownloads(deps: DownloadsDeps) {
     }
   }
 
-  function torrentView(snap: TorrentSnapshot): TorrentView {
-    const d = byTorrent(snap.id)
+  function torrentView(
+    snap: TorrentSnapshot,
+    d = byTorrent(snap.id),
+    of = d ? titleOf(d.itemId, d.episodeIds) : null,
+  ): TorrentView {
     const { state, reason } = stateOf(d?.state === 'completed' ? undefined : d, snap)
     return {
       id: snap.id,
       name: snap.name,
       infoHash: snap.infoHash,
-      ...(d
-        ? (({ movieId, show }) => ({ movieId, show }))(titleOf(d.itemId, d.episodeIds))
-        : { movieId: null, show: null }),
+      movieId: of?.movieId ?? null,
+      show: of?.show ?? null,
       category: snap.category,
       manual: snap.manual,
       size: snap.size,
@@ -1627,7 +1640,7 @@ export function createDownloads(deps: DownloadsDeps) {
     // -------------------------------------------------------------- Downloads (A8)
 
     torrents(): TorrentView[] {
-      return engine.list().map(torrentView)
+      return engine.list().map((snap) => torrentView(snap))
     },
 
     /**
@@ -1716,7 +1729,7 @@ export function createDownloads(deps: DownloadsDeps) {
           kind: d ? (d.episodeIds ? ('show' as const) : ('movie' as const)) : ('other' as const),
         }
         if (torrent) {
-          const { files: _, trackers: __, ...view } = torrentView(engine.get(id))
+          const { files: _, trackers: __, ...view } = torrentView(engine.get(id), d, of)
           return [{ ...view, ...about, torrentId: id, title: of?.title ?? view.name }]
         }
         if (!d) return []

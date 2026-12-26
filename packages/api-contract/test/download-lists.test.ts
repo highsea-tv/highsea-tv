@@ -22,7 +22,7 @@ const one = (id: string, extra: Partial<DownloadOutline> = {}): DownloadOutline 
   addedAt: 0,
   ...extra,
 })
-const everything = { filter: 'all', q: '', sort: 'queue', way: 'up', limit: 100 } as const
+const everything = { filter: 'all', q: '', sort: 'queue', way: 'up', from: 0, limit: 100 } as const
 
 const LIST = [
   one('seed', { state: 'seeding', upRate: 5 }),
@@ -65,6 +65,13 @@ describe('arrangeDownloads', () => {
     const q = (words: string) => arrangeDownloads(LIST, { ...everything, q: words }).ids
     expect(q('1080P stuck')).toEqual(['stuck'])
     expect(q('stuck 2011')).toEqual([])
+  })
+
+  test('a part of it, from any row, with the same figures', () => {
+    const got = arrangeDownloads(LIST, { ...everything, from: 2, limit: 2 })
+    expect(got.ids).toEqual(['first', 'second'])
+    expect(got).toMatchObject({ from: 2, total: 5, all: 5 })
+    expect(arrangeDownloads(LIST, { ...everything, from: 9 }).ids).toEqual([])
   })
 
   test('sorts both ways, with an unknown time left after the known ones', () => {

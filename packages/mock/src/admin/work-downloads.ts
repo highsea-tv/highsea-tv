@@ -77,6 +77,7 @@ export function downloadListAnswers(kit: AdminKit, rows: Rows): Answers {
           filter: query.filter ?? 'all',
           sort: query.sort ?? 'queue',
           way: query.way ?? 'up',
+          from: query.from ?? 0,
           limit: query.limit ?? LIST_PAGE,
         })
         const outlines = new Map(all.map((x) => [x.id, x]))

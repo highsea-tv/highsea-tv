@@ -14974,6 +14974,9 @@
               "$ref": "#/components/schemas/DownloadRow"
             }
           },
+          "from": {
+            "type": "integer"
+          },
           "total": {
             "type": "integer"
           },
@@ -15049,6 +15052,7 @@
         },
         "required": [
           "items",
+          "from",
           "total",
           "all",
           "waiting",
@@ -43097,6 +43101,19 @@
             },
             "required": false,
             "name": "way",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "default": 0
+            },
+            "required": false,
+            "name": "from",
             "in": "query"
           },
           {

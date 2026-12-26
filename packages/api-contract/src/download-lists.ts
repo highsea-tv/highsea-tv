@@ -140,6 +140,8 @@ const DownloadsMatching = z.object({
 const DownloadsQuery = DownloadsMatching.extend({
   sort: z.enum(DOWNLOAD_SORTS).default('queue'),
   way: Way.default('up'),
+  /** How many rows to pass over first: a page scrolled down asks only for what's near the screen. */
+  from: z.coerce.number<number>().int().min(0).default(0),
   limit: Limit,
 })
 export type DownloadsQuery = z.input<typeof DownloadsQuery>
@@ -170,8 +172,9 @@ export function arrangeDownloads(
   }
   return {
     ids: sorted(found, byDownload[query.sort], query.way === 'down')
-      .slice(0, query.limit)
+      .slice(query.from, query.from + query.limit)
       .map((x) => x.id),
+    from: query.from,
     places,
     total: found.length,
     all: all.length,
@@ -201,6 +204,7 @@ export function matchingDownloads(
     ...matching,
     sort: 'queue',
     way: 'up',
+    from: 0,
     limit: Number.POSITIVE_INFINITY,
   })
   return ids.filter((id) => !not.has(id))
@@ -224,6 +228,8 @@ const count = z.number().int()
 export const DownloadsPage = z
   .object({
     items: z.array(DownloadRow),
+    /** Where the first of them is in the whole list. */
+    from: count,
     /** How many match every choice. */
     total: count,
     /** How many there are at all, and how many wait. */

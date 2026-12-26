@@ -126,7 +126,7 @@ import {
 } from '@highsea-tv/subtitles/sync'
 import { createTorrentEngine, HASH_WORKER, type TorrentEngine } from '@highsea-tv/torrent'
 import { CommandFailed, createVpn, installFrom, type Vpn, type VpnInstall } from '@highsea-tv/vpn'
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { createAhead } from './ahead.ts'
 import { type Automation, createAutomation } from './automation.ts'
 import {
@@ -903,13 +903,16 @@ async function bootServer(options: BootOptions): Promise<Runtime> {
   }
   const movieOf = (itemId: string) => titleOf(itemId, 'movie')
   /** A show's episode items' season and numbers, in order: the queue's `S01E02–E03`. */
+  const episodeRows = db
+    .select({ season: mediaItems.seasonNumber, episode: mediaItems.episodeNumber })
+    .from(mediaItems)
+    // one statement for any number of episodes (https://www.sqlite.org/json1.html#jeach)
+    .where(sql`${mediaItems.id} IN (SELECT value FROM json_each(${sql.placeholder('ids')}))`)
+    .prepare()
   const episodeNumbers = (ids: readonly string[]) => {
     if (!ids.length) return null
-    const rows = db
-      .select({ season: mediaItems.seasonNumber, episode: mediaItems.episodeNumber })
-      .from(mediaItems)
-      .where(inArray(mediaItems.id, [...ids]))
-      .all()
+    const rows = episodeRows
+      .all({ ids: JSON.stringify(ids) })
       .sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || (a.episode ?? 0) - (b.episode ?? 0))
     if (!rows.length) return null
     return { season: rows[0]?.season ?? 0, episodes: rows.map((r) => r.episode ?? 0) }

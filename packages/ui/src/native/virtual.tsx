@@ -356,6 +356,8 @@ export type VirtualProps = VirtualOptions & {
    * so the caller ignores it while a page is on its way.
    */
   onEnd?: () => void
+  /** The first and last items drawn, whenever they change: a live list refreshes only those. */
+  onRange?: (first: number, last: number) => void
   ref?: Ref<VirtualList>
 }
 
@@ -372,19 +374,23 @@ const defaultSpacer = (horizontal: boolean) => (size: number, ref?: Ref<ViewNode
  * A long list in its scroller that draws only the items near the screen, each keyed by its key so
  * it keeps its state as the window moves, with the gap drawn between them.
  */
-export function Virtual({ render, spacer, onEnd, ref, ...options }: VirtualProps) {
+export function Virtual({ render, spacer, onEnd, onRange, ref, ...options }: VirtualProps) {
   const list = useVirtual(options)
   const horizontal = useContext(SourceContext)?.horizontal ?? false
   const draw = spacer ?? defaultSpacer(horizontal)
   const gap = options.gap ?? 0
   // biome-ignore lint/correctness/useExhaustiveDependencies: the handle is this render's list
   useImperativeHandle(ref, () => list)
+  const first = list.items[0]?.index
   const last = list.items[list.items.length - 1]?.index
   const atEnd = last !== undefined && last >= options.count - 1
   // again whenever the caller's handler changes, so one that was busy is asked again once it isn't
   useEffect(() => {
     if (atEnd) onEnd?.()
   }, [atEnd, onEnd])
+  useEffect(() => {
+    if (first !== undefined && last !== undefined) onRange?.(first, last)
+  }, [first, last, onRange])
   return (
     <>
       {draw(list.before, list.anchor)}

@@ -18,10 +18,13 @@ import {
   Tabs,
   Text,
   tokens,
+  useScrollSourceOrNull,
   useTheme,
   useWindowAtLeast,
+  VIRTUAL_FROM,
+  Virtual,
 } from '@highsea-tv/ui/native'
-import { type ReactNode, useEffect, useState } from 'react'
+import { Children, isValidElement, type ReactNode, useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { downloadsList as messages } from './downloads-list-messages.ts'
 import { ToolbarFigure } from './table-parts.tsx'
@@ -289,18 +292,30 @@ function Named({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
+/** A stacked row's height until it's measured. */
+const STACK_ROW = 112
+
 /** A phone's list: its rows, under a line that ticks them all and says how many there are. */
 export function Stack({
   label,
   head,
   figure,
   children,
+  onRange,
 }: {
   label: string
   head?: ReactNode
   figure: string
   children: ReactNode
+  /** The first and last rows drawn, whenever they change (Virtual's `onRange`). */
+  onRange?: (first: number, last: number) => void
 }) {
+  // a long list draws only the rows near the screen, as the table does
+  const rows = Children.toArray(children).filter(isValidElement)
+  const virtual = useScrollSourceOrNull() !== null && rows.length > VIRTUAL_FROM
+  useEffect(() => {
+    if (!virtual && rows.length > 0) onRange?.(0, rows.length - 1)
+  }, [virtual, rows.length, onRange])
   return (
     <>
       <View
@@ -316,7 +331,17 @@ export function Stack({
         <ToolbarFigure>{figure}</ToolbarFigure>
       </View>
       <View role="list" aria-label={label}>
-        {children}
+        {virtual ? (
+          <Virtual
+            count={rows.length}
+            estimateSize={() => STACK_ROW}
+            getKey={(i) => rows[i]?.key ?? i}
+            onRange={onRange}
+            render={(i, onLayout) => <View onLayout={onLayout}>{rows[i]}</View>}
+          />
+        ) : (
+          rows
+        )}
       </View>
     </>
   )
