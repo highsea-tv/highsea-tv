@@ -7,6 +7,12 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.33] - 2026-12-26
+
+### Changed
+
+- Keep TMDB's suggestions below the library in the Cmd+K search ([#212](https://github.com/highsea-tv/highsea-tv/pull/212))
+
 ## [0.4.32] - 2026-12-25
 
 ### Added
@@ -469,7 +475,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.32...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.33...HEAD
+[0.4.33]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.32...v0.4.33
 [0.4.32]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.31...v0.4.32
 [0.4.31]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.30...v0.4.31
 [0.4.30]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.29...v0.4.30
