@@ -45,7 +45,7 @@ export const wanted = defineMessages({
     '{count, plural, one {Searching for # episode} other {Searching for # episodes}}',
   'searching.both':
     'Searching for {movies, plural, one {# movie} other {# movies}} and {episodes, plural, one {# episode} other {# episodes}}',
-  'searching.body': 'Results land in Activity.',
+  'searching.body': 'Results land in Downloads.',
   'searching.failed': 'Couldn’t search',
 
   'calendar.what': 'the calendar',

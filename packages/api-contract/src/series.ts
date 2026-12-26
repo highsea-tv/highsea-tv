@@ -667,7 +667,7 @@ export const series = {
     tags: ['Series'],
     summary: 'Search for a show’s, a season’s or an episode’s wanted episodes',
     description:
-      'Looks for monitored, aired episodes with no file and says how many; the search runs in the background, a season at a time, and grabs what it finds (Activity follows it). 409 `no-indexers` while no indexer is enabled, `read-only` when highsea only reads the show’s root folder.',
+      'Looks for monitored, aired episodes with no file and says how many; the search runs in the background, a season at a time, and grabs what it finds (Downloads follows it). 409 `no-indexers` while no indexer is enabled, `read-only` when highsea only reads the show’s root folder.',
     ...served,
     request: { params: IdParam, ...body(SeriesSearch) },
     responses: {

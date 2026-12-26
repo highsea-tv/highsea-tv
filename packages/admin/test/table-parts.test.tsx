@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The work screens' shared table parts (src/table-parts.tsx) in a fixed table (HT-161): Muted's
 // string is one line, cut with an ellipsis, its whole text in the page; anything else is drawn
-// as given; and the history columns Activity and a film share hide the source first.
+// as given; and the history columns Downloads and a film share hide the source first.
 import './dom.ts'
 import { afterEach, expect, test } from 'bun:test'
 

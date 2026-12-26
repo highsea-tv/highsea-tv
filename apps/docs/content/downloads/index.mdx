@@ -1,98 +1,115 @@
 ---
 title: Downloads
-description: Every torrent in highsea's built-in client, with the VPN it goes through, its status and speed; pause, resume and remove torrents and set speed limits.
+description: Follow every download, find one among many, choose what comes next, and pause, move or remove several at once.
 ---
 
 {/* SPDX-License-Identifier: AGPL-3.0-only */}
 {/*
   Sources:
-  - The screen and its copy: packages/admin/src/downloads.tsx, downloads-messages.ts,
-    download-source.ts and downloads-status.ts; the sidebar in packages/admin/src/nav.ts.
-  - The API: apps/server/src/api/downloads.ts and packages/api-contract/src/downloads.ts.
-  - Behaviour: packages/downloads/src/service.ts (categories, remove, pause all and resume all,
-    limits, states and reasons).
-  - The engine: packages/torrent/src/engine.ts (remove with or without data).
-  - Intent: docs/product/activity-downloads.md (A8; global limits only in milestone 1).
+  - The screen and its copy: packages/admin/src/downloads.tsx, list-tools.tsx,
+    downloads-list-messages.ts, downloads-messages.ts and vpn-line.ts; the status bar in shell.tsx.
+  - The filters, sorting and search: packages/api-contract/src/download-lists.ts.
+  - Behaviour: packages/downloads/src/service.ts (states, reasons, pause all, remove, limits).
+  - The import: packages/media/src/movies/import.ts, and its transfer messages in
+    packages/media/src/shared/transfer.ts.
+  - Hardlinks across one filesystem: https://man7.org/linux/man-pages/man2/link.2.html (EXDEV)
 */}
 
-Written for highsea 0.1.0.
+Written for highsea 0.4.34.
 
-**Downloads** is highsea's built-in torrent client, seen as a torrent client: every torrent it has, whether highsea grabbed it for the library or you added it yourself, with its peers, files, trackers and seeding rule. It's also where you add torrents by hand and set speed limits.
+**Downloads** is where you follow everything highsea is downloading and seeding, whether it grabbed it for the library or you added it yourself. It has three tabs:
 
-Owners and Admins use it. Users never open the admin.
+- **Downloads**: what's downloading, waiting and seeding;
+- **History**: what happened to the library's titles;
+- **Blocklist**: the releases highsea won't grab again.
 
-[Activity](/activity/) is the library's view of the same downloads: it speaks in films, and is where you fix stalled downloads and blocked imports, read the history and manage the blocklist. Downloads speaks in torrents, and lists the ones that have nothing to do with the library too. How the client connects, when it stops seeding and which categories there are, is set in **Settings › Download client**; see [Download client](/settings/downloads/).
+Owners and Admins use it. Users never open the admin. Before highsea 0.4.34 the library's queue, its history and the blocklist were on a page of their own, **Activity**.
 
-![The Downloads page: Limits, Pause all, Resume all and Add torrent at the top, the No VPN line with the speed limits at its end, then the filter tabs, the category menu and the list, with a Sintel release in the movies category from Torznab and Home.Movies.2024 added by hand, both Queued](/images/admin/downloads/overview.png)
+![The Downloads page: Pause all, Limits, Manual import and Add torrent at the top, a line saying the built-in VPN isn't set up, the tabs Downloads, History and Blocklist, then the state tabs, the search box, the filters and the sort menu above two waiting downloads, Sintel and Home Movies](/images/admin/downloads/overview.png)
 
 <Cards>
+  <Card title="Stalled and blocked downloads" href="/downloads/stalled-and-blocked/" description="What to do when a download gets no data, or finishes and can't be imported." />
+  <Card title="History and the blocklist" href="/downloads/history-and-blocklist/" description="Everything that happened to the library's titles, and the releases highsea won't grab again." />
   <Card title="Add a torrent" href="/downloads/add-a-torrent/" description="Add a torrent by hand from a magnet link, an address or a file, and import it into the library when it's finished." />
-  <Card title="A torrent's details" href="/downloads/torrent-details/" description="Its progress and swarm, its files and their priorities, its trackers and the rule it seeds by." />
+  <Card title="A torrent's details" href="/downloads/torrent-details/" description="Its progress, files and their priorities, peers, trackers and the rule it seeds by." />
+  <Card title="Manual import" href="/downloads/manual-import/" description="Import files by hand, or add a library that's already on disk." />
 </Cards>
-
-## The VPN line
-
-The page opens with one line about the VPN, so you always know where your torrents' traffic goes:
-
-- **Through** your provider, with the exit address and country, and the forwarded port if there is one. Until the first check it says **Exit address not checked yet**.
-- **Connecting to** your provider: torrents wait until the tunnel is up.
-- Your provider **is down**, or **The VPN couldn’t connect**: torrents are stopped until the tunnel is back, and nothing leaks onto your own connection.
-- **No VPN**: torrents use your own connection, and anyone in the swarm can see your address. **Set up a VPN** opens **Settings › VPN**.
-
-The end of the line shows the speed limits in force, or **unlimited**. See [VPN](/settings/vpn/) to set a VPN up.
 
 ## The list
 
-The list shows every torrent, and refreshes on its own. Each row has:
+The list refreshes on its own. Each row shows the title with the release's name under it, its size, its progress, its speed, the time left and its status. On a narrow window the size, the time left and the speed make way for the title, and on a phone each download is a stacked row with all of it.
 
-- **Name**, and under it the category and the indexer it came from, or **Added by hand** for a torrent you added yourself or that came in through the watch folder;
-- **Size** and **Progress**;
-- **↓** and **↑**: the download and upload speed right now;
-- **Source**: where the data comes from right now:
-  - **Peers 9/18**: the seeds it's connected to, then the peers;
-  - **Web seed · archive.org**: a web server that holds the torrent's files, such as the Internet Archive's, sends it over the web instead. Web seeds aren't peers, so a torrent fed by one can download at full speed with no peers at all;
-  - **Peers 9/18 + archive.org**: both at once;
-  - **Waiting for peers**: downloading, but nothing is sending yet;
-- **Ratio**: uploaded against the torrent's size;
-- **Status**.
+A download's status is one of:
 
-A torrent's status is one of:
-
-- **Queued**, **Checking** and **Downloading**: on its way. Only so many download at once; the rest wait as **Queued**.
+- **Waiting**: in the queue. Only so many download at once, and the line under the status says **Next** or its place in line, or what it's waiting for.
+- **Checking** and **Downloading**: on its way.
 - **Paused**: stopped by someone, or by **Pause all**.
-- **Stalled**: a library download with no data and no seeds for 2 hours.
-- **Importing** and **Import blocked**: a library download that's finished, being imported or stopped short of it. Fix a blocked import in [Activity](/activity/queue/#blocked-imports).
+- **Stalled**: a library download with no data and no seeds for 2 hours. See [Stalled downloads](/downloads/stalled-and-blocked/#stalled-downloads).
+- **Importing**: finished, and being brought into the library.
+- **Import blocked**: finished, but highsea couldn't import it. See [Blocked imports](/downloads/stalled-and-blocked/#blocked-imports).
 - **Seeding** and **Completed**: finished; seeding, or done seeding.
-- **Error**: something went wrong. Open the torrent to see why.
+- **Error**: something went wrong. The reason is under the status.
 
-The total speed of every torrent together is at the right of the toolbar. Select a torrent's name to open [its details](/downloads/torrent-details/).
+Select a title to open [its details](/downloads/torrent-details/). The total speed of every torrent together is above the list, beside its limit when you've set one.
 
-### Filter the list
+## Find a download
 
-The tabs above the list narrow it, each with its count:
+The tabs above the list narrow it by state, each with its count: **All**, **Downloading**, **Waiting**, **Seeding**, **Paused** and **Needs attention** (stalled, import blocked and errors).
 
-- **All**;
-- **Active**: queued, checking and downloading;
-- **Seeding**: seeding and completed;
-- **Paused**;
-- **Needs attention**: stalled, import blocked and errors.
+Under them:
 
-Beside them, the category menu shows **Every category** or just one. It lists the categories the torrents use: **movies** for the library's grabs, **manual**, and any of your own.
+- **Search downloads** finds words in the title or the release's name;
+- **All media** narrows the list to **Movies**, **Shows** or what was **Added by hand**;
+- **Any quality** and **Any indexer** narrow it to one of each.
 
-## Pause, resume and remove
+The last menu sorts the list, and the arrow beside it reverses the order. You can also select a column's heading. **Queue order** puts what's running first, then what needs attention, then what's waiting in the order it will start. The others are **Title**, **Size**, **Progress**, **Speed**, **Time left**, **Ratio**, **Date added** and **Status**.
 
-- **Pause** and **Resume**, in a torrent's details, stop and start that one torrent. You can pause one that's seeding too.
-- **Pause all**, at the top of the page, pauses every torrent that's queued, checking or downloading. Torrents that are seeding go on seeding.
-- **Resume all** starts every paused torrent again, including ones you paused one at a time.
+On a phone or an upright tablet, **Filter** opens the search's filters and the sort order together.
 
-**Remove**, in a torrent's details, takes it out of the client after you confirm. It stops seeding, and a film already imported stays in the library.
+## What each download can do
 
-![The confirmation Remove this torrent?, which says it stops seeding and that a movie already imported stays in the library, with the unticked box Also delete the downloaded data, Cancel and Remove](/images/admin/downloads/remove.png)
+![A download's menu open, with Download next and Move to the end under Queue, Details and Open the movie under Open, Contact trackers and Recheck files under Torrent, and Blocklist and search again and Remove under Release](/images/admin/downloads/row-menu.png)
 
-- Leave **Also delete the downloaded data** clear to keep the torrent's files where they are.
-- Tick it to delete the files in the torrent's folder as well. The library's copy of an imported film is a hardlink or a copy, so it stays.
+Point at a row for **Pause** or **Resume**. The rest is in its menu, and in its details:
 
-Removing a library download that hasn't been imported yet ends it, and it leaves Activity's queue. To have highsea grab another release instead, use **Blocklist and search again** in [Activity](/activity/queue/#blocklist-and-search-again).
+- **Download next** and **Move to the end** change its place in line while it's waiting or paused.
+- **Details** opens its files, peers and trackers, and **Open the movie** or **Open the show** opens its page in the library.
+- **Contact trackers** asks its trackers for more peers now instead of at the next announce.
+- **Recheck files** reads what's been downloaded again and downloads any part that's damaged.
+- **Import anyway** imports a blocked download over what your library has. A blocked executable file is always left out.
+- **Import into the library**, for a torrent you added by hand, opens Manual import on its files.
+- **Blocklist and search again** deletes what was downloaded, never grabs that release again for the title, and searches for another. Use it when you know a release is wrong.
+- **Remove** stops the download and takes it off the list.
+
+### Remove a download
+
+![The confirmation Remove 1 download?, which says the download stops and leaves the queue and that anything already in the library stays there, with the ticked box Also delete the downloaded data, Cancel and Remove](/images/admin/downloads/remove.png)
+
+- Leave **Also delete the downloaded data** ticked to delete the files in the torrent's folder too. The library's copy of an imported title is a hardlink or a copy, so it stays.
+- Clear it to keep the torrent's files where they are.
+
+A title you remove before it's imported stays in the library, still monitored, so highsea goes on looking for it.
+
+## Change several at once
+
+Tick the downloads you want, or the box in the heading for every row shown. A bar opens above the list.
+
+![Two downloads ticked, with the bar 2 downloads selected and its actions Pause, Resume, Move, Set category, Blocklist and search again, Remove and Clear](/images/admin/downloads/several.png)
+
+You can **Pause** or **Resume** them, **Move** them to the front or the end of the queue, **Set category**, **Blocklist and search again**, or **Remove** them. An action skips the downloads it can't apply to.
+
+**Pause all**, at the top of the page, pauses everything that's waiting, being checked or downloading. Torrents that are seeding go on seeding. The button then reads **Resume all**, which starts them again, including ones you paused one at a time.
+
+## The VPN
+
+The status bar at the bottom of every admin page shows the VPN your torrents go through: **VPN on**, **VPN connecting**, **VPN down** or **No VPN**. Point at it for the provider, the exit address and country, and the forwarded port if there is one. For an Owner it links to **Settings › VPN**.
+
+When torrents aren't protected, a line at the top of Downloads says so too:
+
+- Your provider **is down**, or **The VPN couldn’t connect**: torrents are stopped until the tunnel is back, and nothing leaks onto your own connection.
+- **No VPN**, or **The built-in VPN isn’t set up**: torrents use your own connection, and anyone in the swarm can see your address. **Set up a VPN** opens **Settings › VPN**.
+
+See [VPN](/settings/vpn/) to set one up.
 
 ## Speed limits
 
@@ -100,4 +117,25 @@ Removing a library download that hasn't been imported yet ends it, and it leaves
 
 ![The Speed limits dialog, for every torrent together, with Download and Upload both at 0 MB/s, Cancel and Save](/images/admin/downloads/limits.png)
 
-There's one pair of limits in highsea 0.1.0: no limits for a single torrent, and no alternative limits on a schedule.
+There's one pair of limits: no limits for a single torrent, and no alternative limits on a schedule. How the client connects, how many download at once, when it stops seeding and which categories there are, is set in **Settings › Download client**; see [Download client](/settings/downloads/).
+
+## What happens when a download finishes
+
+When a film's download completes, highsea imports it on its own:
+
+1. It finds the video file, skipping samples and extras, and extracts archives first if the release is packed.
+2. It reads the file to check its quality and length, and checks it against the film's quality profile.
+3. It names the file with your naming format and puts it in the film's folder.
+4. If the film already had a file, the new one replaces it. With a recycle bin set, the old file goes there first.
+5. It records the import in **History**, and looks for subtitles next.
+
+How the file gets into the library depends on **Use hardlinks** in **Settings › Media management**:
+
+- **Hardlinked**: when the downloads folder and the library are on the same disk, highsea makes a hardlink. The file appears in the library at once, takes no extra space, and the torrent keeps seeding from the original.
+- **Copied**: when they're on different disks, or the disk doesn't support hardlinks, or hardlinks are turned off, highsea copies the file. It takes as much space again, and the torrent keeps seeding from the download.
+
+The import's entry in **History** says which it was, and why when it had to copy. [Recommended setup](/recommended-setup/#folders-and-hardlinks) explains how to lay out folders so hardlinks work, and [Media management](/settings/media-management/importing/#hardlinks-and-copies) has the settings.
+
+After the import, the torrent seeds until it reaches its seeding rule: a ratio or a time, whichever comes first. The default rule is in **Settings › Download client** (Owner only), and an indexer can have its own. When seeding stops, the library's copy stays. See [Downloads](/settings/downloads/).
+
+When an import can't go ahead, the download stays on the list as **Import blocked**; see [Blocked imports](/downloads/stalled-and-blocked/#blocked-imports).

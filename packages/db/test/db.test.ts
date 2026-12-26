@@ -314,6 +314,7 @@ describe('0018_profiles', () => {
       '0039_movie_imdb_id',
       '0040_rss_covering_indexes',
       '0041_media_files_added',
+      '0042_blocklist_cause',
     ])
     expect(result.backup).not.toBeNull()
     const once = state(first)
@@ -435,6 +436,7 @@ describe('0020_shows', () => {
       '0039_movie_imdb_id',
       '0040_rss_covering_indexes',
       '0041_media_files_added',
+      '0042_blocklist_cause',
     ])
     expect(films(raw)).toEqual(was)
     expect(raw.all('SELECT count(*) AS n FROM media_items')).toEqual([{ n: 300 }])
@@ -602,6 +604,7 @@ describe('0020_shows', () => {
         '0039_movie_imdb_id',
         '0040_rss_covering_indexes',
         '0041_media_files_added',
+        '0042_blocklist_cause',
       ])
       expect(all(raw)).toEqual(was)
       expect(raw.all('SELECT count(*) AS n FROM unmatched_files')).toEqual([{ n: 0 }])
@@ -681,6 +684,7 @@ describe('0020_shows', () => {
           '0039_movie_imdb_id',
           '0040_rss_covering_indexes',
           '0041_media_files_added',
+          '0042_blocklist_cause',
         ])
         expect(migrate(raw).applied).toEqual([])
         raw.close()
@@ -810,6 +814,7 @@ describe('0020_shows', () => {
           '0039_movie_imdb_id',
           '0040_rss_covering_indexes',
           '0041_media_files_added',
+          '0042_blocklist_cause',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         expect(raw.all('SELECT * FROM music_artists')).toEqual(
@@ -876,6 +881,7 @@ describe('0020_shows', () => {
           '0039_movie_imdb_id',
           '0040_rss_covering_indexes',
           '0041_media_files_added',
+          '0042_blocklist_cause',
         ])
         expect({ ...everything(raw), ...music() }).toEqual(was)
         // a file's markers, the owner's beside the found, go with the file
@@ -890,6 +896,33 @@ describe('0020_shows', () => {
         expect(raw.all('PRAGMA foreign_key_check')).toEqual([])
         expect(raw.all('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
         expect(migrate(raw).applied).toEqual([])
+        raw.close()
+      })
+
+      test('0042_blocklist_cause works out what blocklisted each release already there', () => {
+        const { raw } = withUnmatched()
+        migrate(raw, { all: migrations.filter((m) => m.tag < '0042') })
+        const reasons: [string, string, string][] = [
+          ['a', 'Removed from the queue and blocklisted.', 'you'],
+          ['b', 'Replaced from Activity.', 'you'],
+          ['c', 'No seeds for 3 hours.', 'stalled'],
+          ['d', 'The file is a sample.', 'import'],
+          ['e', 'The release contains an executable file.', 'failed'],
+        ]
+        for (const [id, reason] of reasons)
+          raw.run(
+            "INSERT INTO blocklist (id, item_id, release_title, reason, date) VALUES (?, 'itm_1', ?, ?, 1)",
+            id,
+            `Film.${id}`,
+            reason,
+          )
+        raw.run(
+          "INSERT INTO history (id, item_id, type, date, source_title) VALUES ('h', 'itm_1', 'import-failed', 1, 'Film.d')",
+        )
+        expect(migrate(raw).applied).toEqual(['0042_blocklist_cause'])
+        expect(raw.all('SELECT id, cause FROM blocklist ORDER BY id')).toEqual(
+          reasons.map(([id, , cause]) => ({ id, cause })),
+        )
         raw.close()
       })
 
@@ -917,6 +950,7 @@ describe('0020_shows', () => {
           '0039_movie_imdb_id',
           '0040_rss_covering_indexes',
           '0041_media_files_added',
+          '0042_blocklist_cause',
         ])
         const downloads = raw.all('SELECT * FROM downloads ORDER BY id') as Record<
           string,
@@ -974,6 +1008,7 @@ describe('0020_shows', () => {
           '0039_movie_imdb_id',
           '0040_rss_covering_indexes',
           '0041_media_files_added',
+          '0042_blocklist_cause',
         ])
         expect({ ...everything(raw), tracks: raw.all('SELECT * FROM music_tracks') }).toEqual(was)
         raw.run(
@@ -1174,6 +1209,7 @@ describe('0020_shows', () => {
           '0039_movie_imdb_id',
           '0040_rss_covering_indexes',
           '0041_media_files_added',
+          '0042_blocklist_cause',
         ])
         expect(raw.all('SELECT tmdb_id, imdb_id FROM movie_metadata ORDER BY tmdb_id')).toEqual(
           stored.map(([tmdb_id, , imdb_id]) => ({ tmdb_id, imdb_id })),

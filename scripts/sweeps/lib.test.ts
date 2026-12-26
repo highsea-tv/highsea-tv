@@ -14,7 +14,7 @@ test('a route with a query opens where the same route without one does', () => {
 // and hid every admin route after it from the sweeps (found in HT-161)
 test('every route in the list is read, the ones after a comment included', () => {
   const { admin } = prototypeRoutes()
-  expect(admin).toContain('/admin/activity')
+  expect(admin).toContain('/admin/downloads/history')
   expect(admin).toContain('/admin/system/tasks')
   expect(admin.every((r) => r.startsWith('/admin'))).toBe(true)
 })

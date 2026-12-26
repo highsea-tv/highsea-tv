@@ -9,6 +9,7 @@ export * from './collections.ts'
 export * from './common.ts'
 export * from './connections.ts'
 export * from './curation.ts'
+export * from './download-lists.ts'
 export * from './downloads.ts'
 export * from './events.ts'
 export * from './importers.ts'
@@ -48,6 +49,7 @@ import { artwork } from './artwork.ts'
 import { collections, libraryCollections } from './collections.ts'
 import { connections, pushSubscriptions } from './connections.ts'
 import { announcements, clientHome, curation } from './curation.ts'
+import { downloadLists } from './download-lists.ts'
 import {
   blocklist,
   downloadSettingsRoutes,
@@ -120,6 +122,7 @@ export const routes = {
   history,
   blocklist,
   downloads,
+  downloadLists,
   fs,
   manualImport,
   libraryImport,

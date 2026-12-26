@@ -5,7 +5,7 @@
 //
 // 1. the setup wizard, adding the catalog's public test indexer with one click;
 // 2. adding Sintel (2010) from Discover, and grabbing its 1080p release from Interactive search;
-// 3. its progress on Activity, then the file in /data/media/movies and History, through
+// 3. its progress on Downloads, then the file in /data/media/movies and History, through
 //    `docker exec` and the API;
 // 4. the `.en.srt` the import found at Subdl's fake, marked Synced on the movie's Subtitles tab;
 // 5. a custom theme and a dashboard layout, the same after signing out and in, and in another
@@ -300,12 +300,12 @@ try {
     await owner.getByRole('button', { name: `Grab ${RELEASE}`, exact: true }).click()
     // exact, so the toast's live announcement ("Notification …") isn't matched as well
     await owner
-      .getByText(`${RELEASE} is downloading. Follow it in Activity.`, { exact: true })
+      .getByText(`${RELEASE} is downloading. Follow it in Downloads.`, { exact: true })
       .waitFor()
   })
 
-  await step('3. Activity, then the file and History', async () => {
-    await owner.goto(`${BASE}/activity`)
+  await step('3. Downloads, then the file and History', async () => {
+    await owner.goto(`${BASE}/downloads`)
     await owner.getByText(RELEASE).first().waitFor()
     await until(
       'the import',
@@ -316,8 +316,8 @@ try {
     const links = inServer(`stat -c %h "${MOVIE_FILE}"`)
     if (links !== '2') throw new Error(`The import isn't a hardlink: ${links} link(s)`)
     // imported, and seeding on until the seeding rules say stop (ADR 0038)
-    await until('Seeding on Activity', async () => {
-      await owner.goto(`${BASE}/activity`)
+    await until('Seeding on Downloads', async () => {
+      await owner.goto(`${BASE}/downloads`)
       return owner
         .getByText('Seeding', { exact: true })
         .waitFor({ timeout: 2000 })

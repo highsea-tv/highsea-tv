@@ -7,7 +7,7 @@
 import { AppError, newId } from '@highsea-tv/core'
 import { schema } from '@highsea-tv/db'
 import type { HISTORY_TYPES } from '@highsea-tv/db/schema'
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, type SQL, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import type { MediaDeps } from './context.ts'
 import { isoOf } from './map.ts'
@@ -50,6 +50,20 @@ export type HistoryEvent = {
 }
 
 export type HistoryPage = { items: HistoryEvent[]; next: string | null }
+
+/** What Downloads › History asks for: words, choices and an order over every entry. */
+export type HistorySearch = {
+  /** The entries' types to show; null for all. */
+  types: readonly HistoryType[] | null
+  words: readonly string[]
+  kind?: 'movie' | 'show'
+  indexer?: string
+  /** Epoch milliseconds: nothing before this. */
+  since?: number
+  sort: 'when' | 'title' | 'event' | 'indexer'
+  down: boolean
+  limit: number
+}
 
 export const HISTORY_LIMIT = 50
 const MAX_LIMIT = 200
@@ -122,10 +136,9 @@ export function createHistory({
       .get()
   }
 
-  function page(itemId: string | null, cursor?: string, limit = HISTORY_LIMIT): HistoryPage {
-    const n = Math.min(MAX_LIMIT, Math.max(1, Math.floor(limit) || HISTORY_LIMIT))
-    const after = cursor ? decode(cursor) : null
-    const rows = db
+  /** An entry with the title it's about: an episode's is its show's. */
+  const entries = () =>
+    db
       .select({
         row: history,
         type: mediaItems.type,
@@ -139,17 +152,9 @@ export function createHistory({
       .from(history)
       .innerJoin(mediaItems, eq(mediaItems.id, history.itemId))
       .leftJoin(shows, eq(shows.id, mediaItems.showId))
-      .where(
-        and(
-          itemId ? eq(history.itemId, itemId) : undefined,
-          after ? sql`(${history.date}, ${history.id}) < (${after.d}, ${after.i})` : undefined,
-        ),
-      )
-      .orderBy(desc(history.date), desc(history.id))
-      .limit(n + 1)
-      .all()
-    const more = rows.length > n
-    const page = rows.slice(0, n)
+      .$dynamic()
+
+  function eventsOf(page: ReturnType<ReturnType<typeof entries>['all']>): HistoryEvent[] {
     // a show's own entries name their episodes in `data.episodeIds`: their numbers in one read
     const ids = [
       ...new Set(page.flatMap((r) => (r.type === 'show' ? episodeIdsOf(r.row.data) : []))),
@@ -168,7 +173,7 @@ export function createHistory({
             .map((e) => [e.id, e] as const)
         : [],
     )
-    const items = page.map((r) => {
+    return page.map((r) => {
       const { row } = r
       const showRef = (() => {
         if (r.type === 'episode' && r.show?.tmdbId != null)
@@ -204,18 +209,99 @@ export function createHistory({
         downloadId: row.downloadId,
       }
     })
+  }
+
+  function page(itemId: string | null, cursor?: string, limit = HISTORY_LIMIT): HistoryPage {
+    const n = Math.min(MAX_LIMIT, Math.max(1, Math.floor(limit) || HISTORY_LIMIT))
+    const after = cursor ? decode(cursor) : null
+    const rows = entries()
+      .where(
+        and(
+          itemId ? eq(history.itemId, itemId) : undefined,
+          after ? sql`(${history.date}, ${history.id}) < (${after.d}, ${after.i})` : undefined,
+        ),
+      )
+      .orderBy(desc(history.date), desc(history.id))
+      .limit(n + 1)
+      .all()
     const last = rows[n - 1]
-    return { items, next: more && last ? encode({ d: last.row.date, i: last.row.id }) : null }
+    return {
+      items: eventsOf(rows.slice(0, n)),
+      next: rows.length > n && last ? encode({ d: last.row.date, i: last.row.id }) : null,
+    }
+  }
+
+  /**
+   * One search of the whole history: its first rows, and how many of each type match what isn't
+   * the type. SQLite does the finding and the sorting, so nothing but the page is read.
+   */
+  function search(q: HistorySearch) {
+    const title = sql`coalesce(${shows.title}, ${mediaItems.title})`
+    const said = sql`(${title} || ' ' || coalesce(${shows.year}, ${mediaItems.year}, '') || ' ' || ${history.sourceTitle} || ' ' || coalesce(${history.message}, ''))`
+    const matching = and(
+      q.since === undefined ? undefined : gte(history.date, q.since),
+      q.indexer === undefined ? undefined : eq(history.indexer, q.indexer),
+      q.kind === 'movie' ? eq(mediaItems.type, 'movie') : undefined,
+      q.kind === 'show' ? inArray(mediaItems.type, ['show', 'episode']) : undefined,
+      // https://sqlite.org/lang_expr.html#like: % and _ are wildcards unless escaped
+      ...q.words.map((w) => sql`${said} LIKE ${`%${w.replace(/[\\%_]/g, '\\$&')}%`} ESCAPE '\\'`),
+    )
+    const byType = db
+      .select({ type: history.type, n: count() })
+      .from(history)
+      .innerJoin(mediaItems, eq(mediaItems.id, history.itemId))
+      .leftJoin(shows, eq(shows.id, mediaItems.showId))
+      .where(matching)
+      .groupBy(history.type)
+      .all()
+    const way = q.down ? desc : asc
+    const by: Record<Exclude<HistorySearch['sort'], 'when'>, SQL> = {
+      title: sql`${title} COLLATE NOCASE`,
+      event: sql`${history.type}`,
+      indexer: sql`coalesce(${history.indexer}, '') COLLATE NOCASE`,
+    }
+    const order =
+      q.sort === 'when'
+        ? [way(history.date), way(history.id)]
+        : [way(by[q.sort]), desc(history.date), desc(history.id)]
+    const rows = entries()
+      .where(and(matching, q.types ? inArray(history.type, [...q.types]) : undefined))
+      .orderBy(...order)
+      .limit(q.limit)
+      .all()
+    return {
+      items: eventsOf(rows),
+      byType: new Map(byType.map((t) => [t.type, t.n] as const)),
+      all: db.select({ n: count() }).from(history).get()?.n ?? 0,
+      indexers: db
+        .selectDistinct({ name: history.indexer })
+        .from(history)
+        .where(isNotNull(history.indexer))
+        .all()
+        .flatMap((r) => (r.name ? [r.name] : []))
+        .sort((a, b) => a.localeCompare(b)),
+    }
   }
 
   return {
     write,
     has,
+    search,
+    /** The download an entry is about, if it's about one. */
+    downloadOf(id: string): string | null {
+      const row = db
+        .select({ downloadId: history.downloadId })
+        .from(history)
+        .where(eq(history.id, id))
+        .get()
+      if (!row) throw new AppError('not-found', 'That entry isn’t in history any more.')
+      return row.downloadId
+    },
     /** One title's history, newest first. */
     forItem: (itemId: string, cursor?: string, limit?: number) => page(itemId, cursor, limit),
-    /** Everything, newest first (Activity › History). */
+    /** Everything, newest first (Downloads › History). */
     list: (cursor?: string, limit?: number) => page(null, cursor, limit),
-    /** Activity › History's Clear: every row goes; the blocklist stays. */
+    /** Downloads › History's Clear: every row goes; the blocklist stays. */
     clear: () => {
       db.delete(history).run()
     },

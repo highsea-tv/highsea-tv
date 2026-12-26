@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A download's state as a badge and a bar (color.md#status-colors), and the queue's filter tabs:
-// the prototype's status.ts, in one place for Activity, Downloads, the movie page's queue card and
+// the prototype's status.ts, in one place for Downloads, the movie page's queue card and
 // the Queue widget. Every state also has a label in each screen's catalog, so color is never the
 // only signal.
 import type { TorrentState } from '@highsea-tv/api-contract'

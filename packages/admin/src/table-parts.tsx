@@ -1,6 +1,6 @@
 'use client'
 // SPDX-License-Identifier: AGPL-3.0-only
-// Small parts the work screens' tables share (Activity, Downloads, Now playing), on the library's
+// Small parts the work screens' tables share (Downloads, Now playing), on the library's
 // native renderer: the line a filter that shows nothing leaves, a toolbar's figure at its end, a
 // row's More menu, and a cell's quieter text.
 import { admin } from '@highsea-tv/tokens'
@@ -23,9 +23,9 @@ const figure = tokens.adminText.figure
 const col = admin.table.column
 
 /**
- * A history's fixed columns (HT-161), Activity's and a film's: a new event or the time ticking
+ * A history's fixed columns (HT-161), Downloads' and a film's: a new event or the time ticking
  * never moves them; the release takes the rest, and in a narrow frame the source hides first, then
- * Activity's movie.
+ * Downloads' movie.
  */
 export const HISTORY_COLUMNS: readonly TableColumn[] = [
   col.event,

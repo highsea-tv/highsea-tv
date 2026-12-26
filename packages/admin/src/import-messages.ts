@@ -6,7 +6,7 @@ import { defineMessages } from '@highsea-tv/i18n'
 export const manualImport = defineMessages({
   title: 'Manual import',
   description: 'Bring in files highsea didn’t download, or couldn’t import on its own.',
-  back: 'Back to Activity',
+  back: 'Back to Downloads',
   folder: 'Folder',
   folderHint: 'A folder on the server. highsea looks inside it, and one level down.',
   lookInside: 'Look inside',

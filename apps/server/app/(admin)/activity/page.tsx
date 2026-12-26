@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// Activity is part of Downloads now; its old address goes there.
 
-import { Activity } from '@highsea-tv/admin/activity.tsx'
-import type { Metadata } from 'next'
-
-export const metadata: Metadata = { title: 'Activity' }
+import { permanentRedirect } from 'next/navigation'
 
 export default function ActivityPage() {
-  return <Activity />
+  permanentRedirect('/downloads')
 }

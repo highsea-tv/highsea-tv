@@ -6,7 +6,7 @@ import { defineMessages } from '@highsea-tv/i18n'
 export const libraryImport = defineMessages({
   title: 'Library import',
   description: 'Add the movies or shows already in a root folder, where they are.',
-  back: 'Back to Activity',
+  back: 'Back to Downloads',
   filesMode: 'Manual import',
   libraryMode: 'Library import',
   modes: 'What to import',

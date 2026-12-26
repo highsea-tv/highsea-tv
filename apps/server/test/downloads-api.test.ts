@@ -84,8 +84,6 @@ describe('grabbing', () => {
     const summary = await adminApi.queue.summary()
     expect(summary.counts.all).toBe(1)
     expect(summary.items.map((q) => q.id)).toEqual([item.id])
-    const queued = await adminApi.queue.page({ query: {} })
-    expect(queued).toMatchObject({ counts: { all: 1 }, items: [{ id: item.id, poster }] })
     expect(summary.items[0]?.poster).toBe(poster)
     expect(await adminApi.movies.queue({ params: { id: SINTEL } })).toMatchObject([{ id: item.id }])
     expect(await failure(adminApi.movies.queue({ params: { id: 603 } }))).toMatchObject({
@@ -94,18 +92,30 @@ describe('grabbing', () => {
     const torrents = await adminApi.downloads.list()
     expect(torrents).toHaveLength(1)
     expect(torrents[0]).toMatchObject({ movieId: SINTEL, category: 'movies' })
-    // Downloads' page: the same torrent, without what only its sheet shows
-    const page = await adminApi.downloads.page({ query: { category: 'movies' } })
-    expect(page).toMatchObject({ total: 1, counts: { all: 1 }, categories: ['movies'] })
-    expect(page.items[0]).toMatchObject({ id: torrents[0]?.id, poster })
+    // the Downloads page: the same torrent, without what only its sheet shows
+    const lists = adminApi.downloadLists
+    const page = await lists.downloads({ query: { q: 'sintel', kind: 'movie' } })
+    expect(page).toMatchObject({ total: 1, all: 1, counts: { all: 1 }, kinds: ['movie'] })
+    expect(page.items[0]).toMatchObject({
+      id: torrents[0]?.id,
+      downloadId: item.id,
+      title: 'Sintel',
+      poster,
+    })
     expect(page.items[0]).not.toHaveProperty('files')
-    expect((await adminApi.downloads.page({ query: { category: 'books' } })).total).toBe(0)
+    expect((await lists.downloads({ query: { q: 'something else' } })).total).toBe(0)
+    expect((await lists.downloads({ query: { kind: 'show' } })).total).toBe(0)
     const one = await adminApi.downloads.get({ params: { id: torrents[0]?.id ?? '' } })
     expect(one.files.length).toBeGreaterThan(0)
 
     const history = await adminApi.movies.history({ params: { id: SINTEL }, query: {} })
     expect(history.items[0]).toMatchObject({ type: 'grabbed', movieId: SINTEL, poster })
     expect((await adminApi.history.list()).items).toMatchObject([{ poster }])
+    const said = await lists.history({ query: { q: 'SINTEL', filter: 'grabbed', since: 'day' } })
+    expect(said).toMatchObject({ total: 1, all: 1, counts: { all: 1, grabbed: 1, failed: 0 } })
+    expect(said.items).toMatchObject([{ downloadId: item.id, poster }])
+    expect((await lists.history({ query: { q: '100%' } })).total).toBe(0)
+    expect((await lists.history({ query: { kind: 'show' } })).counts.all).toBe(0)
 
     // the same release again is refused
     expect(
@@ -116,6 +126,56 @@ describe('grabbing', () => {
         }),
       ),
     ).toMatchObject({ code: 'conflict' })
+  })
+
+  test('the picked rows are acted on together, and each skip says why', async () => {
+    const { adminApi, indexer } = await started()
+    const found = await adminApi.movies.interactiveSearch({ params: { id: SINTEL } })
+    const best = found.releases.find((r) => r.approved)
+    if (!best) throw new Error('expected an approved release')
+    const { torrentId } = await adminApi.movies.grabRelease({
+      params: { id: SINTEL, guid: best.guid },
+      body: { indexerId: indexer.id },
+    })
+    const id = torrentId ?? ''
+    const lists = adminApi.downloadLists
+    expect(await lists.act({ body: { action: 'pause', ids: [id, 'gone'] } })).toMatchObject({
+      ids: [id],
+      skipped: [{ id: 'gone', reason: 'not-found' }],
+      job: null,
+    })
+    expect((await lists.downloads({ query: { filter: 'paused' } })).total).toBe(1)
+    // everything that matches, less what was unticked; and one or the other has to be said
+    expect(
+      (await lists.act({ body: { action: 'resume', matching: { q: 'nothing like it' } } })).ids,
+    ).toEqual([])
+    expect(
+      (await lists.act({ body: { action: 'resume', matching: {}, except: [id] } })).ids,
+    ).toEqual([])
+    expect(
+      (await lists.act({ body: { action: 'resume', matching: { filter: 'paused' } } })).ids,
+    ).toEqual([id])
+    expect(await failure(lists.act({ body: { action: 'pause' } }))).toMatchObject({
+      code: 'invalid',
+    })
+    expect(await lists.peers({ params: { id } })).toEqual([])
+    expect(await failure(lists.peers({ params: { id: 'gone' } }))).toMatchObject({
+      code: 'not-found',
+    })
+    expect(await failure(lists.act({ body: { action: 'setCategory', ids: [id] } }))).toMatchObject({
+      code: 'invalid',
+    })
+
+    // from its history entry: blocklisted, and gone from the list
+    const [entry] = (await lists.history({ query: {} })).items
+    await lists.blockEvent({ params: { id: entry?.id ?? '' } })
+    expect((await lists.downloads({ query: { q: best.title } })).total).toBe(0)
+    const blocked = await lists.blocklist({ query: { cause: 'you', q: 'sintel' } })
+    expect(blocked).toMatchObject({ total: 1, all: 1, items: [{ sourceTitle: best.title }] })
+    expect((await lists.blocklist({ query: { cause: 'stalled' } })).total).toBe(0)
+    const ids = blocked.items.map((b) => b.id)
+    expect((await lists.blocklistAct({ body: { action: 'unblock', ids } })).ids).toEqual(ids)
+    expect((await lists.blocklist({ query: {} })).all).toBe(0)
   })
 
   test('a rejected release needs Grab anyway', async () => {

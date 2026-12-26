@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Downloading and importing over HTTP (checkpoint 6a): Activity's queue, history and blocklist,
-// Downloads, manual import and the folder browser, a movie's grab, files and history, Settings ›
+// Downloading and importing over HTTP (checkpoint 6a): the queue, Downloads with its
+// history and blocklist, manual import and the folder browser, a movie's grab, files and history, Settings ›
 // Media management, › Download client and › VPN, and System's rates. Thin handlers over
 // @highsea-tv/downloads, @highsea-tv/media and @highsea-tv/vpn; what changes things goes in the audit log.
 // `/torrents/limits`, `/categories`, `/pauseAll` and `/resumeAll` are registered before
 // `/torrents/{id}`. Categories (6b) are listed for staff and managed by the owner.
-import { QUEUE_SUMMARY_ROWS, queueFilters, routes, torrentFilters } from '@highsea-tv/api-contract'
+import {
+  arrangeBlocklist,
+  arrangeDownloads,
+  HISTORY_SINCE,
+  HISTORY_TYPES,
+  type HistoryFilter,
+  historyFilters,
+  matchingDownloads,
+  QUEUE_SUMMARY_ROWS,
+  queueFilters,
+  routes,
+} from '@highsea-tv/api-contract'
 import { AppError } from '@highsea-tv/core'
 import type { ImportResult } from '@highsea-tv/media/movies'
 import type { OpenAPIHono } from '@hono/zod-openapi'
@@ -48,13 +59,6 @@ export function registerDownloads(app: OpenAPIHono<Env>) {
     return c.json({ ...summary, items: withPosters(rt, summary.items) }, 200)
   })
 
-  app.openapi(routes.queue.page, (c) => {
-    const { filter, limit } = c.req.valid('query')
-    const rt = runtime(c)
-    const page = rt.downloads.queuePage(queueFilters, filter, limit)
-    return c.json({ ...page, items: withPosters(rt, page.items) }, 200)
-  })
-
   app.openapi(routes.queue.pause, (c) =>
     c.json(withPoster(runtime(c), runtime(c).downloads.pause(c.req.valid('param').id)), 200),
   )
@@ -83,6 +87,106 @@ export function registerDownloads(app: OpenAPIHono<Env>) {
     await runtime(c).downloads.remove(id, { deleteData, blocklist })
     audit(c, 'download.removed', download(id))
     return c.body(null, 204)
+  })
+
+  // ---------------------------------------------------------------- the Downloads page's lists
+
+  app.openapi(routes.downloadLists.downloads, (c) => {
+    const rt = runtime(c)
+    const { ids, places, ...page } = arrangeDownloads(rt.downloads.outlines(), c.req.valid('query'))
+    const items = withPosters(rt, rt.downloads.views(ids)).map((d) => ({
+      ...d,
+      place: places.get(d.id) ?? null,
+    }))
+    return c.json({ ...page, items }, 200)
+  })
+
+  app.openapi(routes.downloadLists.act, async (c) => {
+    const { action, matching, except, deleteData, category, ...input } = c.req.valid('json')
+    const { downloads } = runtime(c)
+    const ids = matching ? matchingDownloads(downloads.outlines(), matching, except) : input.ids
+    if (!ids) throw new AppError('invalid', 'Choose some downloads.', { field: 'ids' })
+    if (action === 'setCategory' && !category)
+      throw new AppError('invalid', 'Choose a category.', { field: 'category' })
+    const done = await downloads.act(action, ids, { deleteData, category })
+    const name = {
+      importAnyway: 'download.force-imported',
+      replace: 'download.replaced',
+      remove: 'download.removed',
+      setCategory: 'download.category-set',
+      recheck: 'download.rechecked',
+    }[action as string]
+    // pausing, moving and asking trackers again change nothing that needs a record
+    if (name) for (const id of done.ids) audit(c, name, download(id))
+    return c.json({ ...done, job: null }, 200)
+  })
+
+  app.openapi(routes.downloadLists.peers, (c) =>
+    c.json(runtime(c).downloads.peers(c.req.valid('param').id), 200),
+  )
+
+  app.openapi(routes.downloadLists.history, (c) => {
+    const { filter, q, kind, indexer, since, sort, way, limit } = c.req.valid('query')
+    const rt = runtime(c)
+    const typesOf = (f: HistoryFilter) => HISTORY_TYPES.filter((t) => historyFilters[f](t))
+    const { items, byType, all, indexers } = rt.media.history.search({
+      types: filter === 'all' ? null : typesOf(filter),
+      words: q?.split(/\s+/).filter(Boolean) ?? [],
+      kind,
+      indexer,
+      since: since && rt.clock.now() - HISTORY_SINCE[since] * 86_400_000,
+      sort,
+      down: way === 'down',
+      limit,
+    })
+    const of = (f: HistoryFilter) => typesOf(f).reduce((n, t) => n + (byType.get(t) ?? 0), 0)
+    const counts = {
+      all: of('all'),
+      grabbed: of('grabbed'),
+      imported: of('imported'),
+      failed: of('failed'),
+      subtitles: of('subtitles'),
+      other: of('other'),
+    }
+    return c.json(
+      {
+        items: withPosters(rt, items.map(withMovieId)),
+        total: counts[filter],
+        all,
+        counts,
+        indexers,
+      },
+      200,
+    )
+  })
+
+  app.openapi(routes.downloadLists.blockEvent, async (c) => {
+    const rt = runtime(c)
+    const id = rt.media.history.downloadOf(c.req.valid('param').id)
+    if (!id)
+      throw new AppError(
+        'conflict',
+        'That entry isn’t about a download, so there’s nothing to blocklist.',
+        {
+          reason: 'no-download',
+        },
+      )
+    await rt.downloads.replaceDownload(id)
+    audit(c, 'download.replaced', download(id))
+    return c.body(null, 204)
+  })
+
+  app.openapi(routes.downloadLists.blocklist, (c) => {
+    const rt = runtime(c)
+    const page = arrangeBlocklist(rt.downloads.blocklist(), c.req.valid('query'))
+    return c.json({ ...page, items: withPosters(rt, page.items) }, 200)
+  })
+
+  app.openapi(routes.downloadLists.blocklistAct, async (c) => {
+    const { action, ids } = c.req.valid('json')
+    const done = await runtime(c).downloads.unblockMany(ids, action === 'search')
+    for (const id of done.ids) audit(c, 'blocklist.removed', { type: 'blocklist', id })
+    return c.json({ ...done, job: null }, 200)
   })
 
   // ---------------------------------------------------------------- history and the blocklist
@@ -119,12 +223,6 @@ export function registerDownloads(app: OpenAPIHono<Env>) {
   app.openapi(routes.downloads.list, (c) =>
     c.json(withPosters(runtime(c), runtime(c).downloads.torrents()), 200),
   )
-
-  app.openapi(routes.downloads.page, (c) => {
-    const rt = runtime(c)
-    const page = rt.downloads.torrentPage(torrentFilters, c.req.valid('query'))
-    return c.json({ ...page, items: withPosters(rt, page.items) }, 200)
-  })
 
   app.openapi(routes.downloads.limits, (c) => c.json(runtime(c).downloads.limits(), 200))
 

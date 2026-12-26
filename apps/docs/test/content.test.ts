@@ -83,10 +83,6 @@ function anchors(body: string) {
 describe('the guides', () => {
   test('are all there', () => {
     expect(pages.map((p) => p.slug).sort()).toEqual([
-      'activity/history-and-blocklist',
-      'activity/index',
-      'activity/manual-import',
-      'activity/queue',
       'collections/index',
       'collections/make',
       'collections/rules',
@@ -96,7 +92,10 @@ describe('the guides', () => {
       'dashboard/customize',
       'dashboard/index',
       'downloads/add-a-torrent',
+      'downloads/history-and-blocklist',
       'downloads/index',
+      'downloads/manual-import',
+      'downloads/stalled-and-blocked',
       'downloads/torrent-details',
       'index',
       'indexers/add',

@@ -1,0 +1,44 @@
+---
+title: Stalled and blocked downloads
+description: What to do when a download gets no data, or finishes and can't be imported, and what highsea does on its own.
+---
+
+{/* SPDX-License-Identifier: AGPL-3.0-only */}
+{/*
+  Sources:
+  - The page: packages/admin/src/downloads.tsx and downloads-list-messages.ts; the filter in
+    packages/api-contract/src/download-lists.ts.
+  - Stalls (2 hours) and replacement (3 hours), blocked imports and Find another:
+    packages/downloads/src/service.ts.
+  - Executable files: packages/media/src/shared/files.ts.
+*/}
+
+Written for highsea 0.4.34.
+
+**Needs attention**, above the list on [Downloads](/downloads/), holds the downloads waiting on a person: stalled ones, blocked imports and errors. Each says why under its status, and has a button for the usual fix. After an **Error**, that's **Resume**, which tries the torrent again.
+
+## Stalled downloads
+
+A download with no data and no seeds for 2 hours shows **Stalled**, with the reason under it. At 3 hours, highsea blocklists the release and grabs another on its own.
+
+To do it sooner, select **Replace**. highsea blocklists the stalled release and grabs the best remaining one in one step.
+
+## Blocked imports
+
+When a download finishes but can't be imported, its status is **Import blocked**, with the reason under it. Common reasons:
+
+- it isn't an upgrade on the file you already have;
+- the quality profile doesn't want what the file turned out to be, once highsea has read the file itself;
+- there's no video file in the download, or only samples;
+- an archive couldn't be unpacked, or held an executable file;
+- the download's files are gone.
+
+You can:
+
+- **Find another**: blocklist the release and grab the best remaining one. You're asked to confirm first.
+- **Import anyway**, in the row's menu: import it over what your library has. A blocked executable file is always left out.
+- **Remove**, in the row's menu.
+
+**System › Health** lists each one too, with **Remove download** and **Import anyway**. See [Health](/system/health/#downloads).
+
+Some releases are never left waiting. A torrent that lists an executable file is refused before anything downloads, then blocklisted and replaced. A release packed in a password-protected archive is blocklisted and replaced too, since it can never import. An executable found only once an archive is unpacked blocks the import, and says so.

@@ -198,4 +198,9 @@ describe('hiddenColumns', () => {
     // a column that never hides stays, and the table scrolls past that
     expect([...hiddenColumns(columns, 100)]).toEqual([2, 1])
   })
+  test('keeps the room a filling column asks for, hiding others first', () => {
+    const roomy: readonly TableColumn[] = [{ width: 'fill', min: 250 }, ...columns.slice(1)]
+    expect([...hiddenColumns(roomy, 550)]).toEqual([])
+    expect([...hiddenColumns(roomy, 460)]).toEqual([2])
+  })
 })

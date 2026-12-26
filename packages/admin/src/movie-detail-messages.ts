@@ -30,7 +30,7 @@ export const movieDetail = defineMessages({
     'highsea only reads this film’s folder, so it doesn’t search for it. To search, switch the folder to managed in Settings › Media management.',
   goToIndexers: 'Indexers',
   'search.toast': 'Searching for {title}',
-  'search.toastBody': 'Follow it in Activity.',
+  'search.toastBody': 'Follow it in Downloads.',
   'search.failed': 'Search failed',
   // the Search tab
   'search.unknown': '—',

@@ -170,5 +170,9 @@ export const migrations: Migration[] = [
   {
     "tag": "0041_media_files_added",
     "sql": "CREATE INDEX `media_files_added` ON `media_files` (`added_at`,`id`,`size`);"
+  },
+  {
+    "tag": "0042_blocklist_cause",
+    "sql": "ALTER TABLE `blocklist` ADD `cause` text DEFAULT 'failed' NOT NULL;--> statement-breakpoint\nUPDATE `blocklist` SET `cause` = CASE\n  WHEN `reason` IN ('Removed from the queue and blocklisted.', 'Replaced from Activity.') THEN 'you'\n  WHEN `reason` LIKE 'No seeds for %' THEN 'stalled'\n  WHEN EXISTS (\n    SELECT 1 FROM `history`\n    WHERE `history`.`item_id` = `blocklist`.`item_id`\n      AND `history`.`type` = 'import-failed'\n      AND `history`.`source_title` = `blocklist`.`release_title`\n  ) THEN 'import'\n  ELSE 'failed'\nEND;\n"
   }
 ]

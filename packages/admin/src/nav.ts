@@ -12,7 +12,6 @@ type Id =
   | 'music'
   | 'collections'
   | 'wanted'
-  | 'activity'
   | 'now-playing'
   | 'downloads'
   | 'indexers'
@@ -69,7 +68,6 @@ export const pageGroups: PageGroup[] = [
     heading: 'group.getting',
     pages: [
       page('wanted', 'calendar', '/wanted'),
-      page('activity', 'activity', '/activity'),
       page('downloads', 'downloads', '/downloads'),
       page('indexers', 'indexer', '/indexers'),
       page('subtitles', 'subtitles', '/subtitles'),

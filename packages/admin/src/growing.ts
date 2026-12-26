@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// A live list read from the top, a page more each time its end is drawn (Activity › Queue and
+// A live list read from the top, a page more each time its end is drawn (Downloads and
 // Downloads, at well over a thousand rows): the server answers the first `limit` rows, so an event
 // or a poll asks once for what's on the page, however far down it is.
 import { LIST_PAGE } from '@highsea-tv/api-contract'

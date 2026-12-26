@@ -48,7 +48,8 @@ export const SERVER_SOURCES = [...WIDGET_SOURCES, ...CLIENT_SOURCES] as const
 export type ClientSource = (typeof CLIENT_SOURCES)[number]
 export type ServerSource = (typeof SERVER_SOURCES)[number]
 
-/** The prototype rounds a mock can serve (PublicInfo.drafts): managing the library in bulk. */
+/** The prototype rounds a mock can serve (PublicInfo.drafts): managing the library in bulk, and
+ * Downloads, with History and the Blocklist. */
 export const DRAFT_ROUNDS = ['library-in-bulk'] as const
 export type DraftRound = (typeof DRAFT_ROUNDS)[number]
 

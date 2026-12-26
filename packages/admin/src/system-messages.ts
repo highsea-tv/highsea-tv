@@ -49,7 +49,7 @@ export const system = defineMessages({
   'health.action.opensNewTab': '(opens in a new tab)',
   'health.action.remove': 'Remove download',
   'health.action.import': 'Import anyway',
-  'health.open.activity': 'Open Activity',
+  'health.open.queue': 'Open Downloads',
   'health.open.indexers': 'Open Indexers',
   'health.open.providers': 'Open subtitle providers',
   'health.open.network': 'Open network settings',

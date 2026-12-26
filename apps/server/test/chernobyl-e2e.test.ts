@@ -209,7 +209,7 @@ describe.skipIf(!hasFfmpeg)('Chernobyl’s episodes, from grab to library', () =
     const two = eps.find((e) => e.number === 2)
     expect(two?.file?.episodes).toEqual([2, 3])
 
-    // Activity: a show's grab and import, named by the show and its episodes
+    // Downloads: a show's grab and import, named by the show and its episodes
     const history = await api.history.list({ query: {} })
     const ours = history.items.filter((h) => h.show?.id === CHERNOBYL)
     expect(ours.map((h) => h.type)).toEqual(expect.arrayContaining(['grabbed', 'imported']))

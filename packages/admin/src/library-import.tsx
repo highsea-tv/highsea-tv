@@ -205,7 +205,7 @@ export function LibraryImport({ root: initialRoot = '' }: { root?: string }) {
       title={t('title')}
       description={t('description')}
       actions={
-        <Button variant="ghost" href="/activity">
+        <Button variant="ghost" href="/downloads">
           {t('back')}
         </Button>
       }

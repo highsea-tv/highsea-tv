@@ -259,16 +259,15 @@ function pairs(ids: Awaited<ReturnType<typeof seed>>): {
         name: 'not found',
         ...both('/admin/movies/nowhere', '/movies/999999999'),
       },
-      { screen: 'A7 Activity', name: 'queue', ...both('/admin/activity', '/activity') },
       {
-        screen: 'A7 Activity',
+        screen: 'A8 Downloads',
         name: 'history',
-        ...both('/admin/activity', '/activity', tab('History')),
+        ...both('/admin/downloads/history', '/downloads/history'),
       },
       {
-        screen: 'A7 Activity',
+        screen: 'A8 Downloads',
         name: 'blocklist',
-        ...both('/admin/activity', '/activity', tab(/Blocklist/)),
+        ...both('/admin/downloads/blocklist', '/downloads/blocklist'),
       },
       {
         screen: 'A17 Manual import',

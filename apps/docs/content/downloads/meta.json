@@ -1,4 +1,10 @@
 {
   "title": "Downloads",
-  "pages": ["add-a-torrent", "torrent-details"]
+  "pages": [
+    "stalled-and-blocked",
+    "history-and-blocklist",
+    "add-a-torrent",
+    "torrent-details",
+    "manual-import"
+  ]
 }

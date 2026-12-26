@@ -20,7 +20,7 @@ const drafts = Object.entries(routes).flatMap(([group, rs]) =>
 
 describe('drafted routes', () => {
   test('are called only by pages that ask for the round', () => {
-    expect(drafts).toContain('.bulk.queue(')
+    expect(drafts).toContain('.bulk.movies(')
     const ungated = readdirSync(SRC)
       .filter((f) => /\.tsx?$/.test(f) && !DRAWN_BEHIND_THE_ROUND.includes(f))
       .flatMap((f) => {

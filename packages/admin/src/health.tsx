@@ -68,7 +68,6 @@ type Asking = (Refused & { message: string }) | { kind: 'remove-all'; ids: strin
 
 /** The page an `open` leads to, by the end of its address; a newer server's says less. */
 const PAGES = [
-  'activity',
   'indexers',
   'providers',
   'network',
@@ -79,7 +78,11 @@ const PAGES = [
   'backups',
   'media',
 ] as const
-const pageOf = (path: string) => PAGES.find((p) => path.split('?')[0]?.endsWith(`/${p}`)) ?? 'other'
+const pageOf = (path: string) => {
+  const page = path.split('?')[0] ?? ''
+  // Downloads itself, not Settings › Downloads, whose address ends the same
+  return page === '/downloads' ? 'queue' : (PAGES.find((p) => page.endsWith(`/${p}`)) ?? 'other')
+}
 
 export function Health() {
   const t = useT(messages)

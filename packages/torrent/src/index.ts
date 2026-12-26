@@ -28,7 +28,7 @@ export type { EncryptionPolicy, Method } from './mse.ts'
 export { createPortMapper, type MappingStatus, type PortMapperOptions } from './portmap.ts'
 export type { Binding, SocketRecord } from './sockets.ts'
 export type { Priority } from './storage.ts'
-export type { EngineState, PeerInfo, SeedRule, SessionStats } from './torrent.ts'
+export type { EngineState, PeerInfo, SeedRule, SessionOutline, SessionStats } from './torrent.ts'
 export { clientOf } from './torrent.ts'
 export type { TrackerStatus } from './trackers.ts'
 

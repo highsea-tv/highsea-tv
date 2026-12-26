@@ -21,6 +21,7 @@ export const bulk = defineMessages({
   'skip.one-file': 'down to one file already',
   'skip.no-files': 'without files',
   'skip.not-monitored': 'not monitored',
+  'skip.by-hand': 'added by hand, so there’s no title to search for',
   'skip.in-use': 'in the library’s own category',
   'skip.already': 'already that way',
   undo: 'Undo',

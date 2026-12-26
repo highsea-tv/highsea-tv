@@ -55,7 +55,7 @@ import {
   downloadClientSchema,
 } from './settings.ts'
 
-const { downloads, blocklist } = schema
+const { downloads, blocklist, mediaItems } = schema
 
 export const QUEUE_TOPIC = 'queue.updated'
 export const TORRENTS_TOPIC = 'torrents.updated'
@@ -63,6 +63,7 @@ export const HISTORY_TOPIC = 'history.updated'
 
 export const DOWNLOADS_IMPORT_JOB = 'downloads.import'
 export const DOWNLOADS_REPLACE_JOB = 'downloads.replace'
+export const DOWNLOADS_SEARCH_JOB = 'downloads.search'
 export const DOWNLOADS_SETTLE_JOB = 'downloads.settle'
 export const DOWNLOADS_STALL_JOB = 'downloads.stall'
 
@@ -70,6 +71,8 @@ export const DOWNLOADS_STALL_JOB = 'downloads.stall'
 export const STALL_MS = 2 * 60 * 60 * 1000
 export const REPLACE_MS = 3 * 60 * 60 * 1000
 const STALL_CHECK_EVERY_MS = 5 * 60 * 1000
+/** Why a person's own blocklisting says it's there. */
+const REPLACED = 'You asked for another release.'
 /** Downloads whose clock starts over in one write, by the stall check. */
 const RESTING_A_TURN = 200
 /**
@@ -213,6 +216,7 @@ export type BlocklistEntry = {
   indexer: string | null
   quality: string | null
   reason: string
+  cause: BlockCause
   date: string
 }
 
@@ -359,12 +363,62 @@ export type ImportedBlock = {
 
 type Row = typeof downloads.$inferSelect
 
-/** A list's tabs, by the states each shows: the contract's `queueFilters` and `torrentFilters`. */
+/** Who or what blocklisted a release. */
+export type BlockCause = (typeof blocklist.$inferSelect)['cause']
+
+/** A download as Downloads places it: all a search, a filter or a sort asks, short of a full read. */
+export type DownloadOutline = {
+  /** The torrent's id; the download's own once its torrent is gone. */
+  id: string
+  title: string
+  year: number | null
+  name: string
+  kind: 'movie' | 'show' | 'other'
+  quality: string | null
+  indexer: string | null
+  state: QueueState
+  size: number
+  progress: number
+  downRate: number
+  upRate: number
+  eta: number | null
+  ratio: number
+  addedAt: number
+}
+
+/** A row of Downloads: the torrent, and what it's for. */
+export type DownloadView = Omit<TorrentView, 'files' | 'trackers'> & {
+  torrentId: string | null
+  downloadId: string | null
+  title: string
+  year: number | null
+  kind: DownloadOutline['kind']
+}
+
+export type DownloadAct =
+  | 'pause'
+  | 'resume'
+  | 'top'
+  | 'bottom'
+  | 'recheck'
+  | 'reannounce'
+  | 'setCategory'
+  | 'importAnyway'
+  | 'replace'
+  | 'remove'
+
+/** What an action did over many rows: those done, and why the others were left alone. */
+export type ActOutcome = {
+  ids: string[]
+  skipped: { id: string; title: string; reason: 'not-found' | 'already' | 'by-hand' }[]
+}
+
+/** A list's tabs, by the states each shows: the contract's `queueFilters`. */
 type StateFilters<F extends string> = Record<F, (state: QueueState) => boolean>
 
 const ACTIVE = ['downloading', 'importing', 'import-blocked'] as const
 /**
- * What's in Activity › Queue: the active states, and completed downloads still seeding. Written as
+ * What's in the queue: the active states, and completed downloads still seeding. Written as
  * the partial index `downloads_queue` is, constants and all, so SQLite can use it
  * (https://sqlite.org/partialindex.html#queries_using_partial_indexes); with bound parameters it
  * can't, and the queue would scan every download there has ever been.
@@ -462,7 +516,7 @@ export function createDownloads(deps: DownloadsDeps) {
       .get()
   }
 
-  function addToBlocklist(d: Row, reason: string) {
+  function addToBlocklist(d: Row, reason: string, cause: BlockCause) {
     if (isBlocked(d.itemId, d)) return
     db.insert(blocklist)
       .values({
@@ -475,6 +529,7 @@ export function createDownloads(deps: DownloadsDeps) {
         infoHash: d.infoHash,
         quality: d.quality,
         reason,
+        cause,
         date: clock.now(),
       })
       .run()
@@ -487,6 +542,27 @@ export function createDownloads(deps: DownloadsDeps) {
       message: reason,
       downloadId: d.id,
     })
+  }
+
+  /**
+   * Takes one release off. What it once brought no longer counts as tried either: a search passes
+   * over every release it has grabbed before, so an unblocked one would never come back.
+   */
+  function unblockOne(id: string) {
+    const b = db.delete(blocklist).where(eq(blocklist.id, id)).returning().get()
+    if (b?.guid && b.indexerId)
+      db.update(downloads)
+        .set({ guid: null })
+        .where(
+          and(
+            eq(downloads.itemId, b.itemId),
+            eq(downloads.guid, b.guid),
+            eq(downloads.indexerId, b.indexerId),
+            eq(downloads.state, 'failed'),
+          ),
+        )
+        .run()
+    return b
   }
 
   // ------------------------------------------------------------------ grabbing
@@ -780,18 +856,31 @@ export function createDownloads(deps: DownloadsDeps) {
     return s && typeof s.season === 'number' ? s : null
   }
 
-  /** Blocklists a download's release, drops its torrent and data, and grabs another. */
-  async function replace(
-    d: Row,
-    reason: string,
-    { byPerson = false } = {},
-  ): Promise<QueueItem | null> {
-    if (d.state === 'failed' || d.state === 'completed') return null
-    addToBlocklist(d, reason)
+  /**
+   * Blocklists a download's release and drops its torrent and data. One already imported keeps its
+   * record, and the library its own copy of the file (a hard link, a reflink or a copy).
+   */
+  async function retire(d: Row, reason: string, cause: BlockCause) {
+    const known = isBlocked(d.itemId, {
+      indexerId: d.indexerId,
+      guid: d.guid,
+      infoHash: d.infoHash,
+      title: d.releaseTitle,
+    })
+    if (!known) addToBlocklist(d, reason, cause)
     const torrentId = d.torrentId
     if (torrentId && engine.has(torrentId)) await engine.remove(torrentId, true)
-    update(d.id, { state: 'failed', stateReason: reason, torrentId: null })
+    update(
+      d.id,
+      d.state === 'completed'
+        ? { torrentId: null }
+        : { state: 'failed', stateReason: reason, torrentId: null },
+    )
     announce({ queue: [d.id], torrents: torrentId ? [torrentId] : undefined, history: true })
+  }
+
+  /** Looks for another release for what a download was for, and says so in history when there's none. */
+  async function searchAgain(d: Row): Promise<QueueItem | null> {
     const scope = d.episodeIds ? scopeOf(d) : null
     const next = d.episodeIds
       ? scope
@@ -808,7 +897,23 @@ export function createDownloads(deps: DownloadsDeps) {
         message: 'No other approved release was found. highsea will try again on the next search.',
         downloadId: d.id,
       })
-    if (!byPerson)
+    return next
+  }
+
+  /** A search a person asked for, as a job: many at once would hold the request for minutes. */
+  const searchLater = (itemId: string, downloadId: string | null) =>
+    deps.jobs.enqueue(
+      DOWNLOADS_SEARCH_JOB,
+      { itemId, downloadId },
+      { dedupeKey: `search-again:${downloadId ?? itemId}` },
+    )
+
+  /** Blocklists a download's release, drops its torrent and data, and grabs another. */
+  async function replace(d: Row, reason: string, cause: BlockCause): Promise<QueueItem | null> {
+    if (d.state === 'failed' || d.state === 'completed') return null
+    await retire(d, reason, cause)
+    const next = await searchAgain(d)
+    if (cause !== 'you')
       try {
         deps.failed?.({
           downloadId: d.id,
@@ -1143,7 +1248,7 @@ export function createDownloads(deps: DownloadsDeps) {
         download: d.id,
         reason: outcome.reason,
       })
-      await replace(d, outcome.reason)
+      await replace(d, outcome.reason, 'import')
       return
     }
     if (!outcome.ok) {
@@ -1244,7 +1349,7 @@ export function createDownloads(deps: DownloadsDeps) {
       const idle = now - d.progressAt
       if (idle >= REPLACE_MS) {
         logger.info('replacing a stalled download', { download: d.id })
-        await replace(d, 'No seeds for 3 hours.')
+        await replace(d, 'No seeds for 3 hours.', 'stalled')
       } else if (idle >= STALL_MS) announce({ queue: [d.id], torrents: [snap.id] })
     }
   }
@@ -1372,7 +1477,18 @@ export function createDownloads(deps: DownloadsDeps) {
         attempts: 3,
         async run({ torrentId, reason }) {
           const d = byTorrent(torrentId)
-          if (d) await replace(d, reason)
+          if (d) await replace(d, reason, 'failed')
+        },
+      })
+      deps.jobs.define({
+        type: DOWNLOADS_SEARCH_JOB,
+        payload: z.object({ itemId: z.string(), downloadId: z.string().nullable() }),
+        subject: ({ itemId }) => itemSubject(db, itemId),
+        attempts: 3,
+        async run({ itemId, downloadId }) {
+          const d = downloadId ? row(downloadId) : undefined
+          if (d) await searchAgain(d)
+          else await grabBest(itemId, null)
         },
       })
       deps.jobs.define({
@@ -1429,7 +1545,7 @@ export function createDownloads(deps: DownloadsDeps) {
     activeEpisodes,
     isBlocked,
 
-    // -------------------------------------------------------------- Activity › Queue
+    // -------------------------------------------------------------- the queue
 
     queue(): QueueItem[] {
       return db
@@ -1444,11 +1560,6 @@ export function createDownloads(deps: DownloadsDeps) {
     /** The queue at a glance, for the dashboard: the first `limit` rows of each filter. */
     queueSummary<F extends string>(filters: StateFilters<F>, limit: number) {
       return walkQueue(filters, (_, n) => n <= limit)
-    },
-
-    /** The first `limit` rows of one filter, for Activity › Queue, with every filter's count. */
-    queuePage<F extends string>(filters: StateFilters<F>, filter: F, limit: number) {
-      return walkQueue(filters, (f, n) => f === filter && n <= limit)
     },
 
     /** One item's rows of the queue, those still seeding included, for A6's In the queue card. */
@@ -1481,7 +1592,7 @@ export function createDownloads(deps: DownloadsDeps) {
     /** Remove from the queue: the download stops and its data goes; the movie stays monitored. */
     async remove(id: string, options: { deleteData: boolean; blocklist: boolean }) {
       const d = required(id)
-      if (options.blocklist) addToBlocklist(d, 'Removed from the queue and blocklisted.')
+      if (options.blocklist) addToBlocklist(d, 'Removed from the queue and blocklisted.', 'you')
       const torrentId = d.torrentId
       if (torrentId && engine.has(torrentId)) await engine.remove(torrentId, options.deleteData)
       if (d.state !== 'completed')
@@ -1509,8 +1620,8 @@ export function createDownloads(deps: DownloadsDeps) {
       const d = required(id)
       if (d.state === 'completed' || d.state === 'failed')
         throw new AppError('conflict', 'That download has already finished.')
-      const reason = given?.trim() || d.stateReason || 'Replaced from Activity.'
-      return { replaced: await replace(d, reason, { byPerson: true }) }
+      const reason = given?.trim() || d.stateReason || REPLACED
+      return { replaced: await replace(d, reason, 'you') }
     },
 
     // -------------------------------------------------------------- Downloads (A8)
@@ -1520,33 +1631,230 @@ export function createDownloads(deps: DownloadsDeps) {
     },
 
     /**
-     * The first `limit` torrents of one filter and category, in the list's order, with the counts,
-     * categories and rates of them all. Only the rows it answers are read in full.
+     * Everything Downloads lists, in the engine's queue order: every torrent, then what's left of a
+     * download whose torrent is gone (an import that was refused). One query and no full reads but
+     * for what's downloading, so placing thousands costs little more than ten.
      */
-    torrentPage<F extends string>(
-      filters: StateFilters<F>,
-      at: { filter: F; category?: string; limit: number },
-    ) {
-      const { names, counts } = countsOf(filters)
-      const downloadOf = linked()
-      const categories = new Set<string>()
-      const items: Omit<TorrentView, 'files' | 'trackers'>[] = []
-      let total = 0
-      let downRate = 0
-      let upRate = 0
-      for (const g of engine.glance()) {
-        const state = glanceState(downloadOf.get(g.id), g.id, g.state)
-        for (const f of names) if (filters[f](state)) counts[f]++
-        categories.add(g.category)
-        downRate += g.downRate
-        upRate += g.upRate
-        if (!filters[at.filter](state)) continue
-        if (at.category !== undefined && g.category !== at.category) continue
-        if (++total > at.limit) continue
-        const { files: _, trackers: __, ...item } = torrentView(engine.get(g.id))
-        items.push(item)
+    outlines(): DownloadOutline[] {
+      const found = db
+        .select({
+          id: downloads.id,
+          torrentId: downloads.torrentId,
+          state: downloads.state,
+          quality: downloads.quality,
+          indexer: downloads.indexerName,
+          release: downloads.releaseTitle,
+          size: downloads.size,
+          grabbedAt: downloads.grabbedAt,
+          ofShow: sql<number>`${downloads.episodeIds} IS NOT NULL`,
+          title: mediaItems.title,
+          year: mediaItems.year,
+        })
+        .from(downloads)
+        .innerJoin(mediaItems, eq(mediaItems.id, downloads.itemId))
+        .where(IN_QUEUE)
+        .all()
+      const byId = new Map<string, (typeof found)[number]>()
+      for (const d of found) if (d.torrentId && !byId.has(d.torrentId)) byId.set(d.torrentId, d)
+      const out: DownloadOutline[] = []
+      const live = new Set<string>()
+      for (const g of engine.outline()) {
+        live.add(g.id)
+        const d = byId.get(g.id)
+        const state = glanceState(d?.state === 'completed' ? undefined : d, g.id, g.state)
+        out.push({
+          id: g.id,
+          title: d?.title ?? g.name,
+          year: d?.year ?? null,
+          name: g.name,
+          kind: d ? (d.ofShow ? 'show' : 'movie') : 'other',
+          quality: d?.quality ?? null,
+          indexer: d?.indexer ?? null,
+          state,
+          size: g.size || d?.size || 0,
+          progress: g.progress,
+          downRate: g.downRate,
+          upRate: g.upRate,
+          eta: state === 'stalled' ? null : g.eta,
+          ratio: g.ratio,
+          addedAt: g.addedAt,
+        })
       }
-      return { items, total, counts, categories: [...categories].sort(), downRate, upRate }
+      for (const d of found) {
+        if (d.torrentId && live.has(d.torrentId)) continue
+        out.push({
+          id: d.id,
+          title: d.title,
+          year: d.year,
+          name: d.release,
+          kind: d.ofShow ? 'show' : 'movie',
+          quality: d.quality,
+          indexer: d.indexer,
+          state: glanceState(d, null, undefined),
+          size: d.size,
+          progress: 0,
+          downRate: 0,
+          upRate: 0,
+          eta: null,
+          ratio: 0,
+          addedAt: d.grabbedAt,
+        })
+      }
+      return out
+    },
+
+    /** Rows of Downloads in full, by their outlines' ids; one gone since is left out. */
+    views(ids: readonly string[]): DownloadView[] {
+      return ids.flatMap((id): DownloadView[] => {
+        const torrent = engine.has(id)
+        const d = torrent ? byTorrent(id) : row(id)
+        if (!torrent && !d) return []
+        const of = d ? titleOf(d.itemId, d.episodeIds) : null
+        const about = {
+          downloadId: d?.id ?? null,
+          year: of?.year ?? null,
+          kind: d ? (d.episodeIds ? ('show' as const) : ('movie' as const)) : ('other' as const),
+        }
+        if (torrent) {
+          const { files: _, trackers: __, ...view } = torrentView(engine.get(id))
+          return [{ ...view, ...about, torrentId: id, title: of?.title ?? view.name }]
+        }
+        if (!d) return []
+        const { state, reason } = stateOf(d, null)
+        return [
+          {
+            ...about,
+            id: d.id,
+            torrentId: null,
+            title: of?.title ?? d.releaseTitle,
+            name: d.releaseTitle,
+            infoHash: d.infoHash,
+            movieId: of?.movieId ?? null,
+            show: of?.show ?? null,
+            category: d.episodeIds ? SHOWS_CATEGORY : MOVIES_CATEGORY,
+            manual: false,
+            size: d.size,
+            downloaded: 0,
+            uploaded: 0,
+            progress: 0,
+            downRate: 0,
+            upRate: 0,
+            eta: null,
+            peers: { connected: 0, total: 0 },
+            seeds: { connected: 0, total: 0 },
+            webSeeds: NO_WEB_SEEDS,
+            ratio: 0,
+            state,
+            stateReason: reason,
+            indexer: d.indexerName,
+            quality: d.quality,
+            addedAt: iso(d.grabbedAt),
+            completedAt: null,
+            savePath: '',
+            private: false,
+            seedingRule: { ratio: null, minutes: null, minMinutes: null },
+          },
+        ]
+      })
+    },
+
+    /**
+     * One action over the rows a person picked, each done or skipped. The thread is let go between
+     * rows, since each one writes and the queue is worked out again; what follows them hears once.
+     */
+    async act(
+      action: DownloadAct,
+      ids: readonly string[],
+      options: { deleteData?: boolean; category?: string } = {},
+    ): Promise<ActOutcome> {
+      const category = options.category ?? ''
+      if (action === 'setCategory' && !categoryFolder(db, deps.downloadsFolder(), category))
+        throw new AppError('invalid', `There’s no category named ${category}.`, {
+          field: 'category',
+        })
+      const done: ActOutcome['ids'] = []
+      const skipped: ActOutcome['skipped'] = []
+      const queue: string[] = []
+      const touched: string[] = []
+      for (const id of new Set(ids)) {
+        await nextTurn()
+        const torrent = engine.has(id)
+        const d = torrent ? byTorrent(id) : row(id)
+        const skip = (reason: ActOutcome['skipped'][number]['reason']) =>
+          skipped.push({
+            id,
+            title: torrent ? engine.get(id).name : (d?.releaseTitle ?? id),
+            reason,
+          })
+        if ((!torrent && !d) || (!torrent && d?.state === 'failed')) {
+          skip('not-found')
+          continue
+        }
+        if (action === 'importAnyway') {
+          if (d?.state !== 'import-blocked') {
+            skip('already')
+            continue
+          }
+          this.forceImport(d.id)
+        } else if (action === 'replace') {
+          if (!d) {
+            skip('by-hand')
+            continue
+          }
+          await retire(d, d.stateReason || REPLACED, 'you')
+          searchLater(d.itemId, d.id)
+        } else if (action === 'remove') {
+          if (torrent) await engine.remove(id, options.deleteData ?? false)
+          if (d && d.state !== 'completed')
+            update(d.id, {
+              state: 'failed',
+              stateReason: 'Removed from Downloads.',
+              torrentId: null,
+            })
+        } else {
+          // the rest are the torrent's own
+          if (!torrent) {
+            skip('not-found')
+            continue
+          }
+          const { state } = engine.get(id)
+          const halted = state === 'paused' || state === 'error'
+          if (
+            (action === 'pause' && halted) ||
+            (action === 'resume' && !halted) ||
+            (action === 'recheck' && state === 'checking') ||
+            (action === 'reannounce' && halted)
+          ) {
+            skip('already')
+            continue
+          }
+          if (action === 'pause') engine.pause(id)
+          else if (action === 'resume') engine.resume(id)
+          else if (action === 'recheck') engine.recheck(id)
+          else if (action === 'reannounce') engine.reannounce(id)
+          else if (action === 'setCategory') engine.setCategory(id, category)
+          // a person's pause isn't a stall: its clock starts over
+          if (d && (action === 'pause' || action === 'resume'))
+            update(d.id, { progressAt: clock.now() })
+        }
+        done.push(id)
+        if (torrent) touched.push(id)
+        if (d) queue.push(d.id)
+      }
+      if (action === 'top' || action === 'bottom') engine.move(done, action)
+      if (done.length) announce({ queue, torrents: touched })
+      return { ids: done, skipped }
+    },
+
+    /** The peers a torrent is connected to. */
+    peers: (id: string) => engine.peers(id).map(({ flags: _, ...peer }) => peer),
+
+    /** Blocklists the release a download brought, imported or not, and looks for another. */
+    async replaceDownload(downloadId: string) {
+      const d = row(downloadId)
+      if (!d) throw new AppError('not-found', 'That download isn’t in the list any more.')
+      await retire(d, REPLACED, 'you')
+      searchLater(d.itemId, d.id)
     },
 
     /** How many torrents download and how many seed, as `torrents()` shows them. */
@@ -1808,15 +2116,41 @@ export function createDownloads(deps: DownloadsDeps) {
             indexer: b.indexerName,
             quality: b.quality,
             reason: b.reason,
+            cause: b.cause,
             date: iso(b.date),
           }
         })
     },
 
     unblock(id: string) {
-      const r = db.delete(blocklist).where(eq(blocklist.id, id)).returning().get()
-      if (!r) throw new AppError('not-found', 'That release isn’t on the blocklist any more.')
+      if (!unblockOne(id))
+        throw new AppError('not-found', 'That release isn’t on the blocklist any more.')
       announce({ history: true })
+    },
+
+    /** Takes releases off the blocklist, and with `search` looks again for what each was for. */
+    async unblockMany(ids: readonly string[], search: boolean): Promise<ActOutcome> {
+      const done: ActOutcome['ids'] = []
+      const skipped: ActOutcome['skipped'] = []
+      for (const id of new Set(ids)) {
+        await nextTurn()
+        const b = unblockOne(id)
+        if (!b) {
+          skipped.push({ id, title: id, reason: 'not-found' })
+          continue
+        }
+        done.push(id)
+        if (!search) continue
+        const d = db
+          .select({ id: downloads.id })
+          .from(downloads)
+          .where(and(eq(downloads.itemId, b.itemId), eq(downloads.releaseTitle, b.releaseTitle)))
+          .orderBy(desc(downloads.grabbedAt))
+          .get()
+        searchLater(b.itemId, d?.id ?? null)
+      }
+      if (done.length) announce({ history: true })
+      return { ids: done, skipped }
     },
 
     // -------------------------------------------------------------- System and the dashboard
