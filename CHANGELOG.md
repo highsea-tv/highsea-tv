@@ -7,6 +7,13 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 ## [Unreleased]
 
+## [0.4.35] - 2026-12-27
+
+### Changed
+
+- Refresh only the downloads near the screen ([#215](https://github.com/highsea-tv/highsea-tv/pull/215))
+- Serve the subtitles a stopped run read but never counted ([#216](https://github.com/highsea-tv/highsea-tv/pull/216))
+
 ## [0.4.34] - 2026-12-26
 
 ### Changed
@@ -483,7 +490,9 @@ While highsea is at 0.x, any release may change how something works. When one do
 
 
 
-[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.34...HEAD
+
+[unreleased]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.35...HEAD
+[0.4.35]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.34...v0.4.35
 [0.4.34]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.33...v0.4.34
 [0.4.33]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.32...v0.4.33
 [0.4.32]: https://github.com/highsea-tv/highsea-tv/compare/v0.4.31...v0.4.32
