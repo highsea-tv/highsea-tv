@@ -211,6 +211,10 @@ type Waiter = {
 type SubtitleRead = { from: number; to: () => number; files: Map<number, string> }
 
 type SubtitleWaiter = Span & {
+  /** The picture's segment it's for. */
+  segment: Segment
+  /** Whether its stretch is being read on its own (`readMissed`). */
+  reading?: boolean
   resolve: () => void
   reject: (e: Error) => void
   timer: ReturnType<typeof setTimeout>
@@ -684,6 +688,8 @@ function createTranscode(id: string, source: HlsSource, ctx: Context) {
     if (why !== 'seek') {
       if (counts) slots.release(id)
       for (const w of waiters.splice(0)) w.reject(new TranscodeError('The stream stopped.'))
+      // nothing checks on them once no run goes
+      wakeSubtitles()
     }
   }
 
@@ -986,13 +992,31 @@ function createTranscode(id: string, source: HlsSource, ctx: Context) {
 
   /** Subtitle segments waited for that the reads now cover. */
   function wakeSubtitles() {
-    if (!subtitleWaiters.length) return
+    if (!subtitleWaiters.length || ended) return
     const read = spans()
     const done = subtitleWaiters.filter((w) => covers(read, w.from, w.to))
     subtitleWaiters = subtitleWaiters.filter((w) => !done.includes(w))
     for (const w of done) {
       clearTimeout(w.timer)
       w.resolve()
+    }
+    readMissed()
+  }
+
+  /**
+   * Reads, on its own, a stretch waited for that no run will read. A run's progress is counted
+   * every `POLL_MS`, so one stopped between two counts leaves pieces nobody counted: the picture
+   * plays them, no run makes them again, and the subtitles read with them would be waited for
+   * until the player gave up. It's only for pieces that are there, with no run on its way past.
+   */
+  function readMissed() {
+    for (const w of subtitleWaiters) {
+      const { first, last } = w.segment
+      const coming = run && !run.exited && run.first <= first
+      if (w.reading || coming) continue
+      if (![...Array(last - first).keys()].every((k) => has(first + k))) continue
+      w.reading = true
+      readSubtitles(w.from, w.to, 'subtitles a stopped run missed read')
     }
   }
 
@@ -1004,23 +1028,28 @@ function createTranscode(id: string, source: HlsSource, ctx: Context) {
   function leadIn(at: number) {
     const from = Math.max(0, at - LEAD_IN_SECONDS)
     if (!tracks.length || ended || at <= 0 || covers(spans(), from, at)) return
+    readSubtitles(from, at, 'subtitles before the start read')
+  }
+
+  /** Reads the subtitles alone from `from` to `to`, logged as `what`. */
+  function readSubtitles(from: number, to: number, what: string) {
     const n = ++leadIns
     const files = new Map(
       tracks.map((index) => [index, join(dir, 'subs', `lead-${n}-${index}.vtt`)]),
     )
     const began = now()
     const outputs = [...files].map(([index, output]) => ({ index, output }))
-    exec(options.ffmpeg, leadInArgs(source.input, from, at, outputs), 2 * 60_000, {
+    exec(options.ffmpeg, leadInArgs(source.input, from, to, outputs), 2 * 60_000, {
       signal: reading.signal,
     })
       .then(() => {
-        reads.push({ from, to: () => at, files })
-        timings('subtitles before the start read', { session: id, from, ms: now() - began })
+        reads.push({ from, to: () => to, files })
+        timings(what, { session: id, from, ms: now() - began })
       })
       .catch((e: TranscodeError) => {
         if (ended) return
-        reads.push({ from, to: () => at, files: new Map() })
-        log.warn('the subtitles before a start couldn’t be read', {
+        reads.push({ from, to: () => to, files: new Map() })
+        log.warn('a stretch’s subtitles couldn’t be read', {
           session: id,
           error: e.message,
           log: e.log?.join('\n'),
@@ -1053,6 +1082,7 @@ function createTranscode(id: string, source: HlsSource, ctx: Context) {
         const w: SubtitleWaiter = {
           from,
           to: end,
+          segment: s,
           resolve,
           reject,
           timer: setTimeout(() => {
@@ -1062,6 +1092,7 @@ function createTranscode(id: string, source: HlsSource, ctx: Context) {
         }
         unref(w.timer)
         subtitleWaiters.push(w)
+        readMissed()
       })
     const read = reads.filter((r) => r.from < end && r.to() > from)
     const cues = await Promise.all(read.map((r) => cuesIn(r.files.get(index))))

@@ -460,6 +460,31 @@ describe.skipIf(!hasFfmpeg)('HLS with ffmpeg', () => {
     expect(await far).toBeInstanceOf(TranscodeError)
   })
 
+  test('subtitles a run read just before a seek stopped it are still served', async () => {
+    const t = transcodes.open('subs-stopped', source({ subtitles: [2] }))
+    const segments = await t.segments()
+    const last = segments.at(-1) as (typeof segments)[number]
+    t.prepare()
+    while (!t.state()) await Promise.resolve()
+    // the run writes its pieces between two of its checks: nothing else here runs meanwhile
+    const until = Date.now() + 2_000
+    while (!existsSync(join(t.dir, `${(segments[0]?.last ?? 1) - 1}.m4s`)) && Date.now() < until)
+      Bun.sleepSync(5)
+    expect(t.state()).toMatchObject({ first: 0, next: 0 })
+    // a seek to pieces it hasn't made stops it there
+    for (let p = last.first; p < last.last; p++) rmSync(join(t.dir, `${p}.m4s`), { force: true })
+    await t.segment(segments.length - 1)
+    expect(t.state()?.first ?? last.first).toBe(last.first)
+    // back at the start, the picture's pieces are there, so no run reads that stretch again
+    await t.segment(0)
+    const text = await Promise.race([
+      t.subtitleSegment(2, 0).catch((e: Error) => e.message),
+      Bun.sleep(1_500).then(() => 'still waiting'),
+    ])
+    expect(text).toContain('Hello.')
+    await transcodes.end('subs-stopped')
+  })
+
   test('a run that fails keeps ffmpeg’s last lines for the log', async () => {
     const t = transcodes.open(
       'broken',
